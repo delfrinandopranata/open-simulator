@@ -75,6 +75,8 @@ export class BrowserDriver {
       this.#pages.push(page);
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#note(`error in the page: ${readable(String(err?.message ?? err))}`));
+      page.on('download', (download) => this.#note(`the page started the download "${download.suggestedFilename()}"`));
+      page.on('filechooser', () => this.#note('the page asked for a file, which a flow cannot choose'));
       page.on('close', () => (this.#pages = this.#pages.filter((p) => p !== page)));
     });
     // Heard from the whole browser, because a new tab can load before its own page is known here.

@@ -166,7 +166,9 @@ steps:
 
 Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds.
 
-In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page or its console, and requests that failed, such as `POST https://example.com/api/save answered 500`. What follows `?` in an address is left out.
+In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page or its console, downloads, a page that asks for a file, and requests that failed, such as `POST https://example.com/api/save answered 500`. What follows `?` in an address is left out.
+
+A tap in a browser waits for a disabled button and fails if it stays disabled. A `tree` shows what is `checked`, `selected`, `expanded` or `disabled`.
 
 A tap picks the whole label before part of one, then what nothing covers, then the smallest. If the screen shows the same label twice, add `exact: true`: the tap then needs one clear match with the same capital letters, and otherwise fails with the position of each match.
 
@@ -221,6 +223,7 @@ jobs:
 | `... not found after 4 swipes, at the end` | Fix the text, or set `direction: down` to look above |
 | `... matches 2 elements` | Add an `id`, or tap by `x` and `y` |
 | `... is outside the screen` | Take `x` and `y` from `tree`. Saved phone screenshots can have 2 or 3 pixels per position |
+| `... is disabled` | Do first what the app needs, such as filling in a field, or raise the step's `timeout` |
 | `... is covered by ...` | Close what covers it, or wait for it with `waitFor` first |
 | `... is not a free standard GitHub machine` | Pick one of the listed machines |
 | `chromium is not installed` | Run `npx -y github:delfrinandopranata/open-simulator#v1 setup chromium` |
