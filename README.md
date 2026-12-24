@@ -32,7 +32,7 @@ Open `open-simulator-out/index.html` to see the result. Skip the first command i
 | Android emulator | ✅ if it has `/dev/kvm` | ✅ |
 | iOS simulator | ❌ Apple ships it for macOS only | ✅ |
 
-GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository, with no account or server of ours in between. In a private repository GitHub charges, so open-simulator stops unless you allow it.
+GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository. In a private repository GitHub charges, so open-simulator stops unless you allow it.
 
 ## Connect your agent
 
@@ -92,7 +92,7 @@ Then ask your agent something like:
 
 > Start a browser simulator as an iPhone 15, open http://localhost:3000, sign up with a test address, and show me every screen that looks wrong.
 
-iPhone names use WebKit, so run `setup webkit` once first. Real iOS and Android need the steps [below](#turn-on-ios-and-android-in-the-cloud).
+iPhone names use WebKit, so run `npx -y github:delfrinandopranata/open-simulator#v1 setup webkit` once first. Real iOS and Android need the steps [below](#turn-on-ios-and-android-in-the-cloud).
 
 The agent gets four tools:
 
