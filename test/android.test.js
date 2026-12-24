@@ -3,12 +3,13 @@ import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { parseDevices } from '../src/drivers/android.js';
+import { parseCrashes, parseDevices } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
 
 const savedPath = process.env.PATH;
 const savedHome = [process.env.ANDROID_HOME, process.env.ANDROID_SDK_ROOT];
 let dir;
+let running;
 
 /** Put a stand-in `adb` on PATH. Its devices live in state.json, and it logs each call. */
 beforeEach(async () => {
@@ -36,6 +37,20 @@ if (args[0] === '-s') {
     if (state.failOn === m[1] && m[2] === '0') { console.error('device went away'); process.exit(1); }
     device.settings[m[1]] = m[2].replace(/'/g, '');
   } else if ((m = command.match(/^settings delete global (\\S+)/))) delete device.settings[m[1]];
+  else if ((m = command.match(/^settings get system (\\S+)/))) console.log(device.settings[m[1]] ?? 'null');
+  else if ((m = command.match(/^settings put system (\\S+) (.*)/))) device.settings[m[1]] = m[2].replace(/'/g, '');
+  else if ((m = command.match(/^settings delete system (\\S+)/))) delete device.settings[m[1]];
+  else if (command.startsWith('logcat -b crash')) console.log(state.crashes ?? '');
+  else if (command.startsWith('logcat')) console.log('--------- beginning of main\\nI/App     : ' + command);
+  else if (command.startsWith('pidof')) console.log(state.pid ?? '');
+  else if (command.startsWith('pm clear')) console.log(state.clear ?? 'Success');
+  else if (command.startsWith('pm list')) console.log((state.apps ?? []).map((a) => 'package:' + a).join('\\n'));
+  else if (args[2] === 'install') state.apps = [...(state.apps ?? []), 'com.example'];
+  else if (command.startsWith('am start')) {
+    if (state.unresolved) console.log('Error: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW }'), (process.exitCode = 1);
+    else console.log('Status: ok\\nActivity: com.example/.Main');
+    if (state.crashOnStart) state.crashes = state.crashOnStart;
+  }
   else if (command.includes('resolve-activity')) console.log('priority=0\\ncom.example/.Main');
   else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
@@ -48,7 +63,9 @@ if (args[0] === '-s') {
   await chmod(join(dir, 'adb'), 0o755);
   process.env.PATH = `${dir}:${savedPath}`;
 });
-afterEach(() => {
+afterEach(async () => {
+  await running?.stop();
+  running = undefined;
   process.env.PATH = savedPath;
   for (const [i, name] of ['ANDROID_HOME', 'ANDROID_SDK_ROOT'].entries()) if (savedHome[i]) process.env[name] = savedHome[i];
 });
@@ -137,4 +154,91 @@ test('swipes stay on a screen that is turned sideways', async () => {
   await setState({ devices: phones() });
   assert.deepEqual(await driver.screenSize(), { width: 1080, height: 2400 }, 'without that answer, the upright size is used');
   await driver.stop();
+});
+
+const JAVA_CRASH = `--------- beginning of crash
+12-24 21:08:38.123  1234  1256 E AndroidRuntime: FATAL EXCEPTION: main
+12-24 21:08:38.123  1234  1256 E AndroidRuntime: Process: com.example, PID: 1234
+12-24 21:08:38.123  1234  1256 E AndroidRuntime: java.lang.RuntimeException: Unable to start activity
+12-24 21:08:38.123  1234  1256 E AndroidRuntime: \tat android.app.ActivityThread.performLaunchActivity(ActivityThread.java:4048)
+${Array.from({ length: 20 }, (_, i) => `12-24 21:08:38.123  1234  1256 E AndroidRuntime: \tat android.os.Frame.f${i}(Frame.java:${i})`).join('\n')}
+12-24 21:08:38.123  1234  1256 E AndroidRuntime: Caused by: java.lang.IllegalStateException: no cart
+12-24 21:08:38.123  1234  1256 E AndroidRuntime: \tat com.example.Main.onCreate(Main.java:12)`;
+const NATIVE_CRASH = `12-24 21:09:00.000  1300  1300 F DEBUG   : *** *** *** *** *** ***
+12-24 21:09:00.000  1300  1300 F DEBUG   : Build fingerprint: 'google/sdk'
+12-24 21:09:00.000  1300  1300 F DEBUG   : pid: 1290, tid: 1290, name: example  >>> com.example:game <<<
+12-24 21:09:00.000  1300  1300 F DEBUG   : signal 11 (SIGSEGV), code 1 (SEGV_MAPERR), fault addr 0x0
+12-24 21:09:00.000  1300  1300 F DEBUG   :       #00 pc 0001  /data/app/lib/libgame.so (draw+4)`;
+
+const onEmulator = async (state = {}) => {
+  await setState({ devices: phones(), ...state });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  running = driver;
+  return driver;
+};
+const change = async (state) => setState({ ...JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')), ...state });
+const sent = async (text) => (await calls()).some((args) => args.join(' ').includes(text));
+
+test('a crash log gives the app, the error and its last cause', () => {
+  const [java, native, ...rest] = parseCrashes(`${JAVA_CRASH}\n${NATIVE_CRASH}\n`);
+  assert.equal(rest.length, 0);
+  assert.deepEqual([java.app, java.pid, native.app, native.pid], ['com.example', '1234', 'com.example:game', '1290']);
+  assert.match(java.text, /^java\.lang\.RuntimeException: Unable/);
+  assert.match(java.text, /\.\.\.\nCaused by: java\.lang\.IllegalStateException: no cart\nat com\.example\.Main\.onCreate\(Main\.java:12\)$/);
+  assert.doesNotMatch(java.text, /f19/);
+  assert.match(native.text, /^signal 11 .*\n#00 pc 0001 .*libgame/);
+  assert.deepEqual(parseCrashes(''), []);
+});
+
+test('only new crashes of apps that the flow opened count, and each once', async () => {
+  const driver = await onEmulator({ front: 'com.example/.Main', crashes: JAVA_CRASH });
+  await driver.launch('com.example');
+  assert.equal(await driver.takeCrash(), undefined, 'a crash from before the start is old');
+  await change({ crashes: `${JAVA_CRASH}\n${NATIVE_CRASH.replaceAll('com.example:game', 'com.other')}` });
+  assert.equal(await driver.takeCrash(), undefined, 'another app');
+  await change({ crashes: `${JAVA_CRASH}\n${NATIVE_CRASH}` });
+  assert.equal((await driver.takeCrash()).app, 'com.example:game');
+  assert.equal(await driver.takeCrash(), undefined);
+});
+
+test('an app that crashes while it starts is not started again and again', async () => {
+  const driver = await onEmulator({ front: 'com.launcher/.Home', crashOnStart: JAVA_CRASH });
+  await assert.rejects(driver.launch('com.example'), /did not come to the front/);
+  assert.equal((await calls()).filter((args) => args[3]?.startsWith('am start')).length, 1);
+  assert.equal((await driver.takeCrash()).app, 'com.example');
+});
+
+test('logs come from the app, also after it closed', async () => {
+  const driver = await onEmulator({ front: 'com.example/.Main', pid: '77 78' });
+  await assert.rejects(driver.logs(), /has not opened an app/);
+  await driver.launch('com.example');
+  await change({ pid: '' });
+  assert.match(await driver.logs(), /^I\/App +: logcat .*--pid=77 /);
+  await assert.rejects(driver.logs('com.other'), /com\.other is not running/);
+});
+
+test('an app can keep its permission prompts, start clean and open its own links', async () => {
+  const driver = await onEmulator({ front: 'com.example/.Main' });
+  assert.equal(await driver.install('a.apk', { grant: false }), 'com.example');
+  assert.ok(!(await sent(' -g ')));
+  await driver.install('a.apk');
+  assert.ok(await sent('install -r -t -g a.apk'));
+  await driver.launch('com.example', { fresh: true });
+  assert.ok(await sent("pm clear 'com.example'"));
+  await driver.open('https://example.com/a', { app: 'com.example' });
+  assert.ok(await sent("-d 'https://example.com/a' -p 'com.example'"));
+  await change({ unresolved: true, clear: 'Failed' });
+  await assert.rejects(driver.open('nope://a'), /no app here opens this link/);
+  await assert.rejects(driver.launch('com.example', { fresh: true }), /could not clear the data of com\.example: Failed/);
+});
+
+test('turning a borrowed device puts its rotation back', async () => {
+  const mine = { accelerometer_rotation: '1' };
+  await setState({ devices: [{ serial: 'emulator-5580', state: 'device', emulator: true, settings: { ...mine } }], displays: 'cur=2400x1080' });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  assert.equal(await driver.rotate('landscape'), true);
+  const { accelerometer_rotation, user_rotation } = await settings('emulator-5580');
+  assert.deepEqual([accelerometer_rotation, user_rotation], ['0', '1']);
+  await driver.stop();
+  assert.deepEqual(await settings('emulator-5580'), mine);
 });

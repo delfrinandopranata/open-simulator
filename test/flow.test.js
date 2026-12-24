@@ -23,6 +23,9 @@ test('mistakes are refused before anything starts', () => {
     ['- select: Indonesia', /select needs text or id/],
     ['- select: {id: country}', /select needs option/],
     ['- clear: name', /takes no value/],
+    ['- rotate: sideways', /portrait or landscape/],
+    ['- launch: {app: a, fresh: 1}', /true or false/],
+    ['- open: {url: "a://b", app: 5}', /name of an app/],
     ['- dialog: maybe', /accept or dismiss/],
     ['- dialog', /accept or dismiss/],
     ['{steps: [back], extra: 1}', /no field "extra"/],
@@ -49,6 +52,10 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: 'a.apk' }]).steps }), /step 1: install works on/);
   assert.throws(check({ target: 'ios', steps: parseFlow([{ dialog: 'accept' }]).steps }), /browsers only/);
   assert.throws(check({ target: 'ios', steps: parseFlow(['back', { key: 'home' }]).steps }), /step 2: unknown key/);
+  assert.throws(check({ target: 'ios', steps: parseFlow(['logs']).steps }), /logs works on android only/);
+  assert.throws(check({ target: 'browser', steps: parseFlow([{ open: { url: 'a', app: 'b' } }]).steps }), /app in open works on android only/);
+  check({ target: 'ios', steps: parseFlow([{ open: 'a://b' }, { launch: 'a' }]).steps })();
+  check({ target: 'android', steps: parseFlow(['logs', { rotate: 'landscape' }, { launch: { app: 'a', fresh: true } }]).steps })();
   assert.throws(check({ target: 'android', steps: parseFlow([{ type: 'é' }]).steps }), /plain ASCII/);
 });
 

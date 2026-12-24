@@ -150,21 +150,23 @@ steps:
 
 | Step | Example |
 |---|---|
-| `install` | `install: build/app.apk` (also `.app` or a zipped `.app`) |
-| `launch` | `launch: com.example.myapp` |
-| `open` | `open: https://example.com` (browsers also take a file: `open: dist/index.html`) |
+| `install` | `install: build/app.apk` (also `.app` or a zipped `.app`), `install: { path: build/app.apk, grant: false }` (Android: the app has to ask for its permissions) |
+| `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (Android: forget its data and permissions first) |
+| `open` | `open: https://example.com` (browsers also take a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
 | `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
+| `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |
 | `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }` (swipes until it shows or the end) |
 | `back`, `home` | `back` |
 | `wait` | `wait: 500` (milliseconds) |
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
 | `dialog` | `dialog: accept` (browsers only: how to answer `alert`, `confirm` and `prompt` from here on; default `dismiss`) |
 | `screenshot`, `tree` | `screenshot: home` |
+| `logs` | `logs`, `logs: com.example.myapp` (Android: the last 100 lines that the app logged) |
 
 Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds.
 
@@ -180,13 +182,31 @@ Check a flow without starting anything:
 npx -y github:delfrinandopranata/open-simulator#v1 validate flow.yaml
 ```
 
+## Test your own Android app
+
+```yaml
+target: android
+steps:
+  - install: { path: app/build/outputs/apk/debug/app-debug.apk, grant: false }
+  - launch: com.example.myapp
+  - tap: Take a photo
+  - tap: While using the app
+  - open: myapp://cart/7
+  - waitFor: Your cart
+  - rotate: landscape
+  - assertVisible: Your cart
+  - logs
+```
+
+If the app crashes, the step fails with the exception and the lines where it happened, even if the tap itself worked. `install` prints the name of a new app, for the `launch` step. By default it grants every permission, so no prompt gets in the way; `grant: false` shows them. `open` with an `app` tests an `https` link before Android has verified your domain.
+
 ## Keep passwords out of reports
 
 - What a flow types shows as `•••` in reports, logs, job summaries and MCP results. Add `reveal: true` to a step to show it. Screenshots still show whatever your app displays.
 - For a password, use `type: { secret: login_password }`. It types the environment variable `OPEN_SIMULATOR_SECRET_LOGIN_PASSWORD`, so the value is never in the flow. Only variables with that prefix can be typed.
 - After a secret is typed, screenshots and screen text are left out until the simulator stops, because the app might show it. If your app hides it, add `reveal: true` to that step to keep them.
 - In the cloud, add the variable to the `run` job of `.github/workflows/open-simulator.yml` from a repository secret. The file has a comment that shows how.
-- **Everything else in a public repository is public.** Anyone can read the steps in the run's log, the report with its screenshots and page errors, and the request that `--push` commits, which stays in the history of your branch. Literal text in a `type` step is part of the steps.
+- **Everything else in a public repository is public.** Anyone can read the steps in the run's log, the report with its screenshots, page errors, crashes and app logs, and the request that `--push` commits, which stays in the history of your branch. Literal text in a `type` step is part of the steps.
 
 ## Exit codes
 
@@ -225,6 +245,8 @@ jobs:
 | `... not found after 4 swipes, at the end` | Fix the text, or set `direction: down` to look above |
 | `... matches 2 elements` | Add an `id`, or tap by `x` and `y` |
 | `... is outside the screen` | Take `x` and `y` from `tree`. Saved phone screenshots can have 2 or 3 pixels per position |
+| `... crashed:` and an exception | Fix the first line that names your own code. Add a `logs` step before the one that fails to see more |
+| `no app here opens this link` | Check the link and the app's intent filter, or name the app with `open: { url, app }` |
 | `... is disabled` | Do first what the app needs, such as filling in a field, or raise the step's `timeout` |
 | `... is covered by ...` | Close what covers it, or wait for it with `waitFor` first |
 | `... is not a free standard GitHub machine` | Pick one of the listed machines |
