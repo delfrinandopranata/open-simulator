@@ -6,11 +6,11 @@ import { test } from 'node:test';
 import { IosDriver, parseAxe, typedLength } from '../src/drivers/ios.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes, { opening = 0 } = {}) {
+async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0 } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -25,9 +25,13 @@ if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application'
 else if (fs.existsSync(record)) failure = blocked;
 else {
   state.calls.push(args.slice(0, args.indexOf('--udid')).join(' '));
+  if (state.lostKeys > 0 && args[0].startsWith('key')) state.lostKeys--;
+  else if (args[0] === 'key-combo') state.selected = true;
+  else if (args.slice(0, 2).join(' ') === 'key 42') (state.field = state.selected ? '' : (state.field ?? '').slice(0, -1)), (state.selected = false);
   if (args[0] === 'type') {
     const text = fs.readFileSync(0, 'utf8');
-    const { error, keeps } = state.outcomes.shift();
+    const { error, keeps, elsewhere } = state.outcomes.shift();
+    if (elsewhere) state.page = 'Terminal';
     state.field = (state.field ?? '') + text.slice(0, keeps);
     failure = error;
   }
@@ -88,6 +92,16 @@ test('a field is emptied by selecting everything first', async (t) => {
   assert.deepEqual(await calls(), ['key-combo --modifiers 227 --key 4', 'key 42']);
 });
 
+test('emptying a field is repeated when axe loses a key, and says so when nothing helps', async (t) => {
+  for (const lostKeys of [1, 2]) {
+    const { driver, field } = await withAxe(t, [], { field: 'Wrong', lostKeys });
+    assert.equal(await driver.clear(), true);
+    assert.equal(await field(), '');
+  }
+  const { driver } = await withAxe(t, [], { field: 'Wrong', lostKeys: 99 });
+  assert.equal(await driver.clear(), false);
+});
+
 test('a long press holds the finger down', async (t) => {
   const { driver, calls } = await withAxe(t, []);
   await driver.longPress(5, 6);
@@ -106,7 +120,10 @@ test('typing goes on when a part got lost although axe reports success', async (
   assert.equal(await field(), 'Battery');
   const lossy = await withAxe(t, Array(5).fill({ keeps: 1 }));
   await assert.rejects(lossy.driver.type('synthetic'), /^Error: only 5 of 9 characters arrived/);
-  const elsewhere = await withAxe(t, [{ keeps: 0 }]);
+  const nothing = await withAxe(t, [{ keeps: 0 }, { keeps: 99 }]);
+  await nothing.driver.type('Battery');
+  assert.equal(await nothing.field(), 'Battery');
+  const elsewhere = await withAxe(t, [{ keeps: 0, elsewhere: true }]);
   await elsewhere.driver.type('synthetic');
   assert.equal((await elsewhere.calls()).length, 1, 'something else than a field can take the text');
 });

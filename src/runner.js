@@ -149,8 +149,7 @@ export async function runStep(driver, step, { signal } = {}) {
       return {};
     }
     case 'clear':
-      await driver.clear();
-      return {};
+      return (await driver.clear()) === false ? { text: 'no field was emptied' } : {};
     case 'select': {
       const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal });
       const { x, y } = center(found);

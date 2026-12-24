@@ -191,7 +191,7 @@ export class IosDriver {
   }
 
   async type(text) {
-    const before = await this.#fields();
+    const before = await this.#look();
     let rest = text;
     for (let attempt = 1; ; attempt++) {
       let failure;
@@ -202,49 +202,80 @@ export class IosDriver {
         failure = err;
       }
       // A busy Mac can let through a part of the text only, also when axe reports success. The field tells how much.
-      const typed = await this.#typed(before, text, failure);
+      const { typed, screen } = await this.#typed(before, text, failure);
       if (typed === text.length) return;
       if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
-      if (!failure && !typed) return; // the text can have gone to something that is not a text field
+      // Text that changed something else than a field went there, and must not go there twice.
+      if (!failure && (typed === undefined || (!typed && screen !== before.screen))) return;
       if (attempt === 5) throw failure ?? new Error(`only ${typed} of ${text.length} characters arrived in the text field`);
       rest = text.slice(typed);
     }
   }
 
-  /** How much of `text` is in a field once nothing more arrives. Undefined when that is not clear. */
+  /** How much of `text` is in a field once nothing more arrives, and the screen then. Undefined when that is not clear. */
   async #typed(before, text, failure) {
     let typed = null;
     let changed = Date.now();
     for (;;) {
-      const now = typedLength(before, await this.#fields(), text);
-      if (now === text.length || (now === undefined && !failure)) return now;
+      const { values, screen } = await this.#look();
+      const now = typedLength(before.values, values, text);
+      if (now === text.length || (now === undefined && !failure)) return { typed: now, screen };
       if (now !== typed) changed = Date.now();
-      else if (Date.now() - changed > this.typingQuiet) return now;
+      else if (Date.now() - changed > this.typingQuiet) return { typed: now, screen };
       typed = now;
       await sleep(500);
     }
   }
 
-  /** What is in each text field now. */
-  async #fields() {
-    const values = [];
+  /** The screen, what is in each text field, and whether any of them holds more than its own name. */
+  async #look() {
+    const tree = await this.#describe();
+    const fields = [];
     const visit = (node) => {
-      if (isField(node)) values.push(String(node.AXValue ?? ''));
+      if (isField(node)) fields.push(node);
       (node.children ?? []).forEach(visit);
     };
-    [await this.#describe()].flat().forEach(visit);
-    return values;
+    [tree].flat().forEach(visit);
+    return {
+      screen: JSON.stringify(parseAxe(tree)),
+      values: fields.map((f) => String(f.AXValue ?? '')),
+      filled: fields.some((f) => f.AXValue && f.AXValue !== f.AXLabel),
+    };
   }
 
+  /** Empty the field. Returns false when nothing changed on screen although a field holds text. */
   async clear() {
+    const before = await this.#look();
     for (let attempt = 1; ; attempt++) {
+      let failure;
       try {
         // Command+A, then Delete. Doing both twice does no harm.
         await this.axe(['key-combo', '--modifiers', '227', '--key', '4']);
-        return void (await this.key('delete'));
+        await this.key('delete');
       } catch (err) {
-        if (!CUT_SHORT.test(err.message) || attempt === 3) throw err;
+        if (!CUT_SHORT.test(err.message)) throw err;
+        failure = err;
       }
+      if (!failure && !before.filled) return true;
+      // A busy Mac can lose either key, also when axe reports success.
+      const cleared = await this.#cleared(before);
+      if (cleared) return true;
+      if (attempt === 3) {
+        if (failure) throw failure;
+        return false;
+      }
+    }
+  }
+
+  /** Whether a field lost its text, once there was time for it. Without Command+A, Delete takes the last letter only. */
+  async #cleared(before) {
+    const started = Date.now();
+    for (;;) {
+      const { values } = await this.#look();
+      if (values.length !== before.values.length) return true;
+      if (values.some((value, i) => value !== before.values[i] && !(value && before.values[i].startsWith(value)))) return true;
+      if (Date.now() - started > this.typingQuiet) return false;
+      await sleep(500);
     }
   }
 
