@@ -1,0 +1,89 @@
+name: Verify
+
+# The tests that every pull request, unattended repair and release shares. Read-only, on free standard machines.
+on:
+  workflow_call:
+    inputs:
+      ref: { description: Commit to test, type: string, required: true }
+      version: { description: Test the release commit of this version, type: string, default: '' }
+      package: { description: Artifact that holds the built package, type: string, default: '' }
+      level: { description: 'stable for every target, quick without the simulators', type: string, default: stable }
+
+permissions:
+  contents: read
+
+jobs:
+  unit:
+    name: unit (Node ${{ matrix.node }})
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ['20', lts/*]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: '${{ matrix.node }}' }
+      - name: Use the version of the release
+        if: inputs.version
+        env: { VERSION: '${{ inputs.version }}' }
+        run: npm run release -- bump --version "$VERSION"
+      - run: npm ci
+      - run: node bin/open-simulator.js setup chromium
+      - run: npm test
+
+  consumer:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: lts/* }
+      - if: inputs.package
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: '${{ inputs.package }}', path: package }
+      - name: Install the package as a new user and use it
+        env:
+          VERSION: ${{ inputs.version }}
+          PACKAGE: ${{ inputs.package }}
+        run: |
+          if [ -n "$PACKAGE" ]; then
+            (cd package && sha256sum --check --strict SHA256SUMS)
+            node automation/consumer.mjs "package/open-simulator-$VERSION.tgz" --version "$VERSION"
+          else
+            node automation/consumer.mjs
+          fi
+
+  simulator:
+    name: ${{ matrix.name }}
+    if: inputs.level == 'stable' && github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: android, target: android, flow: examples/android-settings.yaml }
+          - { name: iphone-safari-engine, target: browser, flow: examples/browser.yaml, device: iPhone 17 }
+          - { name: chrome, target: browser, flow: examples/browser.yaml }
+          - { name: firefox, target: browser, flow: examples/browser.yaml, engine: firefox }
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: '${{ inputs.ref }}', persist-credentials: false }
+      - name: Use the version of the release
+        if: inputs.version
+        env: { VERSION: '${{ inputs.version }}' }
+        run: npm run release -- bump --version "$VERSION"
+      - uses: ./
+        with:
+          target: ${{ matrix.target }}
+          flow: ${{ matrix.flow }}
+          device: ${{ matrix.device }}
+          engine: ${{ matrix.engine }}
+          artifact: open-simulator-${{ matrix.name }}
+          retention-days: 3

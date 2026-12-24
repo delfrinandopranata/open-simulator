@@ -1,0 +1,109 @@
+# Maintenance and releases
+
+This repository tests, repairs and releases itself on GitHub's free machines. No model, subscription, token or open session is needed. This page is for the owner and for whoever, person or agent, picks up the work next.
+
+## What runs
+
+| Workflow | When | What it does | Can write |
+|---|---|---|---|
+| [CI](../.github/workflows/ci.yml) | Pull requests | All stable tests, on the pull request merged into `main` | Nothing |
+| [Release](../.github/workflows/release.yml) | Every push to `main` | Tests what landed, and publishes it when something users get has changed | Tags and releases, in two small jobs |
+| [Maintenance](../.github/workflows/maintain.yml) | Daily 02:17 UTC (09:17 Jakarta) | Tests everything, looks closer at one area, repairs what a rule can repair, finishes releases | One repair branch and pull request, issues |
+| [iOS (experimental)](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
+| [Verify](../.github/workflows/verify.yml) | Called by the first three | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
+
+GitHub often starts scheduled runs late. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
+
+A quiet day is a success: the summary of the run shows what was tested, how much of the day's area the tests reach, and what comes next. It makes no commit, pull request or release.
+
+## Commands
+
+```bash
+npm ci
+npm run maintain -- --dry-run          # one cycle on this machine; changes nothing
+npm run maintain -- --dry-run --full   # with the weekly checks
+npm run release -- plan                # what would be released, and why
+npm run release -- status              # is anything unfinished?
+npm run watchdog -- --dry-run          # has a daily cycle been missed?
+npm run generate                       # update the files that follow from others
+```
+
+`plan` and `status` read GitHub, so they need `gh` signed in or a `GITHUB_TOKEN`. On GitHub, both workflows have a **Run workflow** button with a dry-run choice.
+
+## Pause and resume
+
+Set `"paused": true` in [.github/automation.json](../.github/automation.json) on `main`, with a reason if you like. Set it to `false` to resume. Every writer, the schedule and the watchdog read this file, and read it again right before each change. If it cannot be read, they count as paused. Tests of pull requests keep running, because they write nothing.
+
+## What may merge by itself
+
+Only a repair that a rule in [automation/repairs.mjs](../automation/repairs.mjs) made:
+
+| Rule | Repairs |
+|---|---|
+| `generated-files` | The consumer template, version references in the README, and the list of earlier templates |
+| `dependency-patch` | One direct dependency to its newest patch, public for at least 3 days, with no new packages, scripts, sources or licenses |
+| `popup-close` | The browser driver that lost its page when a popup closed, as v1.0.0 had it |
+
+Each rule recognizes one exact problem and refuses code it does not know. Before a merge, a job that never ran the repair makes the same change again from `main` and compares the commits. It then checks who opened the pull request, that neither side moved, that every stable test passed on that commit, and that no reviewer asked for changes. GitHub's own branch rules still apply on top.
+
+These always need a reviewed pull request: `.github/`, `automation/`, `action.yml`, this page, the cloud, GitHub, evidence, privacy and runner-list code, the Android driver, more than 8 files, and more than 250 lines. The lists are in [automation/config.mjs](../automation/config.mjs).
+
+A finding gets two attempts, then rests for 7 days or until it changes. Problems without a rule become one issue each, with the command that repeats them. The issue closes itself when the problem is gone.
+
+**The rules do not think.** A new kind of bug is found and written down here, but a person or a coding agent has to fix it.
+
+## Releases
+
+The version follows what changed for users since the last release: a breaking mark (`feat!:` or `BREAKING CHANGE:`) is a major, `feat:` a minor, anything else that ships a patch. Changes to documentation, tests, workflows and scripts release nothing. `Migration: ...` lines in a commit message appear in the release notes.
+
+1. **Plan** the version and build the package once.
+2. **Verify** that exact package on every stable target.
+3. **Publish**: draft, files with checksums, the tag `vX.Y.Z`, then the release. The tag points to a commit on top of the source that only sets the version, so `main` is never changed. `release.json` records both commits.
+4. **Smoke**: install the public release and use the public action.
+5. **Promote**: move `v1` to it. Only forward, and never across a major version.
+
+`main` keeps `"version": "1.0.0"` in `package.json`; the real version is in the tag.
+
+## When something goes wrong
+
+| Problem | What to do |
+|---|---|
+| A release stopped halfway | Nothing: the next push or daily cycle finishes it. Sooner: run the Release workflow with dry run off |
+| The published version does not install | `v1` still points to the version before. Run `npm run release -- fix-forward vX.Y.Z`, test, and open a pull request with the branch it makes. The merge releases the next patch. Never move or delete a published version |
+| `vX.Y.Z already exists with other content` | Somebody made that tag by hand. Look at it; the automation will not touch it |
+| `somebody else started a draft` | Publish or delete that draft |
+| `v1 points to ..., which is not a release` | Somebody moved it. Point it back to a release |
+| `not permitted to create or approve pull requests` | See the one-time settings below |
+| `GitHub did not allow the merge` | A branch rule wants a review. Review the pull request yourself |
+| `main moved after it was tested` | Nothing: the next cycle starts again from the new `main` |
+
+## One-time settings
+
+- **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests.** Without it, tests and releases work, but unattended repairs stop at a pushed branch.
+- Nothing else. No secrets, no apps, no paid features.
+
+## If the schedule stops
+
+GitHub turns off schedules in public repositories after 60 days without activity, and it can skip runs. A schedule cannot report that it is not running, so something outside GitHub has to look. [automation/watchdog.mjs](../automation/watchdog.mjs) needs only Node.js 20 and one file. It starts one cycle if none finished for 36 hours, and turns the schedule back on only if GitHub turned it off for inactivity. A schedule that a person turned off stays off.
+
+**It is not connected to anything yet.** To run it daily on a computer that is usually on, add this line with `crontab -e`:
+
+```
+0 14 * * * cd /path/to/open-simulator && GITHUB_TOKEN="$(gh auth token)" node automation/watchdog.mjs
+```
+
+The token needs Actions write access to this repository only.
+
+## Cost
+
+Everything runs on [standard GitHub-hosted machines, which are free for public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). Jobs do not start in a private copy or a fork, the machine names are a fixed list that a test enforces, and no workflow here may pass `allow-paid`. If the repository becomes private, everything stops. GitHub's [terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) ask that the work belongs to this repository, and it does.
+
+## The next session
+
+1. Check for a pause, then run `npm run release -- status`, and look at the open issues, open pull requests and the last Maintenance run.
+2. Finish what is unfinished before starting something new.
+3. Run `npm run maintain -- --dry-run`. Test and review even if `main` has not changed.
+4. Pick the most important problem: lost data, privacy, wrong results and broken installs come first. Show it with a failing test, fix the cause, and open a pull request.
+5. If all is well, take the area with the least tested lines from the last summary, or compare what the README promises with what happens.
+6. When the same kind of repair comes back, turn it into a rule with a test.
+7. Do not commit, open a pull request or release just to show activity.
