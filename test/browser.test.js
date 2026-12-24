@@ -45,6 +45,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
       const flow = parseFlow([...steps(), { screenshot: '../../evil' }, { swipe: 'up' }, { assertNotVisible: 'Greet' }]);
       const report = await runFlow(driver, flow, { outDir });
       assert.deepEqual(report.steps.filter((s) => !s.ok), []);
+      const { width, scale } = report.screen;
+      assert.equal((await readFile(join(outDir, 'final.png'))).readUInt32BE(16), Math.round(width * scale), 'the report keeps the sharp picture');
       const shot = await readFile(join(outDir, report.steps.find((s) => s.screenshot).screenshot));
       assert.equal(shot.subarray(1, 4).toString(), 'PNG');
       assert.ok(existsSync(join(outDir, 'index.html')));
@@ -75,7 +77,7 @@ test('an agent can drive a simulator over MCP', async () => {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], env: process.env }));
   try {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['simulator_cloud_run', 'simulator_do', 'simulator_start', 'simulator_stop']);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['simulator_cloud_result', 'simulator_cloud_run', 'simulator_do', 'simulator_start', 'simulator_stop']);
     const early = await client.callTool({ name: 'simulator_do', arguments: { steps: ['tree'] } });
     assert.ok(early.isError);
     await client.callTool({ name: 'simulator_start', arguments: { target: 'browser' } });

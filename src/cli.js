@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { appendFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { parseArgs } from 'node:util';
-import { runInCloud } from './cloud.js';
+import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
 import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
@@ -11,12 +11,13 @@ import { checkSecrets } from './redact.js';
 import { timeSpent } from './report.js';
 import { reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
-import { VERSION } from './version.js';
+import { COMMAND, VERSION } from './version.js';
 
 const HELP = `open-simulator: free iOS, Android and browser simulators for coding agents
 
   open-simulator run <flow>       Run a flow on this machine
   open-simulator cloud <flow>     Run a flow on a free GitHub machine in your public repository
+  open-simulator result <id>      Get the result of a cloud run that you did not wait for
   open-simulator validate <flow>  Check a flow without starting anything
   open-simulator init             Add the cloud workflow to this repository
   open-simulator mcp              Start the MCP server for an agent
@@ -37,16 +38,17 @@ const HELP = `open-simulator: free iOS, Android and browser simulators for codin
   --ref <branch>                cloud: default is the default branch
   --runner <label>              cloud: a free GitHub machine, such as macos-latest for an Apple silicon Mac
   --push                        cloud: start by pushing a commit to your branch, if you may not start workflows
+  --no-wait                     cloud: only start the run and print its id. result: look once, do not wait
   --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
   --upgrade                     init: replace a workflow that an earlier version made and you did not change
-  --json                        run, cloud, validate, doctor: print one JSON result
+  --json                        run, cloud, result, validate, doctor: print one JSON result
   --version                     Print the version
 
 Exit codes: 0 passed, 1 the flow failed, 2 the request is wrong, 3 this machine cannot run it,
-4 GitHub or its report failed, 130 cancelled.`;
+4 GitHub or its report failed, 5 the cloud run has not finished, 130 cancelled.`;
 
 const TEXT = ['target', 'device', 'engine', 'api', 'serial', 'app', 'out', 'repo', 'ref', 'runner'];
-const FLAGS = ['allow-paid', 'allow-physical', 'push', 'json', 'upgrade', 'version'];
+const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'upgrade', 'version'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
   ...Object.fromEntries(FLAGS.map((name) => [name, { type: 'boolean' }])),
@@ -66,7 +68,7 @@ const say = (entry) =>
 /** Aborts when the user presses Ctrl-C or the machine asks us to stop, so that everything started is cleaned up. */
 async function cancellable(work) {
   const controller = new AbortController();
-  const cancel = () => controller.abort();
+  const cancel = (name) => controller.abort(name);
   const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
   for (const s of signals) process.on(s, cancel);
   try {
@@ -95,6 +97,11 @@ export async function main(argv) {
     const exitCode = err.exitCode ?? EXIT.failed;
     if (wantsJson) console.log(JSON.stringify({ ok: false, version: VERSION, error: { code: err.code ?? 'error', message: err.message }, exitCode }));
     else console.error(`open-simulator: ${err.message}`);
+    // GitHub keeps this with the job, where a cloud run finds the reason when there is no report.
+    if (process.env.OPEN_SIMULATOR_ANNOTATE) {
+      const text = err.message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+      console.error(`::error title=open-simulator::${text}`);
+    }
     return exitCode;
   }
 }
@@ -140,6 +147,24 @@ async function command(argv) {
     return report.ok ? EXIT.ok : report.state === 'cancelled' ? EXIT.cancelled : EXIT.failed;
   };
 
+  const collect = async ({ warnings, ...run }) => {
+    let result;
+    try {
+      result = await collectCloudRun({ ...run, outDir, onStatus: log });
+    } catch (err) {
+      if (stoppedWaiting(run.signal)) log(`The run goes on. Get its result with: ${COMMAND} result ${run.id}`);
+      throw err;
+    }
+    if (result.pending) {
+      log(`Not finished: ${result.progress}${result.url ? `. ${result.url}` : ''}`);
+      print({ ok: null, state: 'pending', version: VERSION, id: result.id, repo: result.repo, url: result.url, progress: result.progress });
+      return EXIT.pending;
+    }
+    result.steps.forEach((entry) => log(say(entry)));
+    if (result.run.sha) log(`Tested ${result.run.branch} at ${result.run.sha.slice(0, 7)}`);
+    return finish(warnings?.length ? { ...result, warnings } : result, ` on ${result.device}`);
+  };
+
   switch (name) {
     case 'validate': {
       const { flow, chosen } = await request();
@@ -178,21 +203,28 @@ async function command(argv) {
     }
     case 'cloud': {
       const { source, chosen } = await request();
-      const report = await cancellable((signal) =>
-        runInCloud({
+      return cancellable(async (signal) => {
+        const run = await startCloudRun({
           ...opt,
           flow: source,
-          outDir,
           target: chosen.target,
           device: chosen.device,
           engine: chosen.engine,
           allowPaid: opt['allow-paid'],
           signal,
           onStatus: log,
-        }),
-      );
-      report.steps.forEach((entry) => log(say(entry)));
-      return finish(report, ` on ${report.device}`);
+        });
+        if (opt['no-wait']) {
+          log(`Get the result with: ${COMMAND} result ${run.id} --repo ${run.repo}`);
+          print({ ok: null, state: 'requested', version: VERSION, ...run });
+          return EXIT.ok;
+        }
+        return collect({ ...run, cancelRun: true, signal });
+      });
+    }
+    case 'result': {
+      if (!arg) throw new UsageError('pass the id that the cloud command printed');
+      return cancellable((signal) => collect({ id: arg, repo: opt.repo, signal, ...(opt['no-wait'] && { waitMs: 0 }) }));
     }
     case 'init': {
       const { file, state } = await init(process.cwd(), { upgrade: opt.upgrade });

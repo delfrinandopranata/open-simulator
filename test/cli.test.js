@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { FREE_RUNNERS } from '../src/targets.js';
+import { fakeGitHub } from './helpers/fake-github.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const bin = join(root, 'bin/open-simulator.js');
@@ -44,6 +45,14 @@ test('a simulator that cannot start leaves a report that says so', { skip: proce
   assert.match(report.startError, /macOS only/);
   assert.match(readFileSync(summary, 'utf8'), /did not start: Apple ships/);
   assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /The simulator did not start/);
+});
+
+test('a missing browser names a command that works without an installation', () => {
+  // Firefox is never taken from the system, so an empty folder means it is missing.
+  const env = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: newDir(), OPEN_SIMULATOR_BROWSER_PATH: '' };
+  const result = cli(['run', '- wait: 1', '--engine', 'firefox', '--out', newDir()], { env });
+  assert.equal(result.status, 3);
+  assert.match(result.stderr, /Run: npx -y github:delfrinandopranata\/open-simulator#v\d+ setup firefox/);
 });
 
 test('init keeps edits, and upgrades only an untouched older workflow', (t) => {
@@ -91,4 +100,28 @@ test('the workflow picks a machine only after the same check as the command line
   assert.equal(plan({ target: 'toaster', flow: '- home' }), null);
   assert.equal(plan({ target: 'browser', flow: '- home', request_id: 'a\nb=c' }), null);
   assert.equal(plan({ target: 'browser', flow: '- home', extra: 'x' }).extra, undefined);
+});
+
+test('cloud --no-wait gives an id, and result says 5 until the run has finished', async (t) => {
+  const dir = await fakeGitHub(t, { neverDone: true, title: 'open-simulator ios' });
+  const started = cli(['cloud', '- home', '--target', 'ios', '--repo', 'me/app', '--no-wait', '--json']);
+  assert.equal(started.status, 0, started.stderr);
+  const { id, state } = JSON.parse(started.stdout);
+  assert.equal(state, 'requested');
+  const out = newDir();
+  const result = (...args) => cli(['result', id, '--repo', 'me/app', '--out', out, '--json', ...args]);
+  const early = result('--no-wait');
+  assert.equal(early.status, 5);
+  assert.equal(JSON.parse(early.stdout).ok, null);
+  writeFileSync(join(dir, 'done'), '');
+  const late = result();
+  assert.equal(late.status, 0, late.stderr);
+  assert.equal(JSON.parse(late.stdout).ok, true);
+  assert.equal(cli(['result']).status, 2);
+});
+
+test('inside the action, an error is also a note on the job', () => {
+  const env = { ...process.env, OPEN_SIMULATOR_ANNOTATE: '1' };
+  assert.match(cli(['validate', '- fly: up'], { env }).stderr, /^::error title=open-simulator::.*fly/m);
+  assert.doesNotMatch(cli(['validate', '- fly: up']).stderr, /::error/);
 });
