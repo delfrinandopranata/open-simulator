@@ -79,7 +79,7 @@ export async function runStep(driver, step, { signal } = {}) {
         await driver.tap(step.x, step.y);
         return { text: `tapped ${step.x},${step.y}` };
       }
-      const { found, matches } = await waitForElement(driver, step, { timeout: step.timeout, signal, toTap: true });
+      const { found, matches } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
       const { x, y } = center(found);
       await driver.tap(x, y);
       const notes = [
@@ -112,10 +112,10 @@ export async function runStep(driver, step, { signal } = {}) {
       return {};
     case 'waitFor':
     case 'assertVisible':
-      await waitForElement(driver, step, { timeout: step.timeout, signal });
+      await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal });
       return {};
     case 'assertNotVisible':
-      await waitForGone(driver, step, { timeout: step.timeout, signal });
+      await waitForGone(driver, step, { timeout: step.timeout ?? driver.patience, signal });
       return {};
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
