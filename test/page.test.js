@@ -37,6 +37,10 @@ const pages = (port) => ({
   '/form': html(`<input id="name" value="Old name"><label for="country">Country</label><select id="country" onchange="out.textContent = 'Chose ' + this.value">
     <option value="">Pick one</option><option value="id">Indonesia</option><option value="xx" disabled>Atlantis</option></select><p id="out"></p>
     <iframe style="width:250px;height:60px" srcdoc="<select id=size><option>Small<option>Large</select>"></iframe>`),
+  '/wrap': html('<p style="width:200px;font:20px/30px monospace">Please read <a href="#ok" onclick="this.textContent=\'Opened\'">our terms</a> <button style="font:inherit;border:0;padding:0">No</button></p>'),
+  '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
+  '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
+    <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
   '/gone': html('Not here'),
   '/stuck': html('<p>Short page</p>'),
 });
@@ -44,7 +48,7 @@ const pages = (port) => ({
 let http;
 let base;
 before(async () => {
-  http = createServer((req, res) => res.writeHead(req.url === '/gone' ? 404 : 200, { 'content-type': 'text/html' }).end(pages(http.address().port)[req.url] ?? ''));
+  http = createServer((req, res) => res.writeHead(req.url === '/gone' ? 404 : req.url.startsWith('/api') ? 500 : 200, { 'content-type': 'text/html' }).end(pages(http.address().port)[req.url] ?? ''));
   await new Promise((resolve) => http.listen(0, resolve));
   base = `http://127.0.0.1:${http.address().port}`;
 });
@@ -129,6 +133,54 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ select: { id: 'country', option: 'Mars' } }), /no option "Mars". It has: Pick one \| Indonesia/);
         await assert.rejects(run({ select: { id: 'country', option: 'Atlantis' } }), /cannot be chosen/);
         await assert.rejects(run({ select: { id: 'name', option: 'x' } }), /not a list/);
+      });
+      await t.test('a link that wraps over two lines', async () => {
+        await run({ open: `${base}/wrap` });
+        assert.equal(await driver.page.evaluate(() => document.querySelector('a').getClientRects().length), 2);
+        assert.doesNotMatch((await run({ tap: 'our terms' })).text, /covered/);
+        await see('Opened');
+      });
+      await t.test('text that stands in the page itself', async () => {
+        await run({ open: `${base}/bare` });
+        const bare = (await driver.elements()).filter((e) => e.role === 'text');
+        assert.deepEqual(bare.map((e) => [e.text, e.coveredBy]), [['Hello world', undefined], ['Behind', 'div#note "Notice"']]);
+      });
+      await t.test('requests that fail, without what may be private in them', async () => {
+        const outDir = await mkdtemp(join(tmpdir(), 'os-page-'));
+        const { ok, steps } = await runFlow(driver, parseFlow([{ open: `${base}/save` }, { tap: { id: 'name' } }, { type: 'Ada L' }, { tap: 'Save' }, { wait: 300 }, { tap: 'Sync' }, { wait: 300 }, { tap: 'Old link' }, { assertVisible: 'Not here' }]), { outDir });
+        assert.ok(ok, JSON.stringify(steps));
+        const notes = steps.flatMap((s) => s.notes ?? []);
+        assert.ok(notes.includes(`POST ${base}/api/••• answered 500 Internal Server Error`), notes.join('\n'));
+        assert.ok(notes.some((n) => n.startsWith('the page logged an error: save failed at')), notes.join('\n'));
+        assert.ok(notes.some((n) => n.startsWith('GET http://127.0.0.1:1/x failed: ')), notes.join('\n'));
+        assert.ok(notes.includes('the server answered 404 Not Found'), notes.join('\n'));
+        assert.doesNotMatch(await readFile(join(outDir, 'report.json'), 'utf8'), /t0ken|Ada|Failed to load resource/);
+      });
+      await t.test('links that lead nowhere', async () => {
+        await run({ open: `${base}/save` });
+        driver.takeNotes();
+        await run({ tap: 'New tab' });
+        await see('Not here');
+        assert.deepEqual(driver.takeNotes(), ['the server answered 404 Not Found']);
+        await driver.page.close();
+        await run({ tap: 'Dead link' });
+        await run({ wait: 500 });
+        assert.match(driver.takeNotes().join(), /^GET http:\/\/127\.0\.0\.1:1\/dead failed: /);
+      });
+      await t.test('going back says when there is nowhere to go', async () => {
+        await run({ open: `${base}/stuck` });
+        await run({ open: `${base}/save` });
+        await run({ tap: 'Menu' });
+        assert.deepEqual(await run('back'), {});
+        assert.equal(driver.page.url(), `${base}/save`);
+        assert.deepEqual(await run('back'), {});
+        await see('Short page');
+        const fresh = await createDriver('browser', { device });
+        try {
+          assert.deepEqual(await runStep(fresh, normalizeStep('back')), { text: 'there was no page to go back to' });
+        } finally {
+          await fresh.stop();
+        }
       });
       await t.test('a swipe that moves nothing says so', async () => {
         await run({ open: `${base}/stuck` });

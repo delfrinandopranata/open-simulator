@@ -13,6 +13,7 @@ const COVERED_TIMEOUT = 3_000;
 const SCREEN_HIDDEN = 'hidden, because a secret was typed. Add reveal: true to that step to keep screenshots';
 
 const SCROLL_TIMEOUT = 60_000;
+const MAX_NOTE = 300;
 
 const describe = ({ text, id }) => [text && `"${text}"`, id && `id=${id}`].filter(Boolean).join(' ');
 const at = (e) => `${e.role || 'element'} at ${center(e).x},${center(e).y}`;
@@ -163,8 +164,7 @@ export async function runStep(driver, step, { signal } = {}) {
       driver.dialogAnswer = step.answer;
       return {};
     case 'back':
-      await driver.back();
-      return {};
+      return (await driver.back()) === false ? { text: 'there was no page to go back to' } : {};
     case 'home':
       await driver.home();
       return {};
@@ -209,6 +209,14 @@ function shownStep(step, privacy) {
   const { action, ...params } = step;
   if (action === 'type' && params.text !== undefined && !params.reveal) params.text = HIDDEN;
   return { action, ...privacy.clean(params) };
+}
+
+/** Add to a step what the page did in the meantime. */
+function addNotes(entry, driver, privacy) {
+  const notes = driver.takeNotes?.() ?? [];
+  if (!notes.length) return;
+  const shown = privacy.screenHidden ? [`page messages are ${SCREEN_HIDDEN}`] : privacy.clean(notes).map((n) => n.slice(0, MAX_NOTE));
+  entry.notes = [...new Set([...(entry.notes ?? []), ...shown])];
 }
 
 /**
@@ -256,8 +264,7 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal,
       entry.error = privacy.clean(String(err?.message ?? err));
       report.failedStep = i + 1;
     }
-    const notes = driver.takeNotes?.() ?? [];
-    if (notes.length) entry.notes = privacy.screenHidden ? [`page messages are ${SCREEN_HIDDEN}`] : privacy.clean(notes);
+    addNotes(entry, driver, privacy);
     entry.ms = Date.now() - stepStarted;
     report.steps.push(entry);
     await saveProgress();
@@ -293,6 +300,8 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal,
       report.captureError = failed.map(([name, message]) => `${name}: ${message}`).join('; ');
     }
   }
+  // A request that the last step started is often answered only now.
+  addNotes(report.steps.at(-1), driver, privacy);
   report.timings = { ...driver.timings, captureMs: Date.now() - captureStarted };
   report.ms = Date.now() - started;
   await writeReport(outDir, report);

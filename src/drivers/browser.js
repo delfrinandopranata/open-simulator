@@ -16,6 +16,33 @@ const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin
 const ONE_PROCESS = ['--disable-site-isolation-trials'];
 
 const MAX_NOTES = 10;
+// A page with many broken images must leave room for the dialogs and errors of the same step.
+const MAX_LOADING_NOTES = 6;
+
+const ADDRESS = /\b((?:https?|wss?):\/\/)(?:[^\s/?#@'"]*@)?([^\s?#'"]*)(?:[?#][^\s'"]*)?/gi;
+
+/**
+ * Addresses as a person reads them, so that typed text in them is recognized and hidden, and without what
+ * follows `?` or `#`: sign-in tokens are often there, and reports can be public.
+ */
+const readable = (text) =>
+  text.replace(ADDRESS, (_, scheme, rest) => {
+    try {
+      return scheme + decodeURIComponent(rest);
+    } catch {
+      return scheme + rest;
+    }
+  });
+
+/** Whether this request opens a page, rather than something inside one. */
+function opensPage(request) {
+  if (!request.isNavigationRequest()) return false;
+  try {
+    return !request.frame().parentFrame();
+  } catch {
+    return true; // a popup that has no frame yet
+  }
+}
 
 export class BrowserDriver {
   target = 'browser';
@@ -23,6 +50,7 @@ export class BrowserDriver {
   dialogAnswer = 'dismiss';
   #pages = [];
   #notes = [];
+  #opening = false;
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
     this.profile = playwright.devices[device];
@@ -46,15 +74,41 @@ export class BrowserDriver {
     this.context.on('page', (page) => {
       this.#pages.push(page);
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
-      page.on('pageerror', (err) => this.#note(`error in the page: ${err?.message ?? err}`));
+      page.on('pageerror', (err) => this.#note(`error in the page: ${readable(String(err?.message ?? err))}`));
       page.on('close', () => (this.#pages = this.#pages.filter((p) => p !== page)));
     });
+    // Heard from the whole browser, because a new tab can load before its own page is known here.
+    this.context.on('console', (message) => this.#logged(message));
+    this.context.on('response', (response) => this.#answered(response));
+    this.context.on('requestfailed', (request) => this.#unanswered(request));
     await this.context.newPage();
   }
 
-  #note(text) {
-    const line = text.replace(/\s+/g, ' ').slice(0, 300);
-    if (this.#notes.length < MAX_NOTES && !this.#notes.includes(line)) this.#notes.push(line);
+  #note(text, limit = MAX_NOTES) {
+    // Whoever shows it cuts it, after typed text is hidden. Half of a typed text would not be recognized.
+    const line = text.replace(/\s+/g, ' ');
+    if (this.#notes.length < limit && !this.#notes.includes(line)) this.#notes.push(line);
+  }
+
+  #logged(message) {
+    // The browser logs every failed request as well, without saying which. Those have notes of their own.
+    if (message.type() !== 'error' || /^Failed to load resource/.test(message.text())) return;
+    this.#note(`the page logged an error: ${readable(message.text())}`, MAX_LOADING_NOTES);
+  }
+
+  #answered(response) {
+    if (response.status() < 400) return;
+    const request = response.request();
+    const answer = `answered ${response.status()} ${response.statusText()}`.trim();
+    if (opensPage(request)) this.#note(`the server ${answer}`);
+    else this.#note(`${request.method()} ${readable(request.url())} ${answer}`, MAX_LOADING_NOTES);
+  }
+
+  #unanswered(request) {
+    const reason = request.failure()?.errorText ?? '';
+    // Leaving a page stops what it was loading. An `open` that fails says so itself; a link that leads nowhere does not.
+    if (/abort|cancel/i.test(reason) || (this.#opening && opensPage(request))) return;
+    this.#note(`${request.method()} ${readable(request.url())} failed: ${reason}`, MAX_LOADING_NOTES);
   }
 
   /** What the page did since the last call that a screenshot does not show. */
@@ -99,13 +153,14 @@ export class BrowserDriver {
   async open(url, { timeout = 30_000 } = {}) {
     const address = existsSync(url) ? pathToFileURL(resolve(url)).href : url;
     const { page } = this;
-    const response = await page.goto(address, { waitUntil: 'load', timeout }).catch(async (err) => {
+    this.#opening = true;
+    const opened = page.goto(address, { waitUntil: 'load', timeout }).finally(() => (this.#opening = false));
+    await opened.catch(async (err) => {
       // Chromium still opens its error page after this, which would interrupt the next `open`.
       if (this.engine === 'chromium' && /net::/.test(err.message)) await page.waitForURL(/^chrome-error:/, { timeout: 1_000 }).catch(() => {});
       // The rest is a colored log for terminals.
       throw new Error(err.message.split('\nCall log:')[0], { cause: err });
     });
-    if (response?.status() >= 400) this.#note(`the server answered ${response.status()} ${response.statusText()}`.trim());
   }
 
   /** Send input to the page in front. Input that closes its own popup worked, although the browser reports the page as gone. */
@@ -148,8 +203,21 @@ export class BrowserDriver {
     return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
   }
 
+  /** Returns whether there was a page to go back to. */
   async back() {
-    await this.page.goBack();
+    const { page } = this;
+    // A step before can have changed the address a moment ago. Hear of that first, or it would count as going back.
+    await Promise.race([page.evaluate(() => 0).catch(() => {}), sleep(1_000)]);
+    let moved = false;
+    const onMove = (frame) => (moved ||= frame === page.mainFrame());
+    page.on('framenavigated', onMove);
+    try {
+      // The answer of goBack is empty both when nothing happened and when the page only changed its address.
+      const response = await page.goBack();
+      return moved || response !== null;
+    } finally {
+      page.off('framenavigated', onMove);
+    }
   }
 
   async home() {

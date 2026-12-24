@@ -50,11 +50,15 @@ function readElements(view) {
     const words = (el.getAttribute('aria-label') || el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 40);
     return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${words ? ` "${words}"` : ''}`;
   };
-  /** What a tap on the middle of `el` would hit instead of it. */
-  const cover = (el, x, y) => {
+  const hitAt = (x, y) => {
     let hit = document.elementFromPoint(x, y);
     // The real target can be inside a web component.
     for (let inner; (inner = hit?.shadowRoot?.elementFromPoint(x, y)) && inner !== hit; ) hit = inner;
+    return hit;
+  };
+  /** What a tap on the middle of `el` would hit instead of it. */
+  const cover = (el, x, y) => {
+    const hit = hitAt(x, y);
     if (!hit || inside(hit, el) || inside(el, hit)) return undefined;
     // A label and its field act as one.
     const label = el.closest('label');
@@ -71,16 +75,24 @@ function readElements(view) {
   const read = (el) => {
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) && !el.shadowRoot;
     if (!ownText && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
-    const { left: x, top: y, right, bottom } = visiblePart(el);
+    let { left: x, top: y, right, bottom } = visiblePart(el);
     if (right <= x || bottom <= y || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
     const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? el.innerText : '';
     const value = el.type === 'password' ? '' : el.value;
     const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || el.alt || '';
+    // A link that wraps has a part on each line, and the middle of them all can be outside every part.
+    const lines = [...el.getClientRects()];
+    if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), el)) {
+      const part = lines
+        .map((r) => ({ x: Math.max(r.left, x), y: Math.max(r.top, y), right: Math.min(r.right, right), bottom: Math.min(r.bottom, bottom) }))
+        .find((p) => p.right > p.x && p.bottom > p.y && inside(hitAt((p.x + p.right) / 2, (p.y + p.bottom) / 2), el));
+      if (part) ({ x, y, right, bottom } = part);
+    }
+    const coveredBy = cover(el, (x + right) / 2, (y + bottom) / 2);
     const width = right - x;
     const height = bottom - y;
-    const coveredBy = cover(el, x + width / 2, y + height / 2);
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: el.id || el.dataset?.testid || '',
@@ -92,6 +104,26 @@ function readElements(view) {
       ...(coveredBy && { coveredBy }),
     });
   };
+  /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
+  const readBareText = () => {
+    const { body } = document;
+    if (!body?.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
+    for (const node of body.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const r = range.getBoundingClientRect();
+      const x = Math.max(r.left, shown.left);
+      const y = Math.max(r.top, shown.top);
+      const width = Math.min(r.right, shown.right) - x;
+      const height = Math.min(r.bottom, shown.bottom) - y;
+      if (width <= 0 || height <= 0) continue;
+      const hit = document.elementFromPoint(x + width / 2, y + height / 2);
+      const coveredBy = hit && !hit.contains(body) && name(hit);
+      out.push({ text: node.data.trim().replace(/\s+/g, ' ').slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(coveredBy && { coveredBy }) });
+    }
+  };
+  readBareText();
   visit(document);
   return out;
 }
