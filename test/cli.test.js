@@ -35,6 +35,14 @@ test('run --json prints only the report, and a failed flow exits with 1', () => 
   assert.equal(JSON.parse(result.stdout).failedStep, 1);
 });
 
+test('a missing browser names a command that works without an installation', () => {
+  // Firefox is never taken from the system, so an empty folder means it is missing.
+  const env = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: newDir(), OPEN_SIMULATOR_BROWSER_PATH: '' };
+  const result = cli(['run', '- wait: 1', '--engine', 'firefox', '--out', newDir()], { env });
+  assert.equal(result.status, 3);
+  assert.match(result.stderr, /Run: npx -y github:delfrinandopranata\/open-simulator#v\d+ setup firefox/);
+});
+
 test('init keeps edits, and upgrades only an untouched older workflow', (t) => {
   const cwd = newDir();
   const file = join(cwd, '.github/workflows/open-simulator.yml');
