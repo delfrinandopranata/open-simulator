@@ -19,6 +19,7 @@ export function nextAction(report) {
   if (/not on screen/.test(error)) return 'Compare the text with "On screen at the end". Fix the text or id, or raise the timeout of this step if the app is slow.';
   if (/not found after/.test(error)) return 'Compare the text with "On screen at the end", or set direction to down to look above.';
   if (/matches \d+ elements/.test(error)) return 'Add an id to this step, or tap by x and y, so that only one element fits.';
+  if (/outside the screen/.test(error)) return 'Tap by text or id, or take x and y from "On screen at the end".';
   if (/covered by/.test(error)) return 'Close what covers the element first, or add a waitFor step before this one.';
   if (/still on screen/.test(error)) return 'Raise the timeout of this step if the element takes longer to disappear.';
   if (/not installed/.test(error)) return 'Check the app name, and install the app first with an install step or --app.';

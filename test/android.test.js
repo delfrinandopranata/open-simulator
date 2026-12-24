@@ -37,6 +37,8 @@ if (args[0] === '-s') {
     device.settings[m[1]] = m[2].replace(/'/g, '');
   } else if ((m = command.match(/^settings delete global (\\S+)/))) delete device.settings[m[1]];
   else if (command.includes('resolve-activity')) console.log('priority=0\\ncom.example/.Main');
+  else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
+  else if (command === 'wm size') console.log('Physical size: 1080x2400');
   else if (command.startsWith('dumpsys')) console.log('  topResumedActivity=ActivityRecord{1 u0 ' + state.front + ' t8}');
   else if (command.startsWith('input text')) { console.error('failed near ' + command); process.exit(1); }
   fs.writeFileSync(file, JSON.stringify(state));
@@ -124,5 +126,15 @@ test('a failed text input does not repeat the text', async () => {
   await setState({ devices: phones() });
   const driver = await createDriver('android', { serial: 'emulator-5580' });
   await assert.rejects(driver.type('synthetic value'), (e) => !/synthetic/.test(e.message));
+  await driver.stop();
+});
+
+test('swipes stay on a screen that is turned sideways', async () => {
+  await setState({ devices: phones(), displays: '    init=1080x2400 420dpi cur=2400x1080 app=2400x1017 rng=1080x1017-2400x2337' });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  await driver.swipe('up');
+  assert.ok((await calls()).some((args) => args[3] === 'input swipe 1200 810 1200 270 300'));
+  await setState({ devices: phones() });
+  assert.deepEqual(await driver.screenSize(), { width: 1080, height: 2400 }, 'without that answer, the upright size is used');
   await driver.stop();
 });

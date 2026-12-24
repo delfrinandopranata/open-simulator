@@ -137,7 +137,7 @@ steps:
 | `install` | `install: build/app.apk` (also `.app` or a zipped `.app`) |
 | `launch` | `launch: com.example.myapp` |
 | `open` | `open: https://example.com` (browsers also take a file: `open: dist/index.html`) |
-| `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` |
+| `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
 | `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
@@ -204,6 +204,7 @@ jobs:
 | `... not on screen after 15s. Visible: ...` | Compare with the visible texts. Fix the text, or raise the step's `timeout` if the app is slow |
 | `... not found after 4 swipes, at the end` | Fix the text, or set `direction: down` to look above |
 | `... matches 2 elements` | Add an `id`, or tap by `x` and `y` |
+| `... is outside the screen` | Take `x` and `y` from `tree`. Saved phone screenshots can have 2 or 3 pixels per position |
 | `... is covered by ...` | Close what covers it, or wait for it with `waitFor` first |
 | `... is not a free standard GitHub machine` | Pick one of the listed machines |
 | `chromium is not installed` | Run `npx -y github:delfrinandopranata/open-simulator#v1 setup chromium` |
