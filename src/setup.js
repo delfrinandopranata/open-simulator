@@ -20,6 +20,7 @@ export async function setupBrowser(engine) {
 // Templates that earlier versions wrote. A file with one of these hashes has no changes of the user's own.
 const EARLIER_TEMPLATES = [
   '97287752f6bd2fa0c7d2f3b0f7fd42a59397667f299719655bc1c95144828b5a',
+  'ef2576c3914380ab32df45fd2c80620d8d4310f1c89cf457bef151acaeb5e13a',
 ];
 const hash = (text) => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 
