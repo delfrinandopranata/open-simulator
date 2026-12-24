@@ -16,6 +16,7 @@ export function nextAction(report) {
   if (report.state === 'cancelled') return 'The run was cancelled. Start it again when you are ready.';
   const step = report.steps.at(-1);
   const error = step?.error ?? '';
+  if (/^\S+ crashed/.test(error)) return 'Fix the error that the app crashed with. The first line that names your own code shows where it happened.';
   if (/not on screen/.test(error)) return 'Compare the text with "On screen at the end". Fix the text or id, or raise the timeout of this step if the app is slow.';
   if (/not found after/.test(error)) return 'Compare the text with "On screen at the end", or set direction to down to look above.';
   if (/matches \d+ elements/.test(error)) return 'Add an id to this step, or tap by x and y, so that only one element fits.';

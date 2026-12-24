@@ -11,6 +11,7 @@ export const ACTIONS = {
   type: 'text',
   key: 'key',
   swipe: 'direction',
+  rotate: 'orientation',
   scrollTo: 'text',
   dialog: 'answer',
   back: null,
@@ -21,18 +22,20 @@ export const ACTIONS = {
   assertNotVisible: 'text',
   screenshot: 'name',
   tree: null,
+  logs: 'app',
 };
 
 /** Every field an action accepts. Anything else is a mistake worth reporting. */
 const SELECTOR = ['text', 'id', 'exact', 'timeout'];
 const FIELDS = {
-  install: ['path'],
-  launch: ['app'],
-  open: ['url', 'timeout'],
+  install: ['path', 'grant'],
+  launch: ['app', 'fresh'],
+  open: ['url', 'timeout', 'app'],
   tap: [...SELECTOR, 'x', 'y'],
   type: ['text', 'secret', 'reveal'],
   key: ['key'],
   swipe: ['direction'],
+  rotate: ['orientation'],
   scrollTo: [...SELECTOR, 'direction'],
   dialog: ['answer'],
   back: [],
@@ -43,7 +46,11 @@ const FIELDS = {
   assertNotVisible: SELECTOR,
   screenshot: ['name'],
   tree: [],
+  logs: ['app'],
 };
+/** Actions and fields that only Android has. */
+const ANDROID_ONLY = { rotate: [], logs: [], install: ['grant'], launch: ['fresh'], open: ['app'] };
+const ORIENTATIONS = ['portrait', 'landscape'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
 const ANSWERS = ['accept', 'dismiss'];
@@ -91,7 +98,7 @@ export function normalizeStep(step, index = 0) {
   checkFields(where, params, FIELDS[action], action);
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
-  for (const name of ['exact', 'reveal']) {
+  for (const name of ['exact', 'reveal', 'grant', 'fresh']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   for (const name of ['timeout', 'ms']) {
@@ -125,6 +132,8 @@ export function normalizeStep(step, index = 0) {
     if (params.ms === undefined) fail('wait needs milliseconds');
   } else if (action === 'swipe') {
     if (!DIRECTIONS.includes(params.direction)) fail(`swipe needs ${DIRECTIONS.join(', ')}`);
+  } else if (action === 'rotate') {
+    if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
   } else if (action === 'dialog') {
     if (!ANSWERS.includes(params.answer)) fail(`dialog needs ${ANSWERS.join(' or ')}`);
   } else if (action === 'type' && params.secret !== undefined) {
@@ -135,9 +144,12 @@ export function normalizeStep(step, index = 0) {
   } else if (main) {
     const v = params[main];
     if (v === undefined || v === '') {
-      if (action !== 'screenshot') fail(`${action} needs ${main}`);
+      if (!['screenshot', 'logs'].includes(action)) fail(`${action} needs ${main}`);
     } else if (!isText(v)) fail(`${main} must be text`);
     else params[main] = String(v);
+  }
+  if (action === 'open' && params.app !== undefined) {
+    if (typeof params.app !== 'string' || !params.app.trim()) fail('app must be the name of an app, such as com.example.myapp');
   }
   return { action, ...params };
 }
@@ -184,6 +196,11 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
   steps.forEach((step, i) => {
     if (step.action === 'install' && target === 'browser') {
       throw new UsageError(`step ${i + 1}: install works on ios and android only; use open for a browser`);
+    }
+    const androidOnly = target !== 'android' && ANDROID_ONLY[step.action];
+    if (androidOnly) {
+      const field = androidOnly.find((name) => step[name] !== undefined);
+      if (field || !androidOnly.length) throw new UsageError(`step ${i + 1}: ${field ? `${field} in ${step.action}` : step.action} works on android only`);
     }
     if (step.action === 'dialog' && target !== 'browser') {
       throw new UsageError(`step ${i + 1}: dialog works in browsers only; on ${target}, tap the button of the dialog`);

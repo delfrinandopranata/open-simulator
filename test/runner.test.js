@@ -179,3 +179,39 @@ test('a tap outside the screen fails instead of doing nothing', async () => {
   }
   assert.deepEqual(driver.calls, [['tap', 401, 680]]);
 });
+
+const crashing = (after, overrides = {}) => {
+  let looks = 0;
+  return fakeDriver({ takeCrash: async () => (++looks === after ? { app: 'com.example', text: 'java.lang.Error: no cart for ada\nat com.example.Main' } : undefined), ...overrides });
+};
+
+test('a step fails when the app behind it crashed, and says why', async () => {
+  const steps = [{ tap: { x: 1, y: 1 } }, 'back'];
+  const report = await runFlow(crashing(1), parseFlow(steps), { outDir: await newDir() });
+  assert.equal(report.steps.length, 1);
+  assert.match(report.steps[0].error, /^com\.example crashed:\njava\.lang\.Error: no cart/);
+
+  const missing = await runFlow(crashing(1), parseFlow([{ tap: { text: 'Pay', timeout: 0 } }]), { outDir: await newDir() });
+  assert.match(missing.steps[0].error, /crashed:[^]*"Pay" not on screen/);
+});
+
+test('a crash after the last step still fails the flow', async () => {
+  const outDir = await newDir();
+  const seen = [];
+  const report = await runFlow(crashing(2), parseFlow(['back']), { outDir, onStep: (e) => seen.push(e.ok) });
+  assert.deepEqual([report.ok, report.state, report.failedStep, report.steps[0].ok], [false, 'failed', 1, false]);
+  assert.equal(seen.length, 2);
+  assert.match(await readFile(join(outDir, 'report.md'), 'utf8'), /Fix the error that the app crashed with/);
+});
+
+test('a crash and app logs do not give away what was typed', async (t) => {
+  process.env.OPEN_SIMULATOR_SECRET_LOGIN = 'synthetic-secret';
+  t.after(() => delete process.env.OPEN_SIMULATOR_SECRET_LOGIN);
+  const logs = async () => 'I/App: hello ada';
+  const report = await runFlow(crashing(3, { logs }), parseFlow([{ type: 'ada' }, 'logs', 'back']), { outDir: await newDir() });
+  assert.equal(report.steps[1].output, 'I/App: hello •••');
+  assert.match(report.steps[2].error, /no cart for •••/);
+  const secret = await runFlow(crashing(2, { logs }), parseFlow([{ type: { secret: 'login' } }, 'logs']), { outDir: await newDir() });
+  assert.match(secret.steps[1].output, /hidden, because a secret/);
+  assert.doesNotMatch(secret.steps[1].error, /cart/);
+});

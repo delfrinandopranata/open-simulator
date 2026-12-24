@@ -4,7 +4,9 @@
  * A driver that can tell also sets `coveredBy` on an element that something else hides.
  */
 const area = (e) => e.width * e.height;
-const label = (e) => e.text.trim().toLowerCase();
+// Android writes "Don’t allow" with a curly apostrophe, and nobody types it that way.
+const plain = (text) => text.trim().toLowerCase().replace(/[‘’]/g, "'");
+const label = (e) => plain(e.text);
 
 /** All elements that fit, best first: whole text before part of it, uncovered before covered, small before large. */
 export function matchElements(elements, { text, id, exact }) {
@@ -13,7 +15,7 @@ export function matchElements(elements, { text, id, exact }) {
   if (!text) return candidates.sort(uncoveredFirst);
   const order = (list) => list.sort((a, b) => uncoveredFirst(a, b) || area(a) - area(b));
   if (exact) return order(candidates.filter((e) => e.text.trim() === text.trim()));
-  const want = text.trim().toLowerCase();
+  const want = plain(text);
   const whole = order(candidates.filter((e) => label(e) === want));
   return whole.length ? whole : order(candidates.filter((e) => label(e).includes(want)));
 }

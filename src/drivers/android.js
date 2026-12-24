@@ -14,6 +14,10 @@ import { ANDROID_KEYS as KEYS } from '../targets.js';
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
+const TURN_TIMEOUT = 5_000;
+const CRASH_LINES = 8;
+const LOG_LINES = 100;
+const MAX_LINE = 300;
 const ANIMATIONS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'];
 // Android asks for permissions in an app of its own, on top of the one that was launched.
 const PERMISSION_APP = /\.(permissioncontroller|packageinstaller)$/;
@@ -54,6 +58,36 @@ export function parseForeground(dump) {
   return match ? { app: match[1], activity: match[2] } : null;
 }
 
+/**
+ * The crashes in `logcat -b crash -v threadtime`, oldest first, as `{key, app, pid, text}`.
+ * Java and Kotlin crashes come from AndroidRuntime, native ones from DEBUG.
+ */
+export function parseCrashes(log) {
+  const crashes = [];
+  const open = new Map();
+  for (const line of log.split(/\r?\n/)) {
+    const [, time, pid, tag, message] = line.match(/^(\d\d-\d\d [\d:.]+)\s+(\d+)\s+\d+ [A-Z] (AndroidRuntime|DEBUG)\s*: ?(.*)$/) ?? [];
+    if (!tag) continue;
+    if (/^FATAL EXCEPTION|^\*\*\* \*\*\*/.test(message)) {
+      const crash = { key: `${time} ${pid}`, native: tag === 'DEBUG', lines: [] };
+      open.set(pid, crash);
+      crashes.push(crash);
+      continue;
+    }
+    const crash = open.get(pid);
+    if (!crash) continue;
+    const owner = crash.native ? message.match(/^pid: (\d+),.*>>> (\S+) <<</) : message.match(/^Process: ([^\s,]+), PID: (\d+)/);
+    if (owner) [crash.app, crash.pid] = crash.native ? [owner[2], owner[1]] : [owner[1], owner[2]];
+    else if (!crash.native || /^(signal |Abort message|\s+#0[0-4] )/.test(message)) crash.lines.push(message.trim());
+  }
+  return crashes.filter((c) => c.app).map(({ key, app, pid, lines }) => {
+    // The last cause says what went wrong; what is above it says where it came up.
+    const cause = lines.findLastIndex((l) => l.startsWith('Caused by:'));
+    const shown = cause < CRASH_LINES ? lines.slice(0, Math.max(CRASH_LINES, cause + 5)) : [...lines.slice(0, CRASH_LINES), '...', ...lines.slice(cause, cause + 5)];
+    return { key, app, pid, text: shown.map((l) => l.slice(0, MAX_LINE)).join('\n') };
+  });
+}
+
 /** The devices that adb knows, as `[{serial, state}]`. */
 export function parseDevices(stdout) {
   return [...stdout.matchAll(/^(\S+)\s+(device|offline|unauthorized|authorizing|connecting|recovery|sideload|bootloader|no permissions)\b/gm)].map(
@@ -85,7 +119,12 @@ async function freePort(taken) {
 export class AndroidDriver {
   target = 'android';
   timings = {};
+  /** The settings of a device that is not ours, as they were, by `namespace name`. */
   #borrowed;
+  /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
+  #apps = new Map();
+  #app;
+  #oldCrashes = new Set();
   #booting = new AbortController();
 
   constructor({ device = 'pixel_7', api = 35, serial, allowPhysical = false } = {}) {
@@ -123,6 +162,7 @@ export class AndroidDriver {
     const release = await this.shell('getprop ro.build.version.release');
     this.device = `${model.stdout.trim()}, Android ${release.stdout.trim()}`;
     await this.#stopAnimations();
+    for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
     this.timings.bootMs = Date.now() - started;
   }
 
@@ -149,12 +189,16 @@ export class AndroidDriver {
   async #stopAnimations() {
     for (const name of ANIMATIONS) {
       if (this.#booting.signal.aborted) throw new CancelledError('cancelled');
-      if (this.#borrowed) {
-        // Remembered before the change, so that stopping halfway still puts it back.
-        this.#borrowed[name] = (await this.shell(`settings get global ${name}`)).stdout.trim();
-      }
-      await this.shell(`settings put global ${name} 0`);
+      await this.#change(`global ${name}`, 0);
     }
+  }
+
+  async #change(setting, value) {
+    if (this.#borrowed && !Object.hasOwn(this.#borrowed, setting)) {
+      // Remembered before the change, so that stopping halfway still puts it back.
+      this.#borrowed[setting] = (await this.shell(`settings get ${setting}`)).stdout.trim();
+    }
+    await this.shell(`settings put ${setting} ${value}`);
   }
 
   async #bootEmulator() {
@@ -263,7 +307,7 @@ export class AndroidDriver {
     this.#borrowed = undefined;
     const problems = [];
     for (const [name, value] of Object.entries(borrowed ?? {})) {
-      const command = value === 'null' || value === '' ? `settings delete global ${name}` : `settings put global ${name} ${quote(value)}`;
+      const command = value === 'null' || value === '' ? `settings delete ${name}` : `settings put ${name} ${quote(value)}`;
       await this.shell(command).catch((err) => problems.push(`${name} (was ${value}): ${err.message}`));
     }
     const emulator = this.emulator;
@@ -284,43 +328,130 @@ export class AndroidDriver {
     if (problems.length) throw new Error(`could not restore the settings of ${this.serial}: ${problems.join('; ')}`);
   }
 
-  async install(path) {
-    await this.adb(['install', '-r', '-g', path], { timeout: 5 * 60_000 });
+  /** With `grant: false`, the app has to ask for its permissions, as it does on a user's phone. Returns the name of a new app. */
+  async install(path, { grant = true } = {}) {
+    const before = await this.#installed();
+    // -t also takes the builds that Android Studio marks as for testing only.
+    await this.adb(['install', '-r', '-t', ...(grant ? ['-g'] : []), path], { timeout: 5 * 60_000 });
+    return (await this.#installed()).find((app) => !before.includes(app));
   }
 
-  async launch(app) {
+  async #installed() {
+    const { stdout } = await this.shell('pm list packages -3', { check: false });
+    return [...stdout.matchAll(/^package:(\S+)/gm)].map((m) => m[1]);
+  }
+
+  /** `fresh` first forgets the app's data and permissions, as if it was just installed. */
+  async launch(app, { fresh = false } = {}) {
     const { stdout } = await this.shell(
       `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER ${quote(app)}`,
     );
     const activity = stdout.trim().split('\n').pop().trim();
     if (!activity.includes('/')) throw new Error(`${app} is not installed or has no launcher screen`);
+    if (fresh) {
+      const { stdout, stderr } = await this.shell(`pm clear ${quote(app)}`, { check: false });
+      if (!/^Success/m.test(stdout)) throw new Error(`could not clear the data of ${app}: ${(stdout + stderr).trim()}`);
+    }
+    await this.#show(app, `-n ${quote(activity)}`);
+  }
+
+  /** Start a screen of `app`, and wait until the app is in front. */
+  async #show(app, intent) {
+    this.#watch(app);
     const deadline = Date.now() + LAUNCH_TIMEOUT;
     let front;
     let relaunched = 0;
-    await this.#start(`-n ${quote(activity)}`);
+    await this.#start(intent);
     while (Date.now() < deadline) {
       await sleep(1000);
       front = await this.#foreground();
-      if (front?.app === app || PERMISSION_APP.test(front?.app ?? '')) return;
+      if (front?.app === app || PERMISSION_APP.test(front?.app ?? '')) {
+        const pid = await this.#pid(app);
+        if (pid) this.#apps.set(app, pid);
+        return;
+      }
+      if (await this.#newCrash()) break;
       // A slow machine can still bring its home screen back over the app.
       if (front && front.app === this.homeApp && relaunched < 2) {
         relaunched += 1;
-        await this.#start(`-n ${quote(activity)}`);
+        await this.#start(intent);
       }
     }
     if (front && front.app === this.homeApp) throw new Error(`${app} closed right after it opened`);
     throw new Error(`${app} did not come to the front; ${front ? `${front.app} is there` : 'no app is'} instead`);
   }
 
-  async open(url) {
-    await this.#start(`-a android.intent.action.VIEW -d ${quote(url)}`);
+  /** Open a link in the app that Android picks for it, or in `app`. */
+  async open(url, { app } = {}) {
+    const intent = `-a android.intent.action.VIEW -d ${quote(url)}`;
+    if (app) return this.#show(app, `${intent} -p ${quote(app)}`);
+    const opened = (await this.#start(intent)).match(/^Activity: ([\w.]+)\//m)?.[1];
+    // Android's own chooser is not an app to watch.
+    if (opened && opened !== 'android') this.#watch(opened);
+  }
+
+  #watch(app) {
+    this.#app = app;
+    if (!this.#apps.has(app)) this.#apps.set(app, undefined);
+  }
+
+  async #pid(app) {
+    return (await this.shell(`pidof ${quote(app)}`, { check: false })).stdout.trim().split(/\s+/)[0];
+  }
+
+  async #crashes() {
+    return parseCrashes((await this.shell('logcat -b crash -d -v threadtime', { check: false })).stdout);
+  }
+
+  /** The first crash of an app this flow opened that was not reported yet. */
+  async #newCrash() {
+    // A second process of an app is called `com.example:name`.
+    return this.#apps.size ? (await this.#crashes()).find((c) => this.#apps.has(c.app.split(':')[0]) && !this.#oldCrashes.has(c.key)) : undefined;
+  }
+
+  /** Like `#newCrash`, but reports each crash once. */
+  async takeCrash() {
+    const crash = await this.#newCrash();
+    if (!crash) return undefined;
+    // An app that crashed while starting was started again, and crashed the same way.
+    for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
+    this.#apps.set(crash.app.split(':')[0], crash.pid);
+    return crash;
+  }
+
+  /** The last lines that the app logged, also after it closed. */
+  async logs(app = this.#app) {
+    if (!app) throw new Error('this flow has not opened an app yet. Launch one first, or name it');
+    const pid = (await this.#pid(app)) || this.#apps.get(app);
+    if (!pid) throw new Error(`${app} is not running`);
+    const { stdout } = await this.shell(`logcat -d -v tag --pid=${pid} '*:I'`);
+    const lines = stdout.split(/\r?\n/).filter((l) => l && !l.startsWith('--------- '));
+    return lines.slice(-LOG_LINES).map((l) => l.slice(0, MAX_LINE)).join('\n');
+  }
+
+  /** Turn the phone. Returns false when what is on screen does not turn with it. */
+  async rotate(orientation) {
+    const wide = orientation === 'landscape';
+    const [, width, height] = (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/).map(Number);
+    await this.#change('system accelerometer_rotation', 0);
+    // 0 is how the device is built: upright for a phone, sideways for most tablets.
+    await this.#change('system user_rotation', width > height === wide ? 0 : 1);
+    const deadline = Date.now() + TURN_TIMEOUT;
+    for (;;) {
+      const size = await this.screenSize();
+      if (size.width > size.height === wide) return true;
+      if (Date.now() > deadline) return false;
+      await sleep(500);
+    }
   }
 
   async #start(args) {
     // `am start` prints its errors and still exits 0.
     const { stdout, stderr } = await this.shell(`am start -W ${args}`);
     const error = `${stdout}${stderr}`.match(/^Error.*$/m);
+    if (error && /unable to resolve Intent/.test(error[0])) throw new Error('no app here opens this link. Check the address and the intent filter of the app');
     if (error) throw new Error(error[0]);
+    return stdout;
   }
 
   async tap(x, y) {

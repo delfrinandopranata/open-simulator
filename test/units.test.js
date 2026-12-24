@@ -86,3 +86,9 @@ test('a slow simulator gets its own waiting time, and a step can still set one',
   started = Date.now();
   await assert.rejects(runStep(slow, { action: 'waitFor', text: 'Go', timeout: 0 }), /not on screen after 0s/);
 });
+
+test('a label with a curly apostrophe is found with a plain one', () => {
+  const deny = { text: 'Don’t allow', id: '', x: 0, y: 0, width: 9, height: 9 };
+  assert.equal(findElement([deny], { text: "don't allow" }), deny);
+  assert.equal(findElement([deny], { text: 'Don’t allow' }), deny);
+});
