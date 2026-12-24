@@ -157,6 +157,7 @@ steps:
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
+| `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file) |
 | `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |
@@ -206,7 +207,7 @@ Run several flows with one command:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows/*.yaml
 ```
 
-All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, and a flow that fails does not stop the next. `validate` takes several flows too.
+All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, and a flow that fails, or whose simulator does not start, does not stop the next. `validate` takes several flows too.
 
 ## Test your own iOS app
 

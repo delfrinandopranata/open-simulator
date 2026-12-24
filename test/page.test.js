@@ -44,6 +44,8 @@ const pages = (port) => ({
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
   '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
     <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
+  '/files': html(`<button onclick="photo.click()">Choose photo</button><input type="file" id="photo" style="display:none" onchange="out.textContent = 'Got ' + this.files[0].name">
+    <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><p id="out"></p><button>Nothing</button>`),
   '/gone': html('Not here'),
   '/stuck': html('<p>Short page</p>'),
 });
@@ -155,7 +157,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Export' });
         await run({ tap: { id: 'photo' } });
         await run({ wait: 500 });
-        assert.deepEqual(driver.takeNotes().sort(), ['the page asked for a file, which a flow cannot choose', 'the page started the download "list.csv"']);
+        assert.deepEqual(driver.takeNotes().sort(), ['the page asked for a file; the upload step can pick one', 'the page started the download "list.csv"']);
       });
       await t.test('a link that wraps over two lines', async () => {
         await run({ open: `${base}/wrap` });
@@ -204,6 +206,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         } finally {
           await fresh.stop();
         }
+      });
+      await t.test('uploading a file', async () => {
+        await run({ open: `${base}/files` });
+        driver.takeNotes();
+        await run({ upload: { text: 'Choose photo', file: 'package.json' } });
+        await see('Got package.json');
+        await run({ upload: { id: 'plain', file: 'README.md' } });
+        await see('Plain README.md');
+        await assert.rejects(run({ upload: { id: 'plain', file: 'missing.png' } }), /no such file: missing.png/);
+        await assert.rejects(run({ upload: { text: 'Nothing', file: 'README.md' } }), /did not open a file picker/);
+        assert.deepEqual(driver.takeNotes(), []);
       });
       await t.test('a swipe that moves nothing says so', async () => {
         await run({ open: `${base}/stuck` });
