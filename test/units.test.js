@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { parseForeground, parseUiAutomator, quote } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
 import { parseAxe, pickSimulator } from '../src/drivers/ios.js';
+import { toAddress } from '../src/drivers/address.js';
 import { center, findElement } from '../src/elements.js';
 import { parseFlow } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
@@ -91,4 +92,24 @@ test('a label with a curly apostrophe is found with a plain one', () => {
   const deny = { text: 'Don’t allow', id: '', x: 0, y: 0, width: 9, height: 9 };
   assert.equal(findElement([deny], { text: "don't allow" }), deny);
   assert.equal(findElement([deny], { text: 'Don’t allow' }), deny);
+});
+
+test('open takes a file, a full address, or an address without its scheme', () => {
+  const cases = {
+    'https://example.com/a?b=1': 'https://example.com/a?b=1',
+    'about:blank': 'about:blank',
+    'data:text/html,<p>x</p>': 'data:text/html,<p>x</p>',
+    'localhost:3000': 'http://localhost:3000',
+    'localhost/app': 'http://localhost/app',
+    '127.0.0.1:8080/x': 'http://127.0.0.1:8080/x',
+    '[::1]:3000': 'http://[::1]:3000',
+    'my-app:5173/login': 'http://my-app:5173/login',
+    'example.com': 'https://example.com',
+    'example.com/index.html': 'https://example.com/index.html',
+  };
+  for (const [value, address] of Object.entries(cases)) assert.equal(toAddress(value), address);
+  assert.match(toAddress('package.json'), /^file:\/\/\/.*\/package\.json$/);
+  for (const missing of ['nope.html', 'dist/index.html', './x', '/no/such/page.html']) {
+    assert.throws(() => toAddress(missing), (err) => err.message.startsWith(`no such file: ${missing} (looked in ${process.cwd()})`));
+  }
 });
