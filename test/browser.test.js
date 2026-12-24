@@ -75,7 +75,7 @@ test('an agent can drive a simulator over MCP', async () => {
   await client.connect(new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], env: process.env }));
   try {
     const { tools } = await client.listTools();
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['simulator_cloud_run', 'simulator_do', 'simulator_start', 'simulator_stop']);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['simulator_cloud_result', 'simulator_cloud_run', 'simulator_do', 'simulator_start', 'simulator_stop']);
     const early = await client.callTool({ name: 'simulator_do', arguments: { steps: ['tree'] } });
     assert.ok(early.isError);
     await client.callTool({ name: 'simulator_start', arguments: { target: 'browser' } });

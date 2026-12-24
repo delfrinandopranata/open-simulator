@@ -39,7 +39,7 @@ async function useMcp(command, args, cwd, version) {
     if (version) assert.equal(hello.serverInfo.version, version);
     send('notifications/initialized');
     const { tools } = await request('tools/list', {});
-    assert.deepEqual(tools.map((t) => t.name).sort(), ['simulator_cloud_run', 'simulator_do', 'simulator_start', 'simulator_stop']);
+    assert.deepEqual(tools.map((t) => t.name).sort(), ['simulator_cloud_result', 'simulator_cloud_run', 'simulator_do', 'simulator_start', 'simulator_stop']);
     await call('simulator_start', { target: 'browser' });
     const page = 'data:text/html,<h1>Hello from MCP</h1>';
     const [text, image] = await call('simulator_do', { steps: [{ open: page }, { assertVisible: 'Hello from MCP' }] });
