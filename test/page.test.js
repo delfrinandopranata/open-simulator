@@ -34,6 +34,9 @@ const pages = (port) => ({
     main.onscroll = () => { if (main.scrollTop + main.clientHeight > main.scrollHeight - 5) setTimeout(more, 400); };
   </script>`),
   '/ask': html(`<button onclick="this.textContent = confirm('Delete Ada?') ? 'Deleted' : 'Kept'">Delete</button><button onclick="lost.id">Break</button>`),
+  '/form': html(`<input id="name" value="Old name"><label for="country">Country</label><select id="country" onchange="out.textContent = 'Chose ' + this.value">
+    <option value="">Pick one</option><option value="id">Indonesia</option><option value="xx" disabled>Atlantis</option></select><p id="out"></p>
+    <iframe style="width:250px;height:60px" srcdoc="<select id=size><option>Small<option>Large</select>"></iframe>`),
   '/wrap': html('<p style="width:200px;font:20px/30px monospace">Please read <a href="#ok" onclick="this.textContent=\'Opened\'">our terms</a> <button style="font:inherit;border:0;padding:0">No</button></p>'),
   '/states': html(`<label><input type="checkbox" onchange="setTimeout(() => (send.disabled = !this.checked), 300)"> Agree</label><button id="send" disabled onclick="this.textContent = 'Sent'"><span>Send</span></button>
     <button disabled>Never</button><button aria-expanded="false" aria-pressed="true">More</button><button aria-disabled="true" onclick="this.textContent = 'Explained'">Why</button>
@@ -116,6 +119,23 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.match(await readFile(join(outDir, 'index.html'), 'utf8'), /Note: the page showed the confirm/);
         assert.equal(driver.takeNotes().length, 0);
         await assert.rejects(run({ open: 'http://127.0.0.1:1/' }), (err) => !/Call log|\u001b/.test(err.message));
+      });
+      await t.test('replacing text and choosing from a list', async () => {
+        await run({ open: `${base}/form` });
+        await assert.rejects(run('clear'), /no text field is selected/);
+        await run({ tap: { id: 'name' } });
+        await run('clear');
+        await run({ type: 'New' });
+        assert.equal(await driver.page.inputValue('#name'), 'New');
+        assert.equal((await driver.elements()).find((e) => e.id === 'country').text, 'Pick one', 'only the chosen option shows');
+        await run({ select: { id: 'country', option: 'indonesia' } });
+        await see('Chose id');
+        await run({ select: { text: 'Country', option: 'Pick one' } });
+        await run({ select: { id: 'size', option: 'Large' } });
+        await see('Large');
+        await assert.rejects(run({ select: { id: 'country', option: 'Mars' } }), /no option "Mars". It has: Pick one \| Indonesia/);
+        await assert.rejects(run({ select: { id: 'country', option: 'Atlantis' } }), /cannot be chosen/);
+        await assert.rejects(run({ select: { id: 'name', option: 'x' } }), /not a list/);
       });
       await t.test('controls that are checked or disabled', async () => {
         await run({ open: `${base}/states` });

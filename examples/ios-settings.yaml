@@ -7,3 +7,19 @@ steps:
   - tap: About
   - waitFor: Model Name
   - screenshot: about
+  - back
+  - back
+  - waitFor: General
+  - scrollTo: Developer
+  - screenshot: end
+  - launch: com.apple.Preferences
+  - waitFor: General
+  - tap: Search
+  - wait: 5000
+  - type: { text: Wrong, reveal: true }
+  - assertVisible: Wrong
+  - clear
+  - type: { text: Battery, reveal: true }
+  - assertVisible: Battery
+  - assertNotVisible: Wrong
+  - screenshot: search

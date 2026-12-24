@@ -96,7 +96,8 @@ function readElements(view) {
     let { left: x, top: y, right, bottom } = visiblePart(el);
     if (right <= x || bottom <= y || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
     // Containers that only carry an id must not repeat all of their children's text.
-    const visibleText = ownText || el.matches(interactive) ? el.innerText : '';
+    // A closed list shows the chosen option only.
+    const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? el.innerText : '';
     // The value of a box, mostly "on", is for the server and not on screen.
     const value = el.type === 'password' || isBox(el) ? '' : el.value;
     const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || el.alt || '';
@@ -247,5 +248,33 @@ export async function scrollAt(frame, point, by) {
     return await hit.evaluate(scrollAround, by);
   } finally {
     await hit.dispose().catch(() => {});
+  }
+}
+
+/** In the page: whether what is typed now would go into a text field. */
+export function isEditing() {
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  // What happens inside a frame is for the frame to know.
+  return Boolean(el) && (el.isContentEditable || el.matches('input,textarea,iframe'));
+}
+
+/** Choose an option of the list at `point`, or of the list whose label is there. */
+export async function selectAt(frame, point, option) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  const list = await hit.evaluateHandle((el) => el.closest('select') ?? (el.closest('label')?.control?.matches('select') ? el.closest('label').control : null));
+  try {
+    const child = await hit.contentFrame();
+    const box = child && (await hit.evaluate(frameBox));
+    if (box) return await selectAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, option);
+    const el = list.asElement();
+    if (!el) throw new Error('this is not a list of options. If the page draws its own list, tap it and then tap the option');
+    const options = await el.evaluate((e) => [...e.options].map((o) => ({ label: o.label.trim(), value: o.value, off: o.disabled || Boolean(o.parentElement.disabled) })));
+    const index = [(o) => o.label === option, (o) => o.label.toLowerCase() === option.toLowerCase(), (o) => o.value === option].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
+    if (index === undefined) throw new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => o.label).join(' | ')}`);
+    if (options[index].off || (await el.isDisabled())) throw new Error(`the option "${options[index].label}" cannot be chosen`);
+    await el.selectOption({ index });
+  } finally {
+    await Promise.all([hit, list].map((h) => h.dispose().catch(() => {})));
   }
 }

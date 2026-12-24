@@ -94,7 +94,7 @@ Then ask your agent something like:
 
 iPhone names use WebKit, so run `npx -y github:delfrinandopranata/open-simulator#v1 setup webkit` once first. Real iOS and Android need the steps [below](#turn-on-ios-and-android-in-the-cloud).
 
-The agent gets four tools:
+The agent gets these tools:
 
 | Tool | What it does |
 |---|---|
@@ -155,6 +155,8 @@ steps:
 | `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
+| `clear` | `clear` (empties the field you tapped) |
+| `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
 | `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |
@@ -268,6 +270,10 @@ jobs:
 | `the cloud report cannot be trusted` | Start the run again. If it repeats, [open an issue](https://github.com/delfrinandopranata/open-simulator/issues) |
 
 `npx -y github:delfrinandopranata/open-simulator#v1 doctor` shows what your machine can run.
+
+## Support the project
+
+open-simulator is free and stays free. If it saves you a paid device service, you can [sponsor its development](https://github.com/sponsors/delfrinandopranata).
 
 ## Develop
 

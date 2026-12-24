@@ -283,7 +283,7 @@ async function command(argv) {
       return EXIT.ok;
     }
     case 'setup':
-      await setupBrowser(arg ?? new BrowserDriver(opt).engine);
+      await cancellable((signal) => setupBrowser(arg ?? new BrowserDriver(opt).engine, { signal, onStatus: log }));
       return EXIT.ok;
     case 'doctor': {
       const result = await doctor();

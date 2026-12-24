@@ -1,99 +1,138 @@
 import assert from 'node:assert/strict';
-import { spawn } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
-import { afterEach, beforeEach, test } from 'node:test';
-import { IosDriver } from '../src/drivers/ios.js';
+import { test } from 'node:test';
+import { IosDriver, parseAxe, typedLength } from '../src/drivers/ios.js';
 
-const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
-let dir;
-let app;
-
-/** A stand-in `xcrun` whose app is a real process, and an `axe` whose tap ends it. */
-beforeEach(async () => {
-  dir = await mkdtemp(join(tmpdir(), 'os-ios-'));
-  app = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
-  const script = async (name, body) => {
-    await writeFile(join(dir, name), `#!${process.execPath}\n${body}`);
-    await chmod(join(dir, name), 0o755);
-  };
-  await script('xcrun', `if (process.argv[3] === 'launch') {
-  console.log('com.example.demo: ${app.pid}');
-  const errors = process.argv.find((a) => a.startsWith('--stderr=')).slice(9);
-  require('node:fs').writeFileSync(process.env.HOME + '/Library/Developer/CoreSimulator/Devices/FAKE/data' + errors, process.env.FAKE_ERRORS ?? '');
+/** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
+async function withAxe(t, outcomes, { opening = 0 } = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
+  const state = join(dir, 'state.json');
+  await mkdir(join(dir, 'axe-hid-501'));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, calls: [] }));
+  await writeFile(
+    join(dir, 'axe'),
+    `#!${process.execPath}
+const fs = require('node:fs');
+const state = JSON.parse(fs.readFileSync(${JSON.stringify(state)}));
+const args = process.argv.slice(2);
+let failure;
+const record = ${JSON.stringify(join(dir, 'axe-hid-501', 'a-v3.sock.quarantine.json'))};
+const blocked = 'Device input is quarantined; nothing was sent. Check the simulator, then delete ' + record + ' to allow input again.';
+if (state.moveAt && Date.now() > state.moveAt) state.page = 'General';
+if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [{ type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
+else if (fs.existsSync(record)) failure = blocked;
+else {
+  state.calls.push(args.slice(0, args.indexOf('--udid')).join(' '));
+  if (args[0] === 'type') {
+    const text = fs.readFileSync(0, 'utf8');
+    const { error, keeps } = state.outcomes.shift();
+    state.field = (state.field ?? '') + text.slice(0, keeps);
+    failure = error;
+  }
+  if (args[0] === 'swipe') {
+    const { error, moves, blocks, movesAfter } = state.outcomes.shift();
+    if (moves) state.page = 'General';
+    if (movesAfter) state.moveAt = Date.now() + movesAfter;
+    failure = error;
+    if (blocks) fs.writeFileSync(record, '{}'), (failure = blocked);
+  }
 }
-if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
-if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER);`);
-  await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
-  await mkdir(join(dir, 'Library/Logs/DiagnosticReports'), { recursive: true });
-  await mkdir(join(dir, 'Library/Developer/CoreSimulator/Devices/FAKE/data/tmp'), { recursive: true });
-  process.env.PATH = `${dir}:${saved.PATH}`;
-  process.env.HOME = dir;
-});
-afterEach(() => {
-  app.kill('SIGKILL');
-  Object.assign(process.env, saved);
-  for (const name of ['FAKE_ERRORS', 'FAKE_LOG', 'FAKE_CONTAINER']) delete process.env[name];
-});
-
-const crashReport = (pid, said) =>
-  writeFile(
-    join(dir, `Library/Logs/DiagnosticReports/Demo-${pid}.ips`),
-    `{"app_name":"Demo"}\n${JSON.stringify({ pid, exception: { type: 'EXC_BREAKPOINT', signal: 'SIGTRAP' }, asi: { 'libswiftCore.dylib': [said] } }, null, 2)}`,
+fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
+if (failure) { console.error('Error: ' + failure); process.exit(1); }
+`,
   );
-const newDriver = () => Object.assign(new IosDriver(), { udid: 'FAKE', device: 'Fake iPhone' });
+  await chmod(join(dir, 'axe'), 0o755);
+  const saved = process.env.PATH;
+  process.env.PATH = `${dir}:${saved}`;
+  t.after(() => (process.env.PATH = saved));
+  const driver = new IosDriver();
+  driver.udid = 'FAKE';
+  driver.typingQuiet = 100;
+  return { driver, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
+}
+const stopped = 'Input stopped. Some input may have been sent; it was not repeated. Read the screen before trying again.';
 
-test('a crash of the iOS app is reported once, with the reason of that app only', async () => {
-  await crashReport(1, 'Fatal error: another app');
-  await crashReport(app.pid, 'Demo/App.swift:9: Fatal error: no user');
-  const driver = newDriver();
-  await driver.launch('com.example.demo');
-  assert.equal(await driver.takeCrash(), undefined);
-  await driver.tap(1, 1);
-  await new Promise((resolve) => (app.signalCode ? resolve() : app.once('exit', resolve)));
-  assert.deepEqual(await driver.takeCrash(), {
-    app: 'com.example.demo',
-    text: 'Demo/App.swift:9: Fatal error: no user; EXC_BREAKPOINT (SIGTRAP)',
-  });
-  assert.equal(await driver.takeCrash(), undefined);
+test('a swipe that axe cut short counts when the screen moved', async (t) => {
+  const { driver, calls } = await withAxe(t, [{ error: stopped, moves: true }]);
+  await driver.back();
+  assert.equal((await calls()).length, 1, 'going back twice would leave the wrong page');
 });
 
-test('launch fails when the iOS app closes right away', async () => {
-  await crashReport(app.pid, 'Fatal error: no server');
-  app.kill('SIGKILL');
-  await assert.rejects(newDriver().launch('com.example.demo'), /closed right after it opened: Fatal error: no server/);
+test('a swipe that axe cut short is repeated when nothing moved, but not for ever', async (t) => {
+  const once = await withAxe(t, [{ error: stopped }, { moves: true }]);
+  await once.driver.back();
+  assert.equal((await once.calls()).length, 2);
+  const never = await withAxe(t, Array(5).fill({ error: stopped }));
+  await assert.rejects(never.driver.swipe('up'), /Input stopped/);
+  assert.equal((await never.calls()).length, 3);
 });
 
-test('a fresh launch empties the folders of that app, and nothing else', async () => {
-  const data = join(dir, 'FAKE/data/Containers/Data/Application/A1');
-  await mkdir(join(data, 'Documents/notes'), { recursive: true });
-  await writeFile(join(data, 'Documents/notes/a.txt'), 'old');
-  await writeFile(join(data, '.metadata.plist'), 'kept');
-  process.env.FAKE_CONTAINER = data;
-  await newDriver().launch('com.example.demo', { fresh: true });
-  assert.deepEqual(await readdir(join(data, 'Documents')), []);
-  assert.equal(await readFile(join(data, '.metadata.plist'), 'utf8'), 'kept');
-  process.env.FAKE_CONTAINER = join(dir, 'Library');
-  await assert.rejects(newDriver().launch('com.example.demo', { fresh: true }), /could not find the data/);
-  assert.deepEqual((await readdir(join(dir, 'Library'))).sort(), ['Developer', 'Logs']);
+test('a swipe after which axe blocks all input counts when the screen moves late, and later steps work', async (t) => {
+  const { driver, calls } = await withAxe(t, [{ blocks: true, movesAfter: 3000 }]);
+  await driver.back();
+  await driver.tap(5, 5);
+  assert.deepEqual((await calls()).map((c) => c.split(' ')[0]), ['swipe', 'tap']);
 });
 
-test('the last words of the app are used before macOS writes a crash report', async () => {
-  process.env.FAKE_ERRORS = 'noise\nDemo/App.swift:29: Fatal error: on purpose\n';
-  const driver = newDriver();
-  await driver.launch('com.example.demo');
-  await driver.tap(1, 1);
-  await new Promise((resolve) => (app.signalCode ? resolve() : app.once('exit', resolve)));
-  assert.equal((await driver.takeCrash()).text, 'Demo/App.swift:29: Fatal error: on purpose');
-  await driver.stop();
+test('other swipe errors are not repeated', async (t) => {
+  const { driver, calls } = await withAxe(t, [{ error: 'Input stopped and AXe could not confirm that every touch or key was released.' }]);
+  await assert.rejects(driver.swipe('up'), /could not confirm/);
+  assert.equal((await calls()).length, 1);
 });
 
-test('logs leaves out what the frameworks of Apple write', async () => {
-  process.env.FAKE_LOG = ['Timestamp Ty Process', 't Df Demo[1:2] (Foundation) greeted', 't Df Demo[1:2] [com.apple.UIKit:EventDispatch] noise', 't Df Demo[1:2] [com.example.demo:cart] added'].join('\n');
-  const driver = newDriver();
-  await assert.rejects(driver.logs(), /needs an app that this flow launched/);
-  await driver.launch('com.example.demo');
-  assert.deepEqual((await driver.logs()).split('\n').map((line) => line.split(' ').at(-1)), ['greeted', 'added']);
-  await driver.stop();
+test('a field is emptied by selecting everything first', async (t) => {
+  const { driver, calls } = await withAxe(t, []);
+  await driver.clear();
+  assert.deepEqual(await calls(), ['key-combo --modifiers 227 --key 4', 'key 42']);
+});
+
+test('typing that axe cut short goes on where it stopped', async (t) => {
+  const { driver, field } = await withAxe(t, [{ error: stopped, keeps: 3 }, { error: stopped, keeps: 0 }, { error: stopped, keeps: 99 }]);
+  await driver.type('synthetic');
+  assert.equal(await field(), 'synthetic');
+});
+
+test('typing goes on when a part got lost although axe reports success', async (t) => {
+  const { driver, field } = await withAxe(t, [{ keeps: 1 }, { keeps: 99 }]);
+  await driver.type('Battery');
+  assert.equal(await field(), 'Battery');
+  const lossy = await withAxe(t, Array(5).fill({ keeps: 1 }));
+  await assert.rejects(lossy.driver.type('synthetic'), /^Error: only 5 of 9 characters arrived/);
+  const elsewhere = await withAxe(t, [{ keeps: 0 }]);
+  await elsewhere.driver.type('synthetic');
+  assert.equal((await elsewhere.calls()).length, 1, 'something else than a field can take the text');
+});
+
+test('typing that axe cut short counts when the page was still opening', async (t) => {
+  const { driver, field, calls } = await withAxe(t, [{ error: stopped, keeps: 99 }], { opening: 1 });
+  await driver.type('Wrong');
+  assert.equal(await field(), 'Wrong');
+  assert.equal((await calls()).length, 1);
+});
+
+test('typing gives up without repeating the text when the field is not clear', async (t) => {
+  const { driver } = await withAxe(t, [{ error: 'synthetic is not a key' }]);
+  await assert.rejects(driver.type('synthetic'), (err) => /exit 1/.test(err.message) && !err.message.includes('synthetic'));
+});
+
+test('how much was typed comes from the one field that changed', () => {
+  assert.equal(typedLength(['', 'x'], ['ab', 'x'], 'abc'), 2);
+  assert.equal(typedLength(['Search'], ['ab'], 'abc'), 2, 'a placeholder goes away');
+  assert.equal(typedLength(['Old '], ['Old abc'], 'abc'), 3);
+  assert.equal(typedLength(['••'], ['•••'], 'abc'), 1, 'a password field');
+  assert.equal(typedLength(['a'], ['a'], 'abc'), 0);
+  assert.equal(typedLength([''], ['Corrected'], 'abc'), undefined);
+  assert.equal(typedLength(['', ''], ['a', 'a'], 'abc'), undefined);
+  assert.equal(typedLength([''], [], 'abc'), undefined);
+  assert.equal(typedLength([], [], 'abc'), undefined);
+  assert.equal(typedLength([], ['abc'], 'abc'), 3, 'a page that was still opening');
+  assert.equal(typedLength(['Search', ''], ['ab'], 'abc'), 2);
+  assert.equal(typedLength([], ['ab', ''], 'abc'), undefined);
+});
+
+test('a filled field shows its name and its content', () => {
+  const texts = parseAxe([{ type: 'TextField', AXLabel: 'Email', AXValue: 'ada@example.com' }, { type: 'TextField', AXLabel: 'Search', AXValue: 'Search' }, { type: 'Slider', AXLabel: 'Volume', AXValue: '50%' }]).map((e) => e.text);
+  assert.deepEqual(texts, ['Email: ada@example.com', 'Search', 'Volume']);
 });

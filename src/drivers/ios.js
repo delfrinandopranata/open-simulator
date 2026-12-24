@@ -51,12 +51,53 @@ export function pickSimulator(list, name) {
   return all[0];
 }
 
+// What axe says when a slow simulator made it stop halfway, with every finger and key released.
+const CUT_SHORT = /Input stopped\. Some input may have been sent/;
+
+// What axe says when it is not sure that a finger or key was released. It refuses all input to the simulator until
+// someone has looked at the screen and deleted this file. It says so too about the very command that caused it.
+const BLOCKED = /Device input is quarantined; nothing was sent\. Check the simulator, then delete (\/.+?\/axe-hid-\d+\/[^/]+\.quarantine\.json) to allow input again/;
+const BLOCKED_SETTLE_TIME = 20_000;
+
+const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
+
+/**
+ * How many characters of `text` reached a field, from the values of all fields before and after.
+ * Undefined when that is not clear: typing on could then repeat a part.
+ */
+export function typedLength(before, after, text) {
+  if (!before.length || before.length !== after.length) {
+    // The page was still opening before. One field that holds only this text is clear enough.
+    const only = after.length === 1 && after[0];
+    return only && text.startsWith(only) ? only.length : undefined;
+  }
+  const changed = after.flatMap((value, i) => (value === before[i] ? [] : [[before[i], value]]));
+  if (!changed.length) return 0;
+  if (changed.length > 1) return undefined;
+  const [[old, value]] = changed;
+  for (let n = text.length; n > 0; n--) {
+    const part = text.slice(0, n);
+    // An empty field can report its placeholder as its value, and a password field shows dots.
+    if (value === old + part || value === part) return n;
+    if (/^[•●]+$/.test(value) && value.length === n + (/^[•●]*$/.test(old) ? old.length : 0)) return n;
+  }
+  return undefined;
+}
+
+/** A filled field shows its name and its content, so that both can be found. */
+function textOf(node) {
+  const name = String(node.AXLabel || '');
+  const value = String(node.AXValue || '');
+  if (isField(node) && name && value && name !== value) return `${name}: ${value}`;
+  return name || value || String(node.title || '');
+}
+
 export function parseAxe(json) {
   const out = [];
   const visit = (node) => {
     const f = node.frame ?? {};
     out.push({
-      text: String(node.AXLabel || node.AXValue || node.title || ''),
+      text: textOf(node),
       id: String(node.AXUniqueId || ''),
       role: String(node.type || ''),
       x: f.x ?? 0,
@@ -70,18 +111,25 @@ export function parseAxe(json) {
   return out;
 }
 
+function screenOf([root]) {
+  if (!root?.width) throw new Error('could not read the iOS screen size');
+  return root;
+}
+
 export class IosDriver {
   target = 'ios';
   /** Where the time goes, because a slow Mac is the usual reason for a failure. */
   timings = {};
   // Free cloud Macs draw the iPhone without a graphics card: a tap can take over 30 seconds to show its result.
   patience = 2 * 60_000;
+  // For the same reason, a part of a text can arrive this much later than the rest.
+  typingQuiet = 10_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
   #app;
-  /** The files with what the apps print to standard error. */
-  #printed = [];
   /** The same, also after it crashed. */
   #last;
+  /** The files with what the apps print to standard error. */
+  #printed = [];
 
   constructor({ device } = {}) {
     this.wanted = device;
@@ -91,8 +139,17 @@ export class IosDriver {
     return exec('xcrun', ['simctl', ...args], { timeout: COMMAND_TIMEOUT, ...options });
   }
 
-  axe(args, options) {
-    return exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
+  async axe(args, options) {
+    try {
+      return await exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
+    } catch (err) {
+      const record = err.message.match(BLOCKED)?.[1];
+      if (record && args[0] !== 'describe-ui') {
+        // The step decides from the screen whether its input arrived. Later steps must not be refused for it.
+        await this.#settled().then(() => rm(record, { force: true })).catch(() => {});
+      }
+      throw err;
+    }
   }
 
   async #timed(name, work) {
@@ -248,7 +305,61 @@ export class IosDriver {
   }
 
   async type(text) {
-    await this.axe(['type', '--stdin'], { input: text, sensitive: true });
+    const before = await this.#fields();
+    let rest = text;
+    for (let attempt = 1; ; attempt++) {
+      let failure;
+      try {
+        await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}`) });
+      } catch (err) {
+        if (!BLOCKED.test(err.message) && !CUT_SHORT.test(err.message)) throw err;
+        failure = err;
+      }
+      // A busy Mac can let through a part of the text only, also when axe reports success. The field tells how much.
+      const typed = await this.#typed(before, text, failure);
+      if (typed === text.length) return;
+      if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
+      if (!failure && !typed) return; // the text can have gone to something that is not a text field
+      if (attempt === 5) throw failure ?? new Error(`only ${typed} of ${text.length} characters arrived in the text field`);
+      rest = text.slice(typed);
+    }
+  }
+
+  /** How much of `text` is in a field once nothing more arrives. Undefined when that is not clear. */
+  async #typed(before, text, failure) {
+    let typed = null;
+    let changed = Date.now();
+    for (;;) {
+      const now = typedLength(before, await this.#fields(), text);
+      if (now === text.length || (now === undefined && !failure)) return now;
+      if (now !== typed) changed = Date.now();
+      else if (Date.now() - changed > this.typingQuiet) return now;
+      typed = now;
+      await sleep(500);
+    }
+  }
+
+  /** What is in each text field now. */
+  async #fields() {
+    const values = [];
+    const visit = (node) => {
+      if (isField(node)) values.push(String(node.AXValue ?? ''));
+      (node.children ?? []).forEach(visit);
+    };
+    [await this.#describe()].flat().forEach(visit);
+    return values;
+  }
+
+  async clear() {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        // Command+A, then Delete. Doing both twice does no harm.
+        await this.axe(['key-combo', '--modifiers', '227', '--key', '4']);
+        return void (await this.key('delete'));
+      } catch (err) {
+        if (!CUT_SHORT.test(err.message) || attempt === 3) throw err;
+      }
+    }
   }
 
   async key(key) {
@@ -258,14 +369,16 @@ export class IosDriver {
   }
 
   async swipe(direction) {
-    await this.#drag(...swipePoints(await this.screenSize(), direction));
+    const before = await this.elements();
+    await this.#drag(...swipePoints(screenOf(before), direction), before);
   }
 
   async back() {
     // iOS has no back button; a drag from the left edge does the same.
-    const { width, height } = await this.screenSize();
+    const before = await this.elements();
+    const { width, height } = screenOf(before);
     const y = Math.round(height / 2);
-    await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y });
+    await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before);
   }
 
   async home() {
@@ -273,17 +386,44 @@ export class IosDriver {
   }
 
   async screenSize() {
-    const [root] = await this.elements();
-    if (!root?.width) throw new Error('could not read the iOS screen size');
-    return { width: root.width, height: root.height };
+    const { width, height } = screenOf(await this.elements());
+    return { width, height };
   }
 
-  async #drag(from, to) {
-    await this.axe([
+  /** Move a finger over the screen that showed `before`. */
+  async #drag(from, to, before) {
+    const args = [
       'swipe',
       ...['--start-x', String(from.x), '--start-y', String(from.y)],
       ...['--end-x', String(to.x), '--end-y', String(to.y)],
-    ]);
+    ];
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return void (await this.axe(args));
+      } catch (err) {
+        // On a busy Mac, axe lifts the finger halfway. That can be far enough, so the screen has to tell.
+        const blocked = BLOCKED.test(err.message);
+        if (!blocked && !CUT_SHORT.test(err.message)) throw err;
+        // A finger that is released late moves the screen late.
+        const deadline = Date.now() + (blocked ? BLOCKED_SETTLE_TIME : 0);
+        do {
+          if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return;
+        } while (Date.now() < deadline);
+        if (blocked || attempt === 3) throw err;
+      }
+    }
+  }
+
+  /** The elements once two looks in a row show the same, or after a while. */
+  async #settled() {
+    let last = await this.elements();
+    for (let i = 0; i < 10; i++) {
+      await sleep(1000);
+      const now = await this.elements();
+      if (JSON.stringify(now) === JSON.stringify(last)) break;
+      last = now;
+    }
+    return last;
   }
 
   async screenshot() {
@@ -298,6 +438,10 @@ export class IosDriver {
   }
 
   async elements() {
-    return parseAxe(JSON.parse((await this.axe(['describe-ui'])).stdout));
+    return parseAxe(await this.#describe());
+  }
+
+  async #describe() {
+    return JSON.parse((await this.axe(['describe-ui'])).stdout);
   }
 }
