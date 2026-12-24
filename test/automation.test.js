@@ -329,6 +329,16 @@ test('a finding is written down once, rests after two attempts, and is closed wh
   assert.equal(state.issues[0].state, 'closed');
 });
 
+test('the watchdog fails loudly when GitHub does not answer', async () => {
+  const calls = [];
+  const call = async (method) => {
+    calls.push(method);
+    throw new Error('GitHub GET  failed (403)');
+  };
+  await assert.rejects(watch({ call }), /403/);
+  assert.deepEqual([...new Set(calls)], ['GET'], 'nothing was changed');
+});
+
 test('the watchdog starts one missed cycle and respects every other state', async () => {
   const now = Date.parse('2026-12-24T12:00:00Z');
   const ago = (hours) => new Date(now - hours * 3_600_000).toISOString();
