@@ -74,7 +74,7 @@ steps:
 | Step | Example |
 |---|---|
 | `install` | `install: build/app.apk` (also `.app` or a zipped `.app`), `install: { path: build/app.apk, grant: false }` (Android: the app has to ask for its permissions) |
-| `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (Android: forget its data and permissions first) |
+| `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (iOS and Android: forget its data and permissions first) |
 | `open` | `open: https://example.com` (browsers also take a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
@@ -87,7 +87,7 @@ steps:
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
 | `dialog` | `dialog: accept` (browsers only: how to answer `alert`, `confirm` and `prompt` from here on; default `dismiss`) |
 | `screenshot`, `tree` | `screenshot: home` |
-| `logs` | `logs`, `logs: com.example.myapp` (Android: the last 100 lines that the app logged) |
+| `logs` | `logs`, `logs: com.example.myapp` (iOS and Android: the last 100 lines that the app logged; on iOS, only of the app launched last) |
 
 Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds.
 
@@ -118,6 +118,10 @@ steps:
 ```
 
 If the app crashes, the step fails with the exception and the lines where it happened, even if the tap itself worked. `install` prints the name of a new app, for the `launch` step. By default it grants every permission, so no prompt gets in the way; `grant: false` shows them. `open` with an `app` tests an `https` link before Android has verified your domain.
+
+## Test your own iOS app
+
+Build it for the simulator, for example with `xcodebuild -sdk iphonesimulator`, and pass the `.app` folder or a zip of it to `install`. A crash fails the step here too, with what the app said last, such as `Fatal error: no user`. iOS keeps what an app saved in the keychain, also after `fresh: true`.
 
 ## Keep passwords out of reports
 

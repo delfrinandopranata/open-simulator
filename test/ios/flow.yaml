@@ -1,0 +1,15 @@
+target: ios
+steps:
+  - launch: com.example.demo
+  - waitFor: Start 1
+  - launch: com.example.demo
+  - waitFor: Start 2
+  - launch: { app: com.example.demo, fresh: true }
+  - waitFor: Start 1
+  - tap: Your name
+  - type: { text: Ada, reveal: true }
+  - tap: Greet
+  - waitFor: Hello Ada
+  - logs
+  - screenshot: greeting
+  - tap: Crash

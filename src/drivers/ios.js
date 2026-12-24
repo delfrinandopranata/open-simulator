@@ -1,5 +1,5 @@
-import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
+import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
+import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
@@ -9,6 +9,29 @@ import { IOS_KEYS as KEYS } from '../targets.js';
 const BOOT_TIMEOUT = 10 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
 const COMMAND_TIMEOUT = 5 * 60_000;
+
+// macOS writes the report a few seconds after the app is gone, and later on a slow Mac.
+const CRASH_REPORT_TIMEOUT = 30_000;
+const LAUNCH_CHECK = 1_000;
+const LOG_LINES = 100;
+
+const isRunning = (pid) => {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch (err) {
+    return err.code === 'EPERM';
+  }
+};
+
+/** The process and the reason in a macOS crash report: a line of JSON about the file, then the report as JSON. */
+export function parseCrash(ips) {
+  const { pid, exception, termination, asi } = JSON.parse(ips.slice(ips.indexOf('\n') + 1));
+  // What the app said last, such as "Demo/App.swift:12: Fatal error: no user".
+  const said = Object.values(asi ?? {}).flat().filter((line) => typeof line === 'string' && line.trim());
+  const kind = [exception?.type, exception?.signal && `(${exception.signal})`].filter(Boolean).join(' ') || termination?.indicator;
+  return { pid, reason: [...said, kind].filter(Boolean).join('; ') };
+}
 
 const versionOf = (runtime) => runtime.match(/iOS-(\d+)-(\d+)/)?.slice(1).map(Number) ?? [0, 0];
 
@@ -51,6 +74,10 @@ export class IosDriver {
   timings = {};
   // Free cloud Macs draw the iPhone without a graphics card: a tap can take over 30 seconds to show its result.
   patience = 2 * 60_000;
+  /** The app that the flow opened last, as `{name, pid, since}`. */
+  #app;
+  /** The same, also after it crashed. */
+  #last;
 
   constructor({ device } = {}) {
     this.wanted = device;
@@ -104,22 +131,97 @@ export class IosDriver {
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
   }
 
+  /** Returns the name to launch the app by. */
   async install(path) {
-    if (!path.endsWith('.zip')) return void (await this.simctl(['install', this.udid, path]));
+    if (!path.endsWith('.zip')) {
+      await this.simctl(['install', this.udid, path]);
+      const { code, stdout } = await exec('plutil', ['-extract', 'CFBundleIdentifier', 'raw', join(path, 'Info.plist')], { check: false });
+      return code === 0 ? stdout.trim() : undefined;
+    }
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       await exec('ditto', ['-x', '-k', path, dir]);
       const app = (await readdir(dir)).find((f) => f.endsWith('.app'));
       if (!app) throw new Error(`${path} has no .app at its top level`);
-      await this.install(join(dir, app));
+      return await this.install(join(dir, app));
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
   }
 
-  async launch(app) {
-    await this.#timed('lastLaunchMs', () => this.simctl(['launch', '--terminate-running-process', this.udid, app]));
+  /** With `fresh`, the app starts as if it was just installed: without its files, settings and permissions. */
+  async launch(app, { fresh = false } = {}) {
+    if (fresh) await this.#forget(app);
+    this.#app = undefined;
+    const since = Date.now();
+    const { stdout } = await this.#timed('lastLaunchMs', () => this.simctl(['launch', '--terminate-running-process', this.udid, app]));
+    const pid = Number(stdout.match(/:\s*(\d+)\s*$/)?.[1]);
+    if (!pid) return;
+    this.#app = this.#last = { name: app, pid, since };
+    await sleep(LAUNCH_CHECK);
+    const crash = await this.takeCrash();
+    if (crash) throw new Error(`${app} closed right after it opened: ${crash.text}`);
   }
+
+  async #forget(app) {
+    await this.simctl(['terminate', this.udid, app], { check: false });
+    const { stdout } = await this.simctl(['get_app_container', this.udid, app, 'data']);
+    const data = stdout.trim();
+    // Only ever a folder of this app in this simulator.
+    if (!data.includes(`/${this.udid}/data/Containers/Data/Application/`)) throw new Error(`could not find the data of ${app}`);
+    for (const name of await readdir(data)) {
+      // The app expects its standard folders, and iOS keeps its own notes in the hidden file.
+      if (name.startsWith('.')) continue;
+      for (const inner of await readdir(join(data, name)).catch(() => [])) await rm(join(data, name, inner), { recursive: true, force: true });
+    }
+    // iOS remembers settings after their file is gone.
+    await this.simctl(['spawn', this.udid, 'defaults', 'delete', app], { check: false });
+    await this.simctl(['privacy', this.udid, 'reset', 'all', app]);
+  }
+
+  /** What the app that was opened last wrote to the log. */
+  async logs(app = this.#last?.name) {
+    if (!this.#last || app !== this.#last.name) throw new Error('logs needs an app that this flow launched');
+    const { pid, since } = this.#last;
+    const minutes = Math.ceil((Date.now() - since) / 60_000) + 1;
+    const { stdout } = await this.simctl(['spawn', this.udid, 'log', 'show', '--last', `${minutes}m`, '--style', 'compact', '--predicate', `processIdentifier == ${pid}`]);
+    // The first line names the columns.
+    return stdout.split('\n').slice(1).filter(Boolean).slice(-LOG_LINES).join('\n');
+  }
+
+  /**
+   * The app that the flow opened, if it closed since the last call, as `{app, text}`.
+   * An app in the simulator is a process of this Mac, so whether it still runs is known at once.
+   */
+  async takeCrash() {
+    const app = this.#app;
+    if (!app || isRunning(app.pid)) return undefined;
+    this.#app = undefined;
+    const deadline = Date.now() + CRASH_REPORT_TIMEOUT;
+    for (;;) {
+      const reason = await this.#crashReason(app);
+      if (reason) return { app: app.name, text: reason };
+      if (Date.now() >= deadline) return { app: app.name, text: 'it closed and left no crash report' };
+      await sleep(1_000);
+    }
+  }
+
+  async #crashReason({ pid, since }) {
+    const dir = join(homedir(), 'Library', 'Logs', 'DiagnosticReports');
+    for (const name of await readdir(dir).catch(() => [])) {
+      if (!name.endsWith('.ips')) continue;
+      const file = join(dir, name);
+      try {
+        if ((await stat(file)).mtimeMs < since - 1_000) continue;
+        const crash = parseCrash(await readFile(file, 'utf8'));
+        if (crash.pid === pid) return crash.reason || 'the crash report names no reason';
+      } catch {
+        // Still being written, or not a report of a crash.
+      }
+    }
+    return undefined;
+  }
+
 
   async open(url) {
     await this.simctl(['openurl', this.udid, url]);
