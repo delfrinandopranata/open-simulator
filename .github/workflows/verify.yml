@@ -87,3 +87,8 @@ jobs:
           engine: ${{ matrix.engine }}
           artifact: open-simulator-${{ matrix.name }}
           retention-days: 3
+      - name: Test an app of our own, from installation to crash
+        if: matrix.target == 'android'
+        run: |
+          test/android/build.sh "$RUNNER_TEMP/sample.apk"
+          node test/android/live.mjs "$RUNNER_TEMP/sample.apk" "$RUNNER_TEMP/android-app"

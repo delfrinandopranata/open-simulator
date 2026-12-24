@@ -113,14 +113,15 @@ async function measure(driver, png) {
 export async function runStep(driver, step, { signal } = {}) {
   const privacy = privacyOf(driver);
   switch (step.action) {
-    case 'install':
-      await driver.install(step.path);
-      return {};
+    case 'install': {
+      const app = await driver.install(step.path, { grant: step.grant });
+      return app ? { text: `installed ${app}` } : {};
+    }
     case 'launch':
-      await driver.launch(step.app);
+      await driver.launch(step.app, { fresh: step.fresh });
       return {};
     case 'open':
-      await driver.open(step.url, { timeout: step.timeout });
+      await driver.open(step.url, { timeout: step.timeout, app: step.app });
       return {};
     case 'tap': {
       if (!step.text && !step.id) {
@@ -150,6 +151,8 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'swipe':
       // Only a browser can tell. A swipe at the end of a page is not a mistake, but it is worth knowing.
       return (await driver.swipe(step.direction)) === false ? { text: 'nothing moved' } : {};
+    case 'rotate':
+      return (await driver.rotate(step.orientation)) ? {} : { text: `turned the phone, but what is on screen does not turn to ${step.orientation}` };
     case 'scrollTo': {
       const swipes = await scrollToElement(driver, step, { timeout: step.timeout ?? Math.max(SCROLL_TIMEOUT, driver.patience ?? 0), signal });
       return { text: swipes ? `found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}` : 'already on screen' };
@@ -176,9 +179,23 @@ export async function runStep(driver, step, { signal } = {}) {
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':
       return { text: privacy.screenHidden ? `screen text ${SCREEN_HIDDEN}` : formatElements(cleanElements(await driver.elements(), privacy)) };
+    case 'logs':
+      return { text: privacy.screenHidden ? `app logs ${SCREEN_HIDDEN}` : cutLines(privacy.clean(await driver.logs(step.app))) || 'the app logged nothing' };
     default:
       throw new Error(`unknown action ${step.action}`);
   }
+}
+
+const MAX_LINE = 300;
+/** Only for text that was cleaned: half of a typed value would no longer be recognized. */
+const cutLines = (text) => text.split('\n').map((l) => l.slice(0, MAX_LINE)).join('\n');
+
+/** An app that crashed since the last look, in words. A step can pass while the app behind it is gone. */
+async function crashOf(driver, privacy) {
+  // If the device cannot be asked, the step or the final screen says so.
+  const crash = await driver.takeCrash?.().catch(() => undefined);
+  if (!crash) return undefined;
+  return `${crash.app} crashed${privacy.screenHidden ? `. The details are ${SCREEN_HIDDEN}` : `:\n${cutLines(privacy.clean(crash.text))}`}`;
 }
 
 const slug = (s) => String(s).replace(/[^\w-]+/g, '-').slice(0, 60);
@@ -258,6 +275,12 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal,
       entry.error = privacy.clean(String(err?.message ?? err));
       report.failedStep = i + 1;
     }
+    const crash = await crashOf(driver, privacy);
+    if (crash) {
+      entry.error = entry.ok ? crash : `${crash}\n\n${entry.error}`;
+      entry.ok = false;
+      report.failedStep = i + 1;
+    }
     addNotes(entry, driver, privacy);
     entry.ms = Date.now() - stepStarted;
     report.steps.push(entry);
@@ -265,9 +288,6 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal,
     onStep(entry, i);
     if (!entry.ok) break;
   }
-  report.ok = report.failedStep === undefined;
-  report.state = report.ok ? 'passed' : signal?.aborted ? 'cancelled' : 'failed';
-
   const captureStarted = Date.now();
   if (privacy.screenHidden) {
     report.capture = 'hidden';
@@ -296,6 +316,16 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal,
   }
   // A request that the last step started is often answered only now.
   addNotes(report.steps.at(-1), driver, privacy);
+  // The last step has nothing after it that would notice a crash, and the capture above gave it time to show.
+  const last = report.steps.at(-1);
+  const crash = last?.ok && (await crashOf(driver, privacy));
+  if (crash) {
+    Object.assign(last, { ok: false, error: crash });
+    report.failedStep = report.steps.length;
+    onStep(last, report.steps.length - 1);
+  }
+  report.ok = report.failedStep === undefined;
+  report.state = report.ok ? 'passed' : signal?.aborted ? 'cancelled' : 'failed';
   report.timings = { ...driver.timings, captureMs: Date.now() - captureStarted };
   report.ms = Date.now() - started;
   await writeReport(outDir, report);
