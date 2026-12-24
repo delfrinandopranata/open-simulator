@@ -48,7 +48,7 @@ export function createServer() {
     'simulator_start',
     {
       description:
-        'Start a simulator on this machine. Browsers run anywhere; Android needs KVM and iOS needs a Mac. If it cannot run here, use simulator_cloud_run.',
+        'Start a simulator on this machine. Browsers run anywhere; Android needs KVM. iOS is experimental and needs a Mac. If it cannot run here, use simulator_cloud_run.',
       inputSchema: { target, device, engine },
     },
     async ({ target, ...options }) => {
@@ -82,7 +82,7 @@ export function createServer() {
     'simulator_cloud_run',
     {
       description:
-        'Run steps on a fresh, free GitHub machine: a real iOS simulator, Android emulator or browser. Takes several minutes. Needs a public repository that has the open-simulator workflow. Each run starts clean, so include every step.',
+        'Run steps on a fresh, free GitHub machine: a real Android emulator or browser, or an experimental iOS simulator that fails on some runs. Takes several minutes. Needs a public repository that has the open-simulator workflow. Each run starts clean, so include every step.',
       inputSchema: {
         target,
         steps,
