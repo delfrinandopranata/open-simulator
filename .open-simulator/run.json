@@ -1,5 +1,5 @@
 {
   "target": "android",
-  "flow": "target: android\nsteps:\n  - launch: com.android.settings\n  - waitFor: { text: Network & internet, timeout: 60000 }\n  - screenshot: settings\n  - tap: Network & internet\n  - waitFor: { text: Airplane mode, timeout: 30000 }\n  - screenshot: network\n  - back\n  - waitFor: Connected devices\n  - scrollTo: System\n  - screenshot: end\n",
-  "request_id": "6b2d8b1c03579a6c-10"
+  "flow": "- install: nothing.apk",
+  "request_id": "6b2d8b1f0016dc33-1"
 }
