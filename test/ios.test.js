@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { IosDriver } from '../src/drivers/ios.js';
+import { IosDriver, parseAxe, typedLength } from '../src/drivers/ios.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
 async function withAxe(t, outcomes) {
@@ -17,9 +17,15 @@ const fs = require('node:fs');
 const state = JSON.parse(fs.readFileSync(${JSON.stringify(state)}));
 const args = process.argv.slice(2);
 let failure;
-if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: { x: 0, y: 0, width: 402, height: 874 } }]));
+if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: { x: 0, y: 0, width: 402, height: 874 }, children: [{ type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
 else {
   state.calls.push(args.slice(0, args.indexOf('--udid')).join(' '));
+  if (args[0] === 'type') {
+    const text = fs.readFileSync(0, 'utf8');
+    const { error, keeps } = state.outcomes.shift();
+    state.field = (state.field ?? '') + text.slice(0, keeps);
+    failure = error;
+  }
   if (args[0] === 'swipe') {
     const { error, moves } = state.outcomes.shift();
     if (moves) state.page = 'General';
@@ -36,7 +42,7 @@ if (failure) { console.error('Error: ' + failure); process.exit(1); }
   t.after(() => (process.env.PATH = saved));
   const driver = new IosDriver();
   driver.udid = 'FAKE';
-  return { driver, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
+  return { driver, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
 }
 const stopped = 'Input stopped. Some input may have been sent; it was not repeated. Read the screen before trying again.';
 
@@ -65,4 +71,31 @@ test('a field is emptied by selecting everything first', async (t) => {
   const { driver, calls } = await withAxe(t, []);
   await driver.clear();
   assert.deepEqual(await calls(), ['key-combo --modifiers 227 --key 4', 'key 42']);
+});
+
+test('typing that axe cut short goes on where it stopped', async (t) => {
+  const { driver, field } = await withAxe(t, [{ error: stopped, keeps: 3 }, { error: stopped, keeps: 0 }, { error: stopped, keeps: 99 }]);
+  await driver.type('synthetic');
+  assert.equal(await field(), 'synthetic');
+});
+
+test('typing gives up without repeating the text when the field is not clear', async (t) => {
+  const { driver } = await withAxe(t, [{ error: 'synthetic is not a key' }]);
+  await assert.rejects(driver.type('synthetic'), (err) => /exit 1/.test(err.message) && !err.message.includes('synthetic'));
+});
+
+test('how much was typed comes from the one field that changed', () => {
+  assert.equal(typedLength(['', 'x'], ['ab', 'x'], 'abc'), 2);
+  assert.equal(typedLength(['Search'], ['ab'], 'abc'), 2, 'a placeholder goes away');
+  assert.equal(typedLength(['Old '], ['Old abc'], 'abc'), 3);
+  assert.equal(typedLength(['••'], ['•••'], 'abc'), 1, 'a password field');
+  assert.equal(typedLength(['a'], ['a'], 'abc'), 0);
+  assert.equal(typedLength([''], ['Corrected'], 'abc'), undefined);
+  assert.equal(typedLength(['', ''], ['a', 'a'], 'abc'), undefined);
+  assert.equal(typedLength([''], [], 'abc'), undefined);
+});
+
+test('a filled field shows its name and its content', () => {
+  const texts = parseAxe([{ type: 'TextField', AXLabel: 'Email', AXValue: 'ada@example.com' }, { type: 'TextField', AXLabel: 'Search', AXValue: 'Search' }, { type: 'Slider', AXLabel: 'Volume', AXValue: '50%' }]).map((e) => e.text);
+  assert.deepEqual(texts, ['Email: ada@example.com', 'Search', 'Volume']);
 });

@@ -26,12 +26,44 @@ export function pickSimulator(list, name) {
   return all[0];
 }
 
+// What axe says when a slow simulator made it stop halfway, with every finger and key released.
+const CUT_SHORT = /Input stopped\. Some input may have been sent/;
+
+const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
+
+/**
+ * How many characters of `text` reached a field, from the values of all fields before and after.
+ * Undefined when that is not clear: typing on could then repeat a part.
+ */
+export function typedLength(before, after, text) {
+  if (before.length !== after.length) return undefined;
+  const changed = after.flatMap((value, i) => (value === before[i] ? [] : [[before[i], value]]));
+  if (!changed.length) return 0;
+  if (changed.length > 1) return undefined;
+  const [[old, value]] = changed;
+  for (let n = text.length; n > 0; n--) {
+    const part = text.slice(0, n);
+    // An empty field can report its placeholder as its value, and a password field shows dots.
+    if (value === old + part || value === part) return n;
+    if (/^[•●]+$/.test(value) && value.length === n + (/^[•●]*$/.test(old) ? old.length : 0)) return n;
+  }
+  return undefined;
+}
+
+/** A filled field shows its name and its content, so that both can be found. */
+function textOf(node) {
+  const name = String(node.AXLabel || '');
+  const value = String(node.AXValue || '');
+  if (isField(node) && name && value && name !== value) return `${name}: ${value}`;
+  return name || value || String(node.title || '');
+}
+
 export function parseAxe(json) {
   const out = [];
   const visit = (node) => {
     const f = node.frame ?? {};
     out.push({
-      text: String(node.AXLabel || node.AXValue || node.title || ''),
+      text: textOf(node),
       id: String(node.AXUniqueId || ''),
       role: String(node.type || ''),
       x: f.x ?? 0,
@@ -135,13 +167,44 @@ export class IosDriver {
   }
 
   async type(text) {
-    await this.axe(['type', '--stdin'], { input: text, sensitive: true });
+    const before = await this.#fields();
+    let rest = text;
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return void (await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: CUT_SHORT }));
+      } catch (err) {
+        if (!CUT_SHORT.test(err.message) || attempt === 5) throw err;
+        // A busy Mac let through a part of the text only. The field tells how much, and the rest follows.
+        await this.#settled();
+        const typed = typedLength(before, await this.#fields(), text);
+        if (typed === undefined) throw err;
+        rest = text.slice(typed);
+        if (!rest) return;
+      }
+    }
+  }
+
+  /** What is in each text field now. */
+  async #fields() {
+    const values = [];
+    const visit = (node) => {
+      if (isField(node)) values.push(String(node.AXValue ?? ''));
+      (node.children ?? []).forEach(visit);
+    };
+    [await this.#describe()].flat().forEach(visit);
+    return values;
   }
 
   async clear() {
-    // Command+A, then Delete.
-    await this.axe(['key-combo', '--modifiers', '227', '--key', '4']);
-    await this.key('delete');
+    for (let attempt = 1; ; attempt++) {
+      try {
+        // Command+A, then Delete. Doing both twice does no harm.
+        await this.axe(['key-combo', '--modifiers', '227', '--key', '4']);
+        return void (await this.key('delete'));
+      } catch (err) {
+        if (!CUT_SHORT.test(err.message) || attempt === 3) throw err;
+      }
+    }
   }
 
   async key(key) {
@@ -179,7 +242,7 @@ export class IosDriver {
         return void (await this.axe(args));
       } catch (err) {
         // On a busy Mac, axe lifts the finger halfway. That can be far enough, so the screen has to tell.
-        if (!/Input stopped\. Some input may have been sent/.test(err.message)) throw err;
+        if (!CUT_SHORT.test(err.message)) throw err;
         if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return;
         if (attempt === 3) throw err;
       }
@@ -210,6 +273,10 @@ export class IosDriver {
   }
 
   async elements() {
-    return parseAxe(JSON.parse((await this.axe(['describe-ui'])).stdout));
+    return parseAxe(await this.#describe());
+  }
+
+  async #describe() {
+    return JSON.parse((await this.axe(['describe-ui'])).stdout);
   }
 }
