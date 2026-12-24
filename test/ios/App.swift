@@ -17,8 +17,9 @@ struct Greeting: View {
     var body: some View {
         VStack(spacing: 40) {
             TextField("Your name", text: $name).autocorrectionDisabled()
+            Text("Typed \(name)")
             Button("Greet") {
-                shown = "Hello \(name)"
+                shown = "Greeted \(name)"
                 NSLog("the demo greeted")
             }
             Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")

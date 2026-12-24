@@ -8,8 +8,10 @@ steps:
   - waitFor: Start 1
   - tap: Your name
   - type: { text: Ada, reveal: true }
+  # The keys are sent before a slow Mac has handled them.
+  - waitFor: Typed Ada
   - tap: Greet
-  - waitFor: Hello Ada
+  - waitFor: Greeted Ada
   - logs
   - screenshot: greeting
   - tap: Crash
