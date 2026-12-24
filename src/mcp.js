@@ -119,7 +119,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
     'simulator_start',
     {
       description:
-        'Start a simulator on this machine. Browsers run anywhere; Android needs KVM. iOS is experimental and needs a Mac. If it cannot run here, use simulator_cloud_run. It stops by itself after 30 minutes without use.',
+        'Start a simulator on this machine. Browsers run anywhere; Android needs KVM and iOS needs a Mac. If it cannot run here, use simulator_cloud_run. It stops by itself after 30 minutes without use.',
       inputSchema: {
         target,
         device,
@@ -172,7 +172,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
     'simulator_cloud_run',
     {
       description:
-        'Run steps on a fresh, free GitHub machine: a real Android emulator or browser, or an experimental iOS simulator that fails on some runs. Takes several minutes. Needs a public repository that has the open-simulator workflow. Each run starts clean, so include every step. Steps and reports in a public repository can be read by anyone.',
+        'Run steps on a fresh, free GitHub machine: a real iOS simulator, Android emulator or browser. Takes several minutes, and up to 15 for iOS. Needs a public repository that has the open-simulator workflow. Each run starts clean, so include every step. Steps and reports in a public repository can be read by anyone.',
       inputSchema: {
         target,
         steps,

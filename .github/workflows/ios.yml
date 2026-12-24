@@ -1,4 +1,4 @@
-name: iOS (experimental)
+name: iOS
 
 # Separate from CI, so that its failures are visible without blocking a pull request or a release.
 on:

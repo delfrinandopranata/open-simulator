@@ -1,8 +1,8 @@
 name: open-simulator
-description: Run your app on a free Android emulator or browser, and get screenshots back
+description: Run your app on a free iOS simulator, Android emulator or browser, and get screenshots back
 branding: { icon: smartphone, color: green }
 inputs:
-  target: { description: 'android or browser (ios is experimental)', required: true }
+  target: { description: 'ios, android or browser', required: true }
   flow: { description: 'Flow file, or the steps themselves', required: true }
   device: { description: 'Device name', default: '' }
   engine: { description: 'chromium, webkit or firefox (browser only)', default: '' }
