@@ -52,6 +52,17 @@ test('a secret is typed from the environment and hides the screen from then on',
   assert.match(shown.finalElements, /Hello •••/);
 });
 
+test('one look that takes longer than the time limit is not the last', async () => {
+  let looks = 0;
+  const elements = async () => {
+    if (looks++) return [box('About')];
+    await new Promise((r) => setTimeout(r, 200));
+    return [];
+  };
+  const report = await runFlow(fakeDriver({ elements }), parseFlow([{ tap: { text: 'About', timeout: 100 } }]), { outDir: await newDir() });
+  assert.equal(report.ok, true, report.steps[0].error);
+});
+
 test('a missing secret names the variable to set', async () => {
   const report = await runFlow(fakeDriver(), parseFlow([{ type: { secret: 'nope' } }]), { outDir: await newDir() });
   assert.match(report.steps[0].error, /OPEN_SIMULATOR_SECRET_NOPE/);

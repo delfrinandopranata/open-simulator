@@ -9,6 +9,8 @@ export const ACTIONS = {
   open: 'url',
   tap: 'text',
   type: 'text',
+  clear: null,
+  select: 'option',
   key: 'key',
   swipe: 'direction',
   rotate: 'orientation',
@@ -33,6 +35,8 @@ const FIELDS = {
   open: ['url', 'timeout', 'app'],
   tap: [...SELECTOR, 'x', 'y'],
   type: ['text', 'secret', 'reveal'],
+  clear: [],
+  select: [...SELECTOR, 'option'],
   key: ['key'],
   swipe: ['direction'],
   rotate: ['orientation'],
@@ -110,6 +114,10 @@ export function normalizeStep(step, index = 0) {
 
   if (action === 'scrollTo' && params.direction !== undefined && !DIRECTIONS.includes(params.direction)) {
     fail(`direction must be ${DIRECTIONS.join(', ')}`);
+  }
+  if (action === 'select') {
+    if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
+    params.option = String(params.option);
   }
   if (FIELDS[action].includes('exact')) {
     const byPoint = params.x !== undefined || params.y !== undefined;
@@ -196,6 +204,9 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
   steps.forEach((step, i) => {
     if (step.action === 'install' && target === 'browser') {
       throw new UsageError(`step ${i + 1}: install works on ios and android only; use open for a browser`);
+    }
+    if (step.action === 'select' && target !== 'browser') {
+      throw new UsageError(`step ${i + 1}: select works in browsers only; on ${target}, tap the list and then the option`);
     }
     const androidOnly = target !== 'android' && ANDROID_ONLY[step.action];
     if (androidOnly) {

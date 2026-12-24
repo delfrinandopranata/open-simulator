@@ -62,6 +62,18 @@ try {
   assert.match(crash.steps[0].error, /^dev\.opensimulator\.sample crashed:\njava\.lang\.IllegalStateException: the cart is empty\nat dev\.opensimulator\.sample\.Main/);
 
   await passes('after-crash', [{ launch: APP }, see('Visits: 2')]);
+  // Not in Android's own search page: Android restarts that app while it finishes its first start.
+  await passes('typing', [
+    { tap: 'Your name' },
+    { type: { text: 'Wrong', reveal: true } },
+    see('Wrong'),
+    'clear',
+    { type: { text: 'Ada L', reveal: true } },
+    see('Ada L'),
+    { assertNotVisible: 'Wrong' },
+    'clear',
+    see('Your name'),
+  ]);
   console.log('\nAll as expected');
 } finally {
   await driver.stop();
