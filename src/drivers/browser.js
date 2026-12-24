@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
 import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
@@ -14,6 +15,7 @@ const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
 const ONE_PROCESS = ['--disable-site-isolation-trials'];
 
+const PICKER_TIMEOUT = 5_000;
 const MAX_NOTES = 10;
 // A page with many broken images must leave room for the dialogs and errors of the same step.
 const MAX_LOADING_NOTES = 6;
@@ -50,6 +52,7 @@ export class BrowserDriver {
   #pages = [];
   #notes = [];
   #opening = false;
+  #uploading = false;
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
     this.profile = playwright.devices[device];
@@ -75,7 +78,7 @@ export class BrowserDriver {
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#note(`error in the page: ${readable(String(err?.message ?? err))}`));
       page.on('download', (download) => this.#note(`the page started the download "${download.suggestedFilename()}"`));
-      page.on('filechooser', () => this.#note('the page asked for a file, which a flow cannot choose'));
+      page.on('filechooser', () => this.#uploading || this.#note('the page asked for a file; the upload step can pick one'));
       page.on('close', () => (this.#pages = this.#pages.filter((p) => p !== page)));
     });
     // Heard from the whole browser, because a new tab can load before its own page is known here.
@@ -191,6 +194,21 @@ export class BrowserDriver {
 
   async select(x, y, option) {
     await selectAt(this.page.mainFrame(), { x, y }, option);
+  }
+
+  /** Tap what opens the file picker, and pick `file`. */
+  async upload(x, y, file) {
+    if (!existsSync(file)) throw new Error(`no such file: ${file}`);
+    this.#uploading = true;
+    try {
+      const picker = this.page.waitForEvent('filechooser', { timeout: PICKER_TIMEOUT }).catch(() => null);
+      await this.tap(x, y);
+      const chooser = await picker;
+      if (!chooser) throw new Error('tapping this did not open a file picker');
+      await chooser.setFiles(resolve(file));
+    } finally {
+      this.#uploading = false;
+    }
   }
 
   async key(key) {

@@ -11,6 +11,7 @@ export const ACTIONS = {
   type: 'text',
   clear: null,
   select: 'option',
+  upload: 'file',
   key: 'key',
   swipe: 'direction',
   rotate: 'orientation',
@@ -37,6 +38,7 @@ const FIELDS = {
   type: ['text', 'secret', 'reveal'],
   clear: [],
   select: [...SELECTOR, 'option'],
+  upload: [...SELECTOR, 'file'],
   key: ['key'],
   swipe: ['direction'],
   rotate: ['orientation'],
@@ -118,6 +120,9 @@ export function normalizeStep(step, index = 0) {
   if (action === 'select') {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
     params.option = String(params.option);
+  }
+  if (action === 'upload') {
+    if (typeof params.file !== 'string' || !params.file.trim()) fail('upload needs file, and the text or id of the button');
   }
   if (FIELDS[action].includes('exact')) {
     const byPoint = params.x !== undefined || params.y !== undefined;
@@ -213,6 +218,7 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
       const field = androidOnly.find((name) => step[name] !== undefined);
       if (field || !androidOnly.length) throw new UsageError(`step ${i + 1}: ${field ? `${field} in ${step.action}` : step.action} works on android only`);
     }
+    if (step.action === 'upload' && target !== 'browser') throw new UsageError(`step ${i + 1}: upload works in browsers only`);
     if (step.action === 'dialog' && target !== 'browser') {
       throw new UsageError(`step ${i + 1}: dialog works in browsers only; on ${target}, tap the button of the dialog`);
     }
