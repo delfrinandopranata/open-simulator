@@ -1,5 +1,6 @@
 {
-  "target": "android",
-  "flow": "- install: nothing.apk",
-  "request_id": "6b2d8b1f0016dc33-1"
+  "target": "browser",
+  "flow": "[{\"open\":\"examples/demo.html\"},{\"screenshot\":\"home\"}]",
+  "request_id": "6b2d8bda7fd94894-2",
+  "engine": "firefox"
 }
