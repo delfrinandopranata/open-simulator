@@ -154,6 +154,10 @@ jobs:
 
 `open-simulator doctor` shows what your machine can run.
 
+## Support the project
+
+open-simulator is free and stays free. If it saves you a paid device service, you can [sponsor its development](https://github.com/sponsors/delfrinandopranata).
+
 ## Develop
 
 ```bash
