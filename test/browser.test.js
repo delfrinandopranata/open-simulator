@@ -10,6 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createDriver } from '../src/drivers/index.js';
 import { parseFlow } from '../src/flow.js';
+import { nextAction } from '../src/report.js';
 import { runFlow } from '../src/runner.js';
 import { VERSION } from '../src/version.js';
 
@@ -154,4 +155,10 @@ test('a label over its own field, and a link stretched over a card, can still be
     [{ tap: 'Card text' }, { assertVisible: 'Opened' }],
   );
   assert.deepEqual(report.steps.filter((s) => !s.ok), []);
+});
+
+test('open says that a file is missing, and what to do', async () => {
+  const report = await onPage('<p>x</p>', [{ open: 'dist/missing.html' }]);
+  assert.match(report.steps[1].error, /^no such file: dist\/missing\.html/);
+  assert.match(nextAction(report), /Fix the path/);
 });
