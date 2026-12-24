@@ -89,6 +89,7 @@ export function createServer() {
         device,
         engine,
         app: z.string().optional().describe('Path in the repository of an .apk, .app or zipped .app to install first'),
+        runner: z.string().optional().describe('GitHub machine label; default is an Intel Mac for ios. Use macos-latest for apps built only for Apple silicon'),
         repo: z.string().optional().describe('owner/name; default is the current repository'),
         push: z
           .boolean()

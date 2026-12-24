@@ -9,6 +9,7 @@ on:
       device: { description: Device name, type: string }
       engine: { description: 'chromium, webkit or firefox', type: string }
       app: { description: App to install first, type: string }
+      runner: { description: GitHub machine label, type: string }
       allow_paid: { description: Allow a private repository (GitHub charges), type: boolean, default: false }
       request_id: { description: Leave empty, type: string }
   # `open-simulator cloud --push` starts a run this way, for agents that may push but not start workflows.
@@ -41,7 +42,8 @@ jobs:
   run:
     needs: plan
     if: needs.plan.outputs.request
-    runs-on: ${{ fromJSON(needs.plan.outputs.request).target == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
+    # Intel Macs start in seconds; Apple silicon ones (macos-latest) are faster but can queue for hours.
+    runs-on: ${{ fromJSON(needs.plan.outputs.request).runner || (fromJSON(needs.plan.outputs.request).target == 'ios' && 'macos-26-intel' || 'ubuntu-latest') }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7

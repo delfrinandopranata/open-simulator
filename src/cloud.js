@@ -51,7 +51,7 @@ async function artifactReport(repo, run) {
  * Run a flow on a free GitHub machine in your own public repository, wait for
  * it, and save the report and screenshots to `outDir`.
  */
-export async function runInCloud({ target, flow, device, engine, app, repo, ref, outDir, allowPaid, push, onStatus = () => {} }) {
+export async function runInCloud({ target, flow, device, engine, app, runner, repo, ref, outDir, allowPaid, push, onStatus = () => {} }) {
   if (!TARGETS.includes(target)) throw new Error(`unknown target "${target}". Use ${TARGETS.join(', ')}`);
   if (push && (repo || ref)) throw new Error('--push runs on the branch you are on, so it takes no repo or ref');
   parseFlow(flow); // Report mistakes now, not after a machine has started.
@@ -64,7 +64,7 @@ export async function runInCloud({ target, flow, device, engine, app, repo, ref,
 
   const requestId = randomBytes(6).toString('hex');
   const inputs = { target, flow, request_id: requestId };
-  for (const [name, value] of Object.entries({ device, engine, app })) if (value) inputs[name] = value;
+  for (const [name, value] of Object.entries({ device, engine, app, runner })) if (value) inputs[name] = value;
   if (allowPaid) inputs.allow_paid = 'true';
   let commit;
   try {

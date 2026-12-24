@@ -28,11 +28,12 @@ const HELP = `open-simulator: free iOS, Android and browser simulators for codin
   --out <dir>                   Report folder, default open-simulator-out
   --repo <owner/name>           cloud: default is this repository
   --ref <branch>                cloud: default is the default branch
+  --runner <label>              cloud: GitHub machine, such as macos-latest for an Apple silicon Mac
   --push                        cloud: start by pushing a commit to your branch, if you may not start workflows
   --allow-paid                  cloud: allow a private repository, which GitHub charges for`;
 
 const options = Object.fromEntries(
-  ['target', 'device', 'engine', 'api', 'app', 'out', 'repo', 'ref'].map((name) => [name, { type: 'string' }]),
+  ['target', 'device', 'engine', 'api', 'app', 'out', 'repo', 'ref', 'runner'].map((name) => [name, { type: 'string' }]),
 );
 
 async function readFlow(arg) {
@@ -76,6 +77,7 @@ export async function main(argv) {
         if (process.env.GITHUB_STEP_SUMMARY) {
           await appendFile(process.env.GITHUB_STEP_SUMMARY, await readFile(join(outDir, 'report.md')));
         }
+        if (!report.ok) console.log(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
         console.log(`${report.ok ? '✅ Passed' : '❌ Failed'}. Report: ${join(outDir, 'index.html')}`);
         return report.ok ? 0 : 1;
       } finally {

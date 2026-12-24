@@ -91,7 +91,7 @@ Taps wait up to 15 seconds for their target. A flow stops at the first step that
 ```yaml
 jobs:
   ios:
-    runs-on: macos-latest
+    runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
       - uses: delfrinandopranata/open-simulator@v1
@@ -103,9 +103,10 @@ jobs:
 
 ## Limits
 
-- Cloud runs start fresh each time and take several minutes. GitHub is often short of free Macs, so an iOS run can wait in its queue much longer than that. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
+- Cloud runs start fresh each time and take several minutes. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
 - Reports from a public repository can be downloaded by anyone signed in to GitHub. Do not put real passwords in a flow.
 - iOS apps must be built for the simulator. App Store files do not run there.
+- Cloud iOS runs use an Intel Mac, because GitHub's free Apple silicon Macs often have a very long queue. An app built only for Apple silicon needs `--runner macos-latest`.
 - Android types plain ASCII text only.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 
