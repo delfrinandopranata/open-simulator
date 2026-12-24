@@ -1,3 +1,4 @@
+# What only an app of our own can show. Typing is tested with the Settings app, in examples/ios-settings.yaml.
 target: ios
 steps:
   - launch: com.example.demo
@@ -6,12 +7,8 @@ steps:
   - waitFor: Start 2
   - launch: { app: com.example.demo, fresh: true }
   - waitFor: Start 1
-  - tap: Your name
-  - type: { text: Ada, reveal: true }
-  # The keys are sent before a slow Mac has handled them.
-  - waitFor: Typed Ada
   - tap: Greet
-  - waitFor: Greeted Ada
+  - waitFor: Hello
   - logs
   - screenshot: greeting
   - tap: Crash

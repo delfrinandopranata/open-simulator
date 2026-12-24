@@ -11,18 +11,15 @@ struct Demo: App {
 }
 
 struct Greeting: View {
-    @State private var name = ""
-    @State private var shown = ""
+    @State private var shown = "Nothing yet"
 
     var body: some View {
         VStack(spacing: 40) {
-            TextField("Your name", text: $name).autocorrectionDisabled()
-            Text("Typed \(name)")
+            Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
             Button("Greet") {
-                shown = "Greeted \(name)"
+                shown = "Hello"
                 NSLog("the demo greeted")
             }
-            Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
             Text(shown)
             Button("Crash") { fatalError("the demo crashed on purpose") }
         }
