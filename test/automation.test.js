@@ -199,6 +199,31 @@ test('conflicting or late writers never change a published release', async (t) =
   await assert.rejects(release(other), /somebody else started a draft/);
 });
 
+test('two releases that overlap never fight over a version, and the later change still ships', async (t) => {
+  const sandbox = fakeRepo(t);
+  const { api, dir, land, read, refs, checkout } = sandbox;
+  const prepare = async (name) => {
+    const { version, source } = await plan({ api, dir });
+    const folder = join(sandbox.scratch, name);
+    checkout(source);
+    const meta = await pack({ dir, version, source, out: folder });
+    return { meta, folder, publish: () => (checkout(source), publish({ api, dir, folder })) };
+  };
+  land('fix: one', { 'src/index.js': `${read('src/index.js')}// one\n` });
+  const first = await prepare('first');
+  land('fix: two', { 'src/index.js': `${read('src/index.js')}// two\n` });
+  const second = await prepare('second');
+  assert.equal(first.meta.version, second.meta.version);
+
+  assert.equal((await first.publish()).state, 'published');
+  assert.equal((await second.publish()).state, 'stale');
+  assert.equal(refs()['refs/tags/v1.0.1'], first.meta.commit, 'the published tag stays');
+  assert.equal((await release(sandbox)).result.version, '1.0.2');
+
+  const workflow = parse(readFileSync(join(root, '.github/workflows/release.yml'), 'utf8'));
+  assert.deepEqual(workflow.concurrency, { group: 'release', 'cancel-in-progress': false }, 'and they normally wait for each other');
+});
+
 test('a release that does not install keeps the alias, and can be undone with a new patch', async (t) => {
   const sandbox = fakeRepo(t);
   const { api, dir, land, read, refs, state } = sandbox;
@@ -327,6 +352,16 @@ test('a finding is written down once, rests after two attempts, and is closed wh
   assert.equal((await readFindings(api)).has('spoofed'), false);
   await record({ api, problems: [], healthy: true, now });
   assert.equal(state.issues[0].state, 'closed');
+});
+
+test('the watchdog fails loudly when GitHub does not answer', async () => {
+  const calls = [];
+  const call = async (method) => {
+    calls.push(method);
+    throw new Error('GitHub GET  failed (403)');
+  };
+  await assert.rejects(watch({ call }), /403/);
+  assert.deepEqual([...new Set(calls)], ['GET'], 'nothing was changed');
 });
 
 test('the watchdog starts one missed cycle and respects every other state', async () => {

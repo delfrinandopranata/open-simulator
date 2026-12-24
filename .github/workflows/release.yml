@@ -15,6 +15,12 @@ on:
 permissions:
   contents: read
 
+# One release at a time, from plan to alias. Two that overlap would both pick the same version.
+# A run that waits may be replaced by a newer one, which plans from the same or a newer main.
+concurrency:
+  group: release
+  cancel-in-progress: false
+
 jobs:
   plan:
     if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private && github.ref == 'refs/heads/main'

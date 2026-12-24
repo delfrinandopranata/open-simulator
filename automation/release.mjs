@@ -45,6 +45,14 @@ async function sourceOf(git, version) {
   return named;
 }
 
+/** Whether a commit is a release commit that this automation made from a commit on main. */
+async function isOwnRelease(git, commit, version) {
+  const [subject, ...rest] = (await git('show', '-s', '--format=%B', commit)).split('\n');
+  const source = rest.join('\n').match(/^Source: ([\da-f]{40})$/m)?.[1];
+  if (subject !== `Release v${version}` || !source || (await commitOf(git, `${commit}^`)) !== source) return false;
+  return git('merge-base', '--is-ancestor', source, `origin/${MAIN}`).then(() => true, () => false);
+}
+
 const publishedVersions = (releases) =>
   releases
     .filter((r) => !r.draft && !r.prerelease && parseVersion(r.tag_name))
@@ -199,8 +207,12 @@ export async function publish({ api, dir = ROOT, folder, evidence }) {
   const versions = publishedVersions(releases);
   const latest = versions.at(-1);
   const existingTag = await remoteTag(git, tag);
-  if (existingTag && existingTag.commit !== meta.commit) throw new Error(`${tag} already exists with other content. It is never moved`);
   const published = releases.find((r) => r.tag_name === tag && !r.draft);
+  if (existingTag && existingTag.commit !== meta.commit) {
+    // Another run of this workflow took the version while this one was testing. The next plan picks a new one.
+    if (published && (await isOwnRelease(git, existingTag.commit, version))) return { state: 'stale', version, reason: 'another run published that version from another commit' };
+    throw new Error(`${tag} already exists with other content. It is never moved`);
+  }
   if (published) {
     await completeAssets(api, published, assets);
     return { state: 'current', version };

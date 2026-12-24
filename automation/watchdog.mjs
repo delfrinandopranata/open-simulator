@@ -35,7 +35,8 @@ export function decide({ repo, pause, workflow, runs, now }) {
 export async function watch({ call, dryRun = false, hasToken = true, now = Date.now() }) {
   const read = async () => {
     const quiet = (path) => call('GET', path).catch(() => null);
-    const repo = await quiet('');
+    // Without this answer nothing can be decided, and saying "all is well" would hide it.
+    const repo = await call('GET', '');
     const file = await quiet(`/contents/.github/automation.json?ref=${repo?.default_branch ?? 'main'}`);
     let pause = null;
     try {
