@@ -8,7 +8,7 @@ import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
 import { checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
-import { runFlow } from './runner.js';
+import { clearReport, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { COMMAND, VERSION } from './version.js';
 
@@ -101,19 +101,26 @@ function parse(argv) {
   }
 }
 
+/** The reason of a failure for whoever reads standard error, and for GitHub. */
+function tell(err, where = '') {
+  console.error(`open-simulator: ${where}${err.message}`);
+  // GitHub keeps this with the job, where a cloud run finds the reason when there is no report.
+  if (process.env.OPEN_SIMULATOR_ANNOTATE) {
+    const text = `${where}${err.message}`.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+    console.error(`::error title=open-simulator::${text}`);
+  }
+}
+
+const problemOf = (err) => ({ code: err.code ?? 'error', message: err.message });
+
 export async function main(argv) {
   const wantsJson = argv.slice(0, argv.includes('--') ? argv.indexOf('--') : undefined).includes('--json');
   try {
     return await command(argv);
   } catch (err) {
     const exitCode = err.exitCode ?? EXIT.failed;
-    if (wantsJson) console.log(JSON.stringify({ ok: false, version: VERSION, error: { code: err.code ?? 'error', message: err.message }, exitCode }));
-    else console.error(`open-simulator: ${err.message}`);
-    // GitHub keeps this with the job, where a cloud run finds the reason when there is no report.
-    if (process.env.OPEN_SIMULATOR_ANNOTATE) {
-      const text = err.message.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
-      console.error(`::error title=open-simulator::${text}`);
-    }
+    if (wantsJson) console.log(JSON.stringify({ ok: false, version: VERSION, error: problemOf(err), exitCode }));
+    if (!wantsJson || process.env.OPEN_SIMULATOR_ANNOTATE) tell(err);
     return exitCode;
   }
 }
@@ -213,6 +220,8 @@ async function command(argv) {
       const runOne = async ({ flow, chosen, name: label }, signal) => {
         const dir = several ? join(outDir, label) : outDir;
         const options = { ...chosen, serial: opt.serial, allowPhysical: opt['allow-physical'] };
+        // If the simulator does not start, the report of an earlier run must not pass for this one.
+        await clearReport(dir);
         const driver = await createDriver(chosen.target, options, { signal });
         let report;
         try {
@@ -230,7 +239,14 @@ async function command(argv) {
         const done = [];
         for (const each of checked) {
           if (several) log(`\n▶ ${each.name}`);
-          done.push({ name: each.name, ...(await runOne(each, signal)) });
+          try {
+            done.push({ name: each.name, ...(await runOne(each, signal)) });
+          } catch (err) {
+            if (!several) throw err;
+            // Such as a simulator that did not start. The other flows can still run.
+            tell(err, `${each.name}: `);
+            done.push({ name: each.name, report: { ok: false, error: problemOf(err) }, code: err.exitCode ?? EXIT.failed });
+          }
           if (signal.aborted) break;
         }
         if (!several) {
@@ -242,7 +258,8 @@ async function command(argv) {
         log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} flows passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}`);
         print({ ok: passed === checked.length, version: VERSION, planned: checked.length, flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
         if (signal.aborted) return EXIT.cancelled;
-        return failed.length ? EXIT.failed : EXIT.ok;
+        const codes = new Set(done.filter((d) => !d.report.ok).map((d) => d.code));
+        return codes.size > 1 ? EXIT.failed : ([...codes][0] ?? EXIT.ok);
       });
     }
     case 'cloud': {

@@ -206,7 +206,7 @@ Run several flows with one command:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows/*.yaml
 ```
 
-All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, and a flow that fails does not stop the next. `validate` takes several flows too.
+All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, and a flow that fails, or whose simulator does not start, does not stop the next. `validate` takes several flows too.
 
 ## Keep passwords out of reports
 

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -141,6 +141,25 @@ test('several flows run one after the other, and one that fails does not stop th
   assert.ok(!existsSync(join(dir, 'untouched')), 'nothing starts when one flow is wrong');
   assert.deepEqual(JSON.parse(run('validate', 'good.yaml', 'bad.yaml').stdout).flows, [{ flow: 'good', target: 'browser', steps: 1 }, { flow: 'bad', target: 'browser', steps: 1 }]);
   assert.equal(run('cloud', 'good.yaml', 'bad.yaml').status, 2);
+});
+
+test('a simulator that does not start fails its flow, not the others, and leaves no old report', { skip: process.platform === 'darwin' && 'a Mac can start iOS' }, () => {
+  const dir = newDir();
+  writeFileSync(join(dir, 'good.yaml'), '- wait: 1');
+  writeFileSync(join(dir, 'broken.yaml'), 'target: ios\nsteps:\n  - wait: 1');
+  const run = (...flows) => cli(['run', ...flows, '--json'], { cwd: dir });
+  const folder = join(dir, 'open-simulator-out', 'broken');
+  mkdirSync(folder, { recursive: true });
+  writeFileSync(join(folder, 'report.json'), JSON.stringify({ target: 'browser', ok: true, steps: [] }));
+  writeFileSync(join(folder, 'index.html'), 'passed');
+
+  const result = run('broken.yaml', 'good.yaml');
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.flows.map((f) => [f.flow, f.ok]), [['broken', false], ['good', true]], result.stderr);
+  assert.match(result.stderr, /broken: Apple ships/);
+  assert.match(result.stderr, /1 of 2 flows passed\. Not passed: broken/);
+  assert.equal(result.status, 3);
+  assert.ok(!existsSync(join(folder, 'index.html')), 'the report of an earlier run is gone');
 });
 
 test('a browser download that gets stuck is stopped with all it started, and tried again', async () => {
