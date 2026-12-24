@@ -10,7 +10,7 @@ import { checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
 import { runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
-import { VERSION } from './version.js';
+import { COMMAND, VERSION } from './version.js';
 
 const HELP = `open-simulator: free iOS, Android and browser simulators for coding agents
 
@@ -149,7 +149,7 @@ async function command(argv) {
     try {
       result = await collectCloudRun({ ...run, outDir, onStatus: log });
     } catch (err) {
-      if (stoppedWaiting(run.signal)) log(`The run goes on. Get its result with: open-simulator result ${run.id}`);
+      if (stoppedWaiting(run.signal)) log(`The run goes on. Get its result with: ${COMMAND} result ${run.id}`);
       throw err;
     }
     if (result.pending) {
@@ -202,7 +202,7 @@ async function command(argv) {
           onStatus: log,
         });
         if (opt['no-wait']) {
-          log(`Get the result with: open-simulator result ${run.id} --repo ${run.repo}`);
+          log(`Get the result with: ${COMMAND} result ${run.id} --repo ${run.repo}`);
           print({ ok: null, state: 'requested', version: VERSION, ...run });
           return EXIT.ok;
         }
@@ -210,7 +210,7 @@ async function command(argv) {
       });
     }
     case 'result': {
-      if (!arg) throw new UsageError('pass the id that "open-simulator cloud" printed');
+      if (!arg) throw new UsageError('pass the id that the cloud command printed');
       return cancellable((signal) => collect({ id: arg, repo: opt.repo, signal, ...(opt['no-wait'] && { waitMs: 0 }) }));
     }
     case 'init': {

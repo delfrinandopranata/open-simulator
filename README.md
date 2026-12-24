@@ -42,7 +42,7 @@ GitHub gives [free standard machines, Macs included, to public repositories](htt
 claude mcp add open-simulator -- npx -y github:delfrinandopranata/open-simulator#v1 mcp
 ```
 
-**Codex**: add this to `~/.codex/config.toml`. Without the two time limits, Codex gives up after 10 seconds of starting and 60 seconds of running, and a cloud run takes minutes.
+**Codex**: add this to `~/.codex/config.toml`. Without the two time limits, Codex gives up after 10 seconds of starting and 60 seconds of running, which a slow simulator can exceed.
 
 ```toml
 [mcp_servers.open-simulator]
@@ -64,7 +64,7 @@ gemini mcp add -s user --timeout 1200000 open-simulator npx -- -y github:delfrin
 code --add-mcp '{"name":"open-simulator","type":"stdio","command":"npx","args":["-y","github:delfrinandopranata/open-simulator#v1","mcp"]}'
 ```
 
-**Cursor and other MCP clients**: add this to the client's MCP file, which is `.cursor/mcp.json` in Cursor. If the client has a time limit for tools, set it to 20 minutes.
+**Cursor and other MCP clients**: add this to the client's MCP file, which is `.cursor/mcp.json` in Cursor.
 
 ```json
 {

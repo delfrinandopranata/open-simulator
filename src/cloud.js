@@ -32,7 +32,7 @@ async function pushRequest(inputs, defaultBranch) {
   const before = await git('rev-parse', 'HEAD');
   // GitHub reads the workflow from the pushed branch. Without it, the push would start nothing.
   await git('cat-file', '-e', `HEAD:.github/workflows/${WORKFLOW}`).catch(() => {
-    throw new CloudError(`${branch} has no ${WORKFLOW}, so a push would start nothing. Run "open-simulator init" and commit the file, or merge the branch that has it`);
+    throw new CloudError(`${branch} has no ${WORKFLOW}, so a push would start nothing. Run "${COMMAND} init" and commit the file, or merge the branch that has it`);
   });
   const file = join(await git('rev-parse', '--show-toplevel'), REQUEST_FILE);
   await mkdir(dirname(file), { recursive: true });
