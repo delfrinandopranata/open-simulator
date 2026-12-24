@@ -41,7 +41,11 @@ const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? 
  * Undefined when that is not clear: typing on could then repeat a part.
  */
 export function typedLength(before, after, text) {
-  if (!before.length || before.length !== after.length) return undefined;
+  if (!before.length || before.length !== after.length) {
+    // The page was still opening before. One field that holds only this text is clear enough.
+    const only = after.length === 1 && after[0];
+    return only && text.startsWith(only) ? only.length : undefined;
+  }
   const changed = after.flatMap((value, i) => (value === before[i] ? [] : [[before[i], value]]));
   if (!changed.length) return 0;
   if (changed.length > 1) return undefined;
@@ -194,7 +198,7 @@ export class IosDriver {
         failure = err;
       }
       // A busy Mac can let through a part of the text only, also when axe reports success. The field tells how much.
-      const typed = await this.#typed(before, text);
+      const typed = await this.#typed(before, text, failure);
       if (typed === text.length) return;
       if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
       if (!failure && !typed) return; // the text can have gone to something that is not a text field
@@ -204,12 +208,12 @@ export class IosDriver {
   }
 
   /** How much of `text` is in a field once nothing more arrives. Undefined when that is not clear. */
-  async #typed(before, text) {
-    let typed;
+  async #typed(before, text, failure) {
+    let typed = null;
     let changed = Date.now();
     for (;;) {
       const now = typedLength(before, await this.#fields(), text);
-      if (now === undefined || now === text.length) return now;
+      if (now === text.length || (now === undefined && !failure)) return now;
       if (now !== typed) changed = Date.now();
       else if (Date.now() - changed > this.typingQuiet) return now;
       typed = now;

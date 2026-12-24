@@ -6,11 +6,11 @@ import { test } from 'node:test';
 import { IosDriver, parseAxe, typedLength } from '../src/drivers/ios.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes) {
+async function withAxe(t, outcomes, { opening = 0 } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -21,7 +21,7 @@ let failure;
 const record = ${JSON.stringify(join(dir, 'axe-hid-501', 'a-v3.sock.quarantine.json'))};
 const blocked = 'Device input is quarantined; nothing was sent. Check the simulator, then delete ' + record + ' to allow input again.';
 if (state.moveAt && Date.now() > state.moveAt) state.page = 'General';
-if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: { x: 0, y: 0, width: 402, height: 874 }, children: [{ type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
+if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [{ type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
 else if (fs.existsSync(record)) failure = blocked;
 else {
   state.calls.push(args.slice(0, args.indexOf('--udid')).join(' '));
@@ -105,6 +105,13 @@ test('typing goes on when a part got lost although axe reports success', async (
   assert.equal((await elsewhere.calls()).length, 1, 'something else than a field can take the text');
 });
 
+test('typing that axe cut short counts when the page was still opening', async (t) => {
+  const { driver, field, calls } = await withAxe(t, [{ error: stopped, keeps: 99 }], { opening: 1 });
+  await driver.type('Wrong');
+  assert.equal(await field(), 'Wrong');
+  assert.equal((await calls()).length, 1);
+});
+
 test('typing gives up without repeating the text when the field is not clear', async (t) => {
   const { driver } = await withAxe(t, [{ error: 'synthetic is not a key' }]);
   await assert.rejects(driver.type('synthetic'), (err) => /exit 1/.test(err.message) && !err.message.includes('synthetic'));
@@ -120,6 +127,9 @@ test('how much was typed comes from the one field that changed', () => {
   assert.equal(typedLength(['', ''], ['a', 'a'], 'abc'), undefined);
   assert.equal(typedLength([''], [], 'abc'), undefined);
   assert.equal(typedLength([], [], 'abc'), undefined);
+  assert.equal(typedLength([], ['abc'], 'abc'), 3, 'a page that was still opening');
+  assert.equal(typedLength(['Search', ''], ['ab'], 'abc'), 2);
+  assert.equal(typedLength([], ['ab', ''], 'abc'), undefined);
 });
 
 test('a filled field shows its name and its content', () => {
