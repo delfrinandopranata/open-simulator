@@ -6,3 +6,8 @@ steps:
   - tap: Greet
   - assertVisible: Hello Ada
   - screenshot: greeting
+  - tap: Buy
+  - assertVisible: Bought
+  - swipe: up
+  - assertNotVisible: { text: Item 1, exact: true }
+  - screenshot: scrolled

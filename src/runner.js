@@ -99,8 +99,8 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.key(step.key);
       return {};
     case 'swipe':
-      await driver.swipe(step.direction);
-      return {};
+      // Only a browser can tell. A swipe at the end of a page is not a mistake, but it is worth knowing.
+      return (await driver.swipe(step.direction)) === false ? { text: 'nothing moved' } : {};
     case 'back':
       await driver.back();
       return {};
