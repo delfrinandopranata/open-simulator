@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { z } from 'zod';
-import { runInCloud } from './cloud.js';
+import { collectCloudRun, startCloudRun } from './cloud.js';
 import { createDriver, TARGETS } from './drivers/index.js';
 import { CancelledError } from './errors.js';
 import { ACTIONS, checkRequest, parseFlow } from './flow.js';
@@ -31,6 +31,14 @@ const engine = z.enum(ENGINES).optional().describe('Browser only');
 
 const IDLE_MINUTES = 30;
 const MAX_PROGRESS = 500;
+// Many clients give up on a call after 60 seconds, whatever progress it reports.
+const CLOUD_WAIT = 50;
+const wait = z
+  .number()
+  .min(0)
+  .max(3600)
+  .optional()
+  .describe(`Seconds to wait before answering that the run goes on, default ${CLOUD_WAIT}. Use more, such as 600, only if your client allows calls that long`);
 
 const newDir = () => mkdtemp(join(tmpdir(), 'open-simulator-'));
 const say = (text) => ({ content: [{ type: 'text', text }] });
@@ -44,7 +52,7 @@ function screenLine({ screen, finalScreenshot }) {
 
 /** The report as text, with the final screen as an image. */
 async function reply(report, dir) {
-  const lines = report.steps.map((s) => `${s.ok ? 'ok' : 'FAILED'} ${s.action}${s.error ? `: ${s.error}` : s.output ? `: ${s.output}` : ''}${(s.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`);
+  const lines = report.steps.map((s) => `${s.ok ? 'ok' : 'FAILED'} ${s.action}${s.error ? `: ${s.error}` : s.output ? `: ${s.output}` : s.screenshot ? `: ${s.screenshot}` : ''}${(s.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`);
   const text = [
     `${report.ok ? 'Passed' : 'Failed'} on ${report.device}`,
     ...lines,
@@ -53,6 +61,8 @@ async function reply(report, dir) {
     report.finalElements !== undefined && report.captureError && `\nNot captured: ${report.captureError}`,
     `\nReport and screenshots: ${dir}`,
     report.url && `Run: ${report.url}`,
+    report.run?.sha && `Tested: ${report.run.branch} at ${report.run.sha.slice(0, 7)}`,
+    ...(report.warnings ?? []).map((w) => `Note: ${w}`),
   ];
   const content = [{ type: 'text', text: text.filter(Boolean).join('\n') }];
   if (report.finalScreenshot) {
@@ -95,6 +105,24 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
   let driver;
   let idle;
   let stoppedIdle = false;
+  // Runs this server asked for, so that an id is enough to find one again.
+  const cloudRuns = new Map();
+  let lastRun;
+
+  /** Wait a while for a cloud run, then return its result or how to ask again. */
+  const collect = async (run, { started, wait = CLOUD_WAIT, ...options }) => {
+    const outDir = await newDir();
+    const waitMs = Math.max(wait * 1000 - (Date.now() - started), 0);
+    const result = await collectCloudRun({ ...run, outDir, waitMs, ...options });
+    if (!result.pending) return reply({ ...result, warnings: run.warnings }, outDir);
+    const lines = [
+      `Not finished yet, so neither passed nor failed: ${result.progress}.`,
+      `Call simulator_cloud_result with id "${result.id}"${cloudRuns.has(result.id) ? '' : ` and repo "${result.repo}"`} to get the result. The run goes on meanwhile, so you can do other work first. Do not start it again.`,
+      result.url && `Run: ${result.url}`,
+      ...(run.warnings ?? []).map((w) => `Note: ${w}`),
+    ];
+    return say(lines.filter(Boolean).join('\n'));
+  };
 
   const stopDriver = async () => {
     clearTimeout(idle);
@@ -183,7 +211,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
     'simulator_cloud_run',
     {
       description:
-        'Run steps on a fresh, free GitHub machine: a real iOS simulator, Android emulator or browser. Takes several minutes, and up to 15 for iOS. Needs a public repository that has the open-simulator workflow. Each run starts clean, so include every step. Steps and reports in a public repository can be read by anyone.',
+        'Run steps on a fresh, free GitHub machine: a real iOS simulator, Android emulator or browser. Takes 1 to 15 minutes, so it usually answers with an id first; then call simulator_cloud_result. Several runs can go on at once. Needs a public repository that has the open-simulator workflow. Each run starts clean, so include every step. Steps and reports in a public repository can be read by anyone.',
       inputSchema: {
         target,
         steps,
@@ -197,16 +225,35 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
           .optional()
           .describe('Start by pushing a commit to the current branch, for sign-ins that may not start workflows'),
         ref: z.string().optional().describe('Branch to test; default is the default branch'),
+        wait,
       },
     },
-    async ({ steps, ...options }, extra) => {
+    async ({ steps, wait, ...options }, extra) => {
+      const started = Date.now();
       const signal = AbortSignal.any([extra.signal, closing.signal]);
-      const run = async () => {
-        const outDir = await newDir();
-        const report = await runInCloud({ ...options, flow: JSON.stringify(steps), outDir, signal, onStatus: progressOf(extra) });
-        return reply(report, outDir);
-      };
-      return options.push ? onCheckout(signal, run) : run();
+      const onStatus = progressOf(extra);
+      const start = () => startCloudRun({ ...options, flow: JSON.stringify(steps), signal, onStatus });
+      const run = await (options.push ? onCheckout(signal, start) : start());
+      cloudRuns.set(run.id, run);
+      lastRun = run.id;
+      return collect(run, { started, wait, cancelRun: true, signal, onStatus });
+    },
+  );
+
+  server.registerTool(
+    'simulator_cloud_result',
+    {
+      description: 'Get the result of a cloud run that had not finished: the same answer as simulator_do. If it still goes on, says what it is doing; call it again then.',
+      inputSchema: {
+        id: z.string().optional().describe('From simulator_cloud_run; default is the newest run of this session'),
+        repo: z.string().optional().describe('owner/name; needed only for a run from another session and another repository'),
+        wait,
+      },
+    },
+    async ({ id = lastRun, repo, wait }, extra) => {
+      if (!id) throw new Error('this session has started no cloud run; pass its id');
+      const signal = AbortSignal.any([extra.signal, closing.signal]);
+      return collect({ id, repo, ...cloudRuns.get(id) }, { started: Date.now(), wait, signal, onStatus: progressOf(extra) });
     },
   );
 

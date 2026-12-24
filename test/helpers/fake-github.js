@@ -12,11 +12,11 @@ export const zipOf = (report, files = { 'final.png': PNG }) => zipSync({ 'report
  * `artifact` and `blob` are the zips of the two ways a report comes back.
  */
 export async function fakeGitHub(t, options = {}) {
-  const { isPrivate = false, artifact = zipOf(goodReport()), blob = null, run = {}, jobs = [], decoys = 0, failFirst = 0, neverDone = false } = options;
+  const { isPrivate = false, artifact = zipOf(goodReport()), blob = null, run = {}, jobs = [], decoys = 0, failFirst = 0, neverDone = false, notes = [], title = 'x' } = options;
   const dir = await mkdtemp(join(tmpdir(), 'os-gh-'));
   if (artifact) await writeFile(join(dir, 'artifact.zip'), artifact);
   if (blob) await writeFile(join(dir, 'blob.zip'), blob);
-  const settings = JSON.stringify({ dir, isPrivate, run, jobs, decoys, failFirst, neverDone, hasArtifact: Boolean(artifact), hasBlob: Boolean(blob) });
+  const settings = JSON.stringify({ dir, isPrivate, run, jobs, decoys, failFirst, neverDone, notes, title, hasArtifact: Boolean(artifact), hasBlob: Boolean(blob) });
   await writeFile(
     join(dir, 'gh'),
     `#!${process.execPath}
@@ -32,22 +32,24 @@ const [route, query = ''] = path.split('?');
 const page = Number(new URLSearchParams(query).get('page') ?? 1);
 const paged = (all) => all.slice((page - 1) * 100, page * 100);
 const jobs = [...s.jobs, ...(s.hasBlob ? [{ id: 7, name: 'deliver', conclusion: 'success' }] : [])];
-const ours = (id) => ({ id: 2, display_title: 'x ' + id, event: query.includes('event=push') ? 'push' : 'workflow_dispatch', path: '.github/workflows/open-simulator.yml', status: s.neverDone ? 'in_progress' : 'completed', conclusion: 'success', html_url: 'u', run_attempt: 1, created_at: '2026-01-01T00:00:00Z', ...s.run });
+const requested = () => fs.existsSync(s.dir + '/body')
+  ? JSON.parse(fs.readFileSync(s.dir + '/body')).inputs.request_id
+  : JSON.parse(fs.readFileSync('.open-simulator/run.json')).request_id;
+const ours = (id) => ({ id: 2, display_title: s.title + ' ' + id, event: fs.existsSync(s.dir + '/body') ? 'workflow_dispatch' : 'push', path: '.github/workflows/open-simulator.yml', status: s.neverDone && !fs.existsSync(s.dir + '/done') ? 'in_progress' : 'completed', conclusion: 'success', html_url: 'u', run_attempt: 1, created_at: '2026-01-01T00:00:00Z', ...s.run });
 if (route.endsWith('/dispatches')) fs.writeFileSync(s.dir + '/body', fs.readFileSync(0));
 else if (route.endsWith('/cancel')) out({});
 else if (route.endsWith('/zip')) process.stdout.write(fs.readFileSync(s.dir + '/artifact.zip'));
 else if (route.endsWith('/jobs')) out({ jobs: paged(jobs) });
 else if (route.endsWith('/check-runs/7/annotations')) out(page === 1 ? [{ title: 'open-simulator-report', message: 'a'.repeat(40) }] : []);
+else if (route.endsWith('/annotations')) out(page === 1 ? s.notes : []);
 else if (route.includes('/git/blobs/')) out({ content: fs.readFileSync(s.dir + '/blob.zip').toString('base64') });
 else if (route.endsWith('/artifacts')) out({ artifacts: s.hasArtifact ? [{ id: 9, name: 'open-simulator' }] : [] });
 else if (route.endsWith('/actions/runs')) {
-  const id = query.includes('head_sha=')
-    ? JSON.parse(fs.readFileSync('.open-simulator/run.json')).request_id
-    : JSON.parse(fs.readFileSync(s.dir + '/body')).inputs.request_id;
+  const id = requested();
   const others = Array.from({ length: s.decoys }, (_, i) => ({ id: 100 + i, display_title: 'other', status: 'completed' }));
   // The same id from another workflow must not be taken for ours.
   out({ workflow_runs: paged([...others, { ...ours(id), id: 1, path: '.github/workflows/evil.yml' }, ours(id)]) });
-} else if (/\\/actions\\/runs\\/\\d+$/.test(route)) out(ours('same'));
+} else if (/\\/actions\\/runs\\/\\d+$/.test(route)) out(ours(requested()));
 else out({ private: s.isPrivate, default_branch: 'main' });
 `,
   );

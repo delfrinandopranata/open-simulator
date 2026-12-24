@@ -13,6 +13,7 @@ const COVERED_TIMEOUT = 3_000;
 const SCREEN_HIDDEN = 'hidden, because a secret was typed. Add reveal: true to that step to keep screenshots';
 
 const SCROLL_TIMEOUT = 60_000;
+const MAX_NOTE = 300;
 
 const describe = ({ text, id }) => [text && `"${text}"`, id && `id=${id}`].filter(Boolean).join(' ');
 const at = (e) => `${e.role || 'element'} at ${center(e).x},${center(e).y}`;
@@ -35,12 +36,14 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
   for (;;) {
     const elements = await driver.elements();
     const matches = distinctMatches(matchElements(elements, selector));
-    const [found] = matches;
+    // Of several, one that reacts. A disabled button often wakes up a moment later.
+    const found = (toTap && matches.find((e) => !e.disabled)) || matches[0];
     const waited = Date.now() - started;
     const late = waited >= timeout;
     const ambiguous = selector.exact && matches.length > 1;
     const covered = toTap && found?.coveredBy;
-    if (found && !ambiguous) {
+    const disabled = toTap && found?.disabled;
+    if (found && !ambiguous && !disabled) {
       if (!covered) return { found, matches };
       if (!selector.exact && waited >= Math.min(timeout, COVERED_TIMEOUT)) return { found, matches };
     }
@@ -49,6 +52,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
       if (ambiguous) {
         throw new Error(`${describe(selector)} matches ${matches.length} elements ${limit}: ${matches.slice(0, 5).map(at).join('; ')}. Add an id, or tap by x and y`);
       }
+      if (disabled) throw new Error(`${describe(selector)} is disabled ${limit}`);
       if (covered) throw new Error(`${describe(selector)} is covered by ${found.coveredBy} ${limit}`);
       throw new Error(`${describe(selector)} not on screen ${limit}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
@@ -157,8 +161,7 @@ export async function runStep(driver, step, { signal } = {}) {
       driver.dialogAnswer = step.answer;
       return {};
     case 'back':
-      await driver.back();
-      return {};
+      return (await driver.back()) === false ? { text: 'there was no page to go back to' } : {};
     case 'home':
       await driver.home();
       return {};
@@ -177,18 +180,22 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'tree':
       return { text: privacy.screenHidden ? `screen text ${SCREEN_HIDDEN}` : formatElements(cleanElements(await driver.elements(), privacy)) };
     case 'logs':
-      return { text: privacy.screenHidden ? `app logs ${SCREEN_HIDDEN}` : (await driver.logs(step.app)) || 'the app logged nothing' };
+      return { text: privacy.screenHidden ? `app logs ${SCREEN_HIDDEN}` : cutLines(privacy.clean(await driver.logs(step.app))) || 'the app logged nothing' };
     default:
       throw new Error(`unknown action ${step.action}`);
   }
 }
+
+const MAX_LINE = 300;
+/** Only for text that was cleaned: half of a typed value would no longer be recognized. */
+const cutLines = (text) => text.split('\n').map((l) => l.slice(0, MAX_LINE)).join('\n');
 
 /** An app that crashed since the last look, in words. A step can pass while the app behind it is gone. */
 async function crashOf(driver, privacy) {
   // If the device cannot be asked, the step or the final screen says so.
   const crash = await driver.takeCrash?.().catch(() => undefined);
   if (!crash) return undefined;
-  return `${crash.app} crashed${privacy.screenHidden ? `. The details are ${SCREEN_HIDDEN}` : `:\n${privacy.clean(crash.text)}`}`;
+  return `${crash.app} crashed${privacy.screenHidden ? `. The details are ${SCREEN_HIDDEN}` : `:\n${cutLines(privacy.clean(crash.text))}`}`;
 }
 
 const slug = (s) => String(s).replace(/[^\w-]+/g, '-').slice(0, 60);
@@ -213,6 +220,14 @@ function shownStep(step, privacy) {
   const { action, ...params } = step;
   if (action === 'type' && params.text !== undefined && !params.reveal) params.text = HIDDEN;
   return { action, ...privacy.clean(params) };
+}
+
+/** Add to a step what the page did in the meantime. */
+function addNotes(entry, driver, privacy) {
+  const notes = driver.takeNotes?.() ?? [];
+  if (!notes.length) return;
+  const shown = privacy.screenHidden ? [`page messages are ${SCREEN_HIDDEN}`] : privacy.clean(notes).map((n) => n.slice(0, MAX_NOTE));
+  entry.notes = [...new Set([...(entry.notes ?? []), ...shown])];
 }
 
 /**
@@ -266,8 +281,7 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal,
       entry.ok = false;
       report.failedStep = i + 1;
     }
-    const notes = driver.takeNotes?.() ?? [];
-    if (notes.length) entry.notes = privacy.screenHidden ? [`page messages are ${SCREEN_HIDDEN}`] : privacy.clean(notes);
+    addNotes(entry, driver, privacy);
     entry.ms = Date.now() - stepStarted;
     report.steps.push(entry);
     await saveProgress();
@@ -300,6 +314,8 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal,
       report.captureError = failed.map(([name, message]) => `${name}: ${message}`).join('; ');
     }
   }
+  // A request that the last step started is often answered only now.
+  addNotes(report.steps.at(-1), driver, privacy);
   // The last step has nothing after it that would notice a crash, and the capture above gave it time to show.
   const last = report.steps.at(-1);
   const crash = last?.ok && (await crashOf(driver, privacy));
