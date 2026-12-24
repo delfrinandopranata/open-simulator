@@ -1,0 +1,151 @@
+name: Maintenance
+
+# Every day: test everything, look closer at one area, repair what a rule can repair, and finish releases.
+# How it works, and how to pause it: docs/maintenance.md
+on:
+  schedule:
+    - cron: '17 2 * * *' # 09:17 in Jakarta
+  workflow_dispatch:
+    inputs:
+      dry_run: { description: Check only, type: boolean, default: false }
+      full: { description: Include the weekly checks, type: boolean, default: false }
+  push:
+    # A change to the automation proves itself at once, instead of on the next day.
+    branches: [main]
+    paths: [automation/**, .github/workflows/maintain.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: maintenance
+  cancel-in-progress: false
+
+jobs:
+  review:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      issues: read
+    outputs:
+      allowed: ${{ steps.review.outputs.allowed }}
+      weekly: ${{ steps.review.outputs.weekly }}
+      base: ${{ steps.review.outputs.base }}
+      rule: ${{ steps.review.outputs.rule }}
+      fingerprint: ${{ steps.review.outputs.fingerprint }}
+      problems: ${{ steps.review.outputs.problems }}
+      healthy: ${{ steps.review.outputs.healthy }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, fetch-depth: 0, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: lts/* }
+      - run: npm ci
+      - run: node bin/open-simulator.js setup chromium
+      - id: review
+        env:
+          GH_TOKEN: ${{ github.token }}
+          FULL: ${{ inputs.full }}
+          DRY_RUN: ${{ inputs.dry_run }}
+        run: |
+          args=()
+          if [ "$FULL" = true ]; then args+=(--full); fi
+          if [ "$DRY_RUN" = true ]; then args+=(--dry-run); fi
+          npm run maintain -- review "${args[@]}"
+
+  # The weekly cycle also covers every engine and Android.
+  weekly:
+    needs: review
+    if: "!cancelled() && needs.review.outputs.allowed == 'true' && needs.review.outputs.weekly == 'true'"
+    uses: ./.github/workflows/verify.yml
+    with:
+      ref: ${{ needs.review.outputs.base }}
+
+  # Makes the change again from the trusted branch. It takes nothing from the review but the name of a rule.
+  propose:
+    needs: review
+    if: "!cancelled() && needs.review.outputs.rule && !inputs.dry_run"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      pull-requests: write
+    outputs:
+      number: ${{ steps.propose.outputs.number }}
+      head: ${{ steps.propose.outputs.head }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: lts/* }
+      - id: propose
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RULE: ${{ needs.review.outputs.rule }}
+          BASE: ${{ needs.review.outputs.base }}
+          FINGERPRINT: ${{ needs.review.outputs.fingerprint }}
+        run: npm run maintain -- propose --rule "$RULE" --base "$BASE" --fingerprint "$FINGERPRINT"
+
+  verify:
+    needs: propose
+    if: "!cancelled() && needs.propose.outputs.head"
+    uses: ./.github/workflows/verify.yml
+    with:
+      ref: ${{ needs.propose.outputs.head }}
+
+  merge:
+    needs: [review, propose, verify]
+    if: "!cancelled() && needs.verify.result == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      actions: read
+      contents: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, fetch-depth: 0 }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: lts/* }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          RULE: ${{ needs.review.outputs.rule }}
+          BASE: ${{ needs.review.outputs.base }}
+          HEAD: ${{ needs.propose.outputs.head }}
+          NUMBER: ${{ needs.propose.outputs.number }}
+        run: npm run maintain -- merge --rule "$RULE" --base "$BASE" --head "$HEAD" --number "$NUMBER"
+
+  # Always: finishes an interrupted release, and publishes what the merge above landed.
+  # A merge by this workflow starts no other workflow, so it is called here.
+  release:
+    needs: [review, merge]
+    if: "!cancelled() && needs.review.outputs.allowed == 'true' && github.event_name != 'push'"
+    permissions:
+      contents: write
+    uses: ./.github/workflows/release.yml
+    with:
+      dry_run: ${{ inputs.dry_run || false }}
+
+  # Keeps one issue per open problem, for the next session that can fix it.
+  record:
+    needs: [review, propose, verify, merge]
+    if: "!cancelled() && needs.review.outputs.allowed == 'true' && !inputs.dry_run"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, persist-credentials: false }
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          PROBLEMS: ${{ needs.review.outputs.problems }}
+          HEALTHY: ${{ needs.review.outputs.healthy }}
+          REPAIR_FAILED: ${{ (needs.propose.result == 'failure' || needs.verify.result == 'failure' || needs.merge.result == 'failure') && 'yes' || '' }}
+          RULE: ${{ needs.review.outputs.rule }}
+          BASE: ${{ needs.review.outputs.base }}
+          FINGERPRINT: ${{ needs.review.outputs.fingerprint }}
+        run: npm run maintain -- record --rule "$RULE" --base "$BASE" --fingerprint "$FINGERPRINT"

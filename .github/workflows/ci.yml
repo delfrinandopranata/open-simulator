@@ -1,8 +1,7 @@
 name: CI
 
+# Pull requests only. What lands on main is tested by the release workflow, so nothing is tested twice.
 on:
-  push:
-    branches: [main]
   pull_request:
 
 permissions:
@@ -13,42 +12,9 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  unit:
-    name: unit (Node ${{ matrix.node }})
-    strategy:
-      fail-fast: false
-      matrix:
-        node: [20, lts/*]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with: { fetch-depth: 0 }
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with: { node-version: '${{ matrix.node }}' }
-      - run: npm ci
-      - run: node bin/open-simulator.js setup chromium
-      - run: npm test
-
-  simulator:
-    name: ${{ matrix.name }}
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - { name: android, target: android, os: ubuntu-latest, flow: examples/android-settings.yaml }
-          - { name: iphone-safari-engine, target: browser, os: ubuntu-latest, flow: examples/browser.yaml, device: iPhone 17 }
-          - { name: chrome, target: browser, os: ubuntu-latest, flow: examples/browser.yaml }
-          - { name: firefox, target: browser, os: ubuntu-latest, flow: examples/browser.yaml, engine: firefox }
-    runs-on: ${{ matrix.os }}
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./
-        with:
-          target: ${{ matrix.target }}
-          flow: ${{ matrix.flow }}
-          device: ${{ matrix.device }}
-          engine: ${{ matrix.engine }}
-          artifact: open-simulator-${{ matrix.name }}
-          retention-days: 3
+  # github.sha is the pull request merged into its base, so this tests what main would become.
+  verify:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    uses: ./.github/workflows/verify.yml
+    with:
+      ref: ${{ github.sha }}

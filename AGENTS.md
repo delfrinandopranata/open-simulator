@@ -1,0 +1,9 @@
+# Working on open-simulator
+
+- Read [docs/maintenance.md](docs/maintenance.md) first. It has the rules for merging, releasing, pausing and cost, and what to do in a new session.
+- Budget: $0. Only free standard GitHub machines, no paid services or model APIs, never `--allow-paid`.
+- Tests: `npm ci`, `node bin/open-simulator.js setup chromium`, `npm test`. Android needs `/dev/kvm`; iOS needs a Mac.
+- After changing `.github/workflows/open-simulator.yml`, run `npm run generate`.
+- Title pull requests `feat:`, `fix:` or `docs:`; the title decides the next version. Add `Migration: ...` lines for things users have to know.
+- Every bug fix comes with a test that fails without it.
+- iOS is experimental and must not block a release.

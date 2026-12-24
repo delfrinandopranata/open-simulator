@@ -1,6 +1,6 @@
 # open-simulator
 
-[![CI](https://github.com/delfrinandopranata/open-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/delfrinandopranata/open-simulator/actions/workflows/ci.yml)
+[![Release](https://github.com/delfrinandopranata/open-simulator/actions/workflows/release.yml/badge.svg)](https://github.com/delfrinandopranata/open-simulator/actions/workflows/release.yml)
 
 Free Android and browser simulators for you and your cloud coding agents. Your agent can open your app, tap, type, read the screen and get screenshots back.
 
@@ -158,5 +158,7 @@ npm test
 ```
 
 CI also runs [the example flows](examples) on an Android emulator and three browser engines. The experimental iOS simulator has a workflow of its own, so its failures are visible but do not block a release.
+
+The project tests, repairs and releases itself every day at no cost. [How that works](docs/maintenance.md), and how to pause it.
 
 iOS control uses [AXe](https://github.com/cameroncooke/AXe) (GPL-3.0), installed separately. Browsers use [Playwright](https://playwright.dev). open-simulator is [MIT licensed](LICENSE).

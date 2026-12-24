@@ -19,7 +19,11 @@
     "node": ">=20.3.0"
   },
   "scripts": {
-    "test": "node --test test/*.test.js"
+    "test": "node --test test/*.test.js",
+    "maintain": "node automation/maintain.mjs",
+    "release": "node automation/release.mjs",
+    "generate": "node automation/generate.mjs",
+    "watchdog": "node automation/watchdog.mjs"
   },
   "keywords": [
     "ios",
