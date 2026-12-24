@@ -2,7 +2,27 @@
 
 [![Release](https://github.com/delfrinandopranata/open-simulator/actions/workflows/release.yml/badge.svg)](https://github.com/delfrinandopranata/open-simulator/actions/workflows/release.yml)
 
-Free iOS, Android and browser simulators for you and your cloud coding agents. Your agent can open your app, tap, type, read the screen and get screenshots back.
+Free iOS, Android and browser simulators for you and your coding agent. Your agent opens your app, taps, types, reads the screen and gets screenshots back.
+
+<p>
+  <img src="docs/images/ios.png" alt="The Settings app on an iPhone 17 Pro simulator" width="48%">
+  <img src="docs/images/android.png" alt="The Settings app on an Android emulator" width="48%">
+</p>
+
+- **Works with** Claude Code, Codex, Gemini CLI, Cursor, VS Code, GitHub Copilot and any other MCP client, or from your own terminal.
+- **Costs nothing.** Browsers run where your agent runs. iOS and Android run on the free machines that GitHub gives your public repository.
+- **No account and no server of ours.** Everything stays between you and GitHub.
+
+## Try it
+
+You need [Node.js](https://nodejs.org) 20.3 or later and git. This opens a page in a phone-sized Chrome and takes a screenshot:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 setup chromium
+npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://example.com"},{"assertVisible":"Example Domain"}]' --device "Pixel 7"
+```
+
+Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed on Linux.
 
 ## Where each simulator runs
 
@@ -12,28 +32,69 @@ Free iOS, Android and browser simulators for you and your cloud coding agents. Y
 | Android emulator | ✅ if it has `/dev/kvm` | ✅ |
 | iOS simulator | ❌ Apple ships it for macOS only | ✅ |
 
-GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository, with no account or server of ours in between. In a private repository GitHub charges, so open-simulator stops unless you allow it.
+GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository. In a private repository GitHub charges, so open-simulator stops unless you allow it.
 
 ## Connect your agent
 
-Needs Node.js 20.3 or later. For Claude Code:
+**Claude Code**
 
 ```bash
 claude mcp add open-simulator -- npx -y github:delfrinandopranata/open-simulator#v1 mcp
 ```
 
-For other MCP clients:
+**Codex**: add this to `~/.codex/config.toml`. Without the two time limits, Codex gives up after 10 seconds of starting and 60 seconds of running, and a cloud run takes minutes.
+
+```toml
+[mcp_servers.open-simulator]
+command = "npx"
+args = ["-y", "github:delfrinandopranata/open-simulator#v1", "mcp"]
+startup_timeout_sec = 60
+tool_timeout_sec = 1200
+```
+
+**Gemini CLI**
+
+```bash
+gemini mcp add -s user --timeout 1200000 open-simulator npx -- -y github:delfrinandopranata/open-simulator#v1 mcp
+```
+
+**VS Code**
+
+```bash
+code --add-mcp '{"name":"open-simulator","type":"stdio","command":"npx","args":["-y","github:delfrinandopranata/open-simulator#v1","mcp"]}'
+```
+
+**Cursor and other MCP clients**: add this to the client's MCP file, which is `.cursor/mcp.json` in Cursor. If the client has a time limit for tools, set it to 20 minutes.
 
 ```json
 {
   "mcpServers": {
     "open-simulator": {
+      "type": "stdio",
       "command": "npx",
       "args": ["-y", "github:delfrinandopranata/open-simulator#v1", "mcp"]
     }
   }
 }
 ```
+
+**GitHub Copilot cloud agent**: in the repository, open **Settings > Copilot > MCP servers** and paste the JSON above with `"tools": ["*"]` added next to `"type"`.
+
+**Agents without MCP** can run the same commands in their shell. Add this to your `AGENTS.md`:
+
+```markdown
+To check a change on a real screen, write the steps to a file and run
+`npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml`. For iOS or Android use `cloud flow.yaml --target ios`.
+Add `--json` for one JSON answer. Steps: https://github.com/delfrinandopranata/open-simulator#write-a-flow
+```
+
+Then ask your agent something like:
+
+> Start a browser simulator as an iPhone 15, open http://localhost:3000, sign up with a test address, and show me every screen that looks wrong.
+
+iPhone names use WebKit, so run `npx -y github:delfrinandopranata/open-simulator#v1 setup webkit` once first. Real iOS and Android need the steps [below](#turn-on-ios-and-android-in-the-cloud).
+
+The agent gets four tools:
 
 | Tool | What it does |
 |---|---|
@@ -146,12 +207,12 @@ jobs:
 | `... is outside the screen` | Take `x` and `y` from `tree`. Saved phone screenshots can have 2 or 3 pixels per position |
 | `... is covered by ...` | Close what covers it, or wait for it with `waitFor` first |
 | `... is not a free standard GitHub machine` | Pick one of the listed machines |
-| `chromium is not installed` | Run `open-simulator setup chromium` |
-| `this machine has no /dev/kvm` | Use `open-simulator cloud` for Android |
+| `chromium is not installed` | Run `npx -y github:delfrinandopranata/open-simulator#v1 setup chromium` |
+| `this machine has no /dev/kvm` | Use the `cloud` command for Android, or `simulator_cloud_run` over MCP |
 | `this GitHub sign-in may not start workflows` | Add `--push` on a branch of your own |
 | `the cloud report cannot be trusted` | Start the run again. If it repeats, [open an issue](https://github.com/delfrinandopranata/open-simulator/issues) |
 
-`open-simulator doctor` shows what your machine can run.
+`npx -y github:delfrinandopranata/open-simulator#v1 doctor` shows what your machine can run.
 
 ## Develop
 
