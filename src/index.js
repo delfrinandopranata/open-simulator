@@ -1,4 +1,6 @@
 export { createDriver, TARGETS } from './drivers/index.js';
 export { runFlow, runStep } from './runner.js';
-export { parseFlow, ACTIONS } from './flow.js';
+export { parseFlow, checkRequest, ACTIONS } from './flow.js';
 export { runInCloud } from './cloud.js';
+export { EXIT, UsageError, UnavailableError, CloudError, CancelledError } from './errors.js';
+export { VERSION } from './version.js';

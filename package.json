@@ -16,7 +16,7 @@
     "action.yml"
   ],
   "engines": {
-    "node": ">=20"
+    "node": ">=20.3.0"
   },
   "scripts": {
     "test": "node --test test/*.test.js"

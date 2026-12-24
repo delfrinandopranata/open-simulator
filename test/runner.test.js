@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { existsSync } from 'node:fs';
+import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { parseFlow } from '../src/flow.js';
+import { runFlow } from '../src/runner.js';
+import { box, fakeDriver } from './helpers/fake-driver.js';
+
+const newDir = () => mkdtemp(join(tmpdir(), 'os-run-'));
+const everything = async (dir) => (await Promise.all((await readdir(dir)).map((f) => readFile(join(dir, f), 'latin1')))).join('\n');
+const typedOnScreen = (driver, text) => (driver.screen = [box(`Hello ${text.toUpperCase()}`), box('Other')]);
+
+test('typed text stays out of every report file, message and screen list', async () => {
+  const outDir = await newDir();
+  const seen = [];
+  const driver = fakeDriver({ onType: typedOnScreen });
+  const flow = parseFlow([{ type: 'synthetic value' }, 'tree', { assertVisible: { text: 'synthetic value!', timeout: 0 } }]);
+  const report = await runFlow(driver, flow, { outDir, onStep: (e) => seen.push(e) });
+  assert.equal(driver.calls[0][1], 'synthetic value');
+  assert.equal(report.ok, false);
+  assert.match(report.finalElements, /Hello •••/);
+  assert.match(report.steps[2].error, /Visible: Hello •••/);
+  assert.doesNotMatch((await everything(outDir)) + JSON.stringify([report, seen]), /synthetic value/i);
+});
+
+test('reveal shows typed text, and a short value hides whole words only', async () => {
+  const shown = await runFlow(fakeDriver({ onType: typedOnScreen }), parseFlow([{ type: { text: 'Ada', reveal: true } }]), { outDir: await newDir() });
+  assert.match(shown.finalElements, /Hello ADA/);
+  const hidden = await runFlow(fakeDriver({ onType: (d) => (d.screen = [box('ab cab ab')]) }), parseFlow([{ type: 'ab' }]), { outDir: await newDir() });
+  assert.match(hidden.finalElements, /"••• cab •••"/);
+});
+
+test('a secret is typed from the environment and hides the screen from then on', async (t) => {
+  process.env.OPEN_SIMULATOR_SECRET_LOGIN = 'synthetic-secret';
+  t.after(() => delete process.env.OPEN_SIMULATOR_SECRET_LOGIN);
+  const outDir = await newDir();
+  const driver = fakeDriver({ elements: [box('Form')], onType: typedOnScreen });
+  const flow = parseFlow([{ screenshot: 'before' }, { type: { secret: 'login' } }, { screenshot: 'after' }, 'tree', { tap: { text: 'Gone', timeout: 0 } }]);
+  const report = await runFlow(driver, flow, { outDir });
+  assert.deepEqual(driver.calls[0], ['type', 'synthetic-secret']);
+  assert.equal(report.capture, 'hidden');
+  assert.deepEqual((await readdir(outDir)).filter((f) => f.endsWith('.png')), ['01-before.png']);
+  assert.doesNotMatch((await everything(outDir)) + JSON.stringify(report), /synthetic-secret|SYNTHETIC|Hello/);
+  // The next flow on the same simulator can still see it.
+  const next = await runFlow(driver, parseFlow(['back']), { outDir: await newDir() });
+  assert.equal(next.finalScreenshot, undefined);
+
+  const shown = await runFlow(fakeDriver({ onType: typedOnScreen }), parseFlow([{ type: { secret: 'login', reveal: true } }]), { outDir });
+  assert.equal(shown.finalScreenshot, 'final.png');
+  assert.match(shown.finalElements, /Hello •••/);
+});
+
+test('a missing secret names the variable to set', async () => {
+  const report = await runFlow(fakeDriver(), parseFlow([{ type: { secret: 'nope' } }]), { outDir: await newDir() });
+  assert.match(report.steps[0].error, /OPEN_SIMULATOR_SECRET_NOPE/);
+});
+
+test('a failed screenshot keeps the elements and the original failure, and the other way round', async () => {
+  const broken = () => Promise.reject(new Error('camera broke'));
+  const one = await runFlow(fakeDriver({ elements: [box('Here')], screenshot: broken }), parseFlow([{ tap: { text: 'Gone', timeout: 0 } }]), { outDir: await newDir() });
+  assert.match(one.steps[0].error, /"Gone" not on screen/);
+  assert.match(one.finalElements, /Here/);
+  assert.equal(one.capture, 'partial');
+  assert.deepEqual(one.captureErrors, { screenshot: 'camera broke' });
+
+  const two = await runFlow(fakeDriver({ elements: broken }), parseFlow(['back']), { outDir: await newDir() });
+  assert.equal(two.ok, true, 'a capture problem is not a failed flow');
+  assert.equal(two.finalScreenshot, 'final.png');
+  assert.equal(two.capture, 'partial');
+});
+
+test('a reused folder loses the old report and nothing else', async () => {
+  const outDir = await newDir();
+  await writeFile(join(outDir, 'mine.png'), 'user data');
+  await writeFile(join(outDir, '99-mine.png'), 'user data');
+  await runFlow(fakeDriver(), parseFlow([{ screenshot: 'old' }]), { outDir });
+  const broken = () => Promise.reject(new Error('camera broke'));
+  await runFlow(fakeDriver({ screenshot: broken }), parseFlow(['back']), { outDir });
+  assert.deepEqual((await readdir(outDir)).sort(), ['99-mine.png', 'index.html', 'mine.png', 'report.json', 'report.md']);
+});
+
+test('somebody else\'s report.json never makes us delete files', async () => {
+  const outDir = await newDir();
+  await writeFile(join(outDir, 'report.json'), JSON.stringify({ target: 'x', steps: [{ screenshot: '../keep.png' }, { screenshot: 'photo.png' }] }));
+  await writeFile(join(outDir, 'photo.png'), 'user data');
+  await runFlow(fakeDriver(), parseFlow(['back']), { outDir });
+  assert.ok(existsSync(join(outDir, 'photo.png')));
+});
+
+test('a run that dies leaves a report that does not say passed', async () => {
+  const outDir = await newDir();
+  let during;
+  const driver = fakeDriver({ back: async () => (during = JSON.parse(await readFile(join(outDir, 'report.json'), 'utf8'))) });
+  await runFlow(driver, parseFlow(['back']), { outDir });
+  assert.equal(during.ok, false);
+  assert.equal(during.state, 'running');
+});
+
+test('cancelling ends a wait at once and still captures the screen', async () => {
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 50);
+  const started = Date.now();
+  const report = await runFlow(fakeDriver(), parseFlow([{ wait: 60_000 }, 'back']), { outDir: await newDir(), signal: controller.signal });
+  assert.ok(Date.now() - started < 5_000);
+  assert.equal(report.state, 'cancelled');
+  assert.equal(report.steps.length, 1);
+  assert.equal(report.finalScreenshot, 'final.png');
+});
+
+test('exact refuses unclear matches, and plain text keeps choosing the smallest', async () => {
+  const elements = [box('Save', { width: 50 }), box('Save', { y: 100 }), box('save', { y: 200, width: 5 })];
+  const run = async (tap) => {
+    const driver = fakeDriver({ elements });
+    return { report: await runFlow(driver, parseFlow([{ tap }]), { outDir: await newDir() }), driver };
+  };
+  const exact = await run({ text: 'Save', exact: true, timeout: 0 });
+  assert.match(exact.report.steps[0].error, /matches 2 elements.*button at 25,10; button at 50,110/);
+  const loose = await run('Save');
+  assert.deepEqual(loose.driver.calls, [['tap', 3, 210]]);
+  assert.match(loose.report.steps[0].output, /first of 3 matches/);
+  const nested = fakeDriver({ elements: [box('Go'), box('Go', { x: 10, width: 20 })] });
+  assert.equal((await runFlow(nested, parseFlow([{ tap: { text: 'Go', exact: true } }]), { outDir: await newDir() })).ok, true);
+});
+
+test('a covered control is waited for, and exact never taps what covers it', async () => {
+  const covered = box('Buy', { coveredBy: 'div "Cookies"' });
+  const driver = fakeDriver({ elements: [covered] });
+  setTimeout(() => (driver.screen = [box('Buy')]), 100);
+  const opened = await runFlow(driver, parseFlow([{ tap: 'Buy' }]), { outDir: await newDir() });
+  assert.equal(opened.steps[0].output, 'tapped 50,10');
+  const stuck = fakeDriver({ elements: [covered] });
+  const report = await runFlow(stuck, parseFlow([{ tap: { text: 'Buy', exact: true, timeout: 0 } }]), { outDir: await newDir() });
+  assert.match(report.steps[0].error, /covered by div "Cookies"/);
+  assert.deepEqual(stuck.calls, []);
+});
+
+test('the HTML report names the failed step, what to do next, and escapes what it shows', async () => {
+  const outDir = await newDir();
+  await runFlow(fakeDriver({ elements: [box('<script>x</script>')] }), parseFlow(['back', { tap: { text: '<b>', timeout: 0 } }, 'back']), { outDir });
+  const html = await readFile(join(outDir, 'index.html'), 'utf8');
+  assert.match(html, /<html lang="en">/);
+  assert.match(html, /href="#step-2">Step 2</);
+  assert.match(html, /<strong>Next:<\/strong> Compare the text/);
+  assert.match(html, /1 later step was not run/);
+  assert.match(html, /alt="Final screen"/);
+  assert.doesNotMatch(html, /<script>|<b>/);
+});

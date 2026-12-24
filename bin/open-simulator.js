@@ -1,10 +1,6 @@
 #!/usr/bin/env node
 import { main } from '../src/cli.js';
 
-main(process.argv.slice(2)).then(
-  (code) => process.exit(code),
-  (err) => {
-    console.error(`open-simulator: ${err.message}`);
-    process.exit(1);
-  },
-);
+process.exitCode = await main(process.argv.slice(2));
+// Output to a pipe is written in the background; leave only once it is out.
+process.stdout.write('', () => process.stderr.write('', () => process.exit()));

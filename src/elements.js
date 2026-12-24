@@ -1,16 +1,35 @@
 /**
  * Every driver reports the screen as a flat list of
  * `{text, id, role, x, y, width, height}` in the units its own taps use.
+ * A driver that can tell also sets `coveredBy` on an element that something else hides.
  */
-export function findElement(elements, { text, id }) {
+const area = (e) => e.width * e.height;
+const label = (e) => e.text.trim().toLowerCase();
+
+/** All elements that fit, best first: whole text before part of it, uncovered before covered, small before large. */
+export function matchElements(elements, { text, id, exact }) {
   const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!id || matchesId(e.id, id)));
-  if (!text) return candidates[0];
+  const uncoveredFirst = (a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy);
+  if (!text) return candidates.sort(uncoveredFirst);
+  const order = (list) => list.sort((a, b) => uncoveredFirst(a, b) || area(a) - area(b));
+  if (exact) return order(candidates.filter((e) => e.text.trim() === text.trim()));
   const want = text.trim().toLowerCase();
-  const label = (e) => e.text.trim().toLowerCase();
-  const smallest = (list) => list.sort((a, b) => a.width * a.height - b.width * b.height)[0];
-  return (
-    smallest(candidates.filter((e) => label(e) === want)) ?? smallest(candidates.filter((e) => label(e).includes(want)))
-  );
+  const whole = order(candidates.filter((e) => label(e) === want));
+  return whole.length ? whole : order(candidates.filter((e) => label(e).includes(want)));
+}
+
+export const findElement = (elements, selector) => matchElements(elements, selector)[0];
+
+const holds = (outer, { x, y }) => x >= outer.x && x <= outer.x + outer.width && y >= outer.y && y <= outer.y + outer.height;
+
+/** Matches that are different things on screen. A button and the text inside it are one. */
+export function distinctMatches(matches) {
+  const distinct = [];
+  for (const e of matches) {
+    const same = distinct.some((d) => holds(d, center(e)) || holds(e, center(d)));
+    if (!same) distinct.push(e);
+  }
+  return distinct;
 }
 
 // Android ids look like `com.example:id/login`; accept the short form too.
@@ -18,12 +37,14 @@ const matchesId = (actual, wanted) => actual === wanted || Boolean(actual?.endsW
 
 export const center = (e) => ({ x: Math.round(e.x + e.width / 2), y: Math.round(e.y + e.height / 2) });
 
+const short = (text) => (text.length > 200 ? `${text.slice(0, 200)}…` : text);
+
 export function formatElements(elements) {
   return elements
     .filter((e) => (e.text || e.id) && e.width > 0 && e.height > 0)
     .map((e) => {
       const { x, y } = center(e);
-      return `${e.role || 'element'} ${JSON.stringify(e.text)}${e.id ? ` id=${e.id}` : ''} @${x},${y}`;
+      return `${e.role || 'element'} ${JSON.stringify(short(e.text))}${e.id ? ` id=${e.id}` : ''} @${x},${y}`;
     })
     .join('\n');
 }
