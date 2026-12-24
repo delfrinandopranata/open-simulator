@@ -1,5 +1,4 @@
-import { appendFile, mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { exec } from '../exec.js';
 
@@ -23,32 +22,38 @@ export function pickSimulator(list, name) {
 
 /**
  * iOS starts about 250 services, and on a free cloud Mac they keep its four processors busy for ten minutes.
- * These belong to Siri, widgets, the Apple Watch, mail, news and the like. Apps under test do not call them.
- * Do not add dmd, sleepd, diagnosticd, financed or searchd: other services ask for them again and again,
- * and then iOS never finishes starting.
+ * These belong to Siri, widgets, push notifications, fitness, mail, news and the like.
+ * Measure before adding one: without biomed, dmd, sleepd or diagnosticd, for example, other parts of iOS
+ * ask for them again and again, and then it never finishes starting.
  */
 export const UNNEEDED = `
-  ModelCatalogAgent SafariBookmarksSyncAgent ScreenTimeAgent StatusKitAgent activityawardsd activitysharingd
-  amsengagementd ap.adprivacyd ap.promotedcontentd apsd assistant_cdmd assistant_service assistantd biomed
-  biomesyncd chronod corespeechd email.maild feedbackd findmy.findmylocated fitcore fitcore.session
-  fitnessintelligenced gamed generativeexperiencesd geoanalyticsd homed homeeventsd icloudmailagent
-  intelligencecontextd intelligenceflowd intelligenceplatformd intelligencetasksd knowledgeconstructiond linkd
-  mediaanalysisd modelcatalogd musicd nanobackupd nanoprefsyncd nanoregistryd nanotimekitcompaniond newsd parsec-fbf
-  parsecd peopled photoanalysisd relatived routined sharingd shazamd siriactionsd siriinferenced siriknowledged
-  softwareupdateservicesd suggestd tipsd translationd triald voicebankingd voiced weatherd
+  SafariBookmarksSyncAgent ScreenTimeAgent amsengagementd ap.adprivacyd ap.promotedcontentd apsd assistant_service
+  assistantd chronod corespeechd email.maild fitcore fitcore.session fitnessintelligenced homed icloudmailagent
+  intelligenceplatformd linkd mediaanalysisd nanotimekitcompaniond newsd photoanalysisd searchd siriactionsd
+  siriinferenced siriknowledged spotlightknowledged.updater suggestd translationd triald voicebankingd
 `.trim().split(/\s+/).map((name) => `com.apple.${name}`);
 
 const FOLDER = '/private/var/tmp/com.apple.CoreSimulator.SimDevice.';
 
+const entries = UNNEEDED.map((name) => `<key>${name}</key><true/>`).join('\n');
+const LIST = `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n${entries}\n</dict></plist>\n`;
+
 /** Leave the services above out of the next start of a simulator that is off. */
 export async function switchOffServices(udid, { folder = FOLDER } = {}) {
-  const dir = `${folder}${udid}`;
-  await mkdir(dir, { recursive: true });
-  const entries = UNNEEDED.map((name) => `<key>${name}</key><true/>`).join('\n');
+  await mkdir(`${folder}${udid}`, { recursive: true });
   // A list that is already there belongs to somebody, so it stays.
-  await writeFile(join(dir, 'disabled.plist'), `<?xml version="1.0" encoding="UTF-8"?>\n<plist version="1.0"><dict>\n${entries}\n</dict></plist>\n`, { flag: 'wx' }).catch((err) => {
+  await writeFile(`${folder}${udid}/disabled.plist`, LIST, { flag: 'wx' }).catch((err) => {
     if (err.code !== 'EEXIST') throw err;
   });
+}
+
+/** Whether services are off because of us. */
+export const servicesAreOff = async (udid, { folder = FOLDER } = {}) =>
+  (await readFile(`${folder}${udid}/disabled.plist`, 'utf8').catch(() => '')) === LIST;
+
+/** Undo switchOffServices for the next start. */
+export async function switchOnServices(udid, { folder = FOLDER } = {}) {
+  if (await servicesAreOff(udid, { folder })) await rm(`${folder}${udid}/disabled.plist`);
 }
 
 /** GitHub's own machines are thrown away after the job. Anybody's own Mac keeps its simulators as they are. */

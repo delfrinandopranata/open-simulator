@@ -11,6 +11,7 @@ const seconds = (ms) => `${((ms ?? 0) / 1000).toFixed(1)}s`;
 const PARTS = {
   queueMs: 'waiting for a machine',
   axeMs: 'checking AXe',
+  failedStartMs: 'a first start that hung',
   bootMs: 'starting the phone',
   homeScreenMs: 'opening the home screen',
   stepsMs: 'your steps',

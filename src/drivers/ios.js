@@ -5,9 +5,11 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { IOS_KEYS as KEYS } from '../targets.js';
-import { isOn, mayChangeSimulators, pickSimulator, switchOffServices } from './ios-start.js';
+import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
+// Without the services that no app needs, a start takes about 3 minutes. A new iOS may miss one of them and hang.
+const QUIET_BOOT_TIMEOUT = 7 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
 const COMMAND_TIMEOUT = 5 * 60_000;
 
@@ -37,8 +39,12 @@ export class IosDriver {
   // Free cloud Macs draw the iPhone without a graphics card: a tap can take over 30 seconds to show its result.
   patience = 2 * 60_000;
 
-  constructor({ device } = {}) {
+  #stopped = false;
+
+  constructor({ device, servicesFolder, quietTimeout = QUIET_BOOT_TIMEOUT } = {}) {
     this.wanted = device;
+    this.services = { folder: servicesFolder };
+    this.quietTimeout = quietTimeout;
   }
 
   simctl(args, options) {
@@ -70,14 +76,28 @@ export class IosDriver {
     this.udid = sim.udid;
     this.device = `${sim.name}, iOS ${sim.version.join('.')}`;
     this.startedHere = sim.state !== 'Booted' || process.env.OPEN_SIMULATOR_STARTED === sim.udid;
-    if (!isOn(sim) && mayChangeSimulators()) await switchOffServices(sim.udid);
-    await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout: BOOT_TIMEOUT }));
-    await this.#timed('homeScreenMs', () => this.#waitForHome());
+    if (!isOn(sim) && mayChangeSimulators()) await switchOffServices(sim.udid, this.services);
+    if (!(await servicesAreOff(this.udid, this.services))) return this.#boot(BOOT_TIMEOUT);
+    const started = Date.now();
+    try {
+      await this.#boot(this.quietTimeout);
+    } catch (err) {
+      if (this.#stopped) throw err;
+      this.timings.failedStartMs = Date.now() - started;
+      await this.simctl(['shutdown', this.udid], { check: false });
+      await switchOnServices(this.udid, this.services);
+      await this.#boot(BOOT_TIMEOUT);
+    }
+  }
+
+  async #boot(timeout) {
+    await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout }));
+    await this.#timed('homeScreenMs', () => this.#waitForHome(timeout));
   }
 
   /** iOS reports that it booted while it is still too busy to open apps. Its home screen shows when it is ready. */
-  async #waitForHome() {
-    const deadline = Date.now() + BOOT_TIMEOUT;
+  async #waitForHome(timeout) {
+    const deadline = Date.now() + timeout;
     for (;;) {
       const elements = await this.elements().catch(() => []);
       if (elements.filter((e) => e.text && e.width).length > 1) return;
@@ -87,6 +107,7 @@ export class IosDriver {
   }
 
   async stop() {
+    this.#stopped = true;
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
   }
 

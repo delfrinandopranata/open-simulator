@@ -6,7 +6,7 @@ import { test } from 'node:test';
 import { parseForeground, parseUiAutomator, quote } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
 import { parseAxe } from '../src/drivers/ios.js';
-import { mayChangeSimulators, pickSimulator, switchOffServices, UNNEEDED } from '../src/drivers/ios-start.js';
+import { mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices, UNNEEDED } from '../src/drivers/ios-start.js';
 import { toAddress } from '../src/drivers/address.js';
 import { center, findElement } from '../src/elements.js';
 import { parseFlow } from '../src/flow.js';
@@ -88,12 +88,16 @@ test('services are switched off on GitHub machines only, and never over a list t
   const folder = `${mkdtempSync(join(tmpdir(), 'os-ios-'))}/SimDevice.`;
   await switchOffServices('NEW', { folder });
   assert.match(readFileSync(`${folder}NEW/disabled.plist`, 'utf8'), /<key>com\.apple\.chronod<\/key><true\/>/);
+  assert.equal(await servicesAreOff('NEW', { folder }), true);
+  await switchOnServices('NEW', { folder });
+  assert.equal(await servicesAreOff('NEW', { folder }), false);
   mkdirSync(`${folder}OLD`);
   writeFileSync(`${folder}OLD/disabled.plist`, 'mine');
   await switchOffServices('OLD', { folder });
+  await switchOnServices('OLD', { folder });
   assert.equal(readFileSync(`${folder}OLD/disabled.plist`, 'utf8'), 'mine');
   // Without one of these, iOS never finishes starting on a slow Mac.
-  for (const needed of ['dmd', 'sleepd', 'diagnosticd', 'financed', 'searchd']) assert.ok(!UNNEEDED.includes(`com.apple.${needed}`));
+  for (const needed of ['biomed', 'dmd', 'sleepd', 'diagnosticd']) assert.ok(!UNNEEDED.includes(`com.apple.${needed}`));
 });
 
 test('exact text beats a partial match, and hidden elements are ignored', () => {
