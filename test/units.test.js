@@ -1,0 +1,72 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { parseUiAutomator, quote } from '../src/drivers/android.js';
+import { createDriver } from '../src/drivers/index.js';
+import { parseAxe, pickSimulator } from '../src/drivers/ios.js';
+import { center, findElement } from '../src/elements.js';
+import { parseFlow } from '../src/flow.js';
+
+test('flow shorthand, objects and bare names normalize to the same shape', () => {
+  const { target, steps } = parseFlow('target: ios\nsteps:\n  - tap: Log in\n  - tap: {id: go}\n  - back\n  - {action: type, text: 5}');
+  assert.equal(target, 'ios');
+  assert.deepEqual(steps, [
+    { action: 'tap', text: 'Log in' },
+    { action: 'tap', id: 'go' },
+    { action: 'back' },
+    { action: 'type', text: '5' },
+  ]);
+});
+
+test('bad flows name the step at fault', () => {
+  assert.throws(() => parseFlow('[]'), /list of steps/);
+  assert.throws(() => parseFlow('- back\n- fly: up'), /step 2: unknown action "fly"/);
+  assert.throws(() => parseFlow('- constructor'), /unknown action/);
+  assert.throws(() => parseFlow('- tap: {x: 1}'), /step 1: tap needs/);
+  assert.throws(() => parseFlow('- swipe: sideways'), /swipe needs/);
+  assert.throws(() => parseFlow('- {tap: a, type: b}'), /expected one action/);
+});
+
+test('Android screens become elements with decoded text', () => {
+  const xml =
+    '<hierarchy><node index="0" text="" resource-id="" class="android.widget.FrameLayout" content-desc="" bounds="[0,0][1080,2400]">' +
+    '<node index="1" text="Network &amp; internet" resource-id="android:id/title" class="android.widget.TextView" content-desc="" bounds="[100,200][500,260]" />' +
+    '<node index="2" text="" resource-id="" class="android.widget.ImageButton" content-desc="Go &#10;back" bounds="[0,0][90,90]" /></node></hierarchy>';
+  const elements = parseUiAutomator(xml);
+  assert.equal(elements.length, 3);
+  assert.deepEqual(center(findElement(elements, { text: 'network & internet' })), { x: 300, y: 230 });
+  assert.equal(findElement(elements, { id: 'title' }).role, 'TextView');
+  assert.equal(elements[2].text, 'Go \nback');
+});
+
+test('device shell quoting survives quotes and metacharacters', () => {
+  assert.equal(quote(`it's; rm $x`), `'it'\\''s; rm $x'`);
+});
+
+test('iOS tree is flattened and the newest iPhone is chosen', () => {
+  const elements = parseAxe([
+    { type: 'Application', AXLabel: 'Settings', frame: { x: 0, y: 0, width: 400, height: 800 }, children: [
+      { type: 'Button', AXLabel: 'General', AXUniqueId: 'gen', frame: { x: 10, y: 100, width: 380, height: 40 } },
+    ] },
+  ]);
+  assert.deepEqual(center(findElement(elements, { text: 'General' })), { x: 200, y: 120 });
+
+  const sim = (name, udid, state = 'Shutdown') => ({ name, udid, state, isAvailable: true });
+  const list = { devices: {
+    'com.apple.CoreSimulator.SimRuntime.iOS-26-0': [sim('iPhone 17', 'a')],
+    'com.apple.CoreSimulator.SimRuntime.iOS-26-5': [sim('iPad Pro', 'b'), sim('iPhone 17', 'c')],
+    'com.apple.CoreSimulator.SimRuntime.watchOS-26-5': [sim('iPhone Fake', 'd')],
+  } };
+  assert.equal(pickSimulator(list).udid, 'c');
+  assert.equal(pickSimulator(list, 'iPad Pro').udid, 'b');
+  assert.throws(() => pickSimulator(list, 'iPhone 3'), /no iOS simulator named/);
+});
+
+test('exact text beats a partial match, and hidden elements are ignored', () => {
+  const box = (text, width = 10) => ({ text, id: '', x: 0, y: 0, width, height: 10 });
+  const found = findElement([box('Log in now', 5), box('Log in', 0), box('Log in', 50)], { text: 'log in' });
+  assert.equal(found.width, 50);
+});
+
+test('unknown targets are refused', async () => {
+  await assert.rejects(createDriver('constructor'), /unknown target/);
+});

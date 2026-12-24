@@ -1,0 +1,44 @@
+{
+  "name": "open-simulator",
+  "version": "0.1.0",
+  "description": "Free iOS, Android and browser simulators for cloud coding agents",
+  "type": "module",
+  "license": "MIT",
+  "bin": {
+    "open-simulator": "bin/open-simulator.js"
+  },
+  "exports": "./src/index.js",
+  "files": [
+    "bin",
+    "src",
+    "templates",
+    "examples",
+    "action.yml"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "test": "node --test test/*.test.js"
+  },
+  "keywords": [
+    "ios",
+    "android",
+    "simulator",
+    "emulator",
+    "browser",
+    "mcp",
+    "agents"
+  ],
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "fflate": "^0.8.4",
+    "playwright-core": "^1.66.1",
+    "yaml": "^2.9.1",
+    "zod": "^4.6.7"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/delfrinandopranata/open-simulator.git"
+  }
+}

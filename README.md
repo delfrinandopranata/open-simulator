@@ -1,0 +1,120 @@
+# open-simulator
+
+[![CI](https://github.com/delfrinandopranata/open-simulator/actions/workflows/ci.yml/badge.svg)](https://github.com/delfrinandopranata/open-simulator/actions/workflows/ci.yml)
+
+Free iOS, Android and browser simulators for you and your cloud coding agents. Your agent can open your app, tap, type, read the screen and get screenshots back.
+
+## Where each simulator runs
+
+| Simulator | In the agent's own container | On a free GitHub machine |
+|---|---|---|
+| Chrome, Firefox, WebKit (Safari's engine) | ✅ | ✅ |
+| Android emulator | ✅ if it has `/dev/kvm` | ✅ |
+| iOS simulator | ❌ Apple ships it for macOS only | ✅ |
+
+GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository, with no account or server of ours in between. In a private repository GitHub charges, so open-simulator stops unless you allow it.
+
+## Connect your agent
+
+Needs Node.js 20 or later. For Claude Code:
+
+```bash
+claude mcp add open-simulator -- npx -y github:delfrinandopranata/open-simulator mcp
+```
+
+For other MCP clients:
+
+```json
+{
+  "mcpServers": {
+    "open-simulator": {
+      "command": "npx",
+      "args": ["-y", "github:delfrinandopranata/open-simulator", "mcp"]
+    }
+  }
+}
+```
+
+| Tool | What it does |
+|---|---|
+| `simulator_start` | Starts a simulator on this machine |
+| `simulator_do` | Runs steps, then returns the elements on screen and a screenshot |
+| `simulator_stop` | Stops it |
+| `simulator_cloud_run` | Runs steps on a fresh GitHub machine and returns the same |
+
+## Turn on iOS and Android in the cloud
+
+1. In your public repository, run `npx -y github:delfrinandopranata/open-simulator init`.
+2. If you are testing your own app, add its build step to `.github/workflows/open-simulator.yml` where the comment says.
+3. Commit the file and push it to your default branch.
+4. Run a flow:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator cloud flow.yaml --target ios
+```
+
+The command needs the `gh` CLI signed in, or a `GITHUB_TOKEN` that can start workflows. It waits for the run and saves the report to `open-simulator-out`. You can also start it by hand from the repository's Actions tab.
+
+## Write a flow
+
+```yaml
+target: ios
+steps:
+  - launch: com.example.myapp
+  - tap: Log in
+  - tap: { id: email }
+  - type: ada@example.com
+  - key: enter
+  - waitFor: { text: Welcome, timeout: 30000 }
+  - screenshot: home
+```
+
+| Step | Example |
+|---|---|
+| `install` | `install: build/app.apk` (also `.app` or a zipped `.app`) |
+| `launch` | `launch: com.example.myapp` |
+| `open` | `open: https://example.com` |
+| `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` |
+| `type`, `key` | `type: hello`, `key: enter` |
+| `swipe` | `swipe: up` (the direction the finger moves) |
+| `back`, `home` | `back` |
+| `wait` | `wait: 500` (milliseconds) |
+| `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
+| `screenshot`, `tree` | `screenshot: home` |
+
+Taps wait up to 15 seconds for their target. A flow stops at the first step that fails, and always saves the final screen.
+
+## Use it as a test in GitHub Actions
+
+```yaml
+jobs:
+  ios:
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: delfrinandopranata/open-simulator@v1
+        with:
+          target: ios
+          flow: flow.yaml
+          app: build/MyApp.app
+```
+
+## Limits
+
+- Cloud runs start fresh each time and take several minutes. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
+- Reports from a public repository can be downloaded by anyone signed in to GitHub. Do not put real passwords in a flow.
+- iOS apps must be built for the simulator. App Store files do not run there.
+- Android types plain ASCII text only.
+- WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
+
+## Develop
+
+```bash
+npm install
+node bin/open-simulator.js setup chromium
+npm test
+```
+
+CI also runs [the example flows](examples) on a real iOS simulator, an Android emulator, and three browser engines.
+
+iOS control uses [AXe](https://github.com/cameroncooke/AXe) (GPL-3.0), installed separately. Browsers use [Playwright](https://playwright.dev). open-simulator is [MIT licensed](LICENSE).

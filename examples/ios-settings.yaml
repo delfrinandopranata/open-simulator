@@ -1,0 +1,9 @@
+target: ios
+steps:
+  - launch: com.apple.Preferences
+  - waitFor: { text: General, timeout: 60000 }
+  - screenshot: settings
+  - tap: General
+  - tap: { text: About, timeout: 30000 }
+  - waitFor: { text: Model Name, timeout: 30000 }
+  - screenshot: about

@@ -1,0 +1,31 @@
+name: open-simulator
+run-name: open-simulator ${{ inputs.target }} ${{ inputs.request_id }}
+
+on:
+  workflow_dispatch:
+    inputs:
+      target: { description: Simulator, type: choice, options: [browser, android, ios], default: browser }
+      flow: { description: Flow file or steps, required: true, type: string }
+      device: { description: Device name, type: string }
+      engine: { description: 'chromium, webkit or firefox', type: string }
+      app: { description: App to install first, type: string }
+      allow_paid: { description: Allow a private repository (GitHub charges), type: boolean, default: false }
+      request_id: { description: Leave empty, type: string }
+
+permissions:
+  contents: read
+
+jobs:
+  run:
+    runs-on: ${{ inputs.target == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          target: ${{ inputs.target }}
+          flow: ${{ inputs.flow }}
+          device: ${{ inputs.device }}
+          engine: ${{ inputs.engine }}
+          app: ${{ inputs.app }}
+          allow-paid: ${{ inputs.allow_paid }}

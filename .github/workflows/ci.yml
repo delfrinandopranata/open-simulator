@@ -1,0 +1,45 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  unit:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: npm ci
+      - run: node bin/open-simulator.js setup chromium
+      - run: npm test
+
+  simulator:
+    name: ${{ matrix.name }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ios, target: ios, os: macos-latest, flow: examples/ios-settings.yaml }
+          - { name: android, target: android, os: ubuntu-latest, flow: examples/android-settings.yaml }
+          - { name: iphone-safari-engine, target: browser, os: ubuntu-latest, flow: examples/browser.yaml, device: iPhone 17 }
+          - { name: chrome, target: browser, os: ubuntu-latest, flow: examples/browser.yaml }
+          - { name: firefox, target: browser, os: ubuntu-latest, flow: examples/browser.yaml, engine: firefox }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./
+        with:
+          target: ${{ matrix.target }}
+          flow: ${{ matrix.flow }}
+          device: ${{ matrix.device }}
+          engine: ${{ matrix.engine }}
+          artifact: open-simulator-${{ matrix.name }}

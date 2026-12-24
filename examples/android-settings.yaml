@@ -1,0 +1,10 @@
+target: android
+steps:
+  - launch: com.android.settings
+  - waitFor: { text: Network & internet, timeout: 60000 }
+  - screenshot: settings
+  - tap: Network & internet
+  - waitFor: { text: Airplane mode, timeout: 30000 }
+  - screenshot: network
+  - back
+  - waitFor: Connected devices

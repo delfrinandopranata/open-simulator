@@ -1,0 +1,5 @@
+target: browser
+steps:
+  - open: https://example.com
+  - assertVisible: Example Domain
+  - screenshot: home

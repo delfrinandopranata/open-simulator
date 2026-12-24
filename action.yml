@@ -1,0 +1,54 @@
+name: open-simulator
+description: Run your app on a free iOS simulator, Android emulator or browser, and get screenshots back
+branding: { icon: smartphone, color: green }
+inputs:
+  target: { description: 'ios, android or browser', required: true }
+  flow: { description: 'Flow file, or the steps themselves', required: true }
+  device: { description: 'Device name', default: '' }
+  engine: { description: 'chromium, webkit or firefox (browser only)', default: '' }
+  app: { description: 'Path of an .apk, .app or zipped .app to install first', default: '' }
+  artifact: { description: 'Name of the uploaded report; must start with open-simulator to work with the cloud command', default: 'open-simulator' }
+  allow-paid: { description: 'Set to true to run in a private repository, which GitHub charges for', default: 'false' }
+runs:
+  using: composite
+  steps:
+    - name: Stop if this run would cost money
+      if: github.event.repository.private && inputs.allow-paid != 'true'
+      shell: bash
+      run: |
+        echo "::error::This repository is private, so GitHub charges for this run. Make it public, or set allow-paid to true."
+        exit 1
+    - name: Turn on hardware acceleration
+      if: inputs.target == 'android' && runner.os == 'Linux'
+      shell: bash
+      run: sudo chmod 666 /dev/kvm
+    - name: Install AXe
+      if: inputs.target == 'ios'
+      shell: bash
+      run: brew install cameroncooke/axe/axe
+    - name: Install open-simulator
+      shell: bash
+      run: npm ci --omit=dev --no-fund --no-audit --prefix "$GITHUB_ACTION_PATH"
+    - name: Install the browser
+      if: inputs.target == 'browser'
+      shell: bash
+      env: { DEVICE: '${{ inputs.device }}', ENGINE: '${{ inputs.engine }}' }
+      run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" setup --device="$DEVICE" --engine="$ENGINE"
+    - name: Run the flow
+      shell: bash
+      env:
+        TARGET: ${{ inputs.target }}
+        FLOW: ${{ inputs.flow }}
+        DEVICE: ${{ inputs.device }}
+        ENGINE: ${{ inputs.engine }}
+        APP: ${{ inputs.app }}
+      run: >-
+        node "$GITHUB_ACTION_PATH/bin/open-simulator.js" run --target="$TARGET" --device="$DEVICE" --engine="$ENGINE"
+        --app="$APP" --out="$RUNNER_TEMP/open-simulator" -- "$FLOW"
+    - name: Upload the report
+      if: always()
+      uses: actions/upload-artifact@v7
+      with:
+        name: ${{ inputs.artifact }}
+        path: ${{ runner.temp }}/open-simulator
+        if-no-files-found: ignore
