@@ -49,6 +49,8 @@ export class IosDriver {
   target = 'ios';
   /** Where the time goes, because a slow Mac is the usual reason for a failure. */
   timings = {};
+  // Free cloud Macs draw the iPhone without a graphics card: a tap can take over 30 seconds to show its result.
+  patience = 2 * 60_000;
 
   constructor({ device } = {}) {
     this.wanted = device;

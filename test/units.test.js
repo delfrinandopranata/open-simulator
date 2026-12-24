@@ -5,6 +5,7 @@ import { createDriver } from '../src/drivers/index.js';
 import { parseAxe, pickSimulator } from '../src/drivers/ios.js';
 import { center, findElement } from '../src/elements.js';
 import { parseFlow } from '../src/flow.js';
+import { runStep } from '../src/runner.js';
 
 test('flow shorthand, objects and bare names normalize to the same shape', () => {
   const { target, steps } = parseFlow('target: ios\nsteps:\n  - tap: Log in\n  - tap: {id: go}\n  - back\n  - {action: type, text: 5}');
@@ -76,4 +77,12 @@ test('exact text beats a partial match, and hidden elements are ignored', () => 
 
 test('unknown targets are refused', async () => {
   await assert.rejects(createDriver('constructor'), /unknown target/);
+});
+
+test('a slow simulator gets its own waiting time, and a step can still set one', async () => {
+  const slow = { patience: 1_200, elements: async () => (Date.now() - started > 700 ? [{ text: 'Go', id: '', x: 0, y: 0, width: 9, height: 9 }] : []) };
+  let started = Date.now();
+  await runStep(slow, { action: 'waitFor', text: 'Go' });
+  started = Date.now();
+  await assert.rejects(runStep(slow, { action: 'waitFor', text: 'Go', timeout: 0 }), /not on screen after 0s/);
 });
