@@ -198,6 +198,14 @@ steps:
 
 If the app crashes, the step fails with the exception and the lines where it happened, even if the tap itself worked. `install` prints the name of a new app, for the `launch` step. By default it grants every permission, so no prompt gets in the way; `grant: false` shows them. `open` with an `app` tests an `https` link before Android has verified your domain.
 
+Run several flows with one command:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows/*.yaml
+```
+
+All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, and a flow that fails does not stop the next. `validate` takes several flows too.
+
 ## Test your own iOS app
 
 Build it for the simulator, for example with `xcodebuild -sdk iphonesimulator`, and pass the `.app` folder or a zip of it to `install`. A crash fails the step here too, with what the app said last, such as `Fatal error: no user`. iOS keeps what an app saved in the keychain, also after `fresh: true`.
