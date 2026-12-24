@@ -62,6 +62,8 @@ The version follows what changed for users since the last release: a breaking ma
 4. **Smoke**: install the public release and use the public action.
 5. **Promote**: move `v1` to it. Only forward, and never across a major version.
 
+Releases wait for each other. When several changes land quickly, one release can hold them all.
+
 `main` keeps `"version": "1.0.0"` in `package.json`; the real version is in the tag.
 
 ## When something goes wrong
