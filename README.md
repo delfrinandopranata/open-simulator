@@ -94,7 +94,7 @@ jobs:
     runs-on: macos-26-intel
     steps:
       - uses: actions/checkout@v7
-      - uses: delfrinandopranata/open-simulator@v1
+      - uses: delfrinandopranata/open-simulator@main
         with:
           target: ios
           flow: flow.yaml
