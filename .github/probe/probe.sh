@@ -12,29 +12,36 @@ ROOT=$(xcrun simctl list runtimes -j | jq -r --arg v "$OSV" '[.runtimes[]|select
 D="$HOME/Library/Developer/CoreSimulator/Devices/$UDID/data"
 say "device $UDID root $ROOT"
 (while sleep 20; do say "load $(sysctl -n vm.loadavg)"; ps -Aceo pcpu,comm -r | sed -n 2,11p | awk '{printf "    %s %s", $1, $2} END {print ""}'; done) & SAMPLER=$!
-if [[ $MODE == *learn* ]]; then
-  ls "$ROOT/System/Library/LaunchDaemons" "$ROOT/System/Library/LaunchAgents" | sed 's/.plist$//' | tr '\n' ' '; echo
-  timed boot xcrun simctl boot "$UDID"
+ls "$ROOT/System/Library/LaunchDaemons" "$ROOT/System/Library/LaunchAgents" | grep plist | sed 's/.plist$//' | grep -iE 'siri|assistant|intelligence|knowledge|suggest|triald|biome|nano|screentime|usagetracking|icloud|bookmark|maild|exchangesync|homed|homeevents|newsd|weatherd|tipsd|musicd|diagnostic|adprivacy|promotedcontent|spotlight|searchd|searchtool|corespeech|voicebank|speechmodel|photoanalysis|mediaanalysis|findmy|gamed|gamesaved|ams|statuskit|chronod|family|parsec|translationd|feedback|rapport|sharingd|linkd|apsd$|fitness|fitcore|financed|finhealth|sleepd|activityawards|activitysharing|tvremoted|shazamd|modelcatalog|generative|relatived|routined|peopled|dmd$|proactive|geoanalytics|carkit|carplay|seymour|mobileassetd|watch|backup' > /tmp/off
+say "off: $(tr '\n' ' ' < /tmp/off)"
+touch /tmp/mark
+timed boot xcrun simctl boot "$UDID"
+if [[ $MODE == file ]]; then
   timed disable xcrun simctl spawn "$UDID" launchctl disable system/com.apple.siriknowledged
-  timed disable2 xcrun simctl spawn "$UDID" launchctl disable user/501/com.apple.siriknowledged
-  timed printdisabled xcrun simctl spawn "$UDID" launchctl print-disabled system; cat /tmp/out | head -40
-  sudo find "$D/.." /private/var/db /private/tmp /private/var/folders -name 'disabled*.plist' -mmin -3 2>/dev/null | sort -u | while read -r f; do say "FILE $f"; plutil -p "$f"; done
-  timed shutdown xcrun simctl shutdown "$UDID"; timed erase xcrun simctl erase "$UDID"
-fi
-if [[ $MODE == *quiet* ]]; then
-  # Everything with one of these words in its name.
-  ls "$ROOT/System/Library/LaunchDaemons" "$ROOT/System/Library/LaunchAgents" | grep plist | sed 's/.plist$//' | grep -iE 'siri|assistant|intelligence|knowledge|suggest|triald|biome|nano|paired|watch|screentime|usagetracking|icloud|itunescloud|bookmark|mail|homed|homekit|news|weather|stocks|tips|podcast|diagnostic|analytics|adprivacy|spotlight|searchd|corespeech|voice|photoanalysis|mediaanalysis|findmy|wallet|passd|gamed|ams|statuskit|chronod|family|duet|proactive|parsec|translation|summar|accessoryupdater|softwareupdate|feedback|rapport|sharing|tipsd|linkd' > /tmp/off
-  say "off: $(tr '\n' ' ' < /tmp/off)"
-  mkdir -p "$D/var/db/com.apple.xpc.launchd" "$D/private/var/db/com.apple.xpc.launchd"
-  { echo '<?xml version="1.0" encoding="UTF-8"?><plist version="1.0"><dict>'; while read -r l; do echo "<key>$l</key><true/>"; done < /tmp/off; echo '</dict></plist>'; } > /tmp/disabled.plist
-  for f in disabled.plist disabled.501.plist; do cp /tmp/disabled.plist "$D/var/db/com.apple.xpc.launchd/$f"; done
-  ls -la "$D" "$D/var/db/com.apple.xpc.launchd"
+  sleep 2
+  F=$(sudo grep -rlsa siriknowledged "$HOME/Library/Developer/CoreSimulator/Devices/$UDID" /private/var/db/com.apple.xpc.launchd /private/tmp /private/var/tmp /private/var/run 2>/dev/null | head -20); say "with name: $F"
+  sudo find /private/var /private/tmp "$HOME/Library/Developer/CoreSimulator" "$HOME/Library/Logs" /Library/Developer -xdev -name '*.plist' -newer /tmp/mark -size -200k 2>/dev/null > /tmp/new
+  sudo chmod a+r /tmp/new; while read -r f; do sudo plutil -p "$f" 2>/dev/null | grep -q siriknowledged && { say "FILE $f"; sudo ls -la "$f"; sudo plutil -p "$f"; echo "$f" >> /tmp/found; }; done < /tmp/new
+  timed shutdown xcrun simctl shutdown "$UDID"
+  while read -r f; do sudo python3 -I - "$f" /tmp/off <<'PY'
+import plistlib, sys
+p = sys.argv[1]; d = plistlib.load(open(p, 'rb')); off = open(sys.argv[2]).read().split()
+def add(x):
+    if isinstance(x, dict):
+        if 'com.apple.siriknowledged' in x: x.update({o: x['com.apple.siriknowledged'] for o in off}); return
+        for v in x.values(): add(v)
+add(d); f = open(p, 'r+b'); f.truncate(); plistlib.dump(d, f)
+PY
+  say "changed $f"; done < /tmp/found
+else
+  a=$(date +%s); sed 's#^#system/#' /tmp/off | xargs -P 6 -n 1 xcrun simctl spawn "$UDID" launchctl disable > /tmp/dis 2>&1; say "disable all: $(( $(date +%s) - a ))s, $(wc -l < /tmp/off) services; $(sort /tmp/dis | grep -v switch | uniq -c | head -5)"
+  timed shutdown xcrun simctl shutdown "$UDID"
 fi
 s=$(date +%s)
-xcrun simctl bootstatus "$UDID" -b 2>&1 | grep --line-buffered -E 'Elapsed=|Reason' | while IFS= read -r l; do say "  $l"; done
+xcrun simctl bootstatus "$UDID" -b 2>&1 | grep --line-buffered -E 'Waiting' | uniq | while IFS= read -r l; do say "  $l"; done
 say "BOOT $(( $(date +%s) - s ))s"
 wait $BREW; say "brew done"
-xcrun simctl spawn "$UDID" launchctl print-disabled system | head -20
+xcrun simctl spawn "$UDID" launchctl print-disabled system | grep -c disabled
 say "running: $(xcrun simctl spawn "$UDID" launchctl list | awk '$1!="-"{print $3}' | sort | tr '\n' ' ')"
 s=$(date +%s)
 for i in $(seq 60); do
@@ -56,5 +63,5 @@ timed shot xcrun simctl io "$UDID" screenshot /tmp/a.png
 timed swipe axe swipe --start-x 1 --start-y 400 --end-x 320 --end-y 400 --udid "$UDID"
 timed look axe describe-ui --udid "$UDID"
 timed safari xcrun simctl openurl "$UDID" https://example.com
-for i in $(seq 8); do timed look axe describe-ui --udid "$UDID"; grep -q 'Example Domain' /tmp/out && break; done
+for i in $(seq 6); do timed look axe describe-ui --udid "$UDID"; grep -q 'Example Domain' /tmp/out && break; done
 say "DONE"; kill $SAMPLER $WATCHDOG

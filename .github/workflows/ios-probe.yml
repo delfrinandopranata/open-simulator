@@ -10,8 +10,8 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { runner: macos-26-intel, device: iPhone 17 Pro, osv: '26', mode: host }
-          - { runner: macos-26-intel, device: iPhone 17 Pro, osv: '26', mode: host-learn-quiet }
+          - { runner: macos-26-intel, device: iPhone 17 Pro, osv: '26', mode: file }
+          - { runner: macos-26-intel, device: iPhone 17 Pro, osv: '26', mode: host-spawn }
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 25
     env: { DEVICE: '${{ matrix.device }}', OSV: '${{ matrix.osv }}', MODE: '${{ matrix.mode }}' }
