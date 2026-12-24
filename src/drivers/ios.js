@@ -45,6 +45,11 @@ export function parseAxe(json) {
   return out;
 }
 
+function screenOf([root]) {
+  if (!root?.width) throw new Error('could not read the iOS screen size');
+  return root;
+}
+
 export class IosDriver {
   target = 'ios';
   /** Where the time goes, because a slow Mac is the usual reason for a failure. */
@@ -146,32 +151,51 @@ export class IosDriver {
   }
 
   async swipe(direction) {
-    await this.#drag(...swipePoints(await this.#screen(), direction));
+    const before = await this.elements();
+    await this.#drag(...swipePoints(screenOf(before), direction), before);
   }
 
   async back() {
     // iOS has no back button; a drag from the left edge does the same.
-    const { width, height } = await this.#screen();
+    const before = await this.elements();
+    const { width, height } = screenOf(before);
     const y = Math.round(height / 2);
-    await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y });
+    await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before);
   }
 
   async home() {
     await this.axe(['button', 'home']);
   }
 
-  async #screen() {
-    const [root] = await this.elements();
-    if (!root?.width) throw new Error('could not read the iOS screen size');
-    return root;
-  }
-
-  async #drag(from, to) {
-    await this.axe([
+  /** Move a finger over the screen that showed `before`. */
+  async #drag(from, to, before) {
+    const args = [
       'swipe',
       ...['--start-x', String(from.x), '--start-y', String(from.y)],
       ...['--end-x', String(to.x), '--end-y', String(to.y)],
-    ]);
+    ];
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return void (await this.axe(args));
+      } catch (err) {
+        // On a busy Mac, axe lifts the finger halfway. That can be far enough, so the screen has to tell.
+        if (!/Input stopped\. Some input may have been sent/.test(err.message)) throw err;
+        if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return;
+        if (attempt === 3) throw err;
+      }
+    }
+  }
+
+  /** The elements once two looks in a row show the same, or after a while. */
+  async #settled() {
+    let last = await this.elements();
+    for (let i = 0; i < 10; i++) {
+      await sleep(1000);
+      const now = await this.elements();
+      if (JSON.stringify(now) === JSON.stringify(last)) break;
+      last = now;
+    }
+    return last;
   }
 
   async screenshot() {
