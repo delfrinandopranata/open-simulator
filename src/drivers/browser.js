@@ -6,6 +6,7 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { ENGINES } from '../targets.js';
+import { COMMAND } from '../version.js';
 import { readFrame, scrollAt } from './page.js';
 
 const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
@@ -80,7 +81,7 @@ export class BrowserDriver {
     if (existsSync(playwright[this.engine].executablePath())) return undefined;
     const system = this.engine === 'chromium' && SYSTEM_CHROMES.find(existsSync);
     if (system) return system;
-    throw new UnavailableError(`${this.engine} is not installed. Run: open-simulator setup ${this.engine}`);
+    throw new UnavailableError(`${this.engine} is not installed. Run: ${COMMAND} setup ${this.engine}`);
   }
 
   async stop() {
