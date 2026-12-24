@@ -23,13 +23,16 @@ permissions:
 jobs:
   plan:
     # A request that gets merged must not run again.
-    if: github.event_name != 'push' || github.ref_name != github.event.repository.default_branch
+    # A private repository costs money from the first machine on, so it needs a yes before this job starts.
+    if: >-
+      (github.event_name != 'push' || github.ref_name != github.event.repository.default_branch) &&
+      (!github.event.repository.private || inputs.allow_paid || contains(github.event.head_commit.message, '[allow-paid]'))
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
       request: ${{ steps.read.outputs.request }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - id: read
         env:
           INPUTS: ${{ toJSON(inputs) }}
@@ -37,7 +40,26 @@ jobs:
           # Deleting the file also counts as a change to it, and asks for nothing.
           if [ "$GITHUB_EVENT_NAME" = push ] && [ ! -f .open-simulator/run.json ]; then exit 0; fi
           if [ "$GITHUB_EVENT_NAME" = push ]; then cp .open-simulator/run.json request; else printf '%s' "$INPUTS" > request; fi
-          echo "request=$(jq -c . request)" >> "$GITHUB_OUTPUT"
+          # Only known fields go on, and only GitHub's free standard machines unless paying was allowed.
+          jq -ce '
+            def text: if . == null then "" elif type == "string" then . else error("every field must be text") end;
+            ["ubuntu-latest", "ubuntu-26.04", "ubuntu-24.04", "ubuntu-22.04"] as $linux |
+            ["ubuntu-26.04-arm", "ubuntu-24.04-arm", "ubuntu-22.04-arm"] as $arm |
+            ["macos-latest", "macos-26", "macos-15", "macos-26-intel", "macos-15-intel"] as $mac |
+            {android: $linux, browser: ($linux + $arm + $mac), ios: $mac} as $free |
+            {
+              target: (.target | text), flow: (.flow | text), device: (.device | text), engine: (.engine | text),
+              app: (.app | text), runner: (.runner | text), request_id: (.request_id | text),
+              allow_paid: (.allow_paid == true or .allow_paid == "true")
+            } |
+            if $free[.target] == null then error("target must be android, browser or ios") else . end |
+            if .flow == "" then error("the flow is empty") else . end |
+            if (.request_id | test("^[0-9A-Za-z_-]{0,64}$") | not) then error("request_id is not valid") else . end |
+            .runner as $runner |
+            if $runner == "" or .allow_paid or ($free[.target] | index($runner)) then .
+            else error("runner is not a free standard GitHub machine for this target") end
+          ' request > checked
+          echo "request=$(cat checked)" >> "$GITHUB_OUTPUT"
 
   run:
     needs: plan
@@ -45,8 +67,11 @@ jobs:
     # Intel Macs start in seconds; Apple silicon ones (macos-latest) are faster but can queue for hours.
     runs-on: ${{ fromJSON(needs.plan.outputs.request).runner || (fromJSON(needs.plan.outputs.request).target == 'ios' && 'macos-26-intel' || 'ubuntu-latest') }}
     timeout-minutes: 40
+    # To use `type: { secret: login_password }` in a flow, add OPEN_SIMULATOR_SECRET_LOGIN_PASSWORD: ${{ secrets.LOGIN_PASSWORD }} here.
+    env:
+      OPEN_SIMULATOR_REQUEST_ID: ${{ fromJSON(needs.plan.outputs.request).request_id }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Build your app here, then pass its path as `app`.
       - uses: delfrinandopranata/open-simulator@main
         with:

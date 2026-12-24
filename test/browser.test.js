@@ -11,6 +11,7 @@ import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js'
 import { createDriver } from '../src/drivers/index.js';
 import { parseFlow } from '../src/flow.js';
 import { runFlow } from '../src/runner.js';
+import { VERSION } from '../src/version.js';
 
 const PAGE = `<!doctype html><meta name="viewport" content="width=device-width"><title>Demo</title>
 <label for="name">Name</label><input id="name" placeholder="Your name"><input type="password" value="hunter2">
@@ -80,9 +81,75 @@ test('an agent can drive a simulator over MCP', async () => {
     await client.callTool({ name: 'simulator_start', arguments: { target: 'browser' } });
     const result = await client.callTool({ name: 'simulator_do', arguments: { steps: steps() } });
     assert.ok(!result.isError, result.content[0].text);
-    assert.match(result.content[0].text, /Hello Ada/);
+    assert.match(result.content[0].text, /Hello •••/);
     assert.equal(result.content[1].mimeType, 'image/png');
+    assert.equal(client.getServerVersion().version, VERSION);
+    const again = await client.callTool({ name: 'simulator_do', arguments: { steps: [{ assertVisible: 'Hello Ada' }] } });
+    assert.ok(!again.isError, 'the simulator keeps its state between calls');
+    const wrong = await client.callTool({ name: 'simulator_do', arguments: { steps: [{ tap: { text: 'Greet', colour: 'red' } }] } });
+    assert.match(wrong.content[0].text, /no field "colour"/);
+    await client.callTool({ name: 'simulator_stop', arguments: {} });
+    const late = await client.callTool({ name: 'simulator_do', arguments: { steps: ['tree'] } });
+    assert.match(late.content[0].text, /call simulator_start first/);
   } finally {
     await client.close();
   }
+});
+
+/** Run steps in a new browser on `html`. */
+async function onPage(html, steps) {
+  const server = createHttp((req, res) => {
+    const slow = req.url.startsWith('/slow');
+    setTimeout(() => res.setHeader('content-type', 'text/html').end(slow ? '<h1>Arrived</h1>' : req.url === '/popup' ? '<title>p</title><button onclick="window.close()">Allow</button>' : html), slow ? 1500 : 0);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const driver = await createDriver('browser');
+  try {
+    const flow = parseFlow([{ open: `http://127.0.0.1:${server.address().port}/` }, ...steps]);
+    return await runFlow(driver, flow, { outDir: await mkdtemp(join(tmpdir(), 'os-test-')) });
+  } finally {
+    await driver.stop();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+test('after a popup closes, the flow goes on in the page that opened it', async () => {
+  const report = await onPage('<h1>Main page</h1><button onclick="window.open(\'/popup\')">Sign in</button>', [
+    { tap: 'Sign in' },
+    { tap: 'Allow' },
+    { assertVisible: 'Main page' },
+  ]);
+  assert.deepEqual(report.steps.filter((s) => !s.ok), []);
+  assert.match(report.finalElements, /Main page/);
+});
+
+test('a slow navigation is waited for', async () => {
+  const report = await onPage('<a href="/slow">Next</a>', [{ tap: 'Next' }, { assertVisible: 'Arrived' }]);
+  assert.deepEqual(report.steps.filter((s) => !s.ok), []);
+});
+
+test('open takes a timeout of its own', async () => {
+  const report = await onPage('<p>x</p>', [{ open: { url: 'http://127.0.0.1:9/', timeout: 500 } }]);
+  assert.equal(report.ok, false);
+});
+
+test('a control under a closing dialog is tapped once the dialog is gone', async () => {
+  const report = await onPage(
+    `<button onclick="this.textContent='Bought'" style="position:absolute;top:50px;left:50px">Buy</button>
+     <div id="cookies" style="position:fixed;inset:0;background:#fff">Cookies</div>
+     <script>setTimeout(() => document.querySelector('#cookies').remove(), 800)</script>`,
+    [{ tap: 'Buy' }, { assertVisible: 'Bought' }],
+  );
+  assert.deepEqual(report.steps.filter((s) => !s.ok), []);
+  assert.doesNotMatch(report.steps[1].output, /covered/);
+});
+
+test('a label over its own field, and a link stretched over a card, can still be tapped', async () => {
+  const report = await onPage(
+    `<div style="position:relative"><p>Card text</p><a href="#done" onclick="document.querySelector('h1').textContent='Opened'"
+      style="position:absolute;inset:0" aria-label="Open"></a></div><h1>Closed</h1>`,
+    [{ tap: 'Card text' }, { assertVisible: 'Opened' }],
+  );
+  assert.deepEqual(report.steps.filter((s) => !s.ok), []);
 });

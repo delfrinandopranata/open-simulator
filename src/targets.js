@@ -1,0 +1,22 @@
+// What can run where. Kept free of drivers, so a request can be checked without loading a browser.
+export const TARGETS = ['android', 'browser', 'ios'];
+export const ENGINES = ['chromium', 'webkit', 'firefox'];
+
+export const ANDROID_KEYS = { enter: 66, delete: 67, tab: 61, escape: 111, back: 4, home: 3 };
+// USB HID usage codes.
+export const IOS_KEYS = { enter: 40, escape: 41, delete: 42, tab: 43 };
+
+/**
+ * GitHub's standard machines, which are free for public repositories:
+ * https://docs.github.com/en/actions/reference/runners/github-hosted-runners
+ * Any other label may be a paid larger machine or somebody's own computer.
+ */
+const LINUX = ['ubuntu-latest', 'ubuntu-26.04', 'ubuntu-24.04', 'ubuntu-22.04'];
+const LINUX_ARM = ['ubuntu-26.04-arm', 'ubuntu-24.04-arm', 'ubuntu-22.04-arm'];
+const MAC = ['macos-latest', 'macos-26', 'macos-15', 'macos-26-intel', 'macos-15-intel'];
+export const FREE_RUNNERS = {
+  // Only the x64 Linux machines have the hardware acceleration that the emulator needs.
+  android: LINUX,
+  browser: [...LINUX, ...LINUX_ARM, ...MAC],
+  ios: MAC,
+};

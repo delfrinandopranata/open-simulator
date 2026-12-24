@@ -18,7 +18,7 @@ GitHub gives [free standard machines, Macs included, to public repositories](htt
 
 ## Connect your agent
 
-Needs Node.js 20 or later. For Claude Code:
+Needs Node.js 20.3 or later. For Claude Code:
 
 ```bash
 claude mcp add open-simulator -- npx -y github:delfrinandopranata/open-simulator mcp
@@ -48,7 +48,7 @@ For other MCP clients:
 
 1. In your public repository, run `npx -y github:delfrinandopranata/open-simulator init`.
 2. If you are testing your own app, add its build step to `.github/workflows/open-simulator.yml` where the comment says.
-3. Commit the file and push it to your default branch.
+3. Commit the file and push it to your default branch. Later, `init --upgrade` replaces it with a newer one if you did not change it.
 4. Run a flow:
 
 ```bash
@@ -79,14 +79,35 @@ steps:
 | `launch` | `launch: com.example.myapp` |
 | `open` | `open: https://example.com` (browsers also take a file: `open: dist/index.html`) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` |
-| `type`, `key` | `type: hello`, `key: enter` |
+| `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
+| `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
 | `back`, `home` | `back` |
 | `wait` | `wait: 500` (milliseconds) |
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
 | `screenshot`, `tree` | `screenshot: home` |
 
-Taps wait up to 15 seconds for their target. A flow stops at the first step that fails, and always saves the final screen.
+Taps wait up to 15 seconds for their target. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds.
+
+A tap picks the whole label before part of one, then what nothing covers, then the smallest. If the screen shows the same label twice, add `exact: true`: the tap then needs one clear match with the same capital letters, and otherwise fails with the position of each match.
+
+Check a flow without starting anything:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator validate flow.yaml
+```
+
+## Keep passwords out of reports
+
+- What a flow types shows as `•••` in reports, logs, job summaries and MCP results. Add `reveal: true` to a step to show it. Screenshots still show whatever your app displays.
+- For a password, use `type: { secret: login_password }`. It types the environment variable `OPEN_SIMULATOR_SECRET_LOGIN_PASSWORD`, so the value is never in the flow. Only variables with that prefix can be typed.
+- After a secret is typed, screenshots and screen text are left out until the simulator stops, because the app might show it. If your app hides it, add `reveal: true` to that step to keep them.
+- In the cloud, add the variable to the `run` job of `.github/workflows/open-simulator.yml` from a repository secret. The file has a comment that shows how.
+- **Everything else in a public repository is public.** Anyone can read the steps in the run's log, the report and its screenshots, and the request that `--push` commits, which stays in the history of your branch. Literal text in a `type` step is part of the steps.
+
+## Exit codes
+
+`0` passed, `1` the flow failed, `2` the request is wrong, `3` this machine cannot run it, `4` GitHub or its report failed, `130` cancelled. Add `--json` to `run`, `cloud`, `validate` or `doctor` for one JSON answer on standard output.
 
 ## Use it as a test in GitHub Actions
 
@@ -106,11 +127,27 @@ jobs:
 ## Limits
 
 - Cloud runs start fresh each time. In our tests a browser took under 2 minutes and Android about 3. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
-- Reports from a public repository can be downloaded by anyone signed in to GitHub. Do not put real passwords in a flow.
 - Experimental iOS: apps must be built for the simulator. App Store files do not run there.
 - Experimental iOS: cloud runs use an Intel Mac, because GitHub's free Apple silicon Macs often have a very long queue. An app built only for Apple silicon needs `--runner macos-latest`.
+- Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
+- `--runner` takes GitHub's free standard machines only, unless you pass `--allow-paid`.
 - Android types plain ASCII text only.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari.
+
+## If something fails
+
+| Message | What to do |
+|---|---|
+| `... not on screen after 15s. Visible: ...` | Compare with the visible texts. Fix the text, or raise the step's `timeout` if the app is slow |
+| `... matches 2 elements` | Add an `id`, or tap by `x` and `y` |
+| `... is covered by ...` | Close what covers it, or wait for it with `waitFor` first |
+| `... is not a free standard GitHub machine` | Pick one of the listed machines |
+| `chromium is not installed` | Run `open-simulator setup chromium` |
+| `this machine has no /dev/kvm` | Use `open-simulator cloud` for Android |
+| `this GitHub sign-in may not start workflows` | Add `--push` on a branch of your own |
+| `the cloud report cannot be trusted` | Start the run again. If it repeats, [open an issue](https://github.com/delfrinandopranata/open-simulator/issues) |
+
+`open-simulator doctor` shows what your machine can run.
 
 ## Develop
 
@@ -120,6 +157,6 @@ node bin/open-simulator.js setup chromium
 npm test
 ```
 
-CI also runs [the example flows](examples) on a real iOS simulator, an Android emulator, and three browser engines.
+CI also runs [the example flows](examples) on an Android emulator and three browser engines. The experimental iOS simulator has a workflow of its own, so its failures are visible but do not block a release.
 
 iOS control uses [AXe](https://github.com/cameroncooke/AXe) (GPL-3.0), installed separately. Browsers use [Playwright](https://playwright.dev). open-simulator is [MIT licensed](LICENSE).

@@ -1,25 +1,44 @@
+import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { copyFile, mkdir } from 'node:fs/promises';
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW } from './cloud.js';
+import { UsageError } from './errors.js';
 import { exec } from './exec.js';
+import { ENGINES } from './targets.js';
 
 export async function setupBrowser(engine) {
+  if (!ENGINES.includes(engine)) throw new UsageError(`unknown engine "${engine}". Use ${ENGINES.join(', ')}`);
   const cli = join(dirname(createRequire(import.meta.url).resolve('playwright-core/package.json')), 'cli.js');
   // System libraries need root, which CI machines and most agent containers have.
   const withDeps = process.platform === 'linux' && (process.env.CI || process.getuid() === 0);
   await exec(process.execPath, [cli, 'install', ...(withDeps ? ['--with-deps'] : []), engine], { timeout: 15 * 60_000 });
 }
 
-/** Add the workflow to the repository in `cwd`. */
-export async function init(cwd) {
+// Templates that earlier versions wrote. A file with one of these hashes has no changes of the user's own.
+const EARLIER_TEMPLATES = ['97287752f6bd2fa0c7d2f3b0f7fd42a59397667f299719655bc1c95144828b5a'];
+const hash = (text) => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
+
+/**
+ * Add the workflow to the repository in `cwd`. A file that is already there is
+ * only replaced with `upgrade`, and only when the user never changed it.
+ */
+export async function init(cwd, { upgrade = false } = {}) {
   const file = join(cwd, '.github', 'workflows', WORKFLOW);
-  if (existsSync(file)) return { file, created: false };
+  const template = await readFile(fileURLToPath(new URL('../templates/open-simulator.yml', import.meta.url)), 'utf8');
+  let state = 'created';
+  if (existsSync(file)) {
+    const old = await readFile(file, 'utf8');
+    if (hash(old) === hash(template)) return { file, created: false, state: 'current' };
+    if (!EARLIER_TEMPLATES.includes(hash(old))) return { file, created: false, state: 'edited' };
+    if (!upgrade) return { file, created: false, state: 'outdated' };
+    state = 'upgraded';
+  }
   await mkdir(dirname(file), { recursive: true });
-  await copyFile(fileURLToPath(new URL('../templates/open-simulator.yml', import.meta.url)), file);
-  return { file, created: true };
+  await writeFile(file, template);
+  return { file, created: state === 'created', state };
 }
 
 /** What this machine can run by itself. */

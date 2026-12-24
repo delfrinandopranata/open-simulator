@@ -1,36 +1,69 @@
-import { mkdir, writeFile } from 'node:fs/promises';
-import { join } from 'node:path';
-import { center, findElement, formatElements } from './elements.js';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { basename, join } from 'node:path';
+import { center, distinctMatches, formatElements, matchElements } from './elements.js';
+import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
+import { HIDDEN, Privacy, readSecret } from './redact.js';
 import { writeReport } from './report.js';
+import { VERSION } from './version.js';
 
 const DEFAULT_TIMEOUT = 15_000;
-const describe = ({ text, id }) => [text && `"${text}"`, id && `id=${id}`].filter(Boolean).join(' ');
+// Long enough for a closing dialog, short enough not to slow a flow that always worked.
+const COVERED_TIMEOUT = 3_000;
+const SCREEN_HIDDEN = 'hidden, because a secret was typed. Add reveal: true to that step to keep screenshots';
 
-async function waitForElement(driver, selector, timeout = DEFAULT_TIMEOUT) {
-  const deadline = Date.now() + timeout;
+const describe = ({ text, id }) => [text && `"${text}"`, id && `id=${id}`].filter(Boolean).join(' ');
+const at = (e) => `${e.role || 'element'} at ${center(e).x},${center(e).y}`;
+
+const sessions = new WeakMap();
+const privacyOf = (driver) => {
+  if (!sessions.has(driver)) sessions.set(driver, new Privacy());
+  return sessions.get(driver);
+};
+
+const cleanElements = (elements, privacy) => elements.map((e) => ({ ...e, text: privacy.clean(e.text), id: privacy.clean(e.id) }));
+
+async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
+  const started = Date.now();
   for (;;) {
     const elements = await driver.elements();
-    const found = findElement(elements, selector);
-    if (found) return found;
-    if (Date.now() >= deadline) {
-      const seen = elements.map((e) => e.text).filter(Boolean).slice(0, 15).join(' | ');
-      throw new Error(`${describe(selector)} not on screen after ${timeout / 1000}s. Visible: ${seen || 'nothing'}`);
+    const matches = distinctMatches(matchElements(elements, selector));
+    const [found] = matches;
+    const waited = Date.now() - started;
+    const late = waited >= timeout;
+    const ambiguous = selector.exact && matches.length > 1;
+    const covered = toTap && found?.coveredBy;
+    if (found && !ambiguous) {
+      if (!covered) return { found, matches };
+      if (!selector.exact && waited >= Math.min(timeout, COVERED_TIMEOUT)) return { found, matches };
     }
-    await sleep(500);
+    if (late) {
+      const limit = `after ${timeout / 1000}s`;
+      if (ambiguous) {
+        throw new Error(`${describe(selector)} matches ${matches.length} elements ${limit}: ${matches.slice(0, 5).map(at).join('; ')}. Add an id, or tap by x and y`);
+      }
+      if (covered) throw new Error(`${describe(selector)} is covered by ${found.coveredBy} ${limit}`);
+      const privacy = privacyOf(driver);
+      const seen = privacy.screenHidden
+        ? SCREEN_HIDDEN
+        : cleanElements(elements, privacy).map((e) => e.text.slice(0, 200)).filter(Boolean).slice(0, 15).join(' | ');
+      throw new Error(`${describe(selector)} not on screen ${limit}. Visible: ${seen || 'nothing'}`);
+    }
+    await sleep(Math.min(500, Math.max(timeout - waited, 0)), signal);
   }
 }
 
-async function waitForGone(driver, selector, timeout = 3_000) {
+async function waitForGone(driver, selector, { timeout = 3_000, signal }) {
   const deadline = Date.now() + timeout;
-  while (findElement(await driver.elements(), selector)) {
+  while (matchElements(await driver.elements(), selector).length) {
     if (Date.now() >= deadline) throw new Error(`${describe(selector)} is still on screen`);
-    await sleep(500);
+    await sleep(500, signal);
   }
 }
 
 /** Run one normalized step. Returns `{text?, png?}`. */
-export async function runStep(driver, step) {
+export async function runStep(driver, step, { signal } = {}) {
+  const privacy = privacyOf(driver);
   switch (step.action) {
     case 'install':
       await driver.install(step.path);
@@ -39,17 +72,29 @@ export async function runStep(driver, step) {
       await driver.launch(step.app);
       return {};
     case 'open':
-      await driver.open(step.url);
+      await driver.open(step.url, { timeout: step.timeout });
       return {};
     case 'tap': {
-      const byPoint = !step.text && !step.id;
-      const point = byPoint ? step : center(await waitForElement(driver, step, step.timeout));
-      await driver.tap(point.x, point.y);
-      return { text: `tapped ${point.x},${point.y}` };
+      if (!step.text && !step.id) {
+        await driver.tap(step.x, step.y);
+        return { text: `tapped ${step.x},${step.y}` };
+      }
+      const { found, matches } = await waitForElement(driver, step, { timeout: step.timeout, signal, toTap: true });
+      const { x, y } = center(found);
+      await driver.tap(x, y);
+      const notes = [
+        matches.length > 1 && `the first of ${matches.length} matches`,
+        found.coveredBy && `covered by ${found.coveredBy}`,
+      ].filter(Boolean);
+      return { text: `tapped ${x},${y}${notes.length ? ` (${notes.join('; ')})` : ''}` };
     }
-    case 'type':
-      await driver.type(step.text);
+    case 'type': {
+      const text = step.secret ? readSecret(step.secret) : step.text;
+      if (step.secret || !step.reveal) privacy.add(text);
+      if (step.secret && !step.reveal) privacy.screenHidden = true;
+      await driver.type(text);
       return {};
+    }
     case 'key':
       await driver.key(step.key);
       return {};
@@ -63,60 +108,127 @@ export async function runStep(driver, step) {
       await driver.home();
       return {};
     case 'wait':
-      await sleep(step.ms);
+      await sleep(step.ms, signal);
       return {};
     case 'waitFor':
     case 'assertVisible':
-      await waitForElement(driver, step, step.timeout);
+      await waitForElement(driver, step, { timeout: step.timeout, signal });
       return {};
     case 'assertNotVisible':
-      await waitForGone(driver, step, step.timeout);
+      await waitForGone(driver, step, { timeout: step.timeout, signal });
       return {};
     case 'screenshot':
-      return { png: await driver.screenshot() };
+      return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':
-      return { text: formatElements(await driver.elements()) };
+      return { text: privacy.screenHidden ? `screen text ${SCREEN_HIDDEN}` : formatElements(cleanElements(await driver.elements(), privacy)) };
     default:
       throw new Error(`unknown action ${step.action}`);
   }
 }
 
 const slug = (s) => String(s).replace(/[^\w-]+/g, '-').slice(0, 60);
+const OWN_IMAGE = /^(\d{2,3}-[\w-]*|final)\.png$/;
+
+/** Remove what an earlier run left in this folder, and only that. */
+export async function clearReport(dir) {
+  let old;
+  try {
+    old = JSON.parse(await readFile(join(dir, 'report.json'), 'utf8'));
+  } catch {
+    return;
+  }
+  if (typeof old?.target !== 'string' || !Array.isArray(old.steps)) return;
+  const images = [...old.steps.map((s) => s?.screenshot), old.finalScreenshot];
+  const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
+  for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
+}
+
+/** A step as the report shows it, without what was typed. */
+function shownStep(step, privacy) {
+  const { action, ...params } = step;
+  if (action === 'type' && params.text !== undefined && !params.reveal) params.text = HIDDEN;
+  return { action, ...privacy.clean(params) };
+}
 
 /**
  * Run every step, stopping at the first failure. A screenshot and the element
  * list are always saved at the end, so a failed run shows what was on screen.
  */
-export async function runFlow(driver, flow, { outDir, onStep = () => {} }) {
+export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal } = {}) {
   await mkdir(outDir, { recursive: true });
-  const report = { target: driver.target, device: driver.device, ok: true, steps: [] };
+  await clearReport(outDir);
+  const privacy = privacyOf(driver);
+  // Typed text is known before the first step, so even an early step cannot show it.
+  for (const s of flow.steps) if (s.action === 'type' && s.text && !s.reveal) privacy.add(s.text);
+  const started = Date.now();
+  const report = {
+    version: VERSION,
+    target: driver.target,
+    device: driver.device,
+    // Until the last step has passed, this is not a pass. A run that dies here leaves that answer behind.
+    ok: false,
+    state: 'running',
+    startedAt: new Date(started).toISOString(),
+    planned: flow.steps.length,
+    steps: [],
+  };
+  const request = process.env.OPEN_SIMULATOR_REQUEST_ID;
+  if (request) report.request = { id: request, run: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, sha: process.env.GITHUB_SHA };
   const save = async (name, png) => {
     await writeFile(join(outDir, name), png);
     return name;
   };
+  const saveProgress = () => writeFile(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
+  await saveProgress();
+
   for (const [i, step] of flow.steps.entries()) {
-    const started = Date.now();
-    const entry = { ...step, ok: true };
+    const stepStarted = Date.now();
+    const entry = { ...shownStep(step, privacy), ok: true };
     try {
-      const { text, png } = await runStep(driver, step);
-      if (text) entry.output = text;
-      if (png) entry.screenshot = await save(`${String(i + 1).padStart(2, '0')}-${slug(step.name ?? 'screen')}.png`, png);
+      if (signal?.aborted) throw new CancelledError('cancelled');
+      const { text, png } = await runStep(driver, step, { signal });
+      if (text) entry.output = privacy.clean(text);
+      if (png) entry.screenshot = await save(`${String(i + 1).padStart(2, '0')}-${slug(entry.name ?? 'screen')}.png`, png);
     } catch (err) {
       entry.ok = false;
-      entry.error = err.message;
-      report.ok = false;
+      entry.error = privacy.clean(String(err?.message ?? err));
+      report.failedStep = i + 1;
     }
-    entry.ms = Date.now() - started;
+    entry.ms = Date.now() - stepStarted;
     report.steps.push(entry);
+    await saveProgress();
     onStep(entry, i);
     if (!entry.ok) break;
   }
-  try {
-    report.finalScreenshot = await save('final.png', await driver.screenshot());
-    report.finalElements = formatElements(await driver.elements());
-  } catch (err) {
-    report.captureError = err.message;
+  report.ok = report.failedStep === undefined;
+  report.state = report.ok ? 'passed' : signal?.aborted ? 'cancelled' : 'failed';
+
+  const captureStarted = Date.now();
+  if (privacy.screenHidden) {
+    report.capture = 'hidden';
+    report.captureError = `The final screen is ${SCREEN_HIDDEN}`;
+  } else {
+    // One of these can fail without the other, and neither changes whether the flow passed.
+    const errors = {};
+    const capture = (name, work) =>
+      work().catch((err) => {
+        errors[name] = privacy.clean(String(err?.message ?? err));
+      });
+    await capture('screenshot', async () => {
+      report.finalScreenshot = await save('final.png', await driver.screenshot());
+    });
+    await capture('elements', async () => {
+      report.finalElements = formatElements(cleanElements(await driver.elements(), privacy));
+    });
+    const failed = Object.entries(errors);
+    report.capture = ['complete', 'partial', 'failed'][failed.length];
+    if (failed.length) {
+      report.captureErrors = errors;
+      report.captureError = failed.map(([name, message]) => `${name}: ${message}`).join('; ');
+    }
   }
+  report.timings = { ...driver.timings, captureMs: Date.now() - captureStarted };
+  report.ms = Date.now() - started;
   await writeReport(outDir, report);
   return report;
 }

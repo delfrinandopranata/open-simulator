@@ -5,18 +5,22 @@ import { parseArgs } from 'node:util';
 import { runInCloud } from './cloud.js';
 import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
-import { parseFlow } from './flow.js';
+import { EXIT, UsageError } from './errors.js';
+import { checkRequest, parseFlow } from './flow.js';
+import { checkSecrets } from './redact.js';
 import { runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
+import { VERSION } from './version.js';
 
 const HELP = `open-simulator: free Android and browser simulators for coding agents
 
-  open-simulator run <flow>     Run a flow on this machine
-  open-simulator cloud <flow>   Run a flow on a free GitHub machine in your public repository
-  open-simulator init           Add the cloud workflow to this repository
-  open-simulator mcp            Start the MCP server for an agent
-  open-simulator setup [engine] Install chromium, webkit or firefox
-  open-simulator doctor         Show what this machine can run
+  open-simulator run <flow>       Run a flow on this machine
+  open-simulator cloud <flow>     Run a flow on a free GitHub machine in your public repository
+  open-simulator validate <flow>  Check a flow without starting anything
+  open-simulator init             Add the cloud workflow to this repository
+  open-simulator mcp              Start the MCP server for an agent
+  open-simulator setup [engine]   Install chromium, webkit or firefox
+  open-simulator doctor           Show what this machine can run
 
 <flow> is a YAML or JSON file, or the steps themselves.
 
@@ -24,102 +28,192 @@ const HELP = `open-simulator: free Android and browser simulators for coding age
   --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or an Android profile such as pixel_7
   --engine <name>               chromium, webkit or firefox (browser only)
   --api <level>                 Android API level, default 35 (run only)
+  --serial <id>                 run: use this connected Android device instead of a new emulator
+  --allow-physical              run: let --serial name a real phone. Flows can change what is on it
   --app <path>                  .apk, .app or zipped .app to install first
   --out <dir>                   Report folder, default open-simulator-out
   --repo <owner/name>           cloud: default is this repository
   --ref <branch>                cloud: default is the default branch
-  --runner <label>              cloud: GitHub machine, such as macos-latest for an Apple silicon Mac
+  --runner <label>              cloud: a free GitHub machine, such as macos-latest for an Apple silicon Mac
   --push                        cloud: start by pushing a commit to your branch, if you may not start workflows
-  --allow-paid                  cloud: allow a private repository, which GitHub charges for`;
+  --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
+  --upgrade                     init: replace a workflow that an earlier version made and you did not change
+  --json                        run, cloud, validate, doctor: print one JSON result
+  --version                     Print the version
 
-const options = Object.fromEntries(
-  ['target', 'device', 'engine', 'api', 'app', 'out', 'repo', 'ref', 'runner'].map((name) => [name, { type: 'string' }]),
-);
+Exit codes: 0 passed, 1 the flow failed, 2 the request is wrong, 3 this machine cannot run it,
+4 GitHub or its report failed, 130 cancelled.`;
+
+const TEXT = ['target', 'device', 'engine', 'api', 'serial', 'app', 'out', 'repo', 'ref', 'runner'];
+const FLAGS = ['allow-paid', 'allow-physical', 'push', 'json', 'upgrade', 'version'];
+const OPTIONS = {
+  ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
+  ...Object.fromEntries(FLAGS.map((name) => [name, { type: 'boolean' }])),
+  help: { type: 'boolean', short: 'h' },
+};
 
 async function readFlow(arg) {
-  if (!arg) throw new Error('pass a flow file or inline steps');
+  if (!arg) throw new UsageError('pass a flow file or inline steps');
   if (existsSync(arg)) return readFile(arg, 'utf8');
   if (/^\s*[-[{]|\n/.test(arg)) return arg;
-  throw new Error(`no such flow file: ${arg}`);
+  throw new UsageError(`no such flow file: ${arg}`);
 }
 
 const say = (entry) =>
-  console.log(`${entry.ok ? '✅' : '❌'} ${entry.action}${entry.error ? `: ${entry.error}` : entry.output ? `\n${entry.output}` : ''}`);
+  `${entry.ok ? '✅' : '❌'} ${entry.action}${entry.error ? `: ${entry.error}` : entry.output ? `\n${entry.output}` : ''}`;
+
+/** Aborts when the user presses Ctrl-C or the machine asks us to stop, so that everything started is cleaned up. */
+async function cancellable(work) {
+  const controller = new AbortController();
+  const cancel = () => controller.abort();
+  const signals = ['SIGINT', 'SIGTERM', 'SIGHUP'];
+  for (const s of signals) process.on(s, cancel);
+  try {
+    return await work(controller.signal);
+  } finally {
+    for (const s of signals) process.off(s, cancel);
+  }
+}
+
+function parse(argv) {
+  // Inline steps such as "- home" start with a dash, but they are not options.
+  const inline = argv.findIndex((a) => /^-\s/.test(a));
+  const args = inline < 0 || argv.slice(0, inline).includes('--') ? argv : [...argv.slice(0, inline), ...argv.slice(inline + 1), '--', argv[inline]];
+  try {
+    return parseArgs({ args, allowPositionals: true, options: OPTIONS });
+  } catch (err) {
+    throw new UsageError(err.message.split('. ')[0], { cause: err });
+  }
+}
 
 export async function main(argv) {
-  const { values, positionals } = parseArgs({
-    args: argv,
-    allowPositionals: true,
-    options: { ...options, 'allow-paid': { type: 'boolean' }, push: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
-  });
+  const wantsJson = argv.slice(0, argv.includes('--') ? argv.indexOf('--') : undefined).includes('--json');
+  try {
+    return await command(argv);
+  } catch (err) {
+    const exitCode = err.exitCode ?? EXIT.failed;
+    if (wantsJson) console.log(JSON.stringify({ ok: false, version: VERSION, error: { code: err.code ?? 'error', message: err.message }, exitCode }));
+    else console.error(`open-simulator: ${err.message}`);
+    return exitCode;
+  }
+}
+
+async function command(argv) {
+  const { values, positionals } = parse(argv);
   // Workflow inputs that were left empty arrive as empty strings.
   const opt = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
-  const [command, arg] = positionals;
-  const outDir = opt.out ?? 'open-simulator-out';
-  if (opt.help || !command) {
-    console.log(HELP);
-    return 0;
+  const [name, arg, ...extra] = positionals;
+  if (opt.version) {
+    console.log(VERSION);
+    return EXIT.ok;
   }
+  if (opt.help || !name) {
+    console.log(HELP);
+    return EXIT.ok;
+  }
+  if (extra.length) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  const outDir = opt.out ?? 'open-simulator-out';
+  // With --json, the result is the only thing on standard output.
+  const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
+  const print = (result) => opt.json && console.log(JSON.stringify(result));
 
-  switch (command) {
+  /** The flow with the options from the command line, checked together. */
+  const request = async () => {
+    const source = await readFlow(arg);
+    const flow = parseFlow(source);
+    const target = opt.target ?? flow.target ?? 'browser';
+    const steps = opt.app ? [{ action: 'install', path: opt.app }, ...flow.steps] : flow.steps;
+    const chosen = { target, device: opt.device ?? flow.device, engine: opt.engine ?? flow.engine, api: opt.api ?? flow.api };
+    checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
+    if (opt.serial && target !== 'android') throw new UsageError('--serial works with the android target only');
+    if (target === 'browser') new BrowserDriver(chosen); // Checks the device name, and starts nothing.
+    return { source, flow: { ...flow, steps }, chosen };
+  };
+
+  const finish = (report, where = '') => {
+    if (!report.ok && report.failedStep !== undefined) log(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
+    log(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(outDir, 'index.html')}`);
+    print(report);
+    return report.ok ? EXIT.ok : report.state === 'cancelled' ? EXIT.cancelled : EXIT.failed;
+  };
+
+  switch (name) {
+    case 'validate': {
+      const { flow, chosen } = await request();
+      log(`✅ ${flow.steps.length} ${flow.steps.length === 1 ? 'step' : 'steps'} for ${chosen.target}`);
+      print({ ok: true, version: VERSION, target: chosen.target, steps: flow.steps.length });
+      return EXIT.ok;
+    }
     case 'run': {
-      const flow = parseFlow(await readFlow(arg));
-      const target = opt.target ?? flow.target ?? 'browser';
-      if (opt.app) flow.steps.unshift({ action: 'install', path: opt.app });
-      const driver = await createDriver(target, {
-        device: opt.device ?? flow.device,
-        engine: opt.engine ?? flow.engine,
-        api: opt.api ?? flow.api,
-      });
-      try {
-        console.log(`Ready: ${driver.device}`);
-        const report = await runFlow(driver, flow, { outDir, onStep: say });
-        if (process.env.GITHUB_STEP_SUMMARY) {
-          await appendFile(process.env.GITHUB_STEP_SUMMARY, await readFile(join(outDir, 'report.md')));
+      const { flow, chosen } = await request();
+      checkSecrets(flow.steps);
+      return cancellable(async (signal) => {
+        const options = { ...chosen, serial: opt.serial, allowPhysical: opt['allow-physical'] };
+        const driver = await createDriver(chosen.target, options, { signal });
+        let report;
+        try {
+          log(`Ready: ${driver.device}`);
+          report = await runFlow(driver, flow, { outDir, signal, onStep: (entry) => log(say(entry)) });
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            await appendFile(process.env.GITHUB_STEP_SUMMARY, await readFile(join(outDir, 'report.md')));
+          }
+        } finally {
+          await driver.stop();
         }
-        if (!report.ok) console.log(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
-        console.log(`${report.ok ? '✅ Passed' : '❌ Failed'}. Report: ${join(outDir, 'index.html')}`);
-        return report.ok ? 0 : 1;
-      } finally {
-        await driver.stop();
-      }
+        return finish(report);
+      });
     }
     case 'cloud': {
-      const flow = await readFlow(arg);
-      const parsed = parseFlow(flow);
-      const report = await runInCloud({
-        ...opt,
-        flow,
-        outDir,
-        target: opt.target ?? parsed.target ?? 'browser',
-        device: opt.device ?? parsed.device,
-        engine: opt.engine ?? parsed.engine,
-        allowPaid: opt['allow-paid'],
-        onStatus: (s) => console.log(s),
-      });
-      report.steps.forEach(say);
-      console.log(`${report.ok ? '✅ Passed' : '❌ Failed'} on ${report.device}. Report: ${join(outDir, 'index.html')}`);
-      return report.ok ? 0 : 1;
+      const { source, chosen } = await request();
+      const report = await cancellable((signal) =>
+        runInCloud({
+          ...opt,
+          flow: source,
+          outDir,
+          target: chosen.target,
+          device: chosen.device,
+          engine: chosen.engine,
+          allowPaid: opt['allow-paid'],
+          signal,
+          onStatus: log,
+        }),
+      );
+      report.steps.forEach((entry) => log(say(entry)));
+      return finish(report, ` on ${report.device}`);
     }
     case 'init': {
-      const { file, created } = await init(process.cwd());
-      console.log(created ? `✅ Created ${file}. Commit and push it to your default branch.` : `✅ ${file} already exists.`);
-      return 0;
+      const { file, state } = await init(process.cwd(), { upgrade: opt.upgrade });
+      const messages = {
+        created: `✅ Created ${file}. Commit and push it to your default branch.`,
+        upgraded: `✅ Upgraded ${file}. Look at the change, then commit and push it.`,
+        current: `✅ ${file} is up to date.`,
+        outdated: `✅ ${file} already exists. It comes from an earlier version and you did not change it; --upgrade replaces it.`,
+        edited: `✅ ${file} already exists and has your own changes, so it stays as it is. Compare it with the current one:\n   ${new URL('../templates/open-simulator.yml', import.meta.url).pathname}`,
+      };
+      console.log(messages[state]);
+      return EXIT.ok;
     }
     case 'setup':
       await setupBrowser(arg ?? new BrowserDriver(opt).engine);
-      return 0;
-    case 'doctor':
-      for (const [name, problem] of Object.entries(await doctor())) {
-        console.log(`${problem ? '❌' : '✅'} ${name}${problem ? `: ${problem}` : ''}`);
-      }
-      return 0;
+      return EXIT.ok;
+    case 'doctor': {
+      const result = await doctor();
+      for (const [target, problem] of Object.entries(result)) log(`${problem ? '❌' : '✅'} ${target}${problem ? `: ${problem}` : ''}`);
+      print({
+        ok: true,
+        version: VERSION,
+        node: process.versions.node,
+        platform: `${process.platform}-${process.arch}`,
+        targets: Object.fromEntries(Object.entries(result).map(([target, problem]) => [target, { ready: !problem, ...(problem && { problem }) }])),
+      });
+      return EXIT.ok;
+    }
     case 'mcp': {
       const { serve } = await import('./mcp.js');
       await serve();
-      return 0;
+      return EXIT.ok;
     }
     default:
-      throw new Error(`unknown command "${command}". Run open-simulator --help`);
+      throw new UsageError(`unknown command "${name}". Run open-simulator --help`);
   }
 }

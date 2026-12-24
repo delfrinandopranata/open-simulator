@@ -2,10 +2,9 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { swipePoints } from '../elements.js';
+import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
-
-// USB HID usage codes.
-const KEYS = { enter: 40, escape: 41, delete: 42, tab: 43 };
+import { IOS_KEYS as KEYS } from '../targets.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
@@ -48,6 +47,8 @@ export function parseAxe(json) {
 
 export class IosDriver {
   target = 'ios';
+  /** Where the time goes, because a slow Mac is the usual reason for a failure. */
+  timings = {};
 
   constructor({ device } = {}) {
     this.wanted = device;
@@ -61,20 +62,29 @@ export class IosDriver {
     return exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
   }
 
+  async #timed(name, work) {
+    const started = Date.now();
+    try {
+      return await work();
+    } finally {
+      this.timings[name] = Date.now() - started;
+    }
+  }
+
   async start() {
     if (process.platform !== 'darwin') {
-      throw new Error('Apple ships the iOS simulator for macOS only. Use: open-simulator cloud, or a browser with device "iPhone 17"');
+      throw new UnavailableError('Apple ships the iOS simulator for macOS only. Use: open-simulator cloud, or a browser with device "iPhone 17"');
     }
-    await exec('axe', ['--version'], { timeout: COMMAND_TIMEOUT }).catch(() => {
-      throw new Error('axe is missing. Run: brew install cameroncooke/axe/axe');
+    await this.#timed('axeMs', () => exec('axe', ['--version'], { timeout: COMMAND_TIMEOUT })).catch(() => {
+      throw new UnavailableError('axe is missing. Run: brew install cameroncooke/axe/axe');
     });
     const { stdout } = await this.simctl(['list', 'devices', 'available', '-j']);
     const sim = pickSimulator(JSON.parse(stdout), this.wanted);
     this.udid = sim.udid;
     this.device = `${sim.name}, iOS ${sim.version.join('.')}`;
     this.startedHere = sim.state !== 'Booted';
-    await this.simctl(['bootstatus', this.udid, '-b'], { timeout: BOOT_TIMEOUT });
-    await this.#waitForHome();
+    await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout: BOOT_TIMEOUT }));
+    await this.#timed('homeScreenMs', () => this.#waitForHome());
   }
 
   /** iOS reports that it booted while it is still too busy to open apps. Its home screen shows when it is ready. */
@@ -106,7 +116,7 @@ export class IosDriver {
   }
 
   async launch(app) {
-    await this.simctl(['launch', '--terminate-running-process', this.udid, app]);
+    await this.#timed('lastLaunchMs', () => this.simctl(['launch', '--terminate-running-process', this.udid, app]));
   }
 
   async open(url) {
@@ -118,7 +128,7 @@ export class IosDriver {
   }
 
   async type(text) {
-    await this.axe(['type', '--stdin'], { input: text });
+    await this.axe(['type', '--stdin'], { input: text, sensitive: true });
   }
 
   async key(key) {

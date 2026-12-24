@@ -1,4 +1,6 @@
 import { parse } from 'yaml';
+import { UsageError } from './errors.js';
+import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, TARGETS } from './targets.js';
 
 /** Every action a flow can use, with the type of its shorthand value. */
 export const ACTIONS = {
@@ -19,56 +21,165 @@ export const ACTIONS = {
   tree: null,
 };
 
+/** Every field an action accepts. Anything else is a mistake worth reporting. */
+const SELECTOR = ['text', 'id', 'exact', 'timeout'];
+const FIELDS = {
+  install: ['path'],
+  launch: ['app'],
+  open: ['url', 'timeout'],
+  tap: [...SELECTOR, 'x', 'y'],
+  type: ['text', 'secret', 'reveal'],
+  key: ['key'],
+  swipe: ['direction'],
+  back: [],
+  home: [],
+  wait: ['ms'],
+  waitFor: SELECTOR,
+  assertVisible: SELECTOR,
+  assertNotVisible: SELECTOR,
+  screenshot: ['name'],
+  tree: [],
+};
+const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
+export const MAX_TIMEOUT = 10 * 60_000;
+const MAX_STEPS = 500;
+const MAX_COORDINATE = 100_000;
+
+const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
+const isText = (v) => ['string', 'number', 'boolean'].includes(typeof v);
+
+function checkFields(where, object, allowed, what) {
+  const unknown = Object.keys(object).filter((k) => !allowed.includes(k));
+  if (unknown.length) {
+    const hint = allowed.length ? `Use ${allowed.join(', ')}` : 'It takes none';
+    throw new UsageError(`${where}: ${what} has no field "${unknown[0]}". ${hint}`);
+  }
+}
 
 /** Turn `tap: Login`, `{tap: {id: x}}` or `back` into `{action, ...params}`. */
 export function normalizeStep(step, index = 0) {
   const where = `step ${index + 1}`;
+  const fail = (message) => {
+    throw new UsageError(`${where}: ${message}`);
+  };
   let action;
   let value;
   if (typeof step === 'string') action = step;
-  else if (step && typeof step === 'object' && !Array.isArray(step)) {
+  else if (isObject(step)) {
     if (typeof step.action === 'string') ({ action, ...value } = step);
     else {
       const keys = Object.keys(step);
-      if (keys.length !== 1) throw new Error(`${where}: expected one action, got ${keys.length}`);
+      if (keys.length !== 1) fail(`expected one action, got ${keys.length}`);
       [action] = keys;
       value = step[action];
     }
-  } else throw new Error(`${where}: must be an action name or an object`);
+  } else fail('must be an action name or an object');
 
   if (!Object.hasOwn(ACTIONS, action)) {
-    throw new Error(`${where}: unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}`);
+    fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}`);
   }
   const main = ACTIONS[action];
-  const params = value && typeof value === 'object' ? { ...value } : value == null ? {} : { [main]: value };
-  if (value != null && typeof value !== 'object' && !main) throw new Error(`${where}: ${action} takes no value`);
+  if (Array.isArray(value)) fail(`${action} takes one value, not a list`);
+  if (value != null && !isObject(value) && !main) fail(`${action} takes no value`);
+  const params = isObject(value) ? { ...value } : value == null ? {} : { [main]: value };
+  checkFields(where, params, FIELDS[action], action);
+  for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
-  const isSelector = ['tap', 'waitFor', 'assertVisible', 'assertNotVisible'].includes(action);
-  if (isSelector) {
-    const hasPoint = action === 'tap' && Number.isFinite(params.x) && Number.isFinite(params.y);
-    if (params.text != null) params.text = String(params.text);
-    if (params.id != null) params.id = String(params.id);
-    if (!params.text && !params.id && !hasPoint) {
-      throw new Error(`${where}: ${action} needs text or id${action === 'tap' ? ', or x and y' : ''}`);
+  for (const name of ['exact', 'reveal']) {
+    if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
+  }
+  for (const name of ['timeout', 'ms']) {
+    const v = params[name];
+    if (v !== undefined && !(Number.isFinite(v) && v >= 0 && v <= MAX_TIMEOUT)) {
+      fail(`${action} needs milliseconds from 0 to ${MAX_TIMEOUT}${name === 'ms' ? '' : ` for ${name}`}`);
+    }
+  }
+
+  if (FIELDS[action] === SELECTOR || action === 'tap') {
+    const byPoint = params.x !== undefined || params.y !== undefined;
+    for (const name of ['text', 'id']) {
+      if (params[name] === undefined) continue;
+      if (!isText(params[name])) fail(`${name} must be text`);
+      params[name] = String(params[name]);
+      if (!params[name].trim()) delete params[name];
+    }
+    if (byPoint) {
+      const valid = (v) => Number.isFinite(v) && v >= 0 && v <= MAX_COORDINATE;
+      if (!valid(params.x) || !valid(params.y)) fail('tap needs both x and y, as numbers from 0 up');
+      if (params.text || params.id || params.exact !== undefined || params.timeout !== undefined) {
+        fail('tap takes either x and y, or text and id, not both');
+      }
+    } else if (!params.text && !params.id) {
+      fail(`${action} needs text or id${action === 'tap' ? ', or x and y' : ''}`);
     }
   } else if (action === 'wait') {
-    if (!(Number.isFinite(params.ms) && params.ms >= 0)) throw new Error(`${where}: wait needs milliseconds`);
+    if (params.ms === undefined) fail('wait needs milliseconds');
   } else if (action === 'swipe') {
-    if (!DIRECTIONS.includes(params.direction)) throw new Error(`${where}: swipe needs ${DIRECTIONS.join(', ')}`);
-  } else if (main && action !== 'screenshot') {
-    if (params[main] == null || params[main] === '') throw new Error(`${where}: ${action} needs ${main}`);
-    params[main] = String(params[main]);
+    if (!DIRECTIONS.includes(params.direction)) fail(`swipe needs ${DIRECTIONS.join(', ')}`);
+  } else if (action === 'type' && params.secret !== undefined) {
+    if (params.text !== undefined) fail('type takes either text or secret, not both');
+    if (typeof params.secret !== 'string' || !/^[a-z]\w{0,63}$/i.test(params.secret)) {
+      fail('secret must be a name made of letters, digits and _, such as login_password');
+    }
+  } else if (main) {
+    const v = params[main];
+    if (v === undefined || v === '') {
+      if (action !== 'screenshot') fail(`${action} needs ${main}`);
+    } else if (!isText(v)) fail(`${main} must be text`);
+    else params[main] = String(v);
   }
   return { action, ...params };
 }
 
 /** Parse a flow from YAML/JSON text, a list of steps, or `{target, device, steps}`. */
 export function parseFlow(source) {
-  const raw = typeof source === 'string' ? parse(source) : source;
-  const flow = Array.isArray(raw) ? { steps: raw } : raw;
-  if (!flow || !Array.isArray(flow.steps) || flow.steps.length === 0) {
-    throw new Error('a flow needs a list of steps');
+  let raw = source;
+  if (typeof source === 'string') {
+    try {
+      raw = parse(source, { maxAliasCount: 20 });
+    } catch (err) {
+      // The parser's message can quote the line, which may hold a typed value.
+      const { line, col } = err.linePos?.[0] ?? {};
+      throw new UsageError(`the flow is not valid YAML or JSON${line ? ` (line ${line}, column ${col})` : ''}`);
+    }
   }
+  const flow = Array.isArray(raw) ? { steps: raw } : raw;
+  if (!isObject(flow) || !Array.isArray(flow.steps) || flow.steps.length === 0) {
+    throw new UsageError('a flow needs a list of steps');
+  }
+  checkFields('flow', flow, FLOW_FIELDS, 'a flow');
+  if (flow.steps.length > MAX_STEPS) throw new UsageError(`a flow can have at most ${MAX_STEPS} steps`);
   return { ...flow, steps: flow.steps.map(normalizeStep) };
+}
+
+/** Check that the target, its options and the steps fit together, before anything boots. */
+export function checkRequest({ target, device, engine, api, runner, allowPaid, steps = [] }) {
+  if (!TARGETS.includes(target)) throw new UsageError(`unknown target "${target}". Use ${TARGETS.join(', ')}`);
+  if (device != null && typeof device !== 'string') throw new UsageError('device must be text');
+  if (engine != null) {
+    if (!ENGINES.includes(engine)) throw new UsageError(`unknown engine "${engine}". Use ${ENGINES.join(', ')}`);
+    if (target !== 'browser') throw new UsageError(`engine works with the browser target only, not ${target}`);
+  }
+  if (api != null) {
+    if (target !== 'android') throw new UsageError(`api works with the android target only, not ${target}`);
+    if (!/^\d{2}$/.test(String(api))) throw new UsageError('api must be a number, such as 35');
+  }
+  if (runner != null && !allowPaid && !FREE_RUNNERS[target].includes(runner)) {
+    throw new UsageError(
+      `"${runner}" is not a free standard GitHub machine for ${target}. Use ${FREE_RUNNERS[target].join(', ')}`,
+    );
+  }
+  const keys = { android: ANDROID_KEYS, ios: IOS_KEYS }[target];
+  steps.forEach((step, i) => {
+    if (step.action === 'install' && target === 'browser') {
+      throw new UsageError(`step ${i + 1}: install works on ios and android only; use open for a browser`);
+    }
+    if (step.action === 'key' && keys && !Object.hasOwn(keys, step.key.toLowerCase())) {
+      throw new UsageError(`step ${i + 1}: unknown key "${step.key}". Use ${Object.keys(keys).join(', ')}`);
+    }
+    if (step.action === 'type' && target === 'android' && step.text && !/^[\x20-\x7e]*$/.test(step.text)) {
+      throw new UsageError(`step ${i + 1}: Android can type plain ASCII text only`);
+    }
+  });
 }

@@ -6,35 +6,82 @@ const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&l
 const summarize = ({ action, ok, error, output, screenshot, ms, ...params }) =>
   `${action} ${Object.keys(params).length ? JSON.stringify(params) : ''}`.trim();
 
+const seconds = (ms) => `${((ms ?? 0) / 1000).toFixed(1)}s`;
+
+/** What to try next, from the step that failed. */
+export function nextAction(report) {
+  if (report.ok) {
+    return report.captureErrors ? 'The flow passed, but the final screen could not be saved completely. Run it again if you need it.' : null;
+  }
+  if (report.state === 'cancelled') return 'The run was cancelled. Start it again when you are ready.';
+  const step = report.steps.at(-1);
+  const error = step?.error ?? '';
+  if (/not on screen/.test(error)) return 'Compare the text with "On screen at the end". Fix the text or id, or raise the timeout of this step if the app is slow.';
+  if (/matches \d+ elements/.test(error)) return 'Add an id to this step, or tap by x and y, so that only one element fits.';
+  if (/covered by/.test(error)) return 'Close what covers the element first, or add a waitFor step before this one.';
+  if (/still on screen/.test(error)) return 'Raise the timeout of this step if the element takes longer to disappear.';
+  if (/not installed/.test(error)) return 'Check the app name, and install the app first with an install step or --app.';
+  if (/secret ".*" is missing/.test(error)) return 'Set the environment variable that the message names, then run the flow again.';
+  return 'Look at the final screen and the message of the failed step, then run the flow again.';
+}
+
 export function toMarkdown(report) {
   const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+  const next = nextAction(report);
   return [
     `### open-simulator: ${report.ok ? '✅ passed' : '❌ failed'} on ${report.target} (${report.device})`,
     '',
     '| | Step | Time | Detail |',
     '|---|---|---|---|',
     ...report.steps.map(
-      (s) => `| ${s.ok ? '✅' : '❌'} | ${cell(summarize(s))} | ${(s.ms / 1000).toFixed(1)}s | ${cell(s.error ?? s.screenshot)} |`,
+      (s) => `| ${s.ok ? '✅' : '❌'} | ${cell(summarize(s))} | ${seconds(s.ms)} | ${cell(s.error ?? s.screenshot)} |`,
     ),
     '',
+    ...(next ? [`**Next:** ${cell(next)}`, ''] : []),
+    ...(report.captureError ? [`Final screen: ${cell(report.captureError)}`, ''] : []),
   ].join('\n');
 }
 
-export async function writeReport(dir, report) {
+function toHtml(report) {
+  const failed = report.steps.findIndex((s) => !s.ok);
+  const next = nextAction(report);
+  const status = report.ok ? 'Passed' : report.state === 'cancelled' ? 'Cancelled' : 'Failed';
   const rows = report.steps
     .map(
-      (s) => `<li class="${s.ok ? 'ok' : 'bad'}"><code>${esc(summarize(s))}</code> <small>${s.ms} ms</small>
-${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${s.screenshot ? `<img src="${esc(s.screenshot)}" alt="">` : ''}</li>`,
+      (s, i) => `<li id="step-${i + 1}" class="${s.ok ? 'ok' : 'bad'}"><strong>${s.ok ? 'Passed' : 'Failed'}</strong> <code>${esc(summarize(s))}</code> <small>${seconds(s.ms)}</small>
+${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${s.screenshot ? `<a href="${esc(s.screenshot)}"><img src="${esc(s.screenshot)}" alt="Screen at step ${i + 1}${s.name ? `, ${esc(s.name)}` : ''}"></a>` : ''}</li>`,
     )
     .join('\n');
-  const html = `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width">
-<title>open-simulator report</title><style>
-body{font:16px/1.5 system-ui;max-width:760px;margin:2rem auto;padding:0 1rem;color-scheme:light dark}
-img{display:block;max-width:300px;margin:.5rem 0;border:1px solid #8886;border-radius:12px}
-.ok::marker{content:"✅ "}.bad::marker{content:"❌ "}pre{white-space:pre-wrap}li{margin:.75rem 0;padding-left:.25rem}
-</style><h1>${report.ok ? 'Passed' : 'Failed'} on ${esc(report.target)}</h1><p>${esc(report.device)}</p>
-<ol>${rows}</ol><h2>Final screen</h2>${report.finalScreenshot ? '<img src="final.png" alt="Final screen">' : `<p>${esc(report.captureError)}</p>`}`;
-  await writeFile(join(dir, 'index.html'), html);
+  const skipped = (report.planned ?? report.steps.length) - report.steps.length;
+  return `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${status}: open-simulator report</title><style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:1rem}
+h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2rem}
+code,pre{font-size:.875rem;overflow-wrap:anywhere}pre{white-space:pre-wrap;margin:.5rem 0}
+img{display:block;width:auto;max-width:min(100%,300px);height:auto;margin:.5rem 0;border:1px solid #8888;border-radius:12px}
+ol{padding-left:1.75rem}li{margin:.75rem 0}
+.box{border-left:4px solid #c62828;padding:.25rem .75rem;margin:1rem 0}.ok strong{color:#2e7d32}.bad strong{color:#c62828}
+@media (prefers-color-scheme:dark){.ok strong{color:#81c784}.bad strong{color:#ef9a9a}}
+</style></head><body><main>
+<h1>${status} on ${esc(report.target)}</h1>
+<p>${esc(report.device)}. ${report.steps.length} of ${report.planned ?? report.steps.length} steps ran in ${seconds(report.ms)}.</p>
+${failed >= 0 ? `<section class="box" aria-labelledby="failed"><h2 id="failed">What failed</h2><p><a href="#step-${failed + 1}">Step ${failed + 1}</a>: <code>${esc(summarize(report.steps[failed]))}</code></p><pre>${esc(report.steps[failed].error)}</pre></section>` : ''}
+${next ? `<p><strong>Next:</strong> ${esc(next)}</p>` : ''}
+<h2>Steps</h2>
+<ol>${rows}</ol>
+${skipped > 0 ? `<p>${skipped} later ${skipped === 1 ? 'step was' : 'steps were'} not run.</p>` : ''}
+<h2>Final screen</h2>
+${report.finalScreenshot ? `<a href="${esc(report.finalScreenshot)}"><img src="${esc(report.finalScreenshot)}" alt="Final screen"></a>` : ''}
+${report.captureError ? `<p>${esc(report.captureError)}</p>` : ''}
+${report.finalElements ? `<details><summary>On screen at the end</summary><pre>${esc(report.finalElements)}</pre></details>` : ''}
+</main></body></html>
+`;
+}
+
+export async function writeReport(dir, report) {
+  await writeFile(join(dir, 'index.html'), toHtml(report));
   await writeFile(join(dir, 'report.json'), JSON.stringify(report, null, 2));
   await writeFile(join(dir, 'report.md'), toMarkdown(report));
 }

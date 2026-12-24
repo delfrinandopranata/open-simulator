@@ -1,9 +1,14 @@
 import { spawn } from 'node:child_process';
+import { CancelledError, UnavailableError } from './errors.js';
 
-/** Run a program without a shell. Rejects on a non-zero exit unless `check` is false. */
-export function exec(cmd, args, { input, timeout = 60_000, check = true, binary = false, env } = {}) {
+/**
+ * Run a program without a shell. Rejects on a non-zero exit unless `check` is false.
+ * With `sensitive`, the error leaves out the arguments and the output, which may hold what the user typed.
+ */
+export function exec(cmd, args, { input, timeout = 60_000, check = true, binary = false, cwd, env, sensitive = false, signal } = {}) {
   return new Promise((resolve, reject) => {
-    const child = spawn(cmd, args, { env: env ? { ...process.env, ...env } : process.env });
+    if (signal?.aborted) return reject(new CancelledError('cancelled'));
+    const child = spawn(cmd, args, { cwd, env: env ? { ...process.env, ...env } : process.env });
     const out = [];
     const err = [];
     let timedOut = false;
@@ -11,17 +16,22 @@ export function exec(cmd, args, { input, timeout = 60_000, check = true, binary 
       timedOut = true;
       child.kill('SIGKILL');
     }, timeout);
+    const cancel = () => child.kill('SIGKILL');
+    signal?.addEventListener('abort', cancel, { once: true });
     child.stdout.on('data', (d) => out.push(d));
     child.stderr.on('data', (d) => err.push(d));
     child.on('error', (e) => {
       clearTimeout(timer);
-      reject(e.code === 'ENOENT' ? new Error(`${cmd} is not installed or not on PATH`) : e);
+      reject(e.code === 'ENOENT' ? new UnavailableError(`${cmd} is not installed or not on PATH`) : e);
     });
     child.on('close', (code) => {
       clearTimeout(timer);
+      signal?.removeEventListener('abort', cancel);
+      if (signal?.aborted) return reject(new CancelledError('cancelled'));
       const stdout = binary ? Buffer.concat(out) : Buffer.concat(out).toString();
       const stderr = Buffer.concat(err).toString();
-      if (timedOut) return reject(new Error(`${[cmd, ...args.slice(0, 2)].join(' ')} timed out after ${timeout / 1000}s`));
+      if (timedOut) return reject(new Error(`${sensitive ? cmd : [cmd, ...args.slice(0, 2)].join(' ')} timed out after ${timeout / 1000}s`));
+      if (check && code !== 0 && sensitive) return reject(new Error(`${cmd} failed (exit ${code})`));
       if (check && code !== 0) {
         const detail = (stderr.trim() || stdout.toString().trim()).slice(-800);
         return reject(new Error(`${cmd} ${args.join(' ')} failed (exit ${code}): ${detail}`));
@@ -34,4 +44,17 @@ export function exec(cmd, args, { input, timeout = 60_000, check = true, binary 
   });
 }
 
-export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+/** Wait, or reject as soon as `signal` aborts. */
+export const sleep = (ms, signal) =>
+  new Promise((resolve, reject) => {
+    if (signal?.aborted) return reject(new CancelledError('cancelled'));
+    const stop = () => {
+      clearTimeout(timer);
+      reject(new CancelledError('cancelled'));
+    };
+    const timer = setTimeout(() => {
+      signal?.removeEventListener('abort', stop);
+      resolve();
+    }, ms);
+    signal?.addEventListener('abort', stop, { once: true });
+  });

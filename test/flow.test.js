@@ -1,0 +1,53 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { checkRequest, MAX_TIMEOUT, parseFlow } from '../src/flow.js';
+import { FREE_RUNNERS } from '../src/targets.js';
+
+test('mistakes are refused before anything starts', () => {
+  const bad = [
+    ['- tap: {text: a, colour: red}', /no field "colour"/],
+    ['- tap: {action: type, text: a}', /no field "action"/],
+    ['- {action: back, text: a}', /back has no field "text"/],
+    ['- tap: {x: -1, y: 2}', /both x and y/],
+    ['- tap: {x: .inf, y: 2}', /both x and y/],
+    ['- tap: {x: 1, y: 2, text: a}', /not both/],
+    [`- waitFor: {text: a, timeout: ${MAX_TIMEOUT + 1}}`, /milliseconds/],
+    ['- wait: 1e99', /milliseconds/],
+    ['- tap: [a]', /not a list/],
+    ['- tap: {text: {a: 1}}', /must be text/],
+    ['- type: {text: a, secret: b}', /not both/],
+    ['- type: {secret: "a b"}', /secret must be a name/],
+    ['- tap: {text: a, exact: yes please}', /true or false/],
+    ['{steps: [back], extra: 1}', /no field "extra"/],
+    ['{steps: [back]', /not valid YAML/],
+  ];
+  for (const [flow, message] of bad) assert.throws(() => parseFlow(flow), (e) => message.test(e.message) && e.exitCode === 2, flow);
+  assert.throws(() => parseFlow(Array(501).fill('back')), /at most 500/);
+});
+
+test('a broken flow is reported without quoting it', () => {
+  assert.throws(() => parseFlow('- type: "synthetic-value\n- ]'), (e) => !e.message.includes('synthetic'));
+});
+
+test('documented forms keep working', () => {
+  const { steps } = parseFlow('- waitFor: {text: Welcome, timeout: 30000}\n- tap: {x: 0, y: 2.5}\n- screenshot\n- screenshot: 7\n- wait: 0\n- type: true');
+  assert.deepEqual(steps.at(-1), { action: 'type', text: 'true' });
+  assert.deepEqual(steps[2], { action: 'screenshot' });
+});
+
+test('the target, its options and the steps must fit together', () => {
+  const check = (request) => () => checkRequest(request);
+  assert.throws(check({ target: 'android', engine: 'webkit' }), /browser target only/);
+  assert.throws(check({ target: 'browser', api: 35 }), /android target only/);
+  assert.throws(check({ target: 'browser', steps: parseFlow([{ install: 'a.apk' }]).steps }), /step 1: install works on/);
+  assert.throws(check({ target: 'ios', steps: parseFlow(['back', { key: 'home' }]).steps }), /step 2: unknown key/);
+  assert.throws(check({ target: 'android', steps: parseFlow([{ type: 'é' }]).steps }), /plain ASCII/);
+});
+
+test('only free standard machines are accepted without allow-paid', () => {
+  for (const runner of ['self-hosted', 'ubuntu-latest-16-cores', 'macos-26-xlarge', 'macos-latest', '']) {
+    assert.throws(() => checkRequest({ target: 'android', runner }), /not a free standard/);
+  }
+  checkRequest({ target: 'android', runner: 'self-hosted', allowPaid: true });
+  for (const [target, runners] of Object.entries(FREE_RUNNERS)) for (const runner of runners) checkRequest({ target, runner });
+});
