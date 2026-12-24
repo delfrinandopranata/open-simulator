@@ -5,26 +5,11 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { IOS_KEYS as KEYS } from '../targets.js';
+import { isOn, mayChangeSimulators, pickSimulator, switchOffServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
 const COMMAND_TIMEOUT = 5 * 60_000;
-
-const versionOf = (runtime) => runtime.match(/iOS-(\d+)-(\d+)/)?.slice(1).map(Number) ?? [0, 0];
-
-/** Pick the named device, or the iPhone on the newest iOS. A booted one wins. */
-export function pickSimulator(list, name) {
-  const all = Object.entries(list.devices)
-    .filter(([runtime]) => runtime.includes('.iOS-'))
-    .flatMap(([runtime, devices]) => devices.map((d) => ({ ...d, version: versionOf(runtime) })))
-    .filter((d) => d.isAvailable && (name ? d.name === name || d.udid === name : d.name.startsWith('iPhone')))
-    .sort(
-      (a, b) =>
-        (b.state === 'Booted') - (a.state === 'Booted') || b.version[0] - a.version[0] || b.version[1] - a.version[1],
-    );
-  if (!all.length) throw new Error(name ? `no iOS simulator named "${name}"` : 'no iPhone simulator is installed');
-  return all[0];
-}
 
 export function parseAxe(json) {
   const out = [];
@@ -84,7 +69,8 @@ export class IosDriver {
     const sim = pickSimulator(JSON.parse(stdout), this.wanted);
     this.udid = sim.udid;
     this.device = `${sim.name}, iOS ${sim.version.join('.')}`;
-    this.startedHere = sim.state !== 'Booted';
+    this.startedHere = sim.state !== 'Booted' || process.env.OPEN_SIMULATOR_STARTED === sim.udid;
+    if (!isOn(sim) && mayChangeSimulators()) await switchOffServices(sim.udid);
     await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout: BOOT_TIMEOUT }));
     await this.#timed('homeScreenMs', () => this.#waitForHome());
   }
