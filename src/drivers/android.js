@@ -346,9 +346,7 @@ export class AndroidDriver {
   }
 
   async swipe(direction) {
-    const { stdout } = await this.shell('wm size');
-    const [, width, height] = stdout.match(/(\d+)x(\d+)\s*$/).map(Number);
-    const [from, to] = swipePoints({ width, height }, direction);
+    const [from, to] = swipePoints(await this.screenSize(), direction);
     await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`);
   }
 
@@ -358,6 +356,13 @@ export class AndroidDriver {
 
   home() {
     return this.key('home');
+  }
+
+  /** The size as the screen is turned now. `wm size` alone always describes it upright. */
+  async screenSize() {
+    const turned = (await this.shell('dumpsys window displays', { check: false })).stdout.match(/\bcur=(\d+)x(\d+)/);
+    const [, width, height] = (turned ?? (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/)).map(Number);
+    return { width, height };
   }
 
   async screenshot() {

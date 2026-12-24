@@ -8,6 +8,7 @@ import { checkRequest, parseFlow } from './flow.js';
 import { currentRepo, github } from './github.js';
 import { refuseLiteralSecrets } from './redact.js';
 import { clearReport } from './runner.js';
+import { COMMAND } from './version.js';
 
 export const WORKFLOW = 'open-simulator.yml';
 const REQUEST_FILE = '.open-simulator/run.json';
@@ -132,7 +133,7 @@ export async function runInCloud({ target, flow, device, engine, app, runner, re
       throw new CloudError('this GitHub sign-in may not start workflows. Run it with --push (push: true over MCP) from a branch you can push to');
     }
     if (push || !/404/.test(err.message)) throw err;
-    throw new CloudError(`${repo} has no ${WORKFLOW} on ${info.default_branch}. Run "open-simulator init", commit and push it first`);
+    throw new CloudError(`${repo} has no ${WORKFLOW} on ${info.default_branch}. Run "${COMMAND} init", commit and push it first`);
   }
   onStatus('requested a machine');
 

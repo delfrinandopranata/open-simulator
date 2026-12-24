@@ -6,6 +6,7 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { ENGINES } from '../targets.js';
+import { COMMAND } from '../version.js';
 import { isEditing, readFrame, scrollAt, selectAt } from './page.js';
 
 const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
@@ -80,7 +81,7 @@ export class BrowserDriver {
     if (existsSync(playwright[this.engine].executablePath())) return undefined;
     const system = this.engine === 'chromium' && SYSTEM_CHROMES.find(existsSync);
     if (system) return system;
-    throw new UnavailableError(`${this.engine} is not installed. Run: open-simulator setup ${this.engine}`);
+    throw new UnavailableError(`${this.engine} is not installed. Run: ${COMMAND} setup ${this.engine}`);
   }
 
   async stop() {
@@ -143,7 +144,7 @@ export class BrowserDriver {
 
   /** Scrolls what is under the finger. Returns whether anything moved. */
   async swipe(direction) {
-    const [from, to] = swipePoints(this.page.viewportSize(), direction);
+    const [from, to] = swipePoints(this.screenSize(), direction);
     return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
   }
 
@@ -155,8 +156,13 @@ export class BrowserDriver {
     await this.page.goto('about:blank');
   }
 
-  async screenshot() {
-    return this.page.screenshot();
+  screenSize() {
+    return this.page.viewportSize();
+  }
+
+  /** `tapScale` draws one pixel per tap position, instead of the sharper picture of a phone's screen. */
+  async screenshot({ tapScale = false } = {}) {
+    return this.page.screenshot({ scale: tapScale ? 'css' : 'device' });
   }
 
   async elements() {

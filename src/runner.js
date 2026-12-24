@@ -89,6 +89,22 @@ async function waitForGone(driver, selector, { timeout = 3_000, signal }) {
   }
 }
 
+/** A tap outside the screen does nothing, and no simulator says so. */
+async function checkOnScreen(driver, { x, y }) {
+  const size = await driver.screenSize?.();
+  if (size && (x >= size.width || y >= size.height)) {
+    throw new Error(`${x},${y} is outside the screen, which is ${size.width}x${size.height}. A phone's screenshot can have more pixels than that; a tree step lists positions that fit`);
+  }
+}
+
+/** The screen in the units of a tap, and how many pixels of the picture make one unit. */
+async function measure(driver, png) {
+  const size = await driver.screenSize?.();
+  if (!size) return undefined;
+  const pixels = png?.length >= 24 && png.toString('latin1', 12, 16) === 'IHDR' ? png.readUInt32BE(16) : undefined;
+  return { ...size, ...(pixels && { scale: Math.round((pixels / size.width) * 100) / 100 }) };
+}
+
 /** Run one normalized step. Returns `{text?, png?}`. */
 export async function runStep(driver, step, { signal } = {}) {
   const privacy = privacyOf(driver);
@@ -104,6 +120,7 @@ export async function runStep(driver, step, { signal } = {}) {
       return {};
     case 'tap': {
       if (!step.text && !step.id) {
+        await checkOnScreen(driver, step);
         await driver.tap(step.x, step.y);
         return { text: `tapped ${step.x},${step.y}` };
       }
@@ -197,8 +214,9 @@ function shownStep(step, privacy) {
 /**
  * Run every step, stopping at the first failure. A screenshot and the element
  * list are always saved at the end, so a failed run shows what was on screen.
+ * `tapScale` asks for a final picture whose pixels are tap positions, where the simulator can draw one.
  */
-export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal } = {}) {
+export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal, tapScale } = {}) {
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
   const privacy = privacyOf(driver);
@@ -261,7 +279,9 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal 
         errors[name] = privacy.clean(String(err?.message ?? err));
       });
     await capture('screenshot', async () => {
-      report.finalScreenshot = await save('final.png', await driver.screenshot());
+      const png = await driver.screenshot({ tapScale });
+      report.finalScreenshot = await save('final.png', png);
+      report.screen = await measure(driver, png).catch(() => undefined);
     });
     await capture('elements', async () => {
       report.finalElements = formatElements(cleanElements(await driver.elements(), privacy));

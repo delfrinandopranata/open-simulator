@@ -230,6 +230,11 @@ export class IosDriver {
     await this.axe(['button', 'home']);
   }
 
+  async screenSize() {
+    const { width, height } = screenOf(await this.elements());
+    return { width, height };
+  }
+
   /** Move a finger over the screen that showed `before`. */
   async #drag(from, to, before) {
     const args = [
