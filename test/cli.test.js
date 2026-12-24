@@ -162,6 +162,25 @@ test('a simulator that does not start fails its flow, not the others, and leaves
   assert.ok(!existsSync(join(folder, 'index.html')), 'the report of an earlier run is gone');
 });
 
+test('setup installs the browser that the flow needs, and so does the action', () => {
+  const dir = newDir();
+  writeFileSync(join(dir, 'engine.yaml'), 'engine: firefox\nsteps:\n  - wait: 1');
+  writeFileSync(join(dir, 'device.yaml'), 'device: iPhone 15\nsteps:\n  - wait: 1');
+  // Without a package manager or a download server it stops right after it chose.
+  const env = { ...process.env, PATH: dir, PLAYWRIGHT_DOWNLOAD_HOST: 'http://127.0.0.1:1', PLAYWRIGHT_BROWSERS_PATH: join(dir, 'browsers') };
+  const chosen = (...args) => /^Installing (\w+)/m.exec(cli(['setup', ...args], { cwd: dir, env }).stdout)?.[1];
+  assert.equal(chosen('engine.yaml'), 'firefox');
+  assert.equal(chosen('device.yaml'), 'webkit');
+  assert.equal(chosen('--device=', '--engine=', '--', '[{"wait": 1}]'), 'chromium');
+  assert.equal(chosen('--engine=webkit', '--', 'engine.yaml'), 'webkit', 'an option wins over the flow');
+  assert.equal(cli(['setup', '--target=ios', '--', '- wait: 1']).status, 2);
+  assert.match(cli(['setup', 'chrom']).stderr, /unknown engine "chrom"/);
+
+  const install = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Install the browser');
+  assert.match(install.run, / setup .*-- "\$FLOW"$/);
+  assert.equal(install.env.FLOW, '${{ inputs.flow }}');
+});
+
 test('a browser download that gets stuck is stopped with all it started, and tried again', async () => {
   const dir = newDir();
   const log = join(dir, 'log');
