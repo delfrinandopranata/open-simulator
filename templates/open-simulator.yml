@@ -73,7 +73,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       # Build your app here, then pass its path as `app`.
-      - uses: delfrinandopranata/open-simulator@main
+      - uses: delfrinandopranata/open-simulator@v1
         with:
           target: ${{ fromJSON(needs.plan.outputs.request).target }}
           flow: ${{ fromJSON(needs.plan.outputs.request).flow }}

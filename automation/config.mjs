@@ -7,7 +7,7 @@ export const MAINTAIN_WORKFLOW = 'maintain.yml';
 export const BRANCH_PREFIX = 'maintenance/';
 
 /** What the README, the examples and the workflow template tell users to install. */
-export const STABLE_REF = 'main';
+export const STABLE_REF = 'v1';
 
 export const LIMITS = {
   files: 8,

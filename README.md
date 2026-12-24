@@ -21,7 +21,7 @@ GitHub gives [free standard machines, Macs included, to public repositories](htt
 Needs Node.js 20.3 or later. For Claude Code:
 
 ```bash
-claude mcp add open-simulator -- npx -y github:delfrinandopranata/open-simulator mcp
+claude mcp add open-simulator -- npx -y github:delfrinandopranata/open-simulator#v1 mcp
 ```
 
 For other MCP clients:
@@ -31,7 +31,7 @@ For other MCP clients:
   "mcpServers": {
     "open-simulator": {
       "command": "npx",
-      "args": ["-y", "github:delfrinandopranata/open-simulator", "mcp"]
+      "args": ["-y", "github:delfrinandopranata/open-simulator#v1", "mcp"]
     }
   }
 }
@@ -46,13 +46,13 @@ For other MCP clients:
 
 ## Turn on Android in the cloud
 
-1. In your public repository, run `npx -y github:delfrinandopranata/open-simulator init`.
+1. In your public repository, run `npx -y github:delfrinandopranata/open-simulator#v1 init`.
 2. If you are testing your own app, add its build step to `.github/workflows/open-simulator.yml` where the comment says.
 3. Commit the file and push it to your default branch. Later, `init --upgrade` replaces it with a newer one if you did not change it.
 4. Run a flow:
 
 ```bash
-npx -y github:delfrinandopranata/open-simulator cloud flow.yaml --target android
+npx -y github:delfrinandopranata/open-simulator#v1 cloud flow.yaml --target android
 ```
 
 The command needs the `gh` CLI signed in, or a `GITHUB_TOKEN` that can start workflows. It waits for the run and saves the report to `open-simulator-out`. You can also start it by hand from the repository's Actions tab.
@@ -94,7 +94,7 @@ A tap picks the whole label before part of one, then what nothing covers, then t
 Check a flow without starting anything:
 
 ```bash
-npx -y github:delfrinandopranata/open-simulator validate flow.yaml
+npx -y github:delfrinandopranata/open-simulator#v1 validate flow.yaml
 ```
 
 ## Keep passwords out of reports
@@ -117,7 +117,7 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - uses: delfrinandopranata/open-simulator@main
+      - uses: delfrinandopranata/open-simulator@v1
         with:
           target: android
           flow: flow.yaml
