@@ -1,4 +1,6 @@
 import { existsSync } from 'node:fs';
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
 import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
 
@@ -51,7 +53,8 @@ export class BrowserDriver {
   }
 
   async open(url) {
-    await this.page.goto(url, { waitUntil: 'load' });
+    const address = existsSync(url) ? pathToFileURL(resolve(url)).href : url;
+    await this.page.goto(address, { waitUntil: 'load' });
   }
 
   async tap(x, y) {

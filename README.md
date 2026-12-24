@@ -73,7 +73,7 @@ steps:
 |---|---|
 | `install` | `install: build/app.apk` (also `.app` or a zipped `.app`) |
 | `launch` | `launch: com.example.myapp` |
-| `open` | `open: https://example.com` |
+| `open` | `open: https://example.com` (browsers also take a file: `open: dist/index.html`) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` |
 | `type`, `key` | `type: hello`, `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |

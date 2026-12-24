@@ -1,5 +1,8 @@
 target: browser
 steps:
-  - open: https://example.com
-  - assertVisible: Example Domain
-  - screenshot: home
+  - open: examples/demo.html
+  - tap: { id: name }
+  - type: Ada
+  - tap: Greet
+  - assertVisible: Hello Ada
+  - screenshot: greeting
