@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { setupBrowser } from '../src/setup.js';
 import { FREE_RUNNERS } from '../src/targets.js';
 import { fakeGitHub } from './helpers/fake-github.js';
 
@@ -140,4 +141,39 @@ test('several flows run one after the other, and one that fails does not stop th
   assert.ok(!existsSync(join(dir, 'untouched')), 'nothing starts when one flow is wrong');
   assert.deepEqual(JSON.parse(run('validate', 'good.yaml', 'bad.yaml').stdout).flows, [{ flow: 'good', target: 'browser', steps: 1 }, { flow: 'bad', target: 'browser', steps: 1 }]);
   assert.equal(run('cloud', 'good.yaml', 'bad.yaml').status, 2);
+});
+
+test('a browser download that gets stuck is stopped with all it started, and tried again', async () => {
+  const dir = newDir();
+  const log = join(dir, 'log');
+  const cli = join(dir, 'cli.cjs');
+  // The first download hangs in a program of its own, which keeps the output open, as Playwright's does.
+  writeFileSync(cli, `const fs = require('fs');
+    if (process.argv[2] === 'install-deps') process.exit(0);
+    const tries = fs.existsSync(${JSON.stringify(log)}) ? fs.readFileSync(${JSON.stringify(log)}, 'utf8').trim().split('\\n').length : 0;
+    if (tries >= Number(process.env.STUCK_TIMES)) { console.log('done'); process.exit(0); }
+    const child = require('child_process').spawn('sleep', ['30'], { stdio: 'inherit' });
+    fs.appendFileSync(${JSON.stringify(log)}, child.pid + '\\n');
+    setTimeout(() => {}, 30000);`);
+  const told = [];
+  const install = () => setupBrowser('firefox', { cli, idle: 700, onStatus: (s) => told.push(s) });
+  const started = Date.now();
+  process.env.STUCK_TIMES = '1';
+  try {
+    await install();
+    assert.match(told.join(), /got stuck. Trying again \(2 of 3\)/);
+    process.env.STUCK_TIMES = '9';
+    await assert.rejects(install(), /got stuck: no output for 0.7s/);
+  } finally {
+    delete process.env.STUCK_TIMES;
+  }
+  assert.ok(Date.now() - started < 15_000, 'nothing waits for the hanging program');
+  const alive = readFileSync(log, 'utf8').trim().split('\n').filter((pid) => {
+    try {
+      return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8'));
+    } catch {
+      return false;
+    }
+  });
+  assert.deepEqual(alive, []);
 });

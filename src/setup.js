@@ -9,12 +9,24 @@ import { UsageError } from './errors.js';
 import { exec } from './exec.js';
 import { ENGINES } from './targets.js';
 
-export async function setupBrowser(engine) {
+const PLAYWRIGHT = join(dirname(createRequire(import.meta.url).resolve('playwright-core/package.json')), 'cli.js');
+
+/** Install a browser. A download that stops moving is started again, because the next one mostly works. */
+export async function setupBrowser(engine, { signal, onStatus = () => {}, idle = 2 * 60_000, attempts = 3, cli = PLAYWRIGHT } = {}) {
   if (!ENGINES.includes(engine)) throw new UsageError(`unknown engine "${engine}". Use ${ENGINES.join(', ')}`);
-  const cli = join(dirname(createRequire(import.meta.url).resolve('playwright-core/package.json')), 'cli.js');
   // System libraries need root, which CI machines and most agent containers have.
   const withDeps = process.platform === 'linux' && (process.env.CI || process.getuid() === 0);
-  await exec(process.execPath, [cli, 'install', ...(withDeps ? ['--with-deps'] : []), engine], { timeout: 15 * 60_000 });
+  // On its own, because stopping a package manager halfway can leave it locked.
+  if (withDeps) await exec(process.execPath, [cli, 'install-deps', engine], { timeout: 15 * 60_000, signal });
+  for (let attempt = 1; ; attempt++) {
+    try {
+      // Its progress is how we know that it moves.
+      return await exec(process.execPath, [cli, 'install', engine], { timeout: 15 * 60_000, idle, signal, env: { PLAYWRIGHT_DOWNLOAD_NO_PROGRESS: '' } });
+    } catch (err) {
+      if (err.code !== 'stuck' || attempt === attempts) throw err;
+      onStatus(`The download of ${engine} got stuck. Trying again (${attempt + 1} of ${attempts})`);
+    }
+  }
 }
 
 // Templates that earlier versions wrote. A file with one of these hashes has no changes of the user's own.
