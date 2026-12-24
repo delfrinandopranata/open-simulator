@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width">
+  <title>Demo</title>
+  <style>
+    body { font: 18px/1.5 system-ui, sans-serif; margin: 2rem; }
+    input, button { font: inherit; padding: 0.5rem; }
+  </style>
+  <h1>Greeter</h1>
+  <form>
+    <label for="name">Name</label>
+    <input id="name">
+    <button>Greet</button>
+  </form>
+  <p role="status"></p>
+  <script>
+    document.querySelector('form').addEventListener('submit', (event) => {
+      event.preventDefault();
+      document.querySelector('[role=status]').textContent = `Hello ${document.querySelector('#name').value}`;
+    });
+  </script>
+</html>

@@ -42,6 +42,12 @@ export function parseUiAutomator(xml) {
   });
 }
 
+/** The app in front, from `dumpsys activity activities`, as `{app, activity}`. */
+export function parseForeground(dump) {
+  const match = dump.match(/(?:topResumedActivity|mResumedActivity|ResumedActivity)[=:].*?\s([\w.]+)\/([\w.$]+)/);
+  return match ? { app: match[1], activity: match[2] } : null;
+}
+
 export class AndroidDriver {
   target = 'android';
 
@@ -120,7 +126,27 @@ export class AndroidDriver {
       if (Date.now() > deadline) throw new Error(`the Android emulator did not start in time: ${log}`);
       await sleep(2000);
     }
-    await this.shell('input keyevent 82');
+    await this.shell('wm dismiss-keyguard', { check: false });
+    await this.#waitForHome(deadline);
+  }
+
+  async #foreground() {
+    return parseForeground((await this.shell('dumpsys activity activities', { check: false })).stdout);
+  }
+
+  /** Android reports that it booted before its home screen opens, and that would cover an app launched too early. */
+  async #waitForHome(deadline) {
+    let steady = 0;
+    while (steady < 3) {
+      if (Date.now() > deadline) throw new Error('the Android home screen did not open in time');
+      const front = await this.#foreground();
+      // FallbackHome is the placeholder shown until the real home screen is ready.
+      if (front && !front.activity.endsWith('FallbackHome')) {
+        steady += 1;
+        this.homeApp = front.app;
+      } else steady = 0;
+      await sleep(2000);
+    }
   }
 
   async stop() {
@@ -139,7 +165,14 @@ export class AndroidDriver {
     );
     const activity = stdout.trim().split('\n').pop().trim();
     if (!activity.includes('/')) throw new Error(`${app} is not installed or has no launcher screen`);
-    await this.#start(`-n ${quote(activity)}`);
+    for (let i = 0; i < 3; i++) {
+      await this.#start(`-n ${quote(activity)}`);
+      await sleep(1000);
+      const front = await this.#foreground();
+      // A slow machine can still bring its home screen back over the app.
+      if (!front || front.app !== this.homeApp || app === this.homeApp) return;
+    }
+    throw new Error(`${app} closed right after it opened`);
   }
 
   async open(url) {

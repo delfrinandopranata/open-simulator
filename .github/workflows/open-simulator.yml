@@ -1,5 +1,5 @@
 name: open-simulator
-run-name: open-simulator ${{ inputs.target }} ${{ inputs.request_id }}
+run-name: ${{ inputs.target && format('open-simulator {0} {1}', inputs.target, inputs.request_id) || github.event.head_commit.message }}
 
 on:
   workflow_dispatch:
@@ -9,23 +9,69 @@ on:
       device: { description: Device name, type: string }
       engine: { description: 'chromium, webkit or firefox', type: string }
       app: { description: App to install first, type: string }
+      runner: { description: GitHub machine label, type: string }
       allow_paid: { description: Allow a private repository (GitHub charges), type: boolean, default: false }
       request_id: { description: Leave empty, type: string }
+  # `open-simulator cloud --push` starts a run this way, for agents that may push but not start workflows.
+  push:
+    branches: ['**']
+    paths: [.open-simulator/run.json]
 
 permissions:
   contents: read
 
 jobs:
+  plan:
+    # A request that gets merged must not run again.
+    if: github.event_name != 'push' || github.ref_name != github.event.repository.default_branch
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    outputs:
+      request: ${{ steps.read.outputs.request }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: read
+        env:
+          INPUTS: ${{ toJSON(inputs) }}
+        run: |
+          # Deleting the file also counts as a change to it, and asks for nothing.
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ ! -f .open-simulator/run.json ]; then exit 0; fi
+          if [ "$GITHUB_EVENT_NAME" = push ]; then cp .open-simulator/run.json request; else printf '%s' "$INPUTS" > request; fi
+          echo "request=$(jq -c . request)" >> "$GITHUB_OUTPUT"
+
   run:
-    runs-on: ${{ inputs.target == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
+    needs: plan
+    if: needs.plan.outputs.request
+    # Intel Macs start in seconds; Apple silicon ones (macos-latest) are faster but can queue for hours.
+    runs-on: ${{ fromJSON(needs.plan.outputs.request).runner || (fromJSON(needs.plan.outputs.request).target == 'ios' && 'macos-26-intel' || 'ubuntu-latest') }}
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v7
       - uses: ./
         with:
-          target: ${{ inputs.target }}
-          flow: ${{ inputs.flow }}
-          device: ${{ inputs.device }}
-          engine: ${{ inputs.engine }}
-          app: ${{ inputs.app }}
-          allow-paid: ${{ inputs.allow_paid }}
+          target: ${{ fromJSON(needs.plan.outputs.request).target }}
+          flow: ${{ fromJSON(needs.plan.outputs.request).flow }}
+          device: ${{ fromJSON(needs.plan.outputs.request).device }}
+          engine: ${{ fromJSON(needs.plan.outputs.request).engine }}
+          app: ${{ fromJSON(needs.plan.outputs.request).app }}
+          allow-paid: ${{ fromJSON(needs.plan.outputs.request).allow_paid }}
+
+  # Hands the report back through the GitHub API, for agents whose network blocks artifact downloads.
+  # A separate job, so that the job running your app never gets write access.
+  deliver:
+    needs: [plan, run]
+    if: always() && needs.plan.outputs.request && fromJSON(needs.plan.outputs.request).request_id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name open-simulator --dir report
+          (cd report && zip -qr ../report.zip .)
+          sha=$(jq -Rs '{encoding: "base64", content: .}' <(base64 -w0 report.zip) | gh api "repos/$GH_REPO/git/blobs" --input - --jq .sha)
+          echo "::notice title=open-simulator-report::$sha"

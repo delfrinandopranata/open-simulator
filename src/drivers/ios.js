@@ -2,10 +2,12 @@ import { mkdtemp, readdir, readFile, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { swipePoints } from '../elements.js';
-import { exec } from '../exec.js';
+import { exec, sleep } from '../exec.js';
 
 // USB HID usage codes.
 const KEYS = { enter: 40, escape: 41, delete: 42, tab: 43 };
+
+const BOOT_TIMEOUT = 10 * 60_000;
 
 const versionOf = (runtime) => runtime.match(/iOS-(\d+)-(\d+)/)?.slice(1).map(Number) ?? [0, 0];
 
@@ -69,7 +71,19 @@ export class IosDriver {
     this.udid = sim.udid;
     this.device = `${sim.name}, iOS ${sim.version.join('.')}`;
     this.startedHere = sim.state !== 'Booted';
-    await this.simctl(['bootstatus', this.udid, '-b'], { timeout: 10 * 60_000 });
+    await this.simctl(['bootstatus', this.udid, '-b'], { timeout: BOOT_TIMEOUT });
+    await this.#waitForHome();
+  }
+
+  /** iOS reports that it booted while it is still too busy to open apps. Its home screen shows when it is ready. */
+  async #waitForHome() {
+    const deadline = Date.now() + BOOT_TIMEOUT;
+    for (;;) {
+      const elements = await this.elements().catch(() => []);
+      if (elements.filter((e) => e.text && e.width).length > 1) return;
+      if (Date.now() > deadline) throw new Error('the iOS home screen did not open in time');
+      await sleep(2000);
+    }
   }
 
   async stop() {
@@ -90,11 +104,11 @@ export class IosDriver {
   }
 
   async launch(app) {
-    await this.simctl(['launch', '--terminate-running-process', this.udid, app], { timeout: 120_000 });
+    await this.simctl(['launch', '--terminate-running-process', this.udid, app], { timeout: 5 * 60_000 });
   }
 
   async open(url) {
-    await this.simctl(['openurl', this.udid, url], { timeout: 120_000 });
+    await this.simctl(['openurl', this.udid, url], { timeout: 5 * 60_000 });
   }
 
   async tap(x, y) {

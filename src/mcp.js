@@ -41,7 +41,7 @@ async function reply(report, dir) {
 }
 
 export function createServer() {
-  const server = new McpServer({ name: 'open-simulator', version: '0.1.0' });
+  const server = new McpServer({ name: 'open-simulator', version: '1.0.0' });
   let driver;
 
   server.registerTool(
@@ -89,7 +89,12 @@ export function createServer() {
         device,
         engine,
         app: z.string().optional().describe('Path in the repository of an .apk, .app or zipped .app to install first'),
+        runner: z.string().optional().describe('GitHub machine label; default is an Intel Mac for ios. Use macos-latest for apps built only for Apple silicon'),
         repo: z.string().optional().describe('owner/name; default is the current repository'),
+        push: z
+          .boolean()
+          .optional()
+          .describe('Start by pushing a commit to the current branch, for sign-ins that may not start workflows'),
         ref: z.string().optional().describe('Branch to test; default is the default branch'),
       },
     },
