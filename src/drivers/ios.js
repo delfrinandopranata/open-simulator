@@ -41,7 +41,7 @@ const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? 
  * Undefined when that is not clear: typing on could then repeat a part.
  */
 export function typedLength(before, after, text) {
-  if (before.length !== after.length) return undefined;
+  if (!before.length || before.length !== after.length) return undefined;
   const changed = after.flatMap((value, i) => (value === before[i] ? [] : [[before[i], value]]));
   if (!changed.length) return 0;
   if (changed.length > 1) return undefined;
@@ -93,6 +93,8 @@ export class IosDriver {
   timings = {};
   // Free cloud Macs draw the iPhone without a graphics card: a tap can take over 30 seconds to show its result.
   patience = 2 * 60_000;
+  // For the same reason, a part of a text can arrive this much later than the rest.
+  typingQuiet = 10_000;
 
   constructor({ device } = {}) {
     this.wanted = device;
@@ -184,19 +186,34 @@ export class IosDriver {
     const before = await this.#fields();
     let rest = text;
     for (let attempt = 1; ; attempt++) {
+      let failure;
       try {
-        return void (await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}`) }));
+        await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}`) });
       } catch (err) {
-        const blocked = BLOCKED.test(err.message);
-        if ((!blocked && !CUT_SHORT.test(err.message)) || attempt === 5) throw err;
-        // A busy Mac let through a part of the text only. The field tells how much, and the rest follows.
-        await this.#settled();
-        const typed = typedLength(before, await this.#fields(), text);
-        if (typed === undefined) throw err;
-        rest = text.slice(typed);
-        if (!rest) return;
-        if (blocked) throw err; // a key can still be held, and would mix with what follows
+        if (!BLOCKED.test(err.message) && !CUT_SHORT.test(err.message)) throw err;
+        failure = err;
       }
+      // A busy Mac can let through a part of the text only, also when axe reports success. The field tells how much.
+      const typed = await this.#typed(before, text);
+      if (typed === text.length) return;
+      if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
+      if (!failure && !typed) return; // the text can have gone to something that is not a text field
+      if (attempt === 5) throw failure ?? new Error(`only ${typed} of ${text.length} characters arrived in the text field`);
+      rest = text.slice(typed);
+    }
+  }
+
+  /** How much of `text` is in a field once nothing more arrives. Undefined when that is not clear. */
+  async #typed(before, text) {
+    let typed;
+    let changed = Date.now();
+    for (;;) {
+      const now = typedLength(before, await this.#fields(), text);
+      if (now === undefined || now === text.length) return now;
+      if (now !== typed) changed = Date.now();
+      else if (Date.now() - changed > this.typingQuiet) return now;
+      typed = now;
+      await sleep(500);
     }
   }
 

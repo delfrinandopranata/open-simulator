@@ -49,6 +49,7 @@ if (failure) { console.error('Error: ' + failure); process.exit(1); }
   t.after(() => (process.env.PATH = saved));
   const driver = new IosDriver();
   driver.udid = 'FAKE';
+  driver.typingQuiet = 100;
   return { driver, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
 }
 const stopped = 'Input stopped. Some input may have been sent; it was not repeated. Read the screen before trying again.';
@@ -93,6 +94,17 @@ test('typing that axe cut short goes on where it stopped', async (t) => {
   assert.equal(await field(), 'synthetic');
 });
 
+test('typing goes on when a part got lost although axe reports success', async (t) => {
+  const { driver, field } = await withAxe(t, [{ keeps: 1 }, { keeps: 99 }]);
+  await driver.type('Battery');
+  assert.equal(await field(), 'Battery');
+  const lossy = await withAxe(t, Array(5).fill({ keeps: 1 }));
+  await assert.rejects(lossy.driver.type('synthetic'), /^Error: only 5 of 9 characters arrived/);
+  const elsewhere = await withAxe(t, [{ keeps: 0 }]);
+  await elsewhere.driver.type('synthetic');
+  assert.equal((await elsewhere.calls()).length, 1, 'something else than a field can take the text');
+});
+
 test('typing gives up without repeating the text when the field is not clear', async (t) => {
   const { driver } = await withAxe(t, [{ error: 'synthetic is not a key' }]);
   await assert.rejects(driver.type('synthetic'), (err) => /exit 1/.test(err.message) && !err.message.includes('synthetic'));
@@ -107,6 +119,7 @@ test('how much was typed comes from the one field that changed', () => {
   assert.equal(typedLength([''], ['Corrected'], 'abc'), undefined);
   assert.equal(typedLength(['', ''], ['a', 'a'], 'abc'), undefined);
   assert.equal(typedLength([''], [], 'abc'), undefined);
+  assert.equal(typedLength([], [], 'abc'), undefined);
 });
 
 test('a filled field shows its name and its content', () => {
