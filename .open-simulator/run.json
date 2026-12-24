@@ -1,6 +1,6 @@
 {
-  "target": "browser",
-  "flow": "[{\"open\":\"examples/demo.html\"},{\"screenshot\":\"home\"}]",
-  "request_id": "6b2d8bda7fd94894-2",
-  "engine": "firefox"
+  "target": "android",
+  "flow": "[\"home\"]",
+  "request_id": "6b2d8bdda4a27717-1",
+  "device": "nosuch_phone"
 }
