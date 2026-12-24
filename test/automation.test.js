@@ -19,7 +19,11 @@ import { fakeRepo } from './helpers/fake-repo.js';
 const root = new URL('..', import.meta.url).pathname;
 const passed = STABLE_CHECKS.map((name) => ({ name: `verify / ${name}`, conclusion: 'success' }));
 const offline = RULES.filter((r) => r.id !== 'dependency-patch');
-const popup = { 'src/drivers/browser.js': readFileSync(join(root, 'test/fixtures/browser-v1.0.0.js'), 'utf8') };
+// The driver of v1.0.0, with an example that it can run.
+const popup = {
+  'src/drivers/browser.js': readFileSync(join(root, 'test/fixtures/browser-v1.0.0.js'), 'utf8'),
+  'examples/browser.yaml': 'target: browser\nsteps:\n  - open: examples/demo.html\n  - tap: Greet\n  - assertVisible: Hello\n',
+};
 
 /** What the release workflow does, without its test jobs. */
 async function release(sandbox, { stopAt = Infinity } = {}) {

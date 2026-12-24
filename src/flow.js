@@ -11,6 +11,8 @@ export const ACTIONS = {
   type: 'text',
   key: 'key',
   swipe: 'direction',
+  scrollTo: 'text',
+  dialog: 'answer',
   back: null,
   home: null,
   wait: 'ms',
@@ -31,6 +33,8 @@ const FIELDS = {
   type: ['text', 'secret', 'reveal'],
   key: ['key'],
   swipe: ['direction'],
+  scrollTo: [...SELECTOR, 'direction'],
+  dialog: ['answer'],
   back: [],
   home: [],
   wait: ['ms'],
@@ -42,6 +46,7 @@ const FIELDS = {
 };
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
+const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
 const MAX_STEPS = 500;
 const MAX_COORDINATE = 100_000;
@@ -96,7 +101,10 @@ export function normalizeStep(step, index = 0) {
     }
   }
 
-  if (FIELDS[action] === SELECTOR || action === 'tap') {
+  if (action === 'scrollTo' && params.direction !== undefined && !DIRECTIONS.includes(params.direction)) {
+    fail(`direction must be ${DIRECTIONS.join(', ')}`);
+  }
+  if (FIELDS[action].includes('exact')) {
     const byPoint = params.x !== undefined || params.y !== undefined;
     for (const name of ['text', 'id']) {
       if (params[name] === undefined) continue;
@@ -117,6 +125,8 @@ export function normalizeStep(step, index = 0) {
     if (params.ms === undefined) fail('wait needs milliseconds');
   } else if (action === 'swipe') {
     if (!DIRECTIONS.includes(params.direction)) fail(`swipe needs ${DIRECTIONS.join(', ')}`);
+  } else if (action === 'dialog') {
+    if (!ANSWERS.includes(params.answer)) fail(`dialog needs ${ANSWERS.join(' or ')}`);
   } else if (action === 'type' && params.secret !== undefined) {
     if (params.text !== undefined) fail('type takes either text or secret, not both');
     if (typeof params.secret !== 'string' || !/^[a-z]\w{0,63}$/i.test(params.secret)) {
@@ -174,6 +184,9 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
   steps.forEach((step, i) => {
     if (step.action === 'install' && target === 'browser') {
       throw new UsageError(`step ${i + 1}: install works on ios and android only; use open for a browser`);
+    }
+    if (step.action === 'dialog' && target !== 'browser') {
+      throw new UsageError(`step ${i + 1}: dialog works in browsers only; on ${target}, tap the button of the dialog`);
     }
     if (step.action === 'key' && keys && !Object.hasOwn(keys, step.key.toLowerCase())) {
       throw new UsageError(`step ${i + 1}: unknown key "${step.key}". Use ${Object.keys(keys).join(', ')}`);

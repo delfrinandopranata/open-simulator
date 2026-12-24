@@ -6,12 +6,22 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { ENGINES } from '../targets.js';
+import { readFrame, scrollAt } from './page.js';
 
 const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
 
+// On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
+// because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
+const ONE_PROCESS = ['--disable-site-isolation-trials'];
+
+const MAX_NOTES = 10;
+
 export class BrowserDriver {
   target = 'browser';
+  /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
+  dialogAnswer = 'dismiss';
   #pages = [];
+  #notes = [];
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
     this.profile = playwright.devices[device];
@@ -24,6 +34,7 @@ export class BrowserDriver {
   async start() {
     this.browser = await playwright[this.engine].launch({
       executablePath: this.#executable(),
+      args: this.engine === 'chromium' && this.profile.isMobile ? ONE_PROCESS : undefined,
       proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     });
     const { defaultBrowserType, ...profile } = this.profile;
@@ -33,9 +44,29 @@ export class BrowserDriver {
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
       this.#pages.push(page);
+      page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
+      page.on('pageerror', (err) => this.#note(`error in the page: ${err?.message ?? err}`));
       page.on('close', () => (this.#pages = this.#pages.filter((p) => p !== page)));
     });
     await this.context.newPage();
+  }
+
+  #note(text) {
+    const line = text.replace(/\s+/g, ' ').slice(0, 300);
+    if (this.#notes.length < MAX_NOTES && !this.#notes.includes(line)) this.#notes.push(line);
+  }
+
+  /** What the page did since the last call that a screenshot does not show. */
+  takeNotes() {
+    return this.#notes.splice(0);
+  }
+
+  async #answer(dialog) {
+    // Leaving a page is what the flow asked for.
+    if (dialog.type() === 'beforeunload') return dialog.accept();
+    const accept = this.dialogAnswer === 'accept';
+    this.#note(`the page showed the ${dialog.type()} "${dialog.message()}", answered with ${accept ? 'accept' : 'dismiss'}`);
+    return accept ? dialog.accept(dialog.type() === 'prompt' ? dialog.defaultValue() : undefined) : dialog.dismiss();
   }
 
   get page() {
@@ -66,7 +97,14 @@ export class BrowserDriver {
 
   async open(url, { timeout = 30_000 } = {}) {
     const address = existsSync(url) ? pathToFileURL(resolve(url)).href : url;
-    await this.page.goto(address, { waitUntil: 'load', timeout });
+    const { page } = this;
+    const response = await page.goto(address, { waitUntil: 'load', timeout }).catch(async (err) => {
+      // Chromium still opens its error page after this, which would interrupt the next `open`.
+      if (this.engine === 'chromium' && /net::/.test(err.message)) await page.waitForURL(/^chrome-error:/, { timeout: 1_000 }).catch(() => {});
+      // The rest is a colored log for terminals.
+      throw new Error(err.message.split('\nCall log:')[0], { cause: err });
+    });
+    if (response?.status() >= 400) this.#note(`the server answered ${response.status()} ${response.statusText()}`.trim());
   }
 
   /** Send input to the page in front. Input that closes its own popup worked, although the browser reports the page as gone. */
@@ -92,9 +130,10 @@ export class BrowserDriver {
     await this.#input((page) => page.keyboard.press(name === 'Delete' ? 'Backspace' : name));
   }
 
+  /** Scrolls what is under the finger. Returns whether anything moved. */
   async swipe(direction) {
     const [from, to] = swipePoints(this.page.viewportSize(), direction);
-    await this.page.evaluate(([dx, dy]) => window.scrollBy(dx, dy), [from.x - to.x, from.y - to.y]);
+    return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
   }
 
   async back() {
@@ -123,50 +162,6 @@ export class BrowserDriver {
   }
 
   #readPage() {
-    return this.page.evaluate(() => {
-      const interactive = 'a,button,input,select,textarea,summary,label,[role],[onclick]';
-      const out = [];
-      const name = (el) => {
-        const words = (el.getAttribute('aria-label') || el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-        return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${words ? ` "${words}"` : ''}`;
-      };
-      /** What a tap on the middle of `el` would hit instead of it. */
-      const cover = (el, x, y) => {
-        let hit = document.elementFromPoint(x, y);
-        // The real target can be inside a web component.
-        while (hit?.shadowRoot?.elementFromPoint(x, y) && hit.shadowRoot.elementFromPoint(x, y) !== hit) hit = hit.shadowRoot.elementFromPoint(x, y);
-        if (!hit || hit === el || el.contains(hit) || hit.contains(el) || el.shadowRoot?.contains(hit)) return undefined;
-        // A label and its field act as one.
-        if (el.control === hit || hit.control === el || el.closest('label')?.contains(hit) || el.closest('label')?.control === hit) return undefined;
-        return name(hit);
-      };
-      for (const el of document.querySelectorAll('body *')) {
-        const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
-        if (!ownText && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) continue;
-        const r = el.getBoundingClientRect();
-        const onScreen = r.bottom > 0 && r.right > 0 && r.top < innerHeight && r.left < innerWidth;
-        if (!onScreen || !r.width || !r.height || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) continue;
-        // Containers that only carry an id must not repeat all of their children's text.
-        const visibleText = ownText || el.matches(interactive) ? el.innerText : '';
-        const value = el.type === 'password' ? '' : el.value;
-        const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || el.alt || '';
-        const x = Math.max(r.left, 0);
-        const y = Math.max(r.top, 0);
-        const width = Math.min(r.right, innerWidth) - x;
-        const height = Math.min(r.bottom, innerHeight) - y;
-        const coveredBy = cover(el, x + width / 2, y + height / 2);
-        out.push({
-          text: String(text).trim().slice(0, 5000),
-          id: el.id || el.dataset.testid || '',
-          role: el.getAttribute('role') || el.tagName.toLowerCase(),
-          x,
-          y,
-          width,
-          height,
-          ...(coveredBy && { coveredBy }),
-        });
-      }
-      return out;
-    });
+    return readFrame(this.page.mainFrame());
   }
 }

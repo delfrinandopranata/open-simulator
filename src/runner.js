@@ -12,6 +12,8 @@ const DEFAULT_TIMEOUT = 15_000;
 const COVERED_TIMEOUT = 3_000;
 const SCREEN_HIDDEN = 'hidden, because a secret was typed. Add reveal: true to that step to keep screenshots';
 
+const SCROLL_TIMEOUT = 60_000;
+
 const describe = ({ text, id }) => [text && `"${text}"`, id && `id=${id}`].filter(Boolean).join(' ');
 const at = (e) => `${e.role || 'element'} at ${center(e).x},${center(e).y}`;
 
@@ -22,6 +24,11 @@ const privacyOf = (driver) => {
 };
 
 const cleanElements = (elements, privacy) => elements.map((e) => ({ ...e, text: privacy.clean(e.text), id: privacy.clean(e.id) }));
+
+const visibleTexts = (elements, privacy) =>
+  privacy.screenHidden
+    ? SCREEN_HIDDEN
+    : cleanElements(elements, privacy).map((e) => e.text.slice(0, 200)).filter(Boolean).slice(0, 15).join(' | ') || 'nothing';
 
 async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
   const started = Date.now();
@@ -43,13 +50,34 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
         throw new Error(`${describe(selector)} matches ${matches.length} elements ${limit}: ${matches.slice(0, 5).map(at).join('; ')}. Add an id, or tap by x and y`);
       }
       if (covered) throw new Error(`${describe(selector)} is covered by ${found.coveredBy} ${limit}`);
-      const privacy = privacyOf(driver);
-      const seen = privacy.screenHidden
-        ? SCREEN_HIDDEN
-        : cleanElements(elements, privacy).map((e) => e.text.slice(0, 200)).filter(Boolean).slice(0, 15).join(' | ');
-      throw new Error(`${describe(selector)} not on screen ${limit}. Visible: ${seen || 'nothing'}`);
+      throw new Error(`${describe(selector)} not on screen ${limit}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
     await sleep(Math.min(500, Math.max(timeout - waited, 0)), signal);
+  }
+}
+
+/** Swipe until the element shows, or until the end. Returns the number of swipes. */
+async function scrollToElement(driver, selector, { timeout, signal }) {
+  const started = Date.now();
+  let before;
+  let still = 0;
+  for (let swipes = 0; ; swipes++) {
+    const elements = await driver.elements();
+    const [found] = matchElements(elements, selector);
+    if (found && !found.coveredBy) return swipes;
+    const now = JSON.stringify(elements);
+    still = now === before ? still + 1 : 0;
+    before = now;
+    const late = Date.now() - started >= timeout;
+    // One swipe that changes nothing can mean that more is still loading. Two mean the end.
+    if (still === 2 || late) {
+      if (found) return swipes;
+      const where = late ? `in ${timeout / 1000}s` : 'at the end';
+      throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
+    }
+    if (still) await sleep(1_000, signal);
+    if (signal?.aborted) throw new CancelledError('cancelled');
+    await driver.swipe(selector.direction ?? 'up');
   }
 }
 
@@ -99,7 +127,14 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.key(step.key);
       return {};
     case 'swipe':
-      await driver.swipe(step.direction);
+      // Only a browser can tell. A swipe at the end of a page is not a mistake, but it is worth knowing.
+      return (await driver.swipe(step.direction)) === false ? { text: 'nothing moved' } : {};
+    case 'scrollTo': {
+      const swipes = await scrollToElement(driver, step, { timeout: step.timeout ?? Math.max(SCROLL_TIMEOUT, driver.patience ?? 0), signal });
+      return { text: swipes ? `found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}` : 'already on screen' };
+    }
+    case 'dialog':
+      driver.dialogAnswer = step.answer;
       return {};
     case 'back':
       await driver.back();
@@ -194,6 +229,8 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal 
       entry.error = privacy.clean(String(err?.message ?? err));
       report.failedStep = i + 1;
     }
+    const notes = driver.takeNotes?.() ?? [];
+    if (notes.length) entry.notes = privacy.screenHidden ? [`page messages are ${SCREEN_HIDDEN}`] : privacy.clean(notes);
     entry.ms = Date.now() - stepStarted;
     report.steps.push(entry);
     await saveProgress();

@@ -18,6 +18,10 @@ test('mistakes are refused before anything starts', () => {
     ['- type: {text: a, secret: b}', /not both/],
     ['- type: {secret: "a b"}', /secret must be a name/],
     ['- tap: {text: a, exact: yes please}', /true or false/],
+    ['- scrollTo: {text: a, direction: north}', /direction must be/],
+    ['- scrollTo: {direction: up}', /needs text or id/],
+    ['- dialog: maybe', /accept or dismiss/],
+    ['- dialog', /accept or dismiss/],
     ['{steps: [back], extra: 1}', /no field "extra"/],
     ['{steps: [back]', /not valid YAML/],
   ];
@@ -40,6 +44,7 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'android', engine: 'webkit' }), /browser target only/);
   assert.throws(check({ target: 'browser', api: 35 }), /android target only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: 'a.apk' }]).steps }), /step 1: install works on/);
+  assert.throws(check({ target: 'ios', steps: parseFlow([{ dialog: 'accept' }]).steps }), /browsers only/);
   assert.throws(check({ target: 'ios', steps: parseFlow(['back', { key: 'home' }]).steps }), /step 2: unknown key/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ type: 'é' }]).steps }), /plain ASCII/);
 });
