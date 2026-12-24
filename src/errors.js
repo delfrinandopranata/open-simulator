@@ -1,5 +1,5 @@
 /** Exit codes of the command line. They are part of the public interface, so they never change meaning. */
-export const EXIT = { ok: 0, failed: 1, usage: 2, unavailable: 3, cloud: 4, cancelled: 130 };
+export const EXIT = { ok: 0, failed: 1, usage: 2, unavailable: 3, cloud: 4, pending: 5, cancelled: 130 };
 
 const make = (name, code, exitCode) =>
   class extends Error {

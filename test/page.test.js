@@ -38,6 +38,9 @@ const pages = (port) => ({
     <option value="">Pick one</option><option value="id">Indonesia</option><option value="xx" disabled>Atlantis</option></select><p id="out"></p>
     <iframe style="width:250px;height:60px" srcdoc="<select id=size><option>Small<option>Large</select>"></iframe>`),
   '/wrap': html('<p style="width:200px;font:20px/30px monospace">Please read <a href="#ok" onclick="this.textContent=\'Opened\'">our terms</a> <button style="font:inherit;border:0;padding:0">No</button></p>'),
+  '/states': html(`<label><input type="checkbox" onchange="setTimeout(() => (send.disabled = !this.checked), 300)"> Agree</label><button id="send" disabled onclick="this.textContent = 'Sent'"><span>Send</span></button>
+    <button disabled>Never</button><button aria-expanded="false" aria-pressed="true">More</button><button aria-disabled="true" onclick="this.textContent = 'Explained'">Why</button>
+    <a href="/save" download="list.csv">Export</a><input type="file" id="photo">`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
   '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
     <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
@@ -133,6 +136,26 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ select: { id: 'country', option: 'Mars' } }), /no option "Mars". It has: Pick one \| Indonesia/);
         await assert.rejects(run({ select: { id: 'country', option: 'Atlantis' } }), /cannot be chosen/);
         await assert.rejects(run({ select: { id: 'name', option: 'x' } }), /not a list/);
+      });
+      await t.test('controls that are checked or disabled', async () => {
+        await run({ open: `${base}/states` });
+        const before = (await run('tree')).text;
+        for (const line of [/^input "" \(not checked\) @/m, /^button "Send" id=send \(disabled\) @/m, /^button "More" \(pressed, collapsed\) @/m]) assert.match(before, line);
+        await assert.rejects(run({ tap: { text: 'Never', timeout: 300 } }), /"Never" is disabled after 0\.3s/);
+        await run({ tap: 'Agree' });
+        await run({ tap: 'Send' });
+        await see('Sent');
+        assert.match((await run('tree')).text, /^input "" \(checked\) @/m);
+        await run({ tap: 'Why' });
+        await see('Explained');
+      });
+      await t.test('downloads, and a page that asks for a file', async () => {
+        await run({ open: `${base}/states` });
+        driver.takeNotes();
+        await run({ tap: 'Export' });
+        await run({ tap: { id: 'photo' } });
+        await run({ wait: 500 });
+        assert.deepEqual(driver.takeNotes().sort(), ['the page asked for a file, which a flow cannot choose', 'the page started the download "list.csv"']);
       });
       await t.test('a link that wraps over two lines', async () => {
         await run({ open: `${base}/wrap` });
