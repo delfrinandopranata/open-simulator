@@ -12,7 +12,7 @@ import { runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { VERSION } from './version.js';
 
-const HELP = `open-simulator: free Android and browser simulators for coding agents
+const HELP = `open-simulator: free iOS, Android and browser simulators for coding agents
 
   open-simulator run <flow>       Run a flow on this machine
   open-simulator cloud <flow>     Run a flow on a free GitHub machine in your public repository
@@ -24,7 +24,7 @@ const HELP = `open-simulator: free Android and browser simulators for coding age
 
 <flow> is a YAML or JSON file, or the steps themselves.
 
-  --target android|browser|ios  Default: the flow's target, then browser. ios is experimental
+  --target ios|android|browser  Default: the flow's target, then browser
   --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or an Android profile such as pixel_7
   --engine <name>               chromium, webkit or firefox (browser only)
   --api <level>                 Android API level, default 35 (run only)

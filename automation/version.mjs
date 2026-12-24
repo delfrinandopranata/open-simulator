@@ -75,7 +75,7 @@ export function releaseNotes({ version, previous, source, commits, repo, evidenc
     breaking ? `This is a new major version. \`v${major - 1}\` keeps its last release.` : `Compatible with earlier ${major}.x versions.`,
     ...(migration.length ? ['', 'Worth checking when you upgrade:', '', ...migration] : []),
     '',
-    'Android, Chrome, Firefox and WebKit are tested. iOS is experimental.',
+    'Android, Chrome, Firefox and WebKit are tested before every release. iOS is tested every week and when its code changes.',
     '',
     '## Install',
     '',

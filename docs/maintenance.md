@@ -9,7 +9,7 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 | [CI](../.github/workflows/ci.yml) | Pull requests | All stable tests, on the pull request merged into `main` | Nothing |
 | [Release](../.github/workflows/release.yml) | Every push to `main` | Tests what landed, and publishes it when something users get has changed | Tags and releases, in two small jobs |
 | [Maintenance](../.github/workflows/maintain.yml) | Daily 02:17 UTC (09:17 Jakarta) | Tests everything, looks closer at one area, repairs what a rule can repair, finishes releases | One repair branch and pull request, issues |
-| [iOS (experimental)](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
+| [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
 | [Verify](../.github/workflows/verify.yml) | Called by the first three | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
 
 GitHub often starts scheduled runs late. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.

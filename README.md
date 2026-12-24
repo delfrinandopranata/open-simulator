@@ -2,9 +2,7 @@
 
 [![Release](https://github.com/delfrinandopranata/open-simulator/actions/workflows/release.yml/badge.svg)](https://github.com/delfrinandopranata/open-simulator/actions/workflows/release.yml)
 
-Free Android and browser simulators for you and your cloud coding agents. Your agent can open your app, tap, type, read the screen and get screenshots back.
-
-**iOS is not part of version 1.** The code for it is here and has passed on a real simulator, but it does not pass every time yet, so do not rely on it.
+Free iOS, Android and browser simulators for you and your cloud coding agents. Your agent can open your app, tap, type, read the screen and get screenshots back.
 
 ## Where each simulator runs
 
@@ -12,7 +10,7 @@ Free Android and browser simulators for you and your cloud coding agents. Your a
 |---|---|---|
 | Chrome, Firefox, WebKit (Safari's engine) | ✅ | ✅ |
 | Android emulator | ✅ if it has `/dev/kvm` | ✅ |
-| iOS simulator (experimental, not in version 1) | ❌ Apple ships it for macOS only | ⚠️ Fails on some runs |
+| iOS simulator | ❌ Apple ships it for macOS only | ✅ |
 
 GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository, with no account or server of ours in between. In a private repository GitHub charges, so open-simulator stops unless you allow it.
 
@@ -44,7 +42,7 @@ For other MCP clients:
 | `simulator_stop` | Stops it |
 | `simulator_cloud_run` | Runs steps on a fresh GitHub machine and returns the same |
 
-## Turn on Android in the cloud
+## Turn on iOS and Android in the cloud
 
 1. In your public repository, run `npx -y github:delfrinandopranata/open-simulator#v1 init`.
 2. If you are testing your own app, add its build step to `.github/workflows/open-simulator.yml` where the comment says.
@@ -126,13 +124,13 @@ jobs:
 
 ## Limits
 
-- Cloud runs start fresh each time. In our tests a browser took under 2 minutes and Android about 3. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
-- Experimental iOS: apps must be built for the simulator. App Store files do not run there.
-- Experimental iOS: cloud runs use an Intel Mac, because GitHub's free Apple silicon Macs often have a very long queue. An app built only for Apple silicon needs `--runner macos-latest`.
+- Cloud runs start fresh each time. In our tests a browser took under 2 minutes, Android about 3 and iOS 5 to 13. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
+- iOS apps must be built for the simulator. App Store files do not run there.
+- iOS cloud runs use an Intel Mac, because GitHub's free Apple silicon Macs often have a very long queue. An app built only for Apple silicon needs `--runner macos-latest`.
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
 - `--runner` takes GitHub's free standard machines only, unless you pass `--allow-paid`.
 - Android types plain ASCII text only.
-- WebKit on Linux shares Safari's engine, but it is not iOS Safari.
+- WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 
 ## If something fails
 
@@ -157,7 +155,7 @@ node bin/open-simulator.js setup chromium
 npm test
 ```
 
-CI also runs [the example flows](examples) on an Android emulator and three browser engines. The experimental iOS simulator has a workflow of its own, so its failures are visible but do not block a release.
+CI also runs [the example flows](examples) on an Android emulator and three browser engines. The iOS simulator has a workflow of its own, because it is much slower. Its failures are visible but do not block a release.
 
 The project tests, repairs and releases itself every day at no cost. [How that works](docs/maintenance.md), and how to pause it.
 
