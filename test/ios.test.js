@@ -18,7 +18,12 @@ beforeEach(async () => {
     await writeFile(join(dir, name), `#!${process.execPath}\n${body}`);
     await chmod(join(dir, name), 0o755);
   };
-  await script('xcrun', `if (process.argv[3] === 'launch') console.log('com.example.demo: ${app.pid}');
+  await script('xcrun', `if (process.argv[3] === 'launch') {
+  console.log('com.example.demo: ${app.pid}');
+  const errors = process.argv.find((a) => a.startsWith('--stderr=')).slice(9);
+  require('node:fs').writeFileSync(errors, process.env.FAKE_ERRORS ?? '');
+}
+if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
 if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER);`);
   await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
   await mkdir(join(dir, 'Library/Logs/DiagnosticReports'), { recursive: true });
@@ -28,6 +33,7 @@ if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAI
 afterEach(() => {
   app.kill('SIGKILL');
   Object.assign(process.env, saved);
+  for (const name of ['FAKE_ERRORS', 'FAKE_LOG', 'FAKE_CONTAINER']) delete process.env[name];
 });
 
 const crashReport = (pid, said) =>
@@ -70,4 +76,23 @@ test('a fresh launch empties the folders of that app, and nothing else', async (
   process.env.FAKE_CONTAINER = join(dir, 'Library');
   await assert.rejects(newDriver().launch('com.example.demo', { fresh: true }), /could not find the data/);
   assert.deepEqual(await readdir(join(dir, 'Library')), ['Logs']);
+});
+
+test('the last words of the app are used before macOS writes a crash report', async () => {
+  process.env.FAKE_ERRORS = 'noise\nDemo/App.swift:29: Fatal error: on purpose\n';
+  const driver = newDriver();
+  await driver.launch('com.example.demo');
+  await driver.tap(1, 1);
+  await new Promise((resolve) => (app.signalCode ? resolve() : app.once('exit', resolve)));
+  assert.equal((await driver.takeCrash()).text, 'Demo/App.swift:29: Fatal error: on purpose');
+  await driver.stop();
+});
+
+test('logs leaves out what the frameworks of Apple write', async () => {
+  process.env.FAKE_LOG = ['Timestamp Ty Process', 't Df Demo[1:2] (Foundation) greeted', 't Df Demo[1:2] [com.apple.UIKit:EventDispatch] noise', 't Df Demo[1:2] [com.example.demo:cart] added'].join('\n');
+  const driver = newDriver();
+  await assert.rejects(driver.logs(), /needs an app that this flow launched/);
+  await driver.launch('com.example.demo');
+  assert.deepEqual((await driver.logs()).split('\n').map((line) => line.split(' ').at(-1)), ['greeted', 'added']);
+  await driver.stop();
 });

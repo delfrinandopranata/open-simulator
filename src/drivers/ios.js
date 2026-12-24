@@ -11,9 +11,11 @@ const BOOT_TIMEOUT = 10 * 60_000;
 const COMMAND_TIMEOUT = 5 * 60_000;
 
 // macOS writes the report a few seconds after the app is gone, and later on a slow Mac.
-const CRASH_REPORT_TIMEOUT = 30_000;
+const CRASH_REPORT_TIMEOUT = 60_000;
 const LAUNCH_CHECK = 1_000;
 const LOG_LINES = 100;
+// What Swift and Objective-C print right before they end an app.
+const LAST_WORDS = /Fatal error|Precondition failed|Assertion failed|Terminating app due to/;
 
 const isRunning = (pid) => {
   try {
@@ -74,8 +76,10 @@ export class IosDriver {
   timings = {};
   // Free cloud Macs draw the iPhone without a graphics card: a tap can take over 30 seconds to show its result.
   patience = 2 * 60_000;
-  /** The app that the flow opened last, as `{name, pid, since}`. */
+  /** The app that the flow opened last, as `{name, pid, since, errors}`. */
   #app;
+  /** Holds what the apps print to standard error. */
+  #dir;
   /** The same, also after it crashed. */
   #last;
 
@@ -129,6 +133,8 @@ export class IosDriver {
 
   async stop() {
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
+    if (this.#dir) await rm(this.#dir, { recursive: true, force: true });
+    this.#dir = undefined;
   }
 
   /** Returns the name to launch the app by. */
@@ -154,10 +160,14 @@ export class IosDriver {
     if (fresh) await this.#forget(app);
     this.#app = undefined;
     const since = Date.now();
-    const { stdout } = await this.#timed('lastLaunchMs', () => this.simctl(['launch', '--terminate-running-process', this.udid, app]));
+    this.#dir ??= await mkdtemp(join(tmpdir(), 'open-simulator-'));
+    const errors = join(this.#dir, `${since}.txt`);
+    const { stdout } = await this.#timed('lastLaunchMs', () =>
+      this.simctl(['launch', '--terminate-running-process', `--stderr=${errors}`, this.udid, app]),
+    );
     const pid = Number(stdout.match(/:\s*(\d+)\s*$/)?.[1]);
     if (!pid) return;
-    this.#app = this.#last = { name: app, pid, since };
+    this.#app = this.#last = { name: app, pid, since, errors };
     await sleep(LAUNCH_CHECK);
     const crash = await this.takeCrash();
     if (crash) throw new Error(`${app} closed right after it opened: ${crash.text}`);
@@ -183,10 +193,12 @@ export class IosDriver {
   async logs(app = this.#last?.name) {
     if (!this.#last || app !== this.#last.name) throw new Error('logs needs an app that this flow launched');
     const { pid, since } = this.#last;
+    // Apple's own frameworks log hundreds of lines for one tap. NSLog comes from Foundation.
+    const own = `processIdentifier == ${pid} AND (senderImagePath CONTAINS ".app/" OR senderImagePath ENDSWITH "/Foundation")`;
     const minutes = Math.ceil((Date.now() - since) / 60_000) + 1;
-    const { stdout } = await this.simctl(['spawn', this.udid, 'log', 'show', '--last', `${minutes}m`, '--style', 'compact', '--predicate', `processIdentifier == ${pid}`]);
+    const { stdout } = await this.simctl(['spawn', this.udid, 'log', 'show', '--last', `${minutes}m`, '--style', 'compact', '--predicate', own]);
     // The first line names the columns.
-    return stdout.split('\n').slice(1).filter(Boolean).slice(-LOG_LINES).join('\n');
+    return stdout.split('\n').slice(1).filter((line) => line && !line.includes('[com.apple.')).slice(-LOG_LINES).join('\n');
   }
 
   /**
@@ -198,6 +210,9 @@ export class IosDriver {
     if (!app || isRunning(app.pid)) return undefined;
     this.#app = undefined;
     const deadline = Date.now() + CRASH_REPORT_TIMEOUT;
+    // Known at once, while the report can take a minute.
+    const printed = (await readFile(app.errors, 'utf8').catch(() => '')).split('\n').filter((line) => LAST_WORDS.test(line));
+    if (printed.length) return { app: app.name, text: printed.join('\n') };
     for (;;) {
       const reason = await this.#crashReason(app);
       if (reason) return { app: app.name, text: reason };

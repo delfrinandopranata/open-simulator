@@ -36,6 +36,11 @@ jobs:
           node bin/open-simulator.js run test/ios/flow.yaml --app "$RUNNER_TEMP/Demo.app" --out "$RUNNER_TEMP/demo" && exit 1
           jq -e '.failedStep == .planned and (.steps[-1].error | test("com.example.demo crashed:.*on purpose"; "s"))' "$RUNNER_TEMP/demo/report.json"
           jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
+      - name: Show the crash reports of macOS
+        if: always()
+        run: |
+          date; ls -lT "$HOME/Library/Logs/DiagnosticReports" || true
+          for f in "$HOME"/Library/Logs/DiagnosticReports/Demo*.ips; do head -c 1500 "$f"; grep -A8 '"asi"' "$f"; done || true
       - name: Show where the time went
         if: always()
         run: |
