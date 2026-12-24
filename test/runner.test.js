@@ -147,3 +147,24 @@ test('the HTML report names the failed step, what to do next, and escapes what i
   assert.match(html, /alt="Final screen"/);
   assert.doesNotMatch(html, /<script>|<b>/);
 });
+
+test('page messages never show typed text, and are left out once a secret was typed', async (t) => {
+  process.env.OPEN_SIMULATOR_SECRET_LOGIN = 'synthetic-secret';
+  t.after(() => delete process.env.OPEN_SIMULATOR_SECRET_LOGIN);
+  const takeNotes = () => ['the page showed the alert "Hello synthetic value, reversed terces-citehtnys"'];
+  const typed = await runFlow(Object.assign(fakeDriver(), { takeNotes }), parseFlow([{ type: 'synthetic value' }]), { outDir: await newDir() });
+  assert.match(typed.steps[0].notes[0], /Hello •••, reversed/);
+  const secret = await runFlow(Object.assign(fakeDriver(), { takeNotes }), parseFlow([{ type: { secret: 'login' } }]), { outDir: await newDir() });
+  assert.match(secret.steps[0].notes.join(), /^page messages are hidden/);
+});
+
+test('scrolling stops at its time limit and when it is cancelled', async () => {
+  let n = 0;
+  const endless = () => Object.assign(fakeDriver(), { elements: async () => [box(`Row ${++n}`)], swipe: async () => {} });
+  const late = await runFlow(endless(), parseFlow([{ scrollTo: { text: 'Missing', timeout: 50 } }]), { outDir: await newDir() });
+  assert.match(late.steps[0].error, /not found after \d+ swipes?, in 0\.05s/);
+  const controller = new AbortController();
+  setTimeout(() => controller.abort(), 50);
+  const cancelled = await runFlow(endless(), parseFlow([{ scrollTo: 'Missing' }]), { outDir: await newDir(), signal: controller.signal });
+  assert.equal(cancelled.state, 'cancelled');
+});

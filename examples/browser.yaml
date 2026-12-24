@@ -10,4 +10,5 @@ steps:
   - assertVisible: Bought
   - swipe: up
   - assertNotVisible: { text: Item 1, exact: true }
+  - scrollTo: Item 50
   - screenshot: scrolled

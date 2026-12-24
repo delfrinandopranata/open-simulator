@@ -8,3 +8,5 @@ steps:
   - screenshot: network
   - back
   - waitFor: Connected devices
+  - scrollTo: System
+  - screenshot: end

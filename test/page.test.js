@@ -1,9 +1,12 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { createDriver } from '../src/drivers/index.js';
-import { runStep } from '../src/runner.js';
-import { normalizeStep } from '../src/flow.js';
+import { normalizeStep, parseFlow } from '../src/flow.js';
+import { runFlow, runStep } from '../src/runner.js';
 
 const html = (body) => `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0">${body}`;
 const COMPONENT = `<script>customElements.define('x-card', class extends HTMLElement {
@@ -23,13 +26,22 @@ const pages = (port) => ({
   '/covered': html('<iframe src="/inner" style="width:250px;height:90px"></iframe><div id="wall" style="position:fixed;inset:0;background:#fff">Wall</div>'),
   '/list': html(`<header>Top bar</header><main style="height:300px;overflow:auto;scroll-behavior:smooth;margin-bottom:9000px">${Array.from({ length: 60 }, (_, i) => `<p>Row ${i + 1}</p>`).join('')}</main>`),
   '/escape': html('<div style="height:20px;overflow:hidden"><div style="height:60px"></div><p>Cut off</p><p style="position:fixed;top:100px">Toast</p><p style="position:absolute;top:160px">Menu</p></div>'),
+  '/feed': html(`<main style="height:200px;overflow:auto"></main><script>
+    const main = document.querySelector('main');
+    let n = 0;
+    const more = () => { for (let i = 0; i < 20 && n < 60; i++) main.insertAdjacentHTML('beforeend', '<p style="height:40px">Post ' + ++n + '</p>'); };
+    more();
+    main.onscroll = () => { if (main.scrollTop + main.clientHeight > main.scrollHeight - 5) setTimeout(more, 400); };
+  </script>`),
+  '/ask': html(`<button onclick="this.textContent = confirm('Delete Ada?') ? 'Deleted' : 'Kept'">Delete</button><button onclick="lost.id">Break</button>`),
+  '/gone': html('Not here'),
   '/stuck': html('<p>Short page</p>'),
 });
 
 let http;
 let base;
 before(async () => {
-  http = createServer((req, res) => res.setHeader('content-type', 'text/html').end(pages(http.address().port)[req.url] ?? ''));
+  http = createServer((req, res) => res.writeHead(req.url === '/gone' ? 404 : 200, { 'content-type': 'text/html' }).end(pages(http.address().port)[req.url] ?? ''));
   await new Promise((resolve) => http.listen(0, resolve));
   base = `http://127.0.0.1:${http.address().port}`;
 });
@@ -74,6 +86,29 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/escape` });
         const seen = await texts();
         assert.deepEqual(seen.filter(Boolean), ['Toast', 'Menu']);
+      });
+      await t.test('scrolling to an element, also while more loads', async () => {
+        await run({ open: `${base}/feed` });
+        await driver.page.evaluate(() => (document.querySelector('main').style.height = `${innerHeight}px`));
+        assert.match((await run({ scrollTo: 'Post 60' })).text, /^found after \d+ swipes$/);
+        await see('Post 60');
+        assert.match((await run({ scrollTo: { text: 'Post 1', exact: true, direction: 'down' } })).text, /found after/);
+        assert.equal((await run({ scrollTo: 'Post 2' })).text, 'already on screen');
+        await run({ open: `${base}/stuck` });
+        await assert.rejects(run({ scrollTo: 'Missing' }), /"Missing" not found after 2 swipes, at the end\. Visible: Short page/);
+      });
+      await t.test('dialogs and errors that a screenshot does not show', async () => {
+        const outDir = await mkdtemp(join(tmpdir(), 'os-page-'));
+        const { steps } = await runFlow(driver, parseFlow([{ open: `${base}/ask` }, { tap: 'Delete' }, { tap: 'Kept' }, { dialog: 'accept' }, { tap: 'Kept' }, { tap: 'Deleted' }, { tap: 'Break' }, { wait: 100 }, { open: `${base}/gone` }]), { outDir });
+        assert.ok(steps.every((s) => s.ok), JSON.stringify(steps));
+        const notes = steps.map((s) => s.notes?.join());
+        assert.equal(notes[1], 'the page showed the confirm "Delete Ada?", answered with dismiss');
+        assert.equal(notes[4], 'the page showed the confirm "Delete Ada?", answered with accept');
+        assert.match(`${notes[6]}${notes[7]}`, /error in the page: lost is not defined/);
+        assert.equal(notes[8], 'the server answered 404 Not Found');
+        assert.match(await readFile(join(outDir, 'index.html'), 'utf8'), /Note: the page showed the confirm/);
+        assert.equal(driver.takeNotes().length, 0);
+        await assert.rejects(run({ open: 'http://127.0.0.1:1/' }), (err) => !/Call log|\u001b/.test(err.message));
       });
       await t.test('a swipe that moves nothing says so', async () => {
         await run({ open: `${base}/stuck` });

@@ -3,7 +3,7 @@ import { join } from 'node:path';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-const summarize = ({ action, ok, error, output, screenshot, ms, ...params }) =>
+const summarize = ({ action, ok, error, output, notes, screenshot, ms, ...params }) =>
   `${action} ${Object.keys(params).length ? JSON.stringify(params) : ''}`.trim();
 
 const seconds = (ms) => `${((ms ?? 0) / 1000).toFixed(1)}s`;
@@ -17,6 +17,7 @@ export function nextAction(report) {
   const step = report.steps.at(-1);
   const error = step?.error ?? '';
   if (/not on screen/.test(error)) return 'Compare the text with "On screen at the end". Fix the text or id, or raise the timeout of this step if the app is slow.';
+  if (/not found after/.test(error)) return 'Compare the text with "On screen at the end", or set direction to down to look above.';
   if (/matches \d+ elements/.test(error)) return 'Add an id to this step, or tap by x and y, so that only one element fits.';
   if (/covered by/.test(error)) return 'Close what covers the element first, or add a waitFor step before this one.';
   if (/still on screen/.test(error)) return 'Raise the timeout of this step if the element takes longer to disappear.';
@@ -34,7 +35,7 @@ export function toMarkdown(report) {
     '| | Step | Time | Detail |',
     '|---|---|---|---|',
     ...report.steps.map(
-      (s) => `| ${s.ok ? '✅' : '❌'} | ${cell(summarize(s))} | ${seconds(s.ms)} | ${cell(s.error ?? s.screenshot)} |`,
+      (s) => `| ${s.ok ? '✅' : '❌'} | ${cell(summarize(s))} | ${seconds(s.ms)} | ${cell([s.error ?? s.screenshot, ...(s.notes ?? [])].filter(Boolean).join('; '))} |`,
     ),
     '',
     ...(next ? [`**Next:** ${cell(next)}`, ''] : []),
@@ -49,7 +50,7 @@ function toHtml(report) {
   const rows = report.steps
     .map(
       (s, i) => `<li id="step-${i + 1}" class="${s.ok ? 'ok' : 'bad'}"><strong>${s.ok ? 'Passed' : 'Failed'}</strong> <code>${esc(summarize(s))}</code> <small>${seconds(s.ms)}</small>
-${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${s.screenshot ? `<a href="${esc(s.screenshot)}"><img src="${esc(s.screenshot)}" alt="Screen at step ${i + 1}${s.name ? `, ${esc(s.name)}` : ''}"></a>` : ''}</li>`,
+${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${(s.notes ?? []).map((n) => `<p>Note: ${esc(n)}</p>`).join('')}${s.screenshot ? `<a href="${esc(s.screenshot)}"><img src="${esc(s.screenshot)}" alt="Screen at step ${i + 1}${s.name ? `, ${esc(s.name)}` : ''}"></a>` : ''}</li>`,
     )
     .join('\n');
   const skipped = (report.planned ?? report.steps.length) - report.steps.length;

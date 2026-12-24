@@ -80,12 +80,16 @@ steps:
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
 | `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
+| `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }` (swipes until it shows or the end) |
 | `back`, `home` | `back` |
 | `wait` | `wait: 500` (milliseconds) |
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
+| `dialog` | `dialog: accept` (browsers only: how to answer `alert`, `confirm` and `prompt` from here on; default `dismiss`) |
 | `screenshot`, `tree` | `screenshot: home` |
 
 Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds.
+
+In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page, and an `open` that the server answered with an error.
 
 A tap picks the whole label before part of one, then what nothing covers, then the smallest. If the screen shows the same label twice, add `exact: true`: the tap then needs one clear match with the same capital letters, and otherwise fails with the position of each match.
 
@@ -137,6 +141,7 @@ jobs:
 | Message | What to do |
 |---|---|
 | `... not on screen after 15s. Visible: ...` | Compare with the visible texts. Fix the text, or raise the step's `timeout` if the app is slow |
+| `... not found after 4 swipes, at the end` | Fix the text, or set `direction: down` to look above |
 | `... matches 2 elements` | Add an `id`, or tap by `x` and `y` |
 | `... is covered by ...` | Close what covers it, or wait for it with `waitFor` first |
 | `... is not a free standard GitHub machine` | Pick one of the listed machines |

@@ -15,10 +15,10 @@ import { VERSION } from './version.js';
 
 const STEPS_HELP = `Steps, in order. Each is an action name or an object with one action:
 {"open":"https://example.com"}, {"launch":"com.example.app"}, {"install":"build/app.apk"}, {"tap":"Log in"}, {"tap":{"id":"login"}},
-{"tap":{"x":100,"y":200}}, {"type":"hello"}, {"key":"enter"}, {"swipe":"up"}, "back", "home", {"wait":500}, {"waitFor":"Welcome"},
+{"tap":{"x":100,"y":200}}, {"type":"hello"}, {"key":"enter"}, {"swipe":"up"}, {"scrollTo":"Terms"}, "back", "home", {"wait":500}, {"waitFor":"Welcome"},
 {"assertVisible":"Welcome"}, {"assertNotVisible":"Error"}, {"screenshot":"name"}, "tree".
 Typed text shows as ••• in results; {"type":{"text":"hello","reveal":true}} shows it. For passwords use {"type":{"secret":"name"}},
-which types the environment variable OPEN_SIMULATOR_SECRET_NAME. Add "exact":true to a tap to refuse unclear matches.
+which types the environment variable OPEN_SIMULATOR_SECRET_NAME. {"dialog":"accept"} before a tap accepts the browser dialogs it opens; otherwise they are dismissed. Add "exact":true to a tap to refuse unclear matches.
 Actions: ${Object.keys(ACTIONS).join(', ')}.`;
 
 const target = z.enum(TARGETS);
@@ -34,7 +34,7 @@ const say = (text) => ({ content: [{ type: 'text', text }] });
 
 /** The report as text, with the final screen as an image. */
 async function reply(report, dir) {
-  const lines = report.steps.map((s) => `${s.ok ? 'ok' : 'FAILED'} ${s.action}${s.error ? `: ${s.error}` : s.output ? `: ${s.output}` : ''}`);
+  const lines = report.steps.map((s) => `${s.ok ? 'ok' : 'FAILED'} ${s.action}${s.error ? `: ${s.error}` : s.output ? `: ${s.output}` : ''}${(s.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`);
   const text = [
     `${report.ok ? 'Passed' : 'Failed'} on ${report.device}`,
     ...lines,

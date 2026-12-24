@@ -14,9 +14,14 @@ const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
 const ONE_PROCESS = ['--disable-site-isolation-trials'];
 
+const MAX_NOTES = 10;
+
 export class BrowserDriver {
   target = 'browser';
+  /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
+  dialogAnswer = 'dismiss';
   #pages = [];
+  #notes = [];
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
     this.profile = playwright.devices[device];
@@ -39,9 +44,29 @@ export class BrowserDriver {
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
       this.#pages.push(page);
+      page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
+      page.on('pageerror', (err) => this.#note(`error in the page: ${err?.message ?? err}`));
       page.on('close', () => (this.#pages = this.#pages.filter((p) => p !== page)));
     });
     await this.context.newPage();
+  }
+
+  #note(text) {
+    const line = text.replace(/\s+/g, ' ').slice(0, 300);
+    if (this.#notes.length < MAX_NOTES && !this.#notes.includes(line)) this.#notes.push(line);
+  }
+
+  /** What the page did since the last call that a screenshot does not show. */
+  takeNotes() {
+    return this.#notes.splice(0);
+  }
+
+  async #answer(dialog) {
+    // Leaving a page is what the flow asked for.
+    if (dialog.type() === 'beforeunload') return dialog.accept();
+    const accept = this.dialogAnswer === 'accept';
+    this.#note(`the page showed the ${dialog.type()} "${dialog.message()}", answered with ${accept ? 'accept' : 'dismiss'}`);
+    return accept ? dialog.accept(dialog.type() === 'prompt' ? dialog.defaultValue() : undefined) : dialog.dismiss();
   }
 
   get page() {
@@ -72,7 +97,14 @@ export class BrowserDriver {
 
   async open(url, { timeout = 30_000 } = {}) {
     const address = existsSync(url) ? pathToFileURL(resolve(url)).href : url;
-    await this.page.goto(address, { waitUntil: 'load', timeout });
+    const { page } = this;
+    const response = await page.goto(address, { waitUntil: 'load', timeout }).catch(async (err) => {
+      // Chromium still opens its error page after this, which would interrupt the next `open`.
+      if (this.engine === 'chromium' && /net::/.test(err.message)) await page.waitForURL(/^chrome-error:/, { timeout: 1_000 }).catch(() => {});
+      // The rest is a colored log for terminals.
+      throw new Error(err.message.split('\nCall log:')[0], { cause: err });
+    });
+    if (response?.status() >= 400) this.#note(`the server answered ${response.status()} ${response.statusText()}`.trim());
   }
 
   /** Send input to the page in front. Input that closes its own popup worked, although the browser reports the page as gone. */
