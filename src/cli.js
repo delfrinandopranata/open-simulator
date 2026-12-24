@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { appendFile, readFile } from 'node:fs/promises';
-import { join } from 'node:path';
+import { basename, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
 import { createDriver } from './drivers/index.js';
@@ -15,10 +15,10 @@ import { COMMAND, VERSION } from './version.js';
 
 const HELP = `open-simulator: free iOS, Android and browser simulators for coding agents
 
-  open-simulator run <flow>       Run a flow on this machine
+  open-simulator run <flow>...    Run one or more flows on this machine
   open-simulator cloud <flow>     Run a flow on a free GitHub machine in your public repository
   open-simulator result <id>      Get the result of a cloud run that you did not wait for
-  open-simulator validate <flow>  Check a flow without starting anything
+  open-simulator validate <flow>  Check one or more flows without starting anything
   open-simulator init             Add the cloud workflow to this repository
   open-simulator mcp              Start the MCP server for an agent
   open-simulator setup [engine]   Install chromium, webkit or firefox
@@ -59,7 +59,20 @@ async function readFlow(arg) {
   if (!arg) throw new UsageError('pass a flow file or inline steps');
   if (existsSync(arg)) return readFile(arg, 'utf8');
   if (/^\s*[-[{]|\n/.test(arg)) return arg;
-  throw new UsageError(`no such flow file: ${arg}`);
+  throw new UsageError(`no such flow file: ${arg}. Put quotes around inline steps`);
+}
+
+/** A report folder of its own for each flow, named after its file. */
+function foldersFor(flows) {
+  const taken = new Set();
+  return flows.map((flow, i) => {
+    const name = existsSync(flow) ? basename(flow, extname(flow)).replace(/[^\w-]+/g, '-') : `flow-${i + 1}`;
+    let folder = name;
+    // Some disks do not tell capital letters apart.
+    for (let n = 2; taken.has(folder.toLowerCase()); n++) folder = `${name}-${n}`;
+    taken.add(folder.toLowerCase());
+    return folder;
+  });
 }
 
 const say = (entry) =>
@@ -119,15 +132,16 @@ async function command(argv) {
     console.log(HELP);
     return EXIT.ok;
   }
-  if (extra.length) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  const several = extra.length > 0;
+  if (several && !['run', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
   const outDir = opt.out ?? 'open-simulator-out';
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
   const print = (result) => opt.json && console.log(JSON.stringify(result));
 
   /** The flow with the options from the command line, checked together. */
-  const request = async () => {
-    const source = await readFlow(arg);
+  const request = async (from = arg) => {
+    const source = await readFlow(from);
     const flow = parseFlow(source);
     const target = opt.target ?? flow.target ?? 'browser';
     const steps = opt.app ? [{ action: 'install', path: opt.app }, ...flow.steps] : flow.steps;
@@ -138,13 +152,36 @@ async function command(argv) {
     return { source, flow: { ...flow, steps }, chosen };
   };
 
-  const finish = (report, where = '') => {
+  /** Every flow is checked before the first one starts, and a mistake names its file. */
+  const requests = async () => {
+    const flows = [arg, ...extra];
+    const folders = foldersFor(flows.map(String));
+    const checked = [];
+    for (const [i, from] of flows.entries()) {
+      try {
+        const each = await request(from);
+        if (name === 'run') checkSecrets(each.flow.steps);
+        checked.push({ ...each, name: folders[i] });
+      } catch (err) {
+        if (several && err instanceof UsageError) throw new UsageError(`${existsSync(from) ? from : folders[i]}: ${err.message}`, { cause: err });
+        throw err;
+      }
+    }
+    return checked;
+  };
+
+  const show = (report, where = '', dir = outDir) => {
     if (!report.ok && report.failedStep !== undefined) log(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
     if (report.startError) log(`The simulator did not start: ${report.startError}`);
     if (timeSpent(report)) log(`Time: ${timeSpent(report)}`);
-    log(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(outDir, 'index.html')}`);
-    print(report);
+    log(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(dir, 'index.html')}`);
     return report.ok ? EXIT.ok : report.state === 'cancelled' ? EXIT.cancelled : EXIT.failed;
+  };
+
+  const finish = (report, where) => {
+    const code = show(report, where);
+    print(report);
+    return code;
   };
 
   const collect = async ({ warnings, ...run }) => {
@@ -167,25 +204,29 @@ async function command(argv) {
 
   switch (name) {
     case 'validate': {
-      const { flow, chosen } = await request();
-      log(`✅ ${flow.steps.length} ${flow.steps.length === 1 ? 'step' : 'steps'} for ${chosen.target}`);
-      print({ ok: true, version: VERSION, target: chosen.target, steps: flow.steps.length });
+      const checked = await requests();
+      const flows = checked.map(({ name: label, flow, chosen }) => ({ ...(several && { flow: label }), target: chosen.target, steps: flow.steps.length }));
+      for (const f of flows) log(`✅ ${several ? `${f.flow}: ` : ''}${f.steps} ${f.steps === 1 ? 'step' : 'steps'} for ${f.target}`);
+      print({ ok: true, version: VERSION, ...(several ? { flows } : flows[0]) });
       return EXIT.ok;
     }
     case 'run': {
-      const { flow, chosen } = await request();
-      checkSecrets(flow.steps);
-      return cancellable(async (signal) => {
+      const checked = await requests();
+      // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
+      const runOne = async ({ flow, chosen, name: label }, signal) => {
+        const dir = several ? join(outDir, label) : outDir;
         const options = { ...chosen, serial: opt.serial, allowPhysical: opt['allow-physical'] };
         const summarize = async () => {
-          if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, await readFile(join(outDir, 'report.md')));
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            await appendFile(process.env.GITHUB_STEP_SUMMARY, `${several ? `**${label}**\n\n` : ''}${await readFile(join(dir, 'report.md'), 'utf8')}`);
+          }
         };
         let driver;
         try {
           driver = await createDriver(chosen.target, options, { signal });
         } catch (err) {
           if (!signal.aborted) {
-            await reportFailedStart(err, { ...chosen, flow, outDir });
+            await reportFailedStart(err, { ...chosen, flow, outDir: dir });
             await summarize();
           }
           throw err;
@@ -193,12 +234,30 @@ async function command(argv) {
         let report;
         try {
           log(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir, signal, onStep: (entry) => log(say(entry)) });
+          report = await runFlow(driver, flow, { outDir: dir, signal, onStep: (entry) => log(say(entry)) });
           await summarize();
         } finally {
           await driver.stop();
         }
-        return finish(report);
+        return { report, code: show(report, several ? ` ${label}` : '', dir) };
+      };
+      return cancellable(async (signal) => {
+        const done = [];
+        for (const each of checked) {
+          if (several) log(`\n▶ ${each.name}`);
+          done.push({ name: each.name, ...(await runOne(each, signal)) });
+          if (signal.aborted) break;
+        }
+        if (!several) {
+          print(done[0].report);
+          return done[0].code;
+        }
+        const passed = done.filter((d) => d.report.ok).length;
+        const failed = done.filter((d) => !d.report.ok).map((d) => d.name);
+        log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} flows passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}`);
+        print({ ok: passed === checked.length, version: VERSION, planned: checked.length, flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
+        if (signal.aborted) return EXIT.cancelled;
+        return failed.length ? EXIT.failed : EXIT.ok;
       });
     }
     case 'cloud': {
@@ -239,7 +298,7 @@ async function command(argv) {
       return EXIT.ok;
     }
     case 'setup':
-      await setupBrowser(arg ?? new BrowserDriver(opt).engine);
+      await cancellable((signal) => setupBrowser(arg ?? new BrowserDriver(opt).engine, { signal, onStatus: log }));
       return EXIT.ok;
     case 'doctor': {
       const result = await doctor();

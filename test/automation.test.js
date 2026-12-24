@@ -226,6 +226,8 @@ test('two releases that overlap never fight over a version, and the later change
 
   const workflow = parse(readFileSync(join(root, '.github/workflows/release.yml'), 'utf8'));
   assert.deepEqual(workflow.concurrency, { group: 'release', 'cancel-in-progress': false }, 'and they normally wait for each other');
+  const [own] = workflow.jobs.smoke.steps;
+  assert.equal(own.with.ref, 'v${{ needs.plan.outputs.version }}', 'a release is tested as its own version expects, not as a newer main does');
 });
 
 test('a release that does not install keeps the alias, and can be undone with a new patch', async (t) => {
