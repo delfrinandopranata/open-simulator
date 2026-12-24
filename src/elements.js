@@ -1,7 +1,8 @@
 /**
  * Every driver reports the screen as a flat list of
  * `{text, id, role, x, y, width, height}` in the units its own taps use.
- * A driver that can tell also sets `coveredBy` on an element that something else hides.
+ * A driver that can tell also sets `coveredBy` on an element that something else hides, `disabled` on one that
+ * ignores taps, and `states`, a list of words such as "checked".
  */
 const area = (e) => e.width * e.height;
 const label = (e) => e.text.trim().toLowerCase();
@@ -41,10 +42,10 @@ const short = (text) => (text.length > 200 ? `${text.slice(0, 200)}…` : text);
 
 export function formatElements(elements) {
   return elements
-    .filter((e) => (e.text || e.id) && e.width > 0 && e.height > 0)
+    .filter((e) => (e.text || e.id || e.states) && e.width > 0 && e.height > 0)
     .map((e) => {
       const { x, y } = center(e);
-      return `${e.role || 'element'} ${JSON.stringify(short(e.text))}${e.id ? ` id=${e.id}` : ''} @${x},${y}`;
+      return `${e.role || 'element'} ${JSON.stringify(short(e.text))}${e.id ? ` id=${e.id}` : ''}${e.states ? ` (${e.states.join(', ')})` : ''} @${x},${y}`;
     })
     .join('\n');
 }

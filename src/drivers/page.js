@@ -65,6 +65,24 @@ function readElements(view) {
     if (el.control === hit || hit.control === el || (label && (inside(hit, label) || label.control === hit))) return undefined;
     return name(hit);
   };
+  /** Browsers ignore a tap on these, and on what is inside them. */
+  const isDisabled = (el) => {
+    const label = el.closest('label');
+    return Boolean(el.closest('button:disabled,input:disabled,select:disabled,textarea:disabled') || label?.control?.matches(':disabled'));
+  };
+  const isBox = (el) => el.matches('input[type=checkbox],input[type=radio]');
+  /** What a person sees from the look of a control rather than from its text. */
+  const statesOf = (el) => {
+    const aria = (name) => el.getAttribute(`aria-${name}`);
+    const checked = isBox(el) ? (el.indeterminate ? 'mixed' : String(el.checked)) : aria('checked');
+    return [
+      { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
+      { true: 'pressed', false: 'not pressed', mixed: 'partly pressed' }[aria('pressed')],
+      aria('selected') === 'true' && 'selected',
+      { true: 'expanded', false: 'collapsed' }[aria('expanded')],
+      (el.matches(':disabled') || aria('disabled') === 'true') && 'disabled',
+    ].filter(Boolean);
+  };
   const out = [];
   const visit = (root) => {
     for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
@@ -79,7 +97,8 @@ function readElements(view) {
     if (right <= x || bottom <= y || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
     // Containers that only carry an id must not repeat all of their children's text.
     const visibleText = ownText || el.matches(interactive) ? el.innerText : '';
-    const value = el.type === 'password' ? '' : el.value;
+    // The value of a box, mostly "on", is for the server and not on screen.
+    const value = el.type === 'password' || isBox(el) ? '' : el.value;
     const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || el.alt || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...el.getClientRects()];
@@ -92,6 +111,7 @@ function readElements(view) {
     const coveredBy = cover(el, (x + right) / 2, (y + bottom) / 2);
     const width = right - x;
     const height = bottom - y;
+    const states = statesOf(el);
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: el.id || el.dataset?.testid || '',
@@ -100,6 +120,8 @@ function readElements(view) {
       y,
       width,
       height,
+      ...(states.length && { states }),
+      ...(isDisabled(el) && { disabled: true }),
       ...(coveredBy && { coveredBy }),
     });
   };

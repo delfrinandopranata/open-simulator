@@ -36,12 +36,14 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
   for (;;) {
     const elements = await driver.elements();
     const matches = distinctMatches(matchElements(elements, selector));
-    const [found] = matches;
+    // Of several, one that reacts. A disabled button often wakes up a moment later.
+    const found = (toTap && matches.find((e) => !e.disabled)) || matches[0];
     const waited = Date.now() - started;
     const late = waited >= timeout;
     const ambiguous = selector.exact && matches.length > 1;
     const covered = toTap && found?.coveredBy;
-    if (found && !ambiguous) {
+    const disabled = toTap && found?.disabled;
+    if (found && !ambiguous && !disabled) {
       if (!covered) return { found, matches };
       if (!selector.exact && waited >= Math.min(timeout, COVERED_TIMEOUT)) return { found, matches };
     }
@@ -50,6 +52,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
       if (ambiguous) {
         throw new Error(`${describe(selector)} matches ${matches.length} elements ${limit}: ${matches.slice(0, 5).map(at).join('; ')}. Add an id, or tap by x and y`);
       }
+      if (disabled) throw new Error(`${describe(selector)} is disabled ${limit}`);
       if (covered) throw new Error(`${describe(selector)} is covered by ${found.coveredBy} ${limit}`);
       throw new Error(`${describe(selector)} not on screen ${limit}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
