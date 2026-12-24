@@ -168,3 +168,14 @@ test('scrolling stops at its time limit and when it is cancelled', async () => {
   const cancelled = await runFlow(endless(), parseFlow([{ scrollTo: 'Missing' }]), { outDir: await newDir(), signal: controller.signal });
   assert.equal(cancelled.state, 'cancelled');
 });
+
+test('a tap outside the screen fails instead of doing nothing', async () => {
+  const driver = fakeDriver({ screenSize: async () => ({ width: 402, height: 681 }) });
+  const inside = await runFlow(driver, parseFlow([{ tap: { x: 401, y: 680 } }]), { outDir: await newDir() });
+  assert.equal(inside.ok, true);
+  for (const point of [{ x: 402, y: 10 }, { x: 10, y: 1275 }]) {
+    const report = await runFlow(driver, parseFlow([{ tap: point }]), { outDir: await newDir() });
+    assert.match(report.steps[0].error, /outside the screen, which is 402x681/);
+  }
+  assert.deepEqual(driver.calls, [['tap', 401, 680]]);
+});

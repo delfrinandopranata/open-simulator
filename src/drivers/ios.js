@@ -140,12 +140,12 @@ export class IosDriver {
   }
 
   async swipe(direction) {
-    await this.#drag(...swipePoints(await this.#screen(), direction));
+    await this.#drag(...swipePoints(await this.screenSize(), direction));
   }
 
   async back() {
     // iOS has no back button; a drag from the left edge does the same.
-    const { width, height } = await this.#screen();
+    const { width, height } = await this.screenSize();
     const y = Math.round(height / 2);
     await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y });
   }
@@ -154,10 +154,10 @@ export class IosDriver {
     await this.axe(['button', 'home']);
   }
 
-  async #screen() {
+  async screenSize() {
     const [root] = await this.elements();
     if (!root?.width) throw new Error('could not read the iOS screen size');
-    return root;
+    return { width: root.width, height: root.height };
   }
 
   async #drag(from, to) {
