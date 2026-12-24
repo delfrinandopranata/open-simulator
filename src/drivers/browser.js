@@ -69,9 +69,18 @@ export class BrowserDriver {
     await this.page.goto(address, { waitUntil: 'load', timeout });
   }
 
+  /** Send input to the page in front. Input that closes its own popup worked, although the browser reports the page as gone. */
+  async #input(send) {
+    const page = this.page;
+    try {
+      await send(page);
+    } catch (err) {
+      if (!page.isClosed() || !this.#pages.some((p) => p !== page)) throw err;
+    }
+  }
+
   async tap(x, y) {
-    if (this.profile.hasTouch) await this.page.touchscreen.tap(x, y);
-    else await this.page.mouse.click(x, y);
+    await this.#input((page) => (this.profile.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)));
   }
 
   async type(text) {
@@ -80,7 +89,7 @@ export class BrowserDriver {
 
   async key(key) {
     const name = key[0].toUpperCase() + key.slice(1);
-    await this.page.keyboard.press(name === 'Delete' ? 'Backspace' : name);
+    await this.#input((page) => page.keyboard.press(name === 'Delete' ? 'Backspace' : name));
   }
 
   async swipe(direction) {

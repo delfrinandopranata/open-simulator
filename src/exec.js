@@ -5,10 +5,10 @@ import { CancelledError, UnavailableError } from './errors.js';
  * Run a program without a shell. Rejects on a non-zero exit unless `check` is false.
  * With `sensitive`, the error leaves out the arguments and the output, which may hold what the user typed.
  */
-export function exec(cmd, args, { input, timeout = 60_000, check = true, binary = false, env, sensitive = false, signal } = {}) {
+export function exec(cmd, args, { input, timeout = 60_000, check = true, binary = false, cwd, env, sensitive = false, signal } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new CancelledError('cancelled'));
-    const child = spawn(cmd, args, { env: env ? { ...process.env, ...env } : process.env });
+    const child = spawn(cmd, args, { cwd, env: env ? { ...process.env, ...env } : process.env });
     const out = [];
     const err = [];
     let timedOut = false;
