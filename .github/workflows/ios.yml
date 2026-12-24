@@ -30,6 +30,7 @@ jobs:
           artifact: open-simulator-ios
           retention-days: 7
       - name: Build, install and crash an app of our own
+        if: ${{ !cancelled() }} # it says something of its own, also when the Settings flow failed
         run: |
           sh test/ios/build.sh "$RUNNER_TEMP/Demo.app"
           # The last step crashes the app, so the run has to fail there, and with that reason.
