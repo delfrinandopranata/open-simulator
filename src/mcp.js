@@ -40,6 +40,13 @@ const wait = z
 const newDir = () => mkdtemp(join(tmpdir(), 'open-simulator-'));
 const say = (text) => ({ content: [{ type: 'text', text }] });
 
+/** Which numbers a tap takes, because the picture can have more pixels. */
+function screenLine({ screen, finalScreenshot }) {
+  if (!screen || !finalScreenshot) return undefined;
+  const { width, height, scale = 1 } = screen;
+  return `\nScreen: ${width}x${height}. Taps by x and y use these units${scale === 1 ? ', and so does the screenshot' : `. The screenshot has ${scale} pixels per unit, so divide a position in it by ${scale}`}.`;
+}
+
 /** The report as text, with the final screen as an image. */
 async function reply(report, dir) {
   const lines = report.steps.map((s) => `${s.ok ? 'ok' : 'FAILED'} ${s.action}${s.error ? `: ${s.error}` : s.output ? `: ${s.output}` : s.screenshot ? `: ${s.screenshot}` : ''}${(s.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`);
@@ -47,6 +54,7 @@ async function reply(report, dir) {
     `${report.ok ? 'Passed' : 'Failed'} on ${report.device}`,
     ...lines,
     `\nOn screen now:\n${report.finalElements ?? report.captureError}`,
+    screenLine(report),
     report.finalElements !== undefined && report.captureError && `\nNot captured: ${report.captureError}`,
     `\nReport and screenshots: ${dir}`,
     report.url && `Run: ${report.url}`,
@@ -183,7 +191,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         checkRequest({ target: driver.target, steps: flow.steps });
         const outDir = await newDir();
         const onStep = (entry, i) => progress(`step ${i + 1} of ${flow.steps.length}: ${entry.action} ${entry.ok ? 'ok' : 'failed'}`);
-        return reply(await runFlow(driver, flow, { outDir, signal, onStep }), outDir);
+        return reply(await runFlow(driver, flow, { outDir, signal, onStep, tapScale: true }), outDir);
       });
     },
   );

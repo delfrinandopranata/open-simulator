@@ -45,6 +45,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
       const flow = parseFlow([...steps(), { screenshot: '../../evil' }, { swipe: 'up' }, { assertNotVisible: 'Greet' }]);
       const report = await runFlow(driver, flow, { outDir });
       assert.deepEqual(report.steps.filter((s) => !s.ok), []);
+      const { width, scale } = report.screen;
+      assert.equal((await readFile(join(outDir, 'final.png'))).readUInt32BE(16), Math.round(width * scale), 'the report keeps the sharp picture');
       const shot = await readFile(join(outDir, report.steps.find((s) => s.screenshot).screenshot));
       assert.equal(shot.subarray(1, 4).toString(), 'PNG');
       assert.ok(existsSync(join(outDir, 'index.html')));

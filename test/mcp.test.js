@@ -126,3 +126,16 @@ test('a cloud run survives a call that timed out', async (t) => {
     await client.close();
   }
 });
+
+test('on a phone, a position in the screenshot is the position to tap', async () => {
+  const { client, call } = await connect();
+  try {
+    await call('simulator_start', { target: 'browser', device: 'iPhone 17', engine: 'chromium' });
+    const result = await call('simulator_do', { steps: [{ open: page('<meta name=viewport content="width=device-width"><h1>Hi</h1>') }] });
+    const [, width, height] = text(result).match(/Screen: (\d+)x(\d+)\. .*so does the screenshot/).map(Number);
+    const png = Buffer.from(result.content[1].data, 'base64');
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [width, height]);
+  } finally {
+    await client.close();
+  }
+});
