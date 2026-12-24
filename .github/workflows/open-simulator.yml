@@ -33,11 +33,14 @@ jobs:
         env:
           INPUTS: ${{ toJSON(inputs) }}
         run: |
+          # Deleting the file also counts as a change to it, and asks for nothing.
+          if [ "$GITHUB_EVENT_NAME" = push ] && [ ! -f .open-simulator/run.json ]; then exit 0; fi
           if [ "$GITHUB_EVENT_NAME" = push ]; then cp .open-simulator/run.json request; else printf '%s' "$INPUTS" > request; fi
           echo "request=$(jq -c . request)" >> "$GITHUB_OUTPUT"
 
   run:
     needs: plan
+    if: needs.plan.outputs.request
     runs-on: ${{ fromJSON(needs.plan.outputs.request).target == 'ios' && 'macos-latest' || 'ubuntu-latest' }}
     timeout-minutes: 40
     steps:
@@ -55,7 +58,7 @@ jobs:
   # A separate job, so that the job running your app never gets write access.
   deliver:
     needs: [plan, run]
-    if: always() && needs.plan.result == 'success' && fromJSON(needs.plan.outputs.request).request_id
+    if: always() && needs.plan.outputs.request && fromJSON(needs.plan.outputs.request).request_id
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions:
