@@ -6,7 +6,7 @@ import { sleep } from '../exec.js';
 import { ENGINES } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
-import { readFrame, scrollAt } from './page.js';
+import { isEditing, readFrame, scrollAt, selectAt } from './page.js';
 
 const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
 
@@ -180,6 +180,17 @@ export class BrowserDriver {
 
   async type(text) {
     await this.page.keyboard.type(text);
+  }
+
+  async clear() {
+    const editable = await this.page.evaluate(isEditing);
+    if (!editable) throw new Error('no text field is selected. Tap one first');
+    await this.page.keyboard.press('ControlOrMeta+A');
+    await this.page.keyboard.press('Backspace');
+  }
+
+  async select(x, y, option) {
+    await selectAt(this.page.mainFrame(), { x, y }, option);
   }
 
   async key(key) {
