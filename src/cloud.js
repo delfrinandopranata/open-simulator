@@ -1,14 +1,31 @@
 import { randomBytes } from 'node:crypto';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { unzipSync } from 'fflate';
 import { TARGETS } from './drivers/index.js';
-import { sleep } from './exec.js';
+import { exec, sleep } from './exec.js';
 import { parseFlow } from './flow.js';
 import { currentRepo, github } from './github.js';
 
 export const WORKFLOW = 'open-simulator.yml';
+const REQUEST_FILE = '.open-simulator/run.json';
 const RUN_TIMEOUT = 45 * 60_000;
+
+const git = async (...args) => (await exec('git', args, { timeout: 120_000 })).stdout.trim();
+
+/** Start a run by committing the request to the current branch and pushing it. Returns the commit. */
+async function pushRequest(inputs, defaultBranch) {
+  const branch = await git('branch', '--show-current');
+  if (!branch || branch === defaultBranch) throw new Error('--push needs a branch of your own; switch to one first');
+  const file = join(await git('rev-parse', '--show-toplevel'), REQUEST_FILE);
+  await mkdir(dirname(file), { recursive: true });
+  await writeFile(file, `${JSON.stringify(inputs, null, 2)}\n`);
+  await git('add', '--force', '--', file);
+  // Naming the file leaves anything else that is staged out of this commit.
+  await git('commit', '-m', `open-simulator ${inputs.target} ${inputs.request_id}`, '--', file);
+  await git('push', 'origin', `HEAD:refs/heads/${branch}`);
+  return git('rev-parse', 'HEAD');
+}
 
 /** The report as a git blob, which needs no host but api.github.com. Null when the workflow has no deliver job. */
 async function deliveredReport(repo, run) {
@@ -33,8 +50,9 @@ async function artifactReport(repo, run) {
  * Run a flow on a free GitHub machine in your own public repository, wait for
  * it, and save the report and screenshots to `outDir`.
  */
-export async function runInCloud({ target, flow, device, engine, app, repo, ref, outDir, allowPaid, onStatus = () => {} }) {
+export async function runInCloud({ target, flow, device, engine, app, repo, ref, outDir, allowPaid, push, onStatus = () => {} }) {
   if (!TARGETS.includes(target)) throw new Error(`unknown target "${target}". Use ${TARGETS.join(', ')}`);
+  if (push && (repo || ref)) throw new Error('--push runs on the branch you are on, so it takes no repo or ref');
   parseFlow(flow); // Report mistakes now, not after a machine has started.
   repo ??= await currentRepo();
   const info = await github('GET', `repos/${repo}`);
@@ -47,10 +65,15 @@ export async function runInCloud({ target, flow, device, engine, app, repo, ref,
   const inputs = { target, flow, request_id: requestId };
   for (const [name, value] of Object.entries({ device, engine, app })) if (value) inputs[name] = value;
   if (allowPaid) inputs.allow_paid = 'true';
+  let commit;
   try {
-    await github('POST', `repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`, { body: { ref, inputs } });
+    if (push) commit = await pushRequest(inputs, info.default_branch);
+    else await github('POST', `repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`, { body: { ref, inputs } });
   } catch (err) {
-    if (!/404/.test(err.message)) throw err;
+    if (/not accessible by integration/i.test(err.message)) {
+      throw new Error('this GitHub sign-in may not start workflows. Run it with --push (push: true over MCP) from a branch you can push to');
+    }
+    if (push || !/404/.test(err.message)) throw err;
     throw new Error(`${repo} has no ${WORKFLOW} on ${info.default_branch}. Run "open-simulator init", commit and push it first`);
   }
   onStatus('requested a machine');
@@ -65,8 +88,9 @@ export async function runInCloud({ target, flow, device, engine, app, repo, ref,
     else {
       const { workflow_runs: runs } = await github(
         'GET',
-        `repos/${repo}/actions/workflows/${WORKFLOW}/runs?event=workflow_dispatch&per_page=30`,
+        `repos/${repo}/actions/runs?${commit ? `event=push&head_sha=${commit}` : 'event=workflow_dispatch'}&per_page=30`,
       );
+      // Both ways of starting put the request id in the run's title.
       run = runs.find((r) => r.display_title.includes(requestId));
     }
     if (run && run.status !== status) {

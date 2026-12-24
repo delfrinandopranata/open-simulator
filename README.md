@@ -55,6 +55,8 @@ npx -y github:delfrinandopranata/open-simulator cloud flow.yaml --target ios
 
 The command needs the `gh` CLI signed in, or a `GITHUB_TOKEN` that can start workflows. It waits for the run and saves the report to `open-simulator-out`. You can also start it by hand from the repository's Actions tab.
 
+Some cloud agents may push code but not start workflows. Add `--push` there: it commits `.open-simulator/run.json` to the branch you are on and pushes it, which starts the run. Over MCP, pass `push: true`.
+
 ## Write a flow
 
 ```yaml

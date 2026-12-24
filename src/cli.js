@@ -28,6 +28,7 @@ const HELP = `open-simulator: free iOS, Android and browser simulators for codin
   --out <dir>                   Report folder, default open-simulator-out
   --repo <owner/name>           cloud: default is this repository
   --ref <branch>                cloud: default is the default branch
+  --push                        cloud: start by pushing a commit to your branch, if you may not start workflows
   --allow-paid                  cloud: allow a private repository, which GitHub charges for`;
 
 const options = Object.fromEntries(
@@ -48,7 +49,7 @@ export async function main(argv) {
   const { values, positionals } = parseArgs({
     args: argv,
     allowPositionals: true,
-    options: { ...options, 'allow-paid': { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
+    options: { ...options, 'allow-paid': { type: 'boolean' }, push: { type: 'boolean' }, help: { type: 'boolean', short: 'h' } },
   });
   // Workflow inputs that were left empty arrive as empty strings.
   const opt = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));

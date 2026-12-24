@@ -90,6 +90,10 @@ export function createServer() {
         engine,
         app: z.string().optional().describe('Path in the repository of an .apk, .app or zipped .app to install first'),
         repo: z.string().optional().describe('owner/name; default is the current repository'),
+        push: z
+          .boolean()
+          .optional()
+          .describe('Start by pushing a commit to the current branch, for sign-ins that may not start workflows'),
         ref: z.string().optional().describe('Branch to test; default is the default branch'),
       },
     },
