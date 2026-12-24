@@ -1,5 +1,5 @@
 import { randomBytes } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { dirname, join } from 'node:path';
 import { CancelledError, CloudError, UsageError } from './errors.js';
 import { openReport, readReport } from './evidence.js';
@@ -19,22 +19,48 @@ const APPEAR_TIMEOUT = 5 * 60_000;
 // GitHub refuses larger workflow inputs.
 const MAX_FLOW = 60_000;
 
+const REQUEST_ID = /^([\da-f]{8})[\da-f]{8}-(\d{1,4})$/;
+/** The id says when the run was asked for and how many steps it has, so any later session can collect and check it. */
+const newRequestId = (steps) => `${Math.floor(Date.now() / 1000).toString(16).padStart(8, '0')}${randomBytes(4).toString('hex')}-${steps}`;
+
 const git = async (...args) => (await exec('git', args, { timeout: 120_000 })).stdout.trim();
 
 /** Start a run by committing the request to the current branch and pushing it. Returns the commit. */
 async function pushRequest(inputs, defaultBranch) {
   const branch = await git('branch', '--show-current');
   if (!branch || branch === defaultBranch) throw new UsageError('--push needs a branch of your own; switch to one first');
+  const before = await git('rev-parse', 'HEAD');
+  // GitHub reads the workflow from the pushed branch. Without it, the push would start nothing.
+  await git('cat-file', '-e', `HEAD:.github/workflows/${WORKFLOW}`).catch(() => {
+    throw new CloudError(`${branch} has no ${WORKFLOW}, so a push would start nothing. Run "${COMMAND} init" and commit the file, or merge the branch that has it`);
+  });
   const file = join(await git('rev-parse', '--show-toplevel'), REQUEST_FILE);
   await mkdir(dirname(file), { recursive: true });
-  await writeFile(file, `${JSON.stringify(inputs, null, 2)}\n`);
-  await git('add', '--force', '--', file);
   // Naming the file leaves anything else that is staged out of this commit.
   // The workflow reads the mark before it picks a machine, so an ordinary push never costs money.
   const mark = inputs.allow_paid === 'true' ? ' [allow-paid]' : '';
-  await git('commit', '-m', `open-simulator ${inputs.target} ${inputs.request_id}${mark}`, '--', file);
-  await git('push', 'origin', `HEAD:refs/heads/${branch}`);
-  return git('rev-parse', 'HEAD');
+  let commit;
+  try {
+    await writeFile(file, `${JSON.stringify(inputs, null, 2)}\n`);
+    await git('add', '--force', '--', file);
+    await git('commit', '-m', `open-simulator ${inputs.target} ${inputs.request_id}${mark}`, '--', file);
+    commit = await git('rev-parse', 'HEAD');
+    await git('push', 'origin', `HEAD:refs/heads/${branch}`);
+    return commit;
+  } catch (err) {
+    // After a timeout nobody knows whether the push arrived. Any other failure started nothing, so leave nothing behind.
+    if (!/timed out after/.test(err.message)) await undoRequest(file, before, commit).catch(() => {});
+    throw err;
+  }
+}
+
+/** Take back a request commit that was never pushed, and nothing else. */
+async function undoRequest(file, before, commit) {
+  if (commit && (await git('rev-parse', 'HEAD')) === commit) await git('reset', '--soft', before);
+  const existed = await git('cat-file', '-e', `${before}:${REQUEST_FILE}`).then(() => true, () => false);
+  if (existed) return git('checkout', before, '--', file);
+  await git('rm', '--cached', '--force', '--quiet', '--ignore-unmatch', '--', file);
+  return rm(file, { force: true });
 }
 
 /** Every item of a paged list, up to `pages` pages of 100. */
@@ -85,8 +111,25 @@ async function fetchReport(repo, run, jobs, expected, signal) {
     }
   }
   if (problems.length) throw new CloudError(`${problems.join('; ')}. See ${run.html_url}`);
-  const why = run.conclusion === 'cancelled' ? 'the run was cancelled' : 'no machine was free or a step before it failed';
-  throw new CloudError(`the flow never ran, because ${why}. See ${run.html_url}`);
+  throw new CloudError(`the flow never ran, because ${await whyNoReport(repo, run, jobs, signal)}. See ${run.html_url}`);
+}
+
+const FAILED = ['failure', 'timed_out', 'startup_failure'];
+
+/** The step that stopped the run, with what it said, so that nobody has to read the log on GitHub. */
+async function whyNoReport(repo, run, jobs, signal) {
+  // `deliver` has nothing to hand over when `run` made no report, so its failure explains nothing.
+  const job = jobs.find((j) => j.name !== 'deliver' && FAILED.includes(j.conclusion));
+  if (!job) return run.conclusion === 'cancelled' ? 'the run was cancelled' : 'no machine was free or a step before it failed';
+  const step = job.steps?.find((s) => FAILED.includes(s.conclusion));
+  const notes = await list(`repos/${repo}/check-runs/${job.id}/annotations`, null, { signal }).catch((err) => {
+    if (err instanceof CancelledError) throw err;
+    return [];
+  });
+  const said = notes
+    .filter((n) => n.annotation_level === 'failure' && !/^Process completed with exit code/.test(n.message ?? ''))
+    .map((n) => String(n.message).trim().slice(0, 500));
+  return `${step ? `the step "${step.name}"` : `the job "${job.name}"`} failed${said.length ? `: ${said.slice(0, 3).join('; ')}` : ''}`;
 }
 
 /** Check everything that can be checked without GitHub. Returns the parsed flow. */
@@ -105,28 +148,40 @@ export function checkCloudRequest({ target, flow, device, engine, app, runner, r
   return parsed;
 }
 
+/** What the user may think is being tested, but is not. */
+async function checkoutWarnings({ push, ref, branchKnown }) {
+  const warnings = [];
+  const quiet = (...args) => git(...args).catch(() => '');
+  const branch = await quiet('branch', '--show-current');
+  if (!push && !branchKnown && branch && branch !== ref) warnings.push(`this run tests ${ref}, not your branch ${branch}. To test the branch, push it and pass it as ref`);
+  if (await quiet('status', '--porcelain', '--untracked-files=no')) warnings.push('your uncommitted changes are not part of this run');
+  return warnings;
+}
+
 /**
- * Run a flow on a free GitHub machine in your own public repository, wait for
- * it, and save the report and screenshots to `outDir`.
+ * Ask GitHub for a run, and return at once with the id that collects it.
+ * The id works in any later session, on any machine that can read the repository.
  */
-export async function runInCloud({ target, flow, device, engine, app, runner, repo, ref, outDir, allowPaid, push, signal, onStatus = () => {} }) {
+export async function startCloudRun({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push, signal, onStatus = () => {} }) {
   // Report mistakes now, not after a machine has started.
   const parsed = checkCloudRequest({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push });
+  const here = !repo;
   repo ??= await currentRepo();
   const info = await github('GET', `repos/${repo}`, { signal });
   if (info.private !== false && !allowPaid) {
     throw new CloudError(`${repo} is private, so GitHub would charge for this run. Make it public, or pass --allow-paid`);
   }
+  const branchKnown = Boolean(ref);
   ref ??= info.default_branch;
+  const warnings = here ? await checkoutWarnings({ push, ref, branchKnown }) : [];
 
-  const requestId = randomBytes(6).toString('hex');
-  const inputs = { target, flow, request_id: requestId };
+  const id = newRequestId(parsed.steps.length + (app ? 1 : 0));
+  const inputs = { target, flow, request_id: id };
   for (const [name, value] of Object.entries({ device, engine, app, runner })) if (value) inputs[name] = value;
   if (allowPaid) inputs.allow_paid = 'true';
   if (signal?.aborted) throw new CancelledError('cancelled');
-  let commit;
   try {
-    if (push) commit = await pushRequest(inputs, info.default_branch);
+    if (push) await pushRequest(inputs, info.default_branch);
     else await github('POST', `repos/${repo}/actions/workflows/${WORKFLOW}/dispatches`, { body: { ref, inputs } });
   } catch (err) {
     if (/not accessible by integration/i.test(err.message)) {
@@ -135,45 +190,79 @@ export async function runInCloud({ target, flow, device, engine, app, runner, re
     if (push || !/404/.test(err.message)) throw err;
     throw new CloudError(`${repo} has no ${WORKFLOW} on ${info.default_branch}. Run "${COMMAND} init", commit and push it first`);
   }
-  onStatus('requested a machine');
+  for (const warning of warnings) onStatus(`note: ${warning}`);
+  onStatus(`requested a machine. The run's id is ${id}`);
+  return { id, repo, target, warnings };
+}
 
-  const event = commit ? 'push' : 'workflow_dispatch';
-  const title = new RegExp(`\\b${requestId}\\b`);
+/** Whether the caller gave up waiting, rather than decided against the run. */
+export const stoppedWaiting = (signal) => Boolean(signal?.aborted) && /timed? ?out|SIGTERM|SIGHUP/i.test(String(signal.reason?.message ?? signal.reason));
+
+/** What an unfinished run is doing now. */
+async function describeProgress(repo, run, signal) {
+  if (!run) return 'GitHub has not listed it yet';
+  const jobs = await list(`repos/${repo}/actions/runs/${run.id}/jobs`, 'jobs', { signal }).catch((err) => {
+    if (err instanceof CancelledError) throw err;
+    return [];
+  });
+  const busy = jobs.find((j) => j.status === 'in_progress');
+  const step = busy?.steps?.find((s) => s.status === 'in_progress');
+  if (step) return `now at the step "${step.name}" of the job "${busy.name}"`;
+  return jobs.some((j) => j.name === 'run' && j.status === 'queued') ? 'waiting for a free machine' : run.status.replaceAll('_', ' ');
+}
+
+/**
+ * Wait for a run that was asked for earlier, and save its report to `outDir`.
+ * After `waitMs` it returns `{pending: true, ...}` instead, and can be called again.
+ */
+export async function collectCloudRun({ id, repo, target, outDir, waitMs = RUN_TIMEOUT, cancelRun = false, signal, onStatus = () => {} }) {
+  const [, seconds, steps] = REQUEST_ID.exec(id ?? '') ?? [];
+  if (!seconds) throw new UsageError(`${JSON.stringify(id ?? '')} is not the id of a cloud run`);
+  if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new UsageError('repo must be owner/name');
+  repo ??= await currentRepo();
+  const requested = parseInt(seconds, 16) * 1000;
+  // Room for a clock that is a little off.
+  const since = new Date(requested - 10 * 60_000).toISOString().replace(/\.\d+/, '');
   // Both ways of starting put the request id in the run's title. The rest must fit as well.
   const isOurs = (r) =>
-    title.test(r.display_title ?? '') &&
-    (r.event === undefined || r.event === event) &&
-    (r.path === undefined || r.path.split('@')[0] === `.github/workflows/${WORKFLOW}`) &&
-    (!commit || r.head_sha === undefined || r.head_sha === commit);
+    (r.display_title ?? '').split(/\s+/).includes(id) &&
+    (r.event === undefined || ['push', 'workflow_dispatch'].includes(r.event)) &&
+    (r.path === undefined || r.path.split('@')[0] === `.github/workflows/${WORKFLOW}`);
   const started = Date.now();
   let run;
   let status;
   try {
-    for (let delay = Number(process.env.OPEN_SIMULATOR_POLL_MS ?? 3_000); run?.status !== 'completed'; delay = Math.min(delay + 1_000, 15_000)) {
-      if (Date.now() - started > RUN_TIMEOUT) throw new CloudError(`the cloud run did not finish in time: ${run?.html_url}`);
-      if (!run && Date.now() - started > APPEAR_TIMEOUT) {
-        throw new CloudError(`GitHub did not start the run. See https://github.com/${repo}/actions`);
-      }
-      await sleep(delay, signal);
+    for (let delay = 0; ; delay = Math.min(delay + 1_000, 15_000)) {
+      await sleep(Math.min(delay, Math.max(waitMs - (Date.now() - started), 0)), signal);
       if (run) run = await github('GET', `repos/${repo}/actions/runs/${run.id}`, { signal });
       else {
-        const query = commit ? `event=push&head_sha=${commit}` : 'event=workflow_dispatch';
-        const runs = await list(`repos/${repo}/actions/runs?${query}`, 'workflow_runs', { signal, until: (items) => items.some(isOurs) });
+        const runs = await list(`repos/${repo}/actions/runs?created=${encodeURIComponent(`>=${since}`)}`, 'workflow_runs', { signal, until: (items) => items.some(isOurs) });
         run = runs.find(isOurs);
       }
       if (run && run.status !== status) {
         status = run.status;
         onStatus(`${status.replaceAll('_', ' ')}: ${run.html_url}`);
       }
+      if (run?.status === 'completed') break;
+      if (!run && Date.now() - Math.max(requested, 0) > APPEAR_TIMEOUT) {
+        throw new CloudError(`GitHub has no run with the id ${id} in ${repo}. See https://github.com/${repo}/actions`);
+      }
+      if (Date.now() - started >= waitMs) {
+        return { pending: true, id, repo, url: run?.html_url, progress: await describeProgress(repo, run, signal) };
+      }
+      if (!delay) delay = Number(process.env.OPEN_SIMULATOR_POLL_MS ?? 3_000) - 1_000;
     }
   } catch (err) {
-    // Nobody waits for the result any more, so do not keep a machine busy with it.
-    if (err instanceof CancelledError && run) await github('POST', `repos/${repo}/actions/runs/${run.id}/cancel`).catch(() => {});
+    // The caller does not want the result any more, so do not keep a machine busy with it.
+    if (err instanceof CancelledError && run && cancelRun && !stoppedWaiting(signal)) {
+      await github('POST', `repos/${repo}/actions/runs/${run.id}/cancel`).catch(() => {});
+    }
     throw err;
   }
 
+  target ??= /\bopen-simulator (ios|android|browser) /.exec(run.display_title)?.[1];
   const jobs = await list(`repos/${repo}/actions/runs/${run.id}/jobs`, 'jobs', { signal });
-  const { files, report } = await fetchReport(repo, run, jobs, { target, steps: parsed.steps.length + (app ? 1 : 0), requestId, run }, signal);
+  const { files, report } = await fetchReport(repo, run, jobs, { target, steps: Number(steps), requestId: id, run }, signal);
   // The job fails when the flow fails, so a pass that the job disagrees with is not a pass.
   const job = jobs.find((j) => j.name === 'run');
   const conclusion = job?.conclusion ?? run.conclusion;
@@ -188,7 +277,20 @@ export async function runInCloud({ target, flow, device, engine, app, runner, re
   return {
     ...report,
     url: run.html_url,
-    run: { id: run.id, attempt: run.run_attempt, sha: run.head_sha },
+    run: { id: run.id, attempt: run.run_attempt, sha: run.head_sha, branch: run.head_branch },
     timings: { ...(queueMs >= 0 && { queueMs }), ...report.timings },
   };
+}
+
+/**
+ * Run a flow on a free GitHub machine in your own public repository, wait for
+ * it, and save the report and screenshots to `outDir`. With `waitMs`, it can
+ * return `{pending: true, id, repo}`, for `collectCloudRun` to finish.
+ */
+export async function runInCloud({ outDir, waitMs, ...options }) {
+  const { signal, onStatus } = options;
+  const { id, repo, target, warnings } = await startCloudRun(options);
+  const report = await collectCloudRun({ id, repo, target, outDir, waitMs, cancelRun: true, signal, onStatus });
+  if (report.pending && waitMs === undefined) throw new CloudError(`the cloud run did not finish in time: ${report.url ?? id}`);
+  return warnings.length ? { ...report, warnings } : report;
 }
