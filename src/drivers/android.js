@@ -446,11 +446,11 @@ export class AndroidDriver {
   }
 
   async #start(args) {
-    // `am start` prints its errors and still exits 0.
-    const { stdout, stderr } = await this.shell(`am start -W ${args}`);
+    // `am start` prints its errors. Some Android versions exit 0 then, others 1.
+    const { code, stdout, stderr } = await this.shell(`am start -W ${args}`, { check: false });
     const error = `${stdout}${stderr}`.match(/^Error.*$/m);
     if (error && /unable to resolve Intent/.test(error[0])) throw new Error('no app here opens this link. Check the address and the intent filter of the app');
-    if (error) throw new Error(error[0]);
+    if (error || code !== 0) throw new Error(error?.[0] ?? `am start failed (exit ${code}): ${(stderr || stdout).trim()}`);
     return stdout;
   }
 

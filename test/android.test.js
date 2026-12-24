@@ -47,7 +47,7 @@ if (args[0] === '-s') {
   else if (command.startsWith('pm list')) console.log((state.apps ?? []).map((a) => 'package:' + a).join('\\n'));
   else if (args[2] === 'install') state.apps = [...(state.apps ?? []), 'com.example'];
   else if (command.startsWith('am start')) {
-    if (state.unresolved) console.log('Error: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW }');
+    if (state.unresolved) console.log('Error: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW }'), (process.exitCode = 1);
     else console.log('Status: ok\\nActivity: com.example/.Main');
     if (state.crashOnStart) state.crashes = state.crashOnStart;
   }
