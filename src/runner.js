@@ -34,12 +34,13 @@ const visibleTexts = (elements, privacy) =>
 async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
   const started = Date.now();
   for (;;) {
+    // A slow Mac can take minutes for one look. What it shows is then too old to be the last word.
+    const late = Date.now() - started >= timeout;
     const elements = await driver.elements();
     const matches = distinctMatches(matchElements(elements, selector));
     // Of several, one that reacts. A disabled button often wakes up a moment later.
     const found = (toTap && matches.find((e) => !e.disabled)) || matches[0];
     const waited = Date.now() - started;
-    const late = waited >= timeout;
     const ambiguous = selector.exact && matches.length > 1;
     const covered = toTap && found?.coveredBy;
     const disabled = toTap && found?.disabled;

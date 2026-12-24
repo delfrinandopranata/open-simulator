@@ -10,10 +10,11 @@ import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
 import android.widget.Button;
+import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-/** A small app with what the live test needs: a counter it remembers, links, a permission, a turn and a crash. */
+/** A small app with what the live test needs: a counter it remembers, links, a text field, a permission, a turn and a crash. */
 public class Main extends Activity {
     private LinearLayout list;
     private TextView link;
@@ -35,6 +36,11 @@ public class Main extends Activity {
         text(wide ? "Screen: sideways" : "Screen: upright");
         link = text("");
         camera = text("Camera: " + (allowed() ? "allowed" : "not allowed"));
+        EditText name = new EditText(this);
+        name.setHint("Your name");
+        name.setSingleLine();
+        list.addView(name);
+        list.setFocusableInTouchMode(true); // or the field would open the keyboard at once
         button("Ask for camera", () -> requestPermissions(new String[] {Manifest.permission.CAMERA}, 1));
         button("Crash", () -> {
             throw new IllegalStateException("the cart is empty");
