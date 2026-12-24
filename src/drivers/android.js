@@ -17,7 +17,6 @@ const LAUNCH_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
 const CRASH_LINES = 8;
 const LOG_LINES = 100;
-const MAX_LINE = 300;
 const ANIMATIONS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'];
 // Android asks for permissions in an app of its own, on top of the one that was launched.
 const PERMISSION_APP = /\.(permissioncontroller|packageinstaller)$/;
@@ -84,7 +83,7 @@ export function parseCrashes(log) {
     // The last cause says what went wrong; what is above it says where it came up.
     const cause = lines.findLastIndex((l) => l.startsWith('Caused by:'));
     const shown = cause < CRASH_LINES ? lines.slice(0, Math.max(CRASH_LINES, cause + 5)) : [...lines.slice(0, CRASH_LINES), '...', ...lines.slice(cause, cause + 5)];
-    return { key, app, pid, text: shown.map((l) => l.slice(0, MAX_LINE)).join('\n') };
+    return { key, app, pid, text: shown.join('\n') };
   });
 }
 
@@ -426,7 +425,7 @@ export class AndroidDriver {
     if (!pid) throw new Error(`${app} is not running`);
     const { stdout } = await this.shell(`logcat -d -v tag --pid=${pid} '*:I'`);
     const lines = stdout.split(/\r?\n/).filter((l) => l && !l.startsWith('--------- '));
-    return lines.slice(-LOG_LINES).map((l) => l.slice(0, MAX_LINE)).join('\n');
+    return lines.slice(-LOG_LINES).join('\n');
   }
 
   /** Turn the phone. Returns false when what is on screen does not turn with it. */
