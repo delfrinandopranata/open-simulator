@@ -30,6 +30,7 @@ runs:
         DEVICE: ${{ inputs.device }}
         ENGINE: ${{ inputs.engine }}
         APP: ${{ inputs.app }}
+        OPEN_SIMULATOR_ANNOTATE: '1'
       run: >-
         node "$GITHUB_ACTION_PATH/bin/open-simulator.js" validate --target="$TARGET" --device="$DEVICE" --engine="$ENGINE"
         --app="$APP" -- "$FLOW"
@@ -54,6 +55,7 @@ runs:
         DEVICE: ${{ inputs.device }}
         ENGINE: ${{ inputs.engine }}
         APP: ${{ inputs.app }}
+        OPEN_SIMULATOR_ANNOTATE: '1'
       run: >-
         node "$GITHUB_ACTION_PATH/bin/open-simulator.js" run --target="$TARGET" --device="$DEVICE" --engine="$ENGINE"
         --app="$APP" --out="$RUNNER_TEMP/open-simulator" -- "$FLOW"

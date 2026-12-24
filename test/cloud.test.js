@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
+import { mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { strToU8 } from 'fflate';
-import { runInCloud } from '../src/cloud.js';
+import { collectCloudRun, runInCloud, startCloudRun } from '../src/cloud.js';
 import { exec } from '../src/exec.js';
 import { fakeGitHub, goodReport, PNG, zipOf } from './helpers/fake-github.js';
 
@@ -18,7 +19,7 @@ test('a cloud run finds its own run among others and saves the report inside the
   const report = await runInCloud({ ...home, outDir });
   assert.equal(report.device, 'iPhone 17, iOS 26.5');
   assert.equal(report.url, 'u');
-  assert.deepEqual(report.run, { id: 2, attempt: 1, sha: undefined });
+  assert.deepEqual(report.run, { id: 2, attempt: 1, sha: undefined, branch: undefined });
   assert.deepEqual((await readdir(outDir)).sort(), ['final.png', 'report.json']);
 });
 
@@ -107,19 +108,34 @@ test('push starts a run from a commit that holds only the request', async (t) =>
   await git('commit', '-q', '--allow-empty', '-m', 'first');
   await writeFile(join(work, 'other.txt'), 'staged');
   await git('add', 'other.txt');
+  await mkdir(join(work, '.github/workflows'), { recursive: true });
   const before = process.cwd();
   process.chdir(work);
   try {
     const options = { target: 'ios', flow: '- home', push: true, outDir: join(dir, 'out') };
     await assert.rejects(runInCloud(options), /branch of your own/);
     await git('switch', '-q', '-c', 'feature');
-    await runInCloud(options);
+    const first = await git('rev-parse', 'HEAD');
+    await assert.rejects(runInCloud(options), /feature has no open-simulator.yml/);
+    await writeFile('.github/workflows/open-simulator.yml', 'x');
+    await git('add', '.github');
+    await git('commit', '-q', '-m', 'workflow', '--', '.github');
+    const ready = await git('rev-parse', 'HEAD');
+    await git('config', 'remote.origin.pushurl', join(dir, 'nowhere'));
+    await assert.rejects(runInCloud(options), /push/);
+    assert.equal(await git('rev-parse', 'HEAD'), ready, 'a refused push leaves no commit behind');
+    assert.notEqual(ready, first);
+    assert.equal(existsSync('.open-simulator/run.json'), false);
+    assert.equal(await git('diff', '--cached', '--name-only'), 'other.txt');
+    await git('config', 'remote.origin.pushurl', origin);
+    const { warnings } = await runInCloud(options);
+    assert.deepEqual(warnings, ['your uncommitted changes are not part of this run']);
   } finally {
     process.chdir(before);
   }
   const { stdout } = await exec('git', ['-C', origin, 'show', '--name-only', '--format=%s', 'feature']);
   const [title, ...files] = stdout.trim().split('\n').filter(Boolean);
-  assert.match(title, /^open-simulator ios [\da-f]{12}$/);
+  assert.match(title, /^open-simulator ios [\da-f]{16}-1$/);
   assert.deepEqual(files, ['.open-simulator/run.json']);
   assert.equal(await git('diff', '--cached', '--name-only'), 'other.txt');
 });
@@ -128,4 +144,57 @@ test('a private repository is refused before anything starts', async (t) => {
   const dir = await fakeGitHub(t, { isPrivate: true });
   await assert.rejects(runInCloud({ ...home, outDir: dir }), /private.*charge/);
   assert.ok(!(await readdir(dir)).includes('body'));
+});
+
+test('a run that nobody waited for is collected later by its id alone', async (t) => {
+  const dir = await fakeGitHub(t, { neverDone: true, title: 'open-simulator ios', jobs: [{ id: 3, name: 'run', status: 'in_progress', steps: [{ name: 'Install AXe', status: 'in_progress' }] }] });
+  const { id } = await startCloudRun(home);
+  assert.match(id, /-1$/, 'the id ends with the number of steps');
+  const outDir = await newDir();
+  const early = await collectCloudRun({ id, repo: 'me/app', outDir, waitMs: 0 });
+  assert.equal(early.pending, true);
+  assert.equal(early.progress, 'now at the step "Install AXe" of the job "run"');
+  assert.deepEqual(await readdir(outDir), []);
+  await writeFile(join(dir, 'done'), '');
+  assert.equal((await collectCloudRun({ id, repo: 'me/app', outDir })).ok, true);
+});
+
+test('collecting still checks that the report fits the request', async (t) => {
+  await fakeGitHub(t, { title: 'open-simulator browser' });
+  const { id } = await startCloudRun(home);
+  await assert.rejects(collectCloudRun({ id, repo: 'me/app', outDir: await newDir() }), /for "ios", not browser/);
+  const two = await startCloudRun({ ...home, flow: '[home, home]' });
+  await assert.rejects(collectCloudRun({ ...two, outDir: await newDir() }), /only 1 of 2 steps/);
+});
+
+test('an id that GitHub does not know is an error, not an endless wait', async (t) => {
+  await fakeGitHub(t);
+  await startCloudRun(home);
+  const old = { id: '600000000000abcd-1', repo: 'me/app', outDir: await newDir() };
+  await assert.rejects(collectCloudRun(old), /no run with the id/);
+  await assert.rejects(collectCloudRun({ ...old, id: 'x' }), (e) => e.exitCode === 2);
+});
+
+test('a client that runs out of time does not stop the machine', async (t) => {
+  const dir = await fakeGitHub(t, { neverDone: true });
+  const controller = new AbortController();
+  const onStatus = (s) => s.startsWith('in progress') && controller.abort('McpError: MCP error -32001: Request timed out');
+  await assert.rejects(runInCloud({ ...home, outDir: await newDir(), signal: controller.signal, onStatus }), /cancelled/);
+  assert.ok((await callsOf(dir)).every((c) => !c.includes('/cancel')));
+});
+
+test('a run that never reached the flow names the step that failed and what it said', async (t) => {
+  await fakeGitHub(t, {
+    artifact: null,
+    run: { conclusion: 'failure' },
+    jobs: [
+      { id: 4, name: 'deliver', conclusion: 'failure' },
+      { id: 3, name: 'run', conclusion: 'failure', steps: [{ name: 'Checkout', conclusion: 'success' }, { name: 'Build the app', conclusion: 'failure' }] },
+    ],
+    notes: [
+      { annotation_level: 'failure', message: 'Process completed with exit code 1.' },
+      { annotation_level: 'failure', message: 'gradle is missing' },
+    ],
+  });
+  await assert.rejects(runInCloud({ ...home, outDir: await newDir() }), /the step "Build the app" failed: gradle is missing\. See u/);
 });

@@ -42,7 +42,7 @@ GitHub gives [free standard machines, Macs included, to public repositories](htt
 claude mcp add open-simulator -- npx -y github:delfrinandopranata/open-simulator#v1 mcp
 ```
 
-**Codex**: add this to `~/.codex/config.toml`. Without the two time limits, Codex gives up after 10 seconds of starting and 60 seconds of running, and a cloud run takes minutes.
+**Codex**: add this to `~/.codex/config.toml`. Without the two time limits, Codex gives up after 10 seconds of starting and 60 seconds of running, which a slow simulator can exceed.
 
 ```toml
 [mcp_servers.open-simulator]
@@ -64,7 +64,7 @@ gemini mcp add -s user --timeout 1200000 open-simulator npx -- -y github:delfrin
 code --add-mcp '{"name":"open-simulator","type":"stdio","command":"npx","args":["-y","github:delfrinandopranata/open-simulator#v1","mcp"]}'
 ```
 
-**Cursor and other MCP clients**: add this to the client's MCP file, which is `.cursor/mcp.json` in Cursor. If the client has a time limit for tools, set it to 20 minutes.
+**Cursor and other MCP clients**: add this to the client's MCP file, which is `.cursor/mcp.json` in Cursor.
 
 ```json
 {
@@ -101,7 +101,8 @@ The agent gets four tools:
 | `simulator_start` | Starts a simulator on this machine |
 | `simulator_do` | Runs steps, then returns the elements on screen and a screenshot |
 | `simulator_stop` | Stops it |
-| `simulator_cloud_run` | Runs steps on a fresh GitHub machine and returns the same |
+| `simulator_cloud_run` | Runs steps on a fresh GitHub machine and returns the same, or an id if the run takes longer than 50 seconds |
+| `simulator_cloud_result` | Returns the result of a cloud run by its id |
 
 ## Turn on iOS and Android in the cloud
 
@@ -117,6 +118,21 @@ npx -y github:delfrinandopranata/open-simulator#v1 cloud flow.yaml --target andr
 The command needs the `gh` CLI signed in, or a `GITHUB_TOKEN` that can start workflows. It waits for the run and saves the report to `open-simulator-out`. You can also start it by hand from the repository's Actions tab.
 
 Some cloud agents may push code but not start workflows. Add `--push` there: it commits `.open-simulator/run.json` to the branch you are on and pushes it, which starts the run. Over MCP, pass `push: true`.
+
+### Runs that take longer than your agent can wait
+
+Many agents stop a command or a tool call after a minute or a few, and a cloud run can take 15. The run goes on without them, and its id collects the result, also from another session:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 cloud flow.yaml --target ios --no-wait
+npx -y github:delfrinandopranata/open-simulator#v1 result 676b1f2a9c01d3e4-5
+```
+
+`result` waits for the run. With `--no-wait` it looks once, and exits with `5` if the run has not finished. Ctrl-C during `cloud` cancels the run.
+
+Over MCP, `simulator_cloud_run` answers within 50 seconds and `simulator_cloud_result` gets the rest. If your client allows longer calls, pass `wait: 600` to get the result in one call. You can start several runs at once, such as one for each simulator.
+
+A cloud run tests what is on GitHub, not your uncommitted changes. The result says which branch and commit it tested.
 
 ## Write a flow
 
@@ -152,7 +168,9 @@ steps:
 
 Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds.
 
-In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page or its console, and requests that failed, such as `POST https://example.com/api/save answered 500`. What follows `?` in an address is left out.
+In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page or its console, downloads, a page that asks for a file, and requests that failed, such as `POST https://example.com/api/save answered 500`. What follows `?` in an address is left out.
+
+A tap in a browser waits for a disabled button and fails if it stays disabled. A `tree` shows what is `checked`, `selected`, `expanded` or `disabled`.
 
 A tap picks the whole label before part of one, then what nothing covers, then the smallest. If the screen shows the same label twice, add `exact: true`: the tap then needs one clear match with the same capital letters, and otherwise fails with the position of each match.
 
@@ -190,7 +208,7 @@ If the app crashes, the step fails with the exception and the lines where it hap
 
 ## Exit codes
 
-`0` passed, `1` the flow failed, `2` the request is wrong, `3` this machine cannot run it, `4` GitHub or its report failed, `130` cancelled. Add `--json` to `run`, `cloud`, `validate` or `doctor` for one JSON answer on standard output.
+`0` passed, `1` the flow failed, `2` the request is wrong, `3` this machine cannot run it, `4` GitHub or its report failed, `5` the cloud run has not finished, `130` cancelled. Add `--json` to `run`, `cloud`, `result`, `validate` or `doctor` for one JSON answer on standard output.
 
 ## Use it as a test in GitHub Actions
 
@@ -227,11 +245,14 @@ jobs:
 | `... is outside the screen` | Take `x` and `y` from `tree`. Saved phone screenshots can have 2 or 3 pixels per position |
 | `... crashed:` and an exception | Fix the first line that names your own code. Add a `logs` step before the one that fails to see more |
 | `no app here opens this link` | Check the link and the app's intent filter, or name the app with `open: { url, app }` |
+| `... is disabled` | Do first what the app needs, such as filling in a field, or raise the step's `timeout` |
 | `... is covered by ...` | Close what covers it, or wait for it with `waitFor` first |
 | `... is not a free standard GitHub machine` | Pick one of the listed machines |
 | `chromium is not installed` | Run `npx -y github:delfrinandopranata/open-simulator#v1 setup chromium` |
 | `this machine has no /dev/kvm` | Use the `cloud` command for Android, or `simulator_cloud_run` over MCP |
 | `this GitHub sign-in may not start workflows` | Add `--push` on a branch of your own |
+| `... has no open-simulator.yml, so a push would start nothing` | Run `open-simulator init` and commit the file on that branch |
+| `the flow never ran, because the step "..." failed` | Fix that step in `.github/workflows/open-simulator.yml`. The message has what it said |
 | `the cloud report cannot be trusted` | Start the run again. If it repeats, [open an issue](https://github.com/delfrinandopranata/open-simulator/issues) |
 
 `npx -y github:delfrinandopranata/open-simulator#v1 doctor` shows what your machine can run.
