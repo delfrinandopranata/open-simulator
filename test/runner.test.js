@@ -154,6 +154,7 @@ test('page messages never show typed text, and are left out once a secret was ty
   const takeNotes = () => ['the page showed the alert "Hello synthetic value, reversed terces-citehtnys"'];
   const typed = await runFlow(Object.assign(fakeDriver(), { takeNotes }), parseFlow([{ type: 'synthetic value' }]), { outDir: await newDir() });
   assert.match(typed.steps[0].notes[0], /Hello •••, reversed/);
+  assert.equal(typed.steps[0].notes.length, 1);
   const secret = await runFlow(Object.assign(fakeDriver(), { takeNotes }), parseFlow([{ type: { secret: 'login' } }]), { outDir: await newDir() });
   assert.match(secret.steps[0].notes.join(), /^page messages are hidden/);
 });
@@ -178,4 +179,23 @@ test('a tap outside the screen fails instead of doing nothing', async () => {
     assert.match(report.steps[0].error, /outside the screen, which is 402x681/);
   }
   assert.deepEqual(driver.calls, [['tap', 401, 680]]);
+});
+
+test('a typed text at the end of a long page message is hidden whole', async () => {
+  const takeNotes = () => [`${'x'.repeat(290)} synthetic value`];
+  const report = await runFlow(Object.assign(fakeDriver(), { takeNotes }), parseFlow([{ type: 'synthetic value' }]), { outDir: await newDir() });
+  assert.deepEqual(report.steps[0].notes, [`${'x'.repeat(290)} •••`]);
+});
+
+test('what the page does after the last step is still reported', async () => {
+  const driver = fakeDriver();
+  let captured = false;
+  const { screenshot } = driver;
+  driver.screenshot = (...args) => {
+    captured = true;
+    return screenshot.apply(driver, args);
+  };
+  driver.takeNotes = () => (captured ? ['POST /save answered 500'] : []);
+  const report = await runFlow(driver, parseFlow([{ tap: { x: 1, y: 1 } }]), { outDir: await newDir() });
+  assert.deepEqual(report.steps.at(-1).notes, ['POST /save answered 500']);
 });
