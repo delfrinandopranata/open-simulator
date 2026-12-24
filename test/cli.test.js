@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -112,4 +112,32 @@ test('inside the action, an error is also a note on the job', () => {
   const env = { ...process.env, OPEN_SIMULATOR_ANNOTATE: '1' };
   assert.match(cli(['validate', '- fly: up'], { env }).stderr, /^::error title=open-simulator::.*fly/m);
   assert.doesNotMatch(cli(['validate', '- fly: up']).stderr, /::error/);
+});
+
+test('several flows run one after the other, and one that fails does not stop the next', () => {
+  const dir = newDir();
+  const write = (name, flow) => writeFileSync(join(dir, name), flow);
+  write('good.yaml', '- wait: 1');
+  write('bad.yaml', '- assertVisible: {text: Nothing, timeout: 0}');
+  write('good.json', '[{"wait": 1}]');
+  const run = (...args) => cli([...args, '--json'], { cwd: dir });
+
+  const result = run('run', 'good.yaml', 'bad.yaml', 'good.json');
+  assert.equal(result.status, 1, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.equal(report.ok, false);
+  assert.deepEqual(report.flows.map((f) => [f.flow, f.ok]), [['good', true], ['bad', false], ['good-2', true]]);
+  for (const f of report.flows) assert.equal(JSON.parse(readFileSync(join(dir, f.folder, 'report.json'))).ok, f.ok);
+  assert.match(result.stderr, /2 of 3 flows passed\. Not passed: bad/);
+
+  const passed = run('run', 'good.yaml', 'good.json');
+  assert.equal(passed.status, 0, passed.stderr);
+
+  write('wrong.yaml', '- fly: up');
+  const wrong = run('run', 'good.yaml', 'wrong.yaml', '--out', 'untouched');
+  assert.equal(wrong.status, 2);
+  assert.match(JSON.parse(wrong.stdout).error.message, /^wrong\.yaml: step 1: unknown action/);
+  assert.ok(!existsSync(join(dir, 'untouched')), 'nothing starts when one flow is wrong');
+  assert.deepEqual(JSON.parse(run('validate', 'good.yaml', 'bad.yaml').stdout).flows, [{ flow: 'good', target: 'browser', steps: 1 }, { flow: 'bad', target: 'browser', steps: 1 }]);
+  assert.equal(run('cloud', 'good.yaml', 'bad.yaml').status, 2);
 });
