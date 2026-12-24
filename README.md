@@ -89,7 +89,7 @@ steps:
 
 Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds.
 
-In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page, and an `open` that the server answered with an error.
+In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page or its console, and requests that failed, such as `POST https://example.com/api/save answered 500`. What follows `?` in an address is left out.
 
 A tap picks the whole label before part of one, then what nothing covers, then the smallest. If the screen shows the same label twice, add `exact: true`: the tap then needs one clear match with the same capital letters, and otherwise fails with the position of each match.
 
@@ -105,7 +105,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 validate flow.yaml
 - For a password, use `type: { secret: login_password }`. It types the environment variable `OPEN_SIMULATOR_SECRET_LOGIN_PASSWORD`, so the value is never in the flow. Only variables with that prefix can be typed.
 - After a secret is typed, screenshots and screen text are left out until the simulator stops, because the app might show it. If your app hides it, add `reveal: true` to that step to keep them.
 - In the cloud, add the variable to the `run` job of `.github/workflows/open-simulator.yml` from a repository secret. The file has a comment that shows how.
-- **Everything else in a public repository is public.** Anyone can read the steps in the run's log, the report and its screenshots, and the request that `--push` commits, which stays in the history of your branch. Literal text in a `type` step is part of the steps.
+- **Everything else in a public repository is public.** Anyone can read the steps in the run's log, the report with its screenshots and page errors, and the request that `--push` commits, which stays in the history of your branch. Literal text in a `type` step is part of the steps.
 
 ## Exit codes
 
