@@ -8,6 +8,8 @@ import { exec, sleep } from '../exec.js';
 const KEYS = { enter: 40, escape: 41, delete: 42, tab: 43 };
 
 const BOOT_TIMEOUT = 10 * 60_000;
+// The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
+const COMMAND_TIMEOUT = 5 * 60_000;
 
 const versionOf = (runtime) => runtime.match(/iOS-(\d+)-(\d+)/)?.slice(1).map(Number) ?? [0, 0];
 
@@ -52,18 +54,18 @@ export class IosDriver {
   }
 
   simctl(args, options) {
-    return exec('xcrun', ['simctl', ...args], options);
+    return exec('xcrun', ['simctl', ...args], { timeout: COMMAND_TIMEOUT, ...options });
   }
 
   axe(args, options) {
-    return exec('axe', [...args, '--udid', this.udid], options);
+    return exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
   }
 
   async start() {
     if (process.platform !== 'darwin') {
       throw new Error('Apple ships the iOS simulator for macOS only. Use: open-simulator cloud, or a browser with device "iPhone 17"');
     }
-    await exec('axe', ['--version']).catch(() => {
+    await exec('axe', ['--version'], { timeout: COMMAND_TIMEOUT }).catch(() => {
       throw new Error('axe is missing. Run: brew install cameroncooke/axe/axe');
     });
     const { stdout } = await this.simctl(['list', 'devices', 'available', '-j']);
@@ -91,7 +93,7 @@ export class IosDriver {
   }
 
   async install(path) {
-    if (!path.endsWith('.zip')) return void (await this.simctl(['install', this.udid, path], { timeout: 5 * 60_000 }));
+    if (!path.endsWith('.zip')) return void (await this.simctl(['install', this.udid, path]));
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       await exec('ditto', ['-x', '-k', path, dir]);
@@ -104,11 +106,11 @@ export class IosDriver {
   }
 
   async launch(app) {
-    await this.simctl(['launch', '--terminate-running-process', this.udid, app], { timeout: 5 * 60_000 });
+    await this.simctl(['launch', '--terminate-running-process', this.udid, app]);
   }
 
   async open(url) {
-    await this.simctl(['openurl', this.udid, url], { timeout: 5 * 60_000 });
+    await this.simctl(['openurl', this.udid, url]);
   }
 
   async tap(x, y) {

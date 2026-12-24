@@ -21,7 +21,7 @@ export function exec(cmd, args, { input, timeout = 60_000, check = true, binary 
       clearTimeout(timer);
       const stdout = binary ? Buffer.concat(out) : Buffer.concat(out).toString();
       const stderr = Buffer.concat(err).toString();
-      if (timedOut) return reject(new Error(`${cmd} ${args[0] ?? ''} timed out after ${timeout / 1000}s`));
+      if (timedOut) return reject(new Error(`${[cmd, ...args.slice(0, 2)].join(' ')} timed out after ${timeout / 1000}s`));
       if (check && code !== 0) {
         const detail = (stderr.trim() || stdout.toString().trim()).slice(-800);
         return reject(new Error(`${cmd} ${args.join(' ')} failed (exit ${code}): ${detail}`));
