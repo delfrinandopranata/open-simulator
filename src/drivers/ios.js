@@ -11,7 +11,7 @@ const BOOT_TIMEOUT = 10 * 60_000;
 const COMMAND_TIMEOUT = 5 * 60_000;
 
 // macOS writes the report a few seconds after the app is gone, and later on a slow Mac.
-const CRASH_REPORT_TIMEOUT = 60_000;
+const CRASH_REPORT_TIMEOUT = 30_000;
 const LAUNCH_CHECK = 1_000;
 const LOG_LINES = 100;
 // What Swift and Objective-C print right before they end an app.
@@ -78,8 +78,8 @@ export class IosDriver {
   patience = 2 * 60_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
   #app;
-  /** Holds what the apps print to standard error. */
-  #dir;
+  /** The files with what the apps print to standard error. */
+  #printed = [];
   /** The same, also after it crashed. */
   #last;
 
@@ -133,8 +133,7 @@ export class IosDriver {
 
   async stop() {
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
-    if (this.#dir) await rm(this.#dir, { recursive: true, force: true });
-    this.#dir = undefined;
+    for (const file of this.#printed.splice(0)) await rm(file, { force: true });
   }
 
   /** Returns the name to launch the app by. */
@@ -160,10 +159,12 @@ export class IosDriver {
     if (fresh) await this.#forget(app);
     this.#app = undefined;
     const since = Date.now();
-    this.#dir ??= await mkdtemp(join(tmpdir(), 'open-simulator-'));
-    const errors = join(this.#dir, `${since}.txt`);
+    // simctl puts this file inside the data folder of the simulator, whatever the path.
+    const name = `/tmp/open-simulator-${since}.txt`;
+    const errors = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', name);
+    this.#printed.push(errors);
     const { stdout } = await this.#timed('lastLaunchMs', () =>
-      this.simctl(['launch', '--terminate-running-process', `--stderr=${errors}`, this.udid, app]),
+      this.simctl(['launch', '--terminate-running-process', `--stderr=${name}`, this.udid, app]),
     );
     const pid = Number(stdout.match(/:\s*(\d+)\s*$/)?.[1]);
     if (!pid) return;

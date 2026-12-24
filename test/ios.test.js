@@ -21,12 +21,13 @@ beforeEach(async () => {
   await script('xcrun', `if (process.argv[3] === 'launch') {
   console.log('com.example.demo: ${app.pid}');
   const errors = process.argv.find((a) => a.startsWith('--stderr=')).slice(9);
-  require('node:fs').writeFileSync(errors, process.env.FAKE_ERRORS ?? '');
+  require('node:fs').writeFileSync(process.env.HOME + '/Library/Developer/CoreSimulator/Devices/FAKE/data' + errors, process.env.FAKE_ERRORS ?? '');
 }
 if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
 if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER);`);
   await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
   await mkdir(join(dir, 'Library/Logs/DiagnosticReports'), { recursive: true });
+  await mkdir(join(dir, 'Library/Developer/CoreSimulator/Devices/FAKE/data/tmp'), { recursive: true });
   process.env.PATH = `${dir}:${saved.PATH}`;
   process.env.HOME = dir;
 });
@@ -75,7 +76,7 @@ test('a fresh launch empties the folders of that app, and nothing else', async (
   assert.equal(await readFile(join(data, '.metadata.plist'), 'utf8'), 'kept');
   process.env.FAKE_CONTAINER = join(dir, 'Library');
   await assert.rejects(newDriver().launch('com.example.demo', { fresh: true }), /could not find the data/);
-  assert.deepEqual(await readdir(join(dir, 'Library')), ['Logs']);
+  assert.deepEqual((await readdir(join(dir, 'Library'))).sort(), ['Developer', 'Logs']);
 });
 
 test('the last words of the app are used before macOS writes a crash report', async () => {

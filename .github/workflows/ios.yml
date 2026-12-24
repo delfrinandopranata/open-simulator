@@ -23,21 +23,25 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
-      - name: Temporary, where a crash leaves its reason
+      - uses: ./
+        with:
+          target: ios
+          flow: examples/ios-settings.yaml
+          artifact: open-simulator-ios
+          retention-days: 7
+      - name: Build, install and crash an app of our own
         run: |
-          set +e
-          sed -i '' 's/let saved = UserDefaults.standard/if CommandLine.arguments.contains("--crash") { DispatchQueue.main.asyncAfter(deadline: .now() + 3) { fatalError("the demo crashed on purpose") } }; let saved = UserDefaults.standard/' test/ios/App.swift
           sh test/ios/build.sh "$RUNNER_TEMP/Demo.app"
-          U=$(xcrun simctl list devices available -j | jq -r '[.devices | to_entries[] | select(.key | contains(".iOS-")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
-          xcrun simctl bootstatus "$U" -b | tail -2
-          xcrun simctl install "$U" "$RUNNER_TEMP/Demo.app"
-          D=$(node -p 'require("os").tmpdir()')/probe; mkdir -p "$D"
-          for O in "$D/err.txt" "/tmp/probe-err.txt"; do
-            date; xcrun simctl launch --terminate-running-process --stderr="$O" "$U" com.example.demo --crash
-            sleep 60; date; echo "--- $O"; ls -l "$O"; cat "$O"
-          done
-          echo "--- inside the device"; find "$HOME/Library/Developer/CoreSimulator/Devices/$U/data" -name '*err.txt' 2>/dev/null
-          echo "--- log"; time xcrun simctl spawn "$U" log show --last 5m --style compact --predicate 'process == "Demo" AND eventMessage CONTAINS "purpose"'
-          echo "--- console"; (xcrun simctl launch --console --terminate-running-process "$U" com.example.demo --crash 2>&1 & sleep 40; kill $!) 
-          echo "--- reports"; ls -lT "$HOME/Library/Logs/DiagnosticReports" | grep -i demo; find "$HOME/Library/Logs" "$HOME/Library/Developer/CoreSimulator/Devices/$U/data/Library/Logs" /Library/Logs -iname 'Demo*' 2>/dev/null
-          exit 0
+          # The last step crashes the app, so the run has to fail there, and with that reason.
+          node bin/open-simulator.js run test/ios/flow.yaml --app "$RUNNER_TEMP/Demo.app" --out "$RUNNER_TEMP/demo" && exit 1
+          jq -e '.failedStep == .planned and (.steps[-1].error | test("com.example.demo crashed:.*on purpose"; "s"))' "$RUNNER_TEMP/demo/report.json"
+          jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
+      - name: Show where the time went
+        if: always()
+        run: |
+          report="$RUNNER_TEMP/open-simulator/report.json"
+          if [ -f "$report" ]; then
+            jq -r '"### Timings\n", (.timings | to_entries[] | "- \(.key): \(.value / 1000 | round)s")' "$report" >> "$GITHUB_STEP_SUMMARY"
+          else
+            echo "The simulator never started, so there are no timings." >> "$GITHUB_STEP_SUMMARY"
+          fi
