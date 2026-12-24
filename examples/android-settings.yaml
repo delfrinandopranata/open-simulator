@@ -11,7 +11,7 @@ steps:
   - scrollTo: System
   - scrollTo: { text: Search settings, direction: down }
   - tap: Search settings
-  - wait: 3000
+  - waitFor: { id: open_search_view_edit_text, timeout: 60000 }
   - type: { text: Wrong, reveal: true }
   - assertVisible: Wrong
   - clear
