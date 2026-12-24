@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -9,6 +9,7 @@ import { IosDriver, parseAxe, typedLength } from '../src/drivers/ios.js';
 async function withAxe(t, outcomes) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
+  await mkdir(join(dir, 'axe-hid-501'));
   await writeFile(state, JSON.stringify({ page: 'About', outcomes, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
@@ -17,7 +18,11 @@ const fs = require('node:fs');
 const state = JSON.parse(fs.readFileSync(${JSON.stringify(state)}));
 const args = process.argv.slice(2);
 let failure;
+const record = ${JSON.stringify(join(dir, 'axe-hid-501', 'a-v3.sock.quarantine.json'))};
+const blocked = 'Device input is quarantined; nothing was sent. Check the simulator, then delete ' + record + ' to allow input again.';
+if (state.moveAt && Date.now() > state.moveAt) state.page = 'General';
 if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: { x: 0, y: 0, width: 402, height: 874 }, children: [{ type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
+else if (fs.existsSync(record)) failure = blocked;
 else {
   state.calls.push(args.slice(0, args.indexOf('--udid')).join(' '));
   if (args[0] === 'type') {
@@ -27,9 +32,11 @@ else {
     failure = error;
   }
   if (args[0] === 'swipe') {
-    const { error, moves } = state.outcomes.shift();
+    const { error, moves, blocks, movesAfter } = state.outcomes.shift();
     if (moves) state.page = 'General';
+    if (movesAfter) state.moveAt = Date.now() + movesAfter;
     failure = error;
+    if (blocks) fs.writeFileSync(record, '{}'), (failure = blocked);
   }
 }
 fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
@@ -59,6 +66,13 @@ test('a swipe that axe cut short is repeated when nothing moved, but not for eve
   const never = await withAxe(t, Array(5).fill({ error: stopped }));
   await assert.rejects(never.driver.swipe('up'), /Input stopped/);
   assert.equal((await never.calls()).length, 3);
+});
+
+test('a swipe after which axe blocks all input counts when the screen moves late, and later steps work', async (t) => {
+  const { driver, calls } = await withAxe(t, [{ blocks: true, movesAfter: 3000 }]);
+  await driver.back();
+  await driver.tap(5, 5);
+  assert.deepEqual((await calls()).map((c) => c.split(' ')[0]), ['swipe', 'tap']);
 });
 
 test('other swipe errors are not repeated', async (t) => {

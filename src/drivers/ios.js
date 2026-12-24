@@ -29,6 +29,11 @@ export function pickSimulator(list, name) {
 // What axe says when a slow simulator made it stop halfway, with every finger and key released.
 const CUT_SHORT = /Input stopped\. Some input may have been sent/;
 
+// What axe says when it is not sure that a finger or key was released. It refuses all input to the simulator until
+// someone has looked at the screen and deleted this file. It says so too about the very command that caused it.
+const BLOCKED = /Device input is quarantined; nothing was sent\. Check the simulator, then delete (\/.+?\/axe-hid-\d+\/[^/]+\.quarantine\.json) to allow input again/;
+const BLOCKED_SETTLE_TIME = 20_000;
+
 const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
 
 /**
@@ -97,8 +102,17 @@ export class IosDriver {
     return exec('xcrun', ['simctl', ...args], { timeout: COMMAND_TIMEOUT, ...options });
   }
 
-  axe(args, options) {
-    return exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
+  async axe(args, options) {
+    try {
+      return await exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
+    } catch (err) {
+      const record = err.message.match(BLOCKED)?.[1];
+      if (record && args[0] !== 'describe-ui') {
+        // The step decides from the screen whether its input arrived. Later steps must not be refused for it.
+        await this.#settled().then(() => rm(record, { force: true })).catch(() => {});
+      }
+      throw err;
+    }
   }
 
   async #timed(name, work) {
@@ -171,15 +185,17 @@ export class IosDriver {
     let rest = text;
     for (let attempt = 1; ; attempt++) {
       try {
-        return void (await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: CUT_SHORT }));
+        return void (await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}`) }));
       } catch (err) {
-        if (!CUT_SHORT.test(err.message) || attempt === 5) throw err;
+        const blocked = BLOCKED.test(err.message);
+        if ((!blocked && !CUT_SHORT.test(err.message)) || attempt === 5) throw err;
         // A busy Mac let through a part of the text only. The field tells how much, and the rest follows.
         await this.#settled();
         const typed = typedLength(before, await this.#fields(), text);
         if (typed === undefined) throw err;
         rest = text.slice(typed);
         if (!rest) return;
+        if (blocked) throw err; // a key can still be held, and would mix with what follows
       }
     }
   }
@@ -247,9 +263,14 @@ export class IosDriver {
         return void (await this.axe(args));
       } catch (err) {
         // On a busy Mac, axe lifts the finger halfway. That can be far enough, so the screen has to tell.
-        if (!CUT_SHORT.test(err.message)) throw err;
-        if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return;
-        if (attempt === 3) throw err;
+        const blocked = BLOCKED.test(err.message);
+        if (!blocked && !CUT_SHORT.test(err.message)) throw err;
+        // A finger that is released late moves the screen late.
+        const deadline = Date.now() + (blocked ? BLOCKED_SETTLE_TIME : 0);
+        do {
+          if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return;
+        } while (Date.now() < deadline);
+        if (blocked || attempt === 3) throw err;
       }
     }
   }
