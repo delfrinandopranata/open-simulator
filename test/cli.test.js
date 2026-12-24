@@ -34,6 +34,18 @@ test('run --json prints only the report, and a failed flow exits with 1', () => 
   assert.equal(JSON.parse(result.stdout).failedStep, 1);
 });
 
+test('a simulator that cannot start leaves a report that says so', { skip: process.platform === 'darwin' }, () => {
+  const out = newDir();
+  const summary = join(out, 'summary.md');
+  const result = cli(['run', '- home', '--target', 'ios', '--out', out], { env: { ...process.env, GITHUB_STEP_SUMMARY: summary } });
+  assert.equal(result.status, 3);
+  const report = JSON.parse(readFileSync(join(out, 'report.json')));
+  assert.equal(report.ok, false);
+  assert.match(report.startError, /macOS only/);
+  assert.match(readFileSync(summary, 'utf8'), /did not start: Apple ships/);
+  assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /The simulator did not start/);
+});
+
 test('init keeps edits, and upgrades only an untouched older workflow', (t) => {
   const cwd = newDir();
   const file = join(cwd, '.github/workflows/open-simulator.yml');

@@ -8,8 +8,30 @@ const summarize = ({ action, ok, error, output, notes, screenshot, ms, ...params
 
 const seconds = (ms) => `${((ms ?? 0) / 1000).toFixed(1)}s`;
 
+const PARTS = {
+  queueMs: 'waiting for a machine',
+  axeMs: 'checking AXe',
+  bootMs: 'starting the phone',
+  homeScreenMs: 'opening the home screen',
+  stepsMs: 'your steps',
+  captureMs: 'saving the final screen',
+};
+
+/** Where the time went, in the order it was spent, such as "starting the phone 215.0s, your steps 40.2s". */
+export function timeSpent({ timings = {} }) {
+  return Object.entries(PARTS)
+    .filter(([name]) => timings[name] >= 100)
+    .map(([name, label]) => `${label} ${seconds(timings[name])}`)
+    .join(', ');
+}
+
 /** What to try next, from the step that failed. */
 export function nextAction(report) {
+  if (report.startError) {
+    return /timed out|in time/.test(report.startError)
+      ? 'The machine was too slow this time. Run the flow again; none of its steps ran.'
+      : 'Fix what the message names, then run the flow again; none of its steps ran.';
+  }
   if (report.ok) {
     return report.captureErrors ? 'The flow passed, but the final screen could not be saved completely. Run it again if you need it.' : null;
   }
@@ -29,6 +51,7 @@ export function nextAction(report) {
 export function toMarkdown(report) {
   const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
   const next = nextAction(report);
+  const spent = timeSpent(report);
   return [
     `### open-simulator: ${report.ok ? '✅ passed' : '❌ failed'} on ${report.target} (${report.device})`,
     '',
@@ -38,7 +61,9 @@ export function toMarkdown(report) {
       (s) => `| ${s.ok ? '✅' : '❌'} | ${cell(summarize(s))} | ${seconds(s.ms)} | ${cell([s.error ?? s.screenshot, ...(s.notes ?? [])].filter(Boolean).join('; '))} |`,
     ),
     '',
+    ...(report.startError ? [`The simulator did not start: ${cell(report.startError)}`, ''] : []),
     ...(next ? [`**Next:** ${cell(next)}`, ''] : []),
+    ...(spent ? [`**Time:** ${cell(spent)}`, ''] : []),
     ...(report.captureError ? [`Final screen: ${cell(report.captureError)}`, ''] : []),
   ].join('\n');
 }
@@ -46,6 +71,7 @@ export function toMarkdown(report) {
 function toHtml(report) {
   const failed = report.steps.findIndex((s) => !s.ok);
   const next = nextAction(report);
+  const spent = timeSpent(report);
   const status = report.ok ? 'Passed' : report.state === 'cancelled' ? 'Cancelled' : 'Failed';
   const rows = report.steps
     .map(
@@ -69,7 +95,9 @@ ol{padding-left:1.75rem}li{margin:.75rem 0}
 <h1>${status} on ${esc(report.target)}</h1>
 <p>${esc(report.device)}. ${report.steps.length} of ${report.planned ?? report.steps.length} steps ran in ${seconds(report.ms)}.</p>
 ${failed >= 0 ? `<section class="box" aria-labelledby="failed"><h2 id="failed">What failed</h2><p><a href="#step-${failed + 1}">Step ${failed + 1}</a>: <code>${esc(summarize(report.steps[failed]))}</code></p><pre>${esc(report.steps[failed].error)}</pre></section>` : ''}
+${report.startError ? `<section class="box" aria-labelledby="start"><h2 id="start">The simulator did not start</h2><pre>${esc(report.startError)}</pre></section>` : ''}
 ${next ? `<p><strong>Next:</strong> ${esc(next)}</p>` : ''}
+${spent ? `<p><strong>Time:</strong> ${esc(spent)}</p>` : ''}
 <h2>Steps</h2>
 <ol>${rows}</ol>
 ${skipped > 0 ? `<p>${skipped} later ${skipped === 1 ? 'step was' : 'steps were'} not run.</p>` : ''}

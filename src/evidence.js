@@ -54,7 +54,7 @@ export function readReport(files, { target, steps, requestId, run }) {
     refuse('report.json is not valid JSON');
   }
   if (!report || typeof report !== 'object' || typeof report.ok !== 'boolean' || !Array.isArray(report.steps)) refuse('report.json is incomplete');
-  if (typeof report.device !== 'string' || !optionalText(report.finalElements) || !optionalText(report.captureError)) refuse('report.json is incomplete');
+  if (typeof report.device !== 'string' || !optionalText(report.finalElements) || !optionalText(report.captureError) || !optionalText(report.startError)) refuse('report.json is incomplete');
   if (report.target !== target) refuse(`it is for ${JSON.stringify(report.target)}, not ${target}`);
   if (report.request?.id !== undefined && report.request.id !== requestId) refuse('it belongs to another request');
   if (report.request?.run !== undefined && String(report.request.run) !== String(run.id)) refuse('it belongs to another run');
@@ -65,6 +65,7 @@ export function readReport(files, { target, steps, requestId, run }) {
   for (const image of [...report.steps.map((s) => s.screenshot), report.finalScreenshot]) {
     if (image !== undefined && !files[image]) refuse(`the image ${JSON.stringify(image)} is missing`);
   }
+  if (report.startError !== undefined && (report.ok || report.steps.length)) refuse('it says that the simulator did not start, and also that it ran');
   if (report.steps.length > steps) refuse('it has more steps than the flow');
   if (report.ok && report.steps.some((s) => !s.ok)) refuse('it says passed, but a step failed');
   if (report.ok && report.steps.length !== steps) refuse(`it says passed, but only ${report.steps.length} of ${steps} steps ran`);

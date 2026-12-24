@@ -8,7 +8,8 @@ import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
 import { checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
-import { runFlow } from './runner.js';
+import { timeSpent } from './report.js';
+import { reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { VERSION } from './version.js';
 
@@ -132,6 +133,8 @@ async function command(argv) {
 
   const finish = (report, where = '') => {
     if (!report.ok && report.failedStep !== undefined) log(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
+    if (report.startError) log(`The simulator did not start: ${report.startError}`);
+    if (timeSpent(report)) log(`Time: ${timeSpent(report)}`);
     log(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(outDir, 'index.html')}`);
     print(report);
     return report.ok ? EXIT.ok : report.state === 'cancelled' ? EXIT.cancelled : EXIT.failed;
@@ -149,14 +152,24 @@ async function command(argv) {
       checkSecrets(flow.steps);
       return cancellable(async (signal) => {
         const options = { ...chosen, serial: opt.serial, allowPhysical: opt['allow-physical'] };
-        const driver = await createDriver(chosen.target, options, { signal });
+        const summarize = async () => {
+          if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, await readFile(join(outDir, 'report.md')));
+        };
+        let driver;
+        try {
+          driver = await createDriver(chosen.target, options, { signal });
+        } catch (err) {
+          if (!signal.aborted) {
+            await reportFailedStart(err, { ...chosen, flow, outDir });
+            await summarize();
+          }
+          throw err;
+        }
         let report;
         try {
           log(`Ready: ${driver.device}`);
           report = await runFlow(driver, flow, { outDir, signal, onStep: (entry) => log(say(entry)) });
-          if (process.env.GITHUB_STEP_SUMMARY) {
-            await appendFile(process.env.GITHUB_STEP_SUMMARY, await readFile(join(outDir, 'report.md')));
-          }
+          await summarize();
         } finally {
           await driver.stop();
         }

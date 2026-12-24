@@ -9,6 +9,7 @@ import { createDriver, TARGETS } from './drivers/index.js';
 import { CancelledError } from './errors.js';
 import { ACTIONS, checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
+import { timeSpent } from './report.js';
 import { runFlow } from './runner.js';
 import { ENGINES } from './targets.js';
 import { VERSION } from './version.js';
@@ -38,8 +39,10 @@ async function reply(report, dir) {
   const text = [
     `${report.ok ? 'Passed' : 'Failed'} on ${report.device}`,
     ...lines,
-    `\nOn screen now:\n${report.finalElements ?? report.captureError}`,
+    report.startError ? `The simulator did not start: ${report.startError}` : `\nOn screen now:\n${report.finalElements ?? report.captureError}`,
     report.finalElements !== undefined && report.captureError && `\nNot captured: ${report.captureError}`,
+    // On this machine the agent saw the wait itself. In the cloud it only sees this.
+    report.url && timeSpent(report) && `\nTime: ${timeSpent(report)}`,
     `\nReport and screenshots: ${dir}`,
     report.url && `Run: ${report.url}`,
   ];

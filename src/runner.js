@@ -185,6 +185,33 @@ function shownStep(step, privacy) {
   return { action, ...privacy.clean(params) };
 }
 
+/** In the cloud, say which request this report answers. */
+function addRequest(report) {
+  const id = process.env.OPEN_SIMULATOR_REQUEST_ID;
+  if (id) report.request = { id, run: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, sha: process.env.GITHUB_SHA };
+}
+
+/** Save a report for a simulator that did not start, so that a cloud run can say why, and after how long. */
+export async function reportFailedStart(err, { target, device, flow, outDir }) {
+  await mkdir(outDir, { recursive: true });
+  await clearReport(outDir);
+  const report = {
+    version: VERSION,
+    target,
+    device: device ?? 'not started',
+    ok: false,
+    state: 'failed',
+    startError: String(err?.message ?? err),
+    planned: flow.steps.length,
+    steps: [],
+    timings: { ...err?.timings },
+  };
+  report.ms = Object.values(report.timings).reduce((sum, ms) => sum + ms, 0);
+  addRequest(report);
+  await writeReport(outDir, report);
+  return report;
+}
+
 /**
  * Run every step, stopping at the first failure. A screenshot and the element
  * list are always saved at the end, so a failed run shows what was on screen.
@@ -207,8 +234,7 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal 
     planned: flow.steps.length,
     steps: [],
   };
-  const request = process.env.OPEN_SIMULATOR_REQUEST_ID;
-  if (request) report.request = { id: request, run: process.env.GITHUB_RUN_ID, attempt: process.env.GITHUB_RUN_ATTEMPT, sha: process.env.GITHUB_SHA };
+  addRequest(report);
   const save = async (name, png) => {
     await writeFile(join(outDir, name), png);
     return name;
@@ -241,6 +267,7 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal 
   report.state = report.ok ? 'passed' : signal?.aborted ? 'cancelled' : 'failed';
 
   const captureStarted = Date.now();
+  const stepsMs = captureStarted - started;
   if (privacy.screenHidden) {
     report.capture = 'hidden';
     report.captureError = `The final screen is ${SCREEN_HIDDEN}`;
@@ -264,7 +291,7 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal 
       report.captureError = failed.map(([name, message]) => `${name}: ${message}`).join('; ');
     }
   }
-  report.timings = { ...driver.timings, captureMs: Date.now() - captureStarted };
+  report.timings = { ...driver.timings, stepsMs, captureMs: Date.now() - captureStarted };
   report.ms = Date.now() - started;
   await writeReport(outDir, report);
   return report;
