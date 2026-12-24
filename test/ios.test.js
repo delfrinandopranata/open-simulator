@@ -88,6 +88,12 @@ test('a field is emptied by selecting everything first', async (t) => {
   assert.deepEqual(await calls(), ['key-combo --modifiers 227 --key 4', 'key 42']);
 });
 
+test('a long press holds the finger down', async (t) => {
+  const { driver, calls } = await withAxe(t, []);
+  await driver.longPress(5, 6);
+  assert.deepEqual(await calls(), ['tap -x 5 -y 6 --hold 1']);
+});
+
 test('typing that axe cut short goes on where it stopped', async (t) => {
   const { driver, field } = await withAxe(t, [{ error: stopped, keeps: 3 }, { error: stopped, keeps: 0 }, { error: stopped, keeps: 99 }]);
   await driver.type('synthetic');

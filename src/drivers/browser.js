@@ -4,7 +4,7 @@ import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
-import { ENGINES } from '../targets.js';
+import { ENGINES, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { isEditing, readFrame, scrollAt, selectAt } from './page.js';
@@ -179,6 +179,23 @@ export class BrowserDriver {
 
   async tap(x, y) {
     await this.#input((page) => (this.profile.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)));
+  }
+
+  async longPress(x, y) {
+    await this.#input(async (page) => {
+      if (this.profile.hasTouch && this.engine === 'chromium') {
+        const session = await this.context.newCDPSession(page);
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await sleep(HOLD_TIME);
+        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
+        return session.detach();
+      }
+      // Playwright holds no finger down in the other engines. Pages that listen to pointers hear the mouse too.
+      await page.mouse.move(x, y);
+      await page.mouse.down();
+      await sleep(HOLD_TIME);
+      await page.mouse.up();
+    });
   }
 
   async type(text) {

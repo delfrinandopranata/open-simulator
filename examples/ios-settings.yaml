@@ -23,3 +23,7 @@ steps:
   - assertVisible: Battery
   - assertNotVisible: Wrong
   - screenshot: search
+  - home
+  - longPress: Safari
+  - waitFor: Edit Home Screen
+  - screenshot: menu

@@ -154,6 +154,7 @@ steps:
 | `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (Android: forget its data and permissions first) |
 | `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
+| `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
@@ -244,6 +245,7 @@ jobs:
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
 - `--runner` takes GitHub's free standard machines only, unless you pass `--allow-paid`.
 - Android types plain ASCII text only.
+- `longPress` holds a finger down on Android, iOS and phones in Chromium. Other browsers hold the mouse button, which a page that listens to touches only does not notice.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 
 ## If something fails

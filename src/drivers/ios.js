@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
-import { IOS_KEYS as KEYS } from '../targets.js';
+import { HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
@@ -184,6 +184,10 @@ export class IosDriver {
 
   async tap(x, y) {
     await this.axe(['tap', '-x', String(x), '-y', String(y)]);
+  }
+
+  async longPress(x, y) {
+    await this.axe(['tap', '-x', String(x), '-y', String(y), '--hold', String(HOLD_TIME / 1000)]);
   }
 
   async type(text) {

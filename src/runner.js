@@ -124,20 +124,22 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'open':
       await driver.open(step.url, { timeout: step.timeout, app: step.app });
       return {};
-    case 'tap': {
+    case 'tap':
+    case 'longPress': {
+      const done = step.action === 'tap' ? 'tapped' : 'held';
       if (!step.text && !step.id) {
         await checkOnScreen(driver, step);
-        await driver.tap(step.x, step.y);
-        return { text: `tapped ${step.x},${step.y}` };
+        await driver[step.action](step.x, step.y);
+        return { text: `${done} ${step.x},${step.y}` };
       }
       const { found, matches } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
       const { x, y } = center(found);
-      await driver.tap(x, y);
+      await driver[step.action](x, y);
       const notes = [
         matches.length > 1 && `the first of ${matches.length} matches`,
         found.coveredBy && `covered by ${found.coveredBy}`,
       ].filter(Boolean);
-      return { text: `tapped ${x},${y}${notes.length ? ` (${notes.join('; ')})` : ''}` };
+      return { text: `${done} ${x},${y}${notes.length ? ` (${notes.join('; ')})` : ''}` };
     }
     case 'type': {
       const text = step.secret ? readSecret(step.secret) : step.text;

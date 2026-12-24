@@ -25,6 +25,8 @@ test('mistakes are refused before anything starts', () => {
     ['- upload: {id: photo}', /upload needs file/],
     ['- upload: a.png', /upload needs text or id/],
     ['- clear: name', /takes no value/],
+    ['- longPress: {x: 1}', /longPress needs both x and y/],
+    ['- longPress: {exact: true}', /longPress needs text or id, or x and y/],
     ['- rotate: sideways', /portrait or landscape/],
     ['- launch: {app: a, fresh: 1}', /true or false/],
     ['- open: {url: "a://b", app: 5}', /name of an app/],
