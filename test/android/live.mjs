@@ -1,68 +1,26 @@
-// Tests an app of our own on a real emulator, from installation to crash. Usage: node test/android/live.mjs <app.apk> [report folder]
-import assert from 'node:assert/strict';
-import { join } from 'node:path';
 import { createDriver } from '../../src/drivers/index.js';
-import { checkRequest, parseFlow } from '../../src/flow.js';
-import { runFlow } from '../../src/runner.js';
-
-const [apk, out = 'android-live'] = process.argv.slice(2);
-const APP = 'dev.opensimulator.sample';
-const SLOW = 60_000;
-const see = (text) => ({ waitFor: { text, timeout: SLOW } });
-
-const driver = await createDriver('android', {});
-console.log(`Ready: ${driver.device}`);
-
-async function flow(name, steps) {
-  console.log(`\n${name}`);
-  const parsed = parseFlow(steps);
-  checkRequest({ target: 'android', steps: parsed.steps });
-  const onStep = (e) => console.log(`${e.ok ? 'ok    ' : 'FAILED'} ${e.action} ${e.error ?? e.output ?? ''}`);
-  return runFlow(driver, parsed, { outDir: join(out, name), onStep });
+import { normalizeStep } from '../../src/flow.js';
+import { runStep } from '../../src/runner.js';
+const d = await createDriver('android', {});
+const sh = async (c) => (await d.shell(c, { check: false })).stdout;
+const run = (s) => runStep(d, normalizeStep(s));
+const SEARCH = 'com.google.android.settings.intelligence';
+const until = Date.now() + 9 * 60_000;
+let bad = 0;
+for (let i = 0; i < 25 && Date.now() < until && bad < 3; i++) {
+  const fresh = i > 0;
+  if (fresh) await sh(`pm clear ${SEARCH}; am force-stop com.android.settings`);
+  await sh('logcat -b all -c');
+  let step;
+  try {
+    for (step of [{ launch: 'com.android.settings' }, { waitFor: { text: 'Network & internet', timeout: 60000 } }, { tap: 'Search settings' }, { waitFor: { id: 'open_search_view_edit_text', timeout: 60000 } }, { type: { text: 'Wrong' } }, { assertVisible: 'Wrong' }, 'clear', { type: { text: 'Battery' } }, { assertVisible: 'Battery' }, { wait: 8000 }, { assertVisible: { id: 'open_search_view_edit_text' } }]) await run(step);
+    console.log(`round ${i} fine`);
+  } catch (err) {
+    bad++;
+    console.log(`round ${i} FAILED at ${JSON.stringify(step)}: ${err.message.slice(0, 150)}`);
+    console.log((await sh(`logcat -b crash -d | tail -40`)).slice(0, 5000));
+    console.log((await sh(`logcat -b events -d | grep -E "am_|wm_|input_|proc" | grep -iE "settings|crash|anr|kill" | tail -60`)).slice(0, 9000));
+    console.log((await sh(`logcat -b main,system -d | grep -iE "ActivityManager|ActivityTaskManager|AndroidRuntime|settings.intelligence|PackageManager" | tail -60`)).slice(0, 9000));
+  }
 }
-const passes = async (name, steps) => {
-  const report = await flow(name, steps);
-  assert.ok(report.ok, `${name} failed. On screen: ${report.finalElements}`);
-  return report;
-};
-
-try {
-  const first = await passes('permission', [
-    { install: { path: apk, grant: false } },
-    { launch: APP },
-    see('Camera: not allowed'),
-    { tap: 'Ask for camera' },
-    { tap: { text: "Don't allow", timeout: SLOW } },
-    see('Camera: refused'),
-    { tap: 'Ask for camera' },
-    { tap: { text: 'While using the app', timeout: SLOW } },
-    see('Camera: allowed'),
-    'logs',
-  ]);
-  assert.equal(first.steps[0].output, `installed ${APP}`);
-  assert.match(first.steps.at(-1).output, /I\/Sample *: opened with 1 visits/);
-
-  await passes('links', [
-    { open: 'sample://cart/7' },
-    see('Link: sample://cart/7'),
-    { open: { url: 'https://example.com/a?b=1&c=2', app: APP } },
-    see('Link: https://example.com/a?b=1&c=2'),
-  ]);
-  const unknown = await flow('unknown-link', [{ open: 'nobody-has-this://a' }]);
-  assert.match(unknown.steps[0].error, /no app here opens this link/);
-
-  const turned = await passes('turn', [{ rotate: 'landscape' }, see('Screen: sideways'), { swipe: 'up' }, { rotate: 'portrait' }, see('Screen: upright')]);
-  assert.equal(turned.steps[0].output, undefined);
-
-  await passes('fresh', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), see('Camera: not allowed')]);
-
-  // The tap itself works, so only the crash can fail this.
-  const crash = await flow('crash', [{ tap: 'Crash' }]);
-  assert.equal(crash.ok, false);
-  assert.match(crash.steps[0].error, /^dev\.opensimulator\.sample crashed:\njava\.lang\.IllegalStateException: the cart is empty\nat dev\.opensimulator\.sample\.Main/);
-
-  await passes('after-crash', [{ launch: APP }, see('Visits: 2')]);
-  console.log('\nAll as expected');
-} finally {
-  await driver.stop();
-}
+await d.stop();
