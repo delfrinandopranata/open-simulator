@@ -1,6 +1,6 @@
 {
   "name": "open-simulator",
-  "version": "1.0.0",
+  "version": "1.9.1",
   "description": "Free iOS, Android and browser simulators for cloud coding agents",
   "type": "module",
   "license": "MIT",
