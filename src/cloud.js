@@ -9,7 +9,8 @@ import { currentRepo, github } from './github.js';
 
 export const WORKFLOW = 'open-simulator.yml';
 const REQUEST_FILE = '.open-simulator/run.json';
-const RUN_TIMEOUT = 45 * 60_000;
+// A run takes under 40 minutes, but it can wait far longer for a free Mac.
+const RUN_TIMEOUT = 2 * 60 * 60_000;
 
 const git = async (...args) => (await exec('git', args, { timeout: 120_000 })).stdout.trim();
 
@@ -42,7 +43,7 @@ async function deliveredReport(repo, run) {
 async function artifactReport(repo, run) {
   const { artifacts } = await github('GET', `repos/${repo}/actions/runs/${run.id}/artifacts`);
   const artifact = artifacts.find((a) => a.name.startsWith('open-simulator'));
-  if (!artifact) throw new Error(`the machine stopped before the flow ran. See the log: ${run.html_url}`);
+  if (!artifact) throw new Error(`the flow never ran, because no machine was free or a step before it failed. See ${run.html_url}`);
   return github('GET', `repos/${repo}/actions/artifacts/${artifact.id}/zip`, { binary: true });
 }
 

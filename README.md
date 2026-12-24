@@ -103,7 +103,7 @@ jobs:
 
 ## Limits
 
-- Cloud runs start fresh each time and take several minutes. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
+- Cloud runs start fresh each time and take several minutes. GitHub is often short of free Macs, so an iOS run can wait in its queue much longer than that. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
 - Reports from a public repository can be downloaded by anyone signed in to GitHub. Do not put real passwords in a flow.
 - iOS apps must be built for the simulator. App Store files do not run there.
 - Android types plain ASCII text only.

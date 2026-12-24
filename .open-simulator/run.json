@@ -1,6 +1,0 @@
-{
-  "target": "browser",
-  "flow": "target: browser\nsteps:\n  - open: examples/demo.html\n  - tap: { id: name }\n  - type: Ada\n  - tap: Greet\n  - assertVisible: Hello Ada\n  - screenshot: greeting\n",
-  "request_id": "91011a2735bb",
-  "device": "iPhone 17"
-}

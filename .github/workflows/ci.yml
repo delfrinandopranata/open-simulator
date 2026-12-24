@@ -28,6 +28,7 @@ jobs:
       matrix:
         include:
           - { name: ios, target: ios, os: macos-latest, flow: examples/ios-settings.yaml }
+          - { name: ios-intel, target: ios, os: macos-26-intel, flow: examples/ios-settings.yaml }
           - { name: android, target: android, os: ubuntu-latest, flow: examples/android-settings.yaml }
           - { name: iphone-safari-engine, target: browser, os: ubuntu-latest, flow: examples/browser.yaml, device: iPhone 17 }
           - { name: chrome, target: browser, os: ubuntu-latest, flow: examples/browser.yaml }

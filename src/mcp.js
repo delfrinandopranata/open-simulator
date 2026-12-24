@@ -41,7 +41,7 @@ async function reply(report, dir) {
 }
 
 export function createServer() {
-  const server = new McpServer({ name: 'open-simulator', version: '0.1.0' });
+  const server = new McpServer({ name: 'open-simulator', version: '1.0.0' });
   let driver;
 
   server.registerTool(
