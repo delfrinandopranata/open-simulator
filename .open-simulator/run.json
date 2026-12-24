@@ -1,0 +1,5 @@
+{
+  "target": "android",
+  "flow": "target: android\nsteps:\n  - launch: com.android.settings\n  - waitFor: { text: Network & internet, timeout: 60000 }\n  - tap: Network & internet\n  - waitFor: { text: Airplane mode, timeout: 30000 }\n  - screenshot: network\n  - back\n  - waitFor: Connected devices\n  - screenshot: settings\n",
+  "request_id": "5bc0ba0be45a"
+}
