@@ -152,7 +152,7 @@ steps:
 |---|---|
 | `install` | `install: build/app.apk` (also `.app` or a zipped `.app`), `install: { path: build/app.apk, grant: false }` (Android: the app has to ask for its permissions) |
 | `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (Android: forget its data and permissions first) |
-| `open` | `open: https://example.com` (browsers also take a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
+| `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
 | `clear` | `clear` (empties the field you tapped) |
@@ -199,6 +199,14 @@ steps:
 ```
 
 If the app crashes, the step fails with the exception and the lines where it happened, even if the tap itself worked. `install` prints the name of a new app, for the `launch` step. By default it grants every permission, so no prompt gets in the way; `grant: false` shows them. `open` with an `app` tests an `https` link before Android has verified your domain.
+
+Run several flows with one command:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows/*.yaml
+```
+
+All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, and a flow that fails does not stop the next. `validate` takes several flows too.
 
 ## Keep passwords out of reports
 

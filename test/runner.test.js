@@ -161,13 +161,14 @@ test('page messages never show typed text, and are left out once a secret was ty
 
 test('scrolling stops at its time limit and when it is cancelled', async () => {
   let n = 0;
-  const endless = () => Object.assign(fakeDriver(), { elements: async () => [box(`Row ${++n}`)], swipe: async () => {} });
+  const endless = () => Object.assign(fakeDriver(), { elements: async () => [box(`Row ${++n}`)], swipe: () => new Promise((done) => setTimeout(done, 5)) });
   const late = await runFlow(endless(), parseFlow([{ scrollTo: { text: 'Missing', timeout: 50 } }]), { outDir: await newDir() });
   assert.match(late.steps[0].error, /not found after \d+ swipes?, in 0\.05s/);
   const controller = new AbortController();
   setTimeout(() => controller.abort(), 50);
   const cancelled = await runFlow(endless(), parseFlow([{ scrollTo: 'Missing' }]), { outDir: await newDir(), signal: controller.signal });
   assert.equal(cancelled.state, 'cancelled');
+  assert.equal(cancelled.steps[0].error, 'cancelled');
 });
 
 test('a tap outside the screen fails instead of doing nothing', async () => {

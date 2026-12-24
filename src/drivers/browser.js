@@ -1,12 +1,11 @@
 import { existsSync } from 'node:fs';
-import { resolve } from 'node:path';
-import { pathToFileURL } from 'node:url';
 import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { ENGINES } from '../targets.js';
 import { COMMAND } from '../version.js';
+import { toAddress } from './address.js';
 import { isEditing, readFrame, scrollAt, selectAt } from './page.js';
 
 const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
@@ -153,7 +152,7 @@ export class BrowserDriver {
   }
 
   async open(url, { timeout = 30_000 } = {}) {
-    const address = existsSync(url) ? pathToFileURL(resolve(url)).href : url;
+    const address = toAddress(url);
     const { page } = this;
     this.#opening = true;
     const opened = page.goto(address, { waitUntil: 'load', timeout }).finally(() => (this.#opening = false));
