@@ -78,6 +78,8 @@ steps:
 | `open` | `open: https://example.com` (browsers also take a file: `open: dist/index.html`) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
+| `clear` | `clear` (empties the field you tapped) |
+| `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
 | `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
 | `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }` (swipes until it shows or the end) |

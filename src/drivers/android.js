@@ -12,6 +12,7 @@ import { ANDROID_KEYS as KEYS } from '../targets.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
+const KEYCODE_MOVE_END = 123;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
 const ANIMATIONS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'];
@@ -330,6 +331,12 @@ export class AndroidDriver {
   async type(text) {
     if (!/^[\x20-\x7e]*$/.test(text)) throw new Error('Android can type plain ASCII text only');
     await this.shell(`input text ${quote(text.replace(/ /g, '%s'))}`, { sensitive: true });
+  }
+
+  async clear() {
+    // Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there.
+    const oneByOne = `input keyevent ${KEYCODE_MOVE_END} ${Array(200).fill(KEYS.delete).join(' ')}`;
+    await this.shell(`if input keycombination 113 29 >/dev/null 2>&1; then input keyevent ${KEYS.delete}; else ${oneByOne}; fi`);
   }
 
   async key(key) {

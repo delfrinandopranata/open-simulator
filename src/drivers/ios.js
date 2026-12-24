@@ -133,6 +133,12 @@ export class IosDriver {
     await this.axe(['type', '--stdin'], { input: text, sensitive: true });
   }
 
+  async clear() {
+    // Command+A, then Delete.
+    await this.axe(['key-combo', '--modifiers', '227', '--key', '4']);
+    await this.key('delete');
+  }
+
   async key(key) {
     const code = KEYS[key.toLowerCase()];
     if (!code) throw new Error(`unknown key "${key}". Use ${Object.keys(KEYS).join(', ')}`);

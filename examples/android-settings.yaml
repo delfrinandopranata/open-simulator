@@ -9,4 +9,13 @@ steps:
   - back
   - waitFor: Connected devices
   - scrollTo: System
-  - screenshot: end
+  - scrollTo: { text: Search settings, direction: down }
+  - tap: Search settings
+  - wait: 3000
+  - type: { text: Wrong, reveal: true }
+  - assertVisible: Wrong
+  - clear
+  - type: { text: Battery, reveal: true }
+  - assertVisible: Battery
+  - assertNotVisible: Wrong
+  - screenshot: search

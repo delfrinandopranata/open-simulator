@@ -123,6 +123,15 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.type(text);
       return {};
     }
+    case 'clear':
+      await driver.clear();
+      return {};
+    case 'select': {
+      const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal });
+      const { x, y } = center(found);
+      await driver.select(x, y, step.option);
+      return {};
+    }
     case 'key':
       await driver.key(step.key);
       return {};
