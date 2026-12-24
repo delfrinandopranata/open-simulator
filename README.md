@@ -94,7 +94,7 @@ Then ask your agent something like:
 
 iPhone names use WebKit, so run `npx -y github:delfrinandopranata/open-simulator#v1 setup webkit` once first. Real iOS and Android need the steps [below](#turn-on-ios-and-android-in-the-cloud).
 
-The agent gets four tools:
+The agent gets these tools:
 
 | Tool | What it does |
 |---|---|
