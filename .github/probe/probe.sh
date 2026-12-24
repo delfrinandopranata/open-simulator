@@ -1,6 +1,7 @@
 #!/bin/bash
 # Temporary: measures what a quieter simulator is worth.
 T0=$(date +%s); say() { echo "[$(( $(date +%s) - T0 ))s] $*"; }
+(sleep 660; say TIMEOUT; ps -Aceo pid,etime,command | grep -E 'axe|simctl|brew|find' | head -20; kill -9 $$) & WATCHDOG=$!
 timed() { local s=$(date +%s); "${@:2}" > /tmp/out 2>&1; local c=$?; say "$1: $(( $(date +%s) - s ))s (exit $c) $(tail -c 160 /tmp/out | tr '\n' ' ')"; }
 if [[ $MODE == *host* ]]; then
   sudo launchctl bootout system/com.apple.diagnosticd; sudo launchctl disable system/com.apple.diagnosticd; sudo mdutil -a -i off >/dev/null
@@ -17,7 +18,7 @@ if [[ $MODE == *learn* ]]; then
   timed disable xcrun simctl spawn "$UDID" launchctl disable system/com.apple.siriknowledged
   timed disable2 xcrun simctl spawn "$UDID" launchctl disable user/501/com.apple.siriknowledged
   timed printdisabled xcrun simctl spawn "$UDID" launchctl print-disabled system; cat /tmp/out | head -40
-  sudo find "$D/.." / -name 'disabled*.plist' -mmin -3 -not -path '/System/Volumes/*' 2>/dev/null | sort -u | while read -r f; do say "FILE $f"; plutil -p "$f"; done
+  sudo find "$D/.." /private/var/db /private/tmp /private/var/folders -name 'disabled*.plist' -mmin -3 2>/dev/null | sort -u | while read -r f; do say "FILE $f"; plutil -p "$f"; done
   timed shutdown xcrun simctl shutdown "$UDID"; timed erase xcrun simctl erase "$UDID"
 fi
 if [[ $MODE == *quiet* ]]; then
@@ -56,4 +57,4 @@ timed swipe axe swipe --start-x 1 --start-y 400 --end-x 320 --end-y 400 --udid "
 timed look axe describe-ui --udid "$UDID"
 timed safari xcrun simctl openurl "$UDID" https://example.com
 for i in $(seq 8); do timed look axe describe-ui --udid "$UDID"; grep -q 'Example Domain' /tmp/out && break; done
-say "DONE"; kill $SAMPLER
+say "DONE"; kill $SAMPLER $WATCHDOG
