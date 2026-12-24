@@ -22,6 +22,8 @@ test('mistakes are refused before anything starts', () => {
     ['- scrollTo: {direction: up}', /needs text or id/],
     ['- select: Indonesia', /select needs text or id/],
     ['- select: {id: country}', /select needs option/],
+    ['- upload: {id: photo}', /upload needs file/],
+    ['- upload: a.png', /upload needs text or id/],
     ['- clear: name', /takes no value/],
     ['- rotate: sideways', /portrait or landscape/],
     ['- launch: {app: a, fresh: 1}', /true or false/],

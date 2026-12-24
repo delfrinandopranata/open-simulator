@@ -157,6 +157,7 @@ steps:
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
+| `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file) |
 | `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |

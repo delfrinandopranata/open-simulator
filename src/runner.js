@@ -155,6 +155,12 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.select(x, y, step.option);
       return {};
     }
+    case 'upload': {
+      const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+      const { x, y } = center(found);
+      await driver.upload(x, y, step.file);
+      return {};
+    }
     case 'key':
       await driver.key(step.key);
       return {};
