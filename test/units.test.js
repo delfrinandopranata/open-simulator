@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { parseUiAutomator, quote } from '../src/drivers/android.js';
+import { parseForeground, parseUiAutomator, quote } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
 import { parseAxe, pickSimulator } from '../src/drivers/ios.js';
 import { center, findElement } from '../src/elements.js';
@@ -24,6 +24,13 @@ test('bad flows name the step at fault', () => {
   assert.throws(() => parseFlow('- tap: {x: 1}'), /step 1: tap needs/);
   assert.throws(() => parseFlow('- swipe: sideways'), /swipe needs/);
   assert.throws(() => parseFlow('- {tap: a, type: b}'), /expected one action/);
+});
+
+test('the app in front is read from the Android activity dump', () => {
+  const dump = (name) => `  mLastPausedActivity: x\n    topResumedActivity=ActivityRecord{1f2 u0 ${name} t8}\n`;
+  assert.deepEqual(parseForeground(dump('com.android.settings/.Settings')), { app: 'com.android.settings', activity: '.Settings' });
+  assert.equal(parseForeground(dump('com.android.settings/.FallbackHome')).activity, '.FallbackHome');
+  assert.equal(parseForeground('nothing'), null);
 });
 
 test('Android screens become elements with decoded text', () => {

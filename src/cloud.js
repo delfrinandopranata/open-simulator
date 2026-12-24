@@ -10,6 +10,25 @@ import { currentRepo, github } from './github.js';
 export const WORKFLOW = 'open-simulator.yml';
 const RUN_TIMEOUT = 45 * 60_000;
 
+/** The report as a git blob, which needs no host but api.github.com. Null when the workflow has no deliver job. */
+async function deliveredReport(repo, run) {
+  const { jobs } = await github('GET', `repos/${repo}/actions/runs/${run.id}/jobs`);
+  const job = jobs.find((j) => j.name === 'deliver' && j.conclusion === 'success');
+  if (!job) return null;
+  const notes = await github('GET', `repos/${repo}/check-runs/${job.id}/annotations`);
+  const sha = notes.find((n) => n.title === 'open-simulator-report')?.message.trim();
+  if (!/^[\da-f]{40,64}$/.test(sha ?? '')) return null;
+  const blob = await github('GET', `repos/${repo}/git/blobs/${sha}`);
+  return Buffer.from(blob.content, 'base64');
+}
+
+async function artifactReport(repo, run) {
+  const { artifacts } = await github('GET', `repos/${repo}/actions/runs/${run.id}/artifacts`);
+  const artifact = artifacts.find((a) => a.name.startsWith('open-simulator'));
+  if (!artifact) throw new Error(`the machine stopped before the flow ran. See the log: ${run.html_url}`);
+  return github('GET', `repos/${repo}/actions/artifacts/${artifact.id}/zip`, { binary: true });
+}
+
 /**
  * Run a flow on a free GitHub machine in your own public repository, wait for
  * it, and save the report and screenshots to `outDir`.
@@ -56,10 +75,7 @@ export async function runInCloud({ target, flow, device, engine, app, repo, ref,
     }
   }
 
-  const { artifacts } = await github('GET', `repos/${repo}/actions/runs/${run.id}/artifacts`);
-  const artifact = artifacts.find((a) => a.name.startsWith('open-simulator'));
-  if (!artifact) throw new Error(`the machine stopped before the flow ran. See the log: ${run.html_url}`);
-  const zip = await github('GET', `repos/${repo}/actions/artifacts/${artifact.id}/zip`, { binary: true });
+  const zip = (await deliveredReport(repo, run)) ?? (await artifactReport(repo, run));
   await mkdir(outDir, { recursive: true });
   for (const [name, data] of Object.entries(unzipSync(new Uint8Array(zip)))) {
     // The report is a flat folder, so a name never needs its directories.

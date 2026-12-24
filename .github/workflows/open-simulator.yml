@@ -29,3 +29,23 @@ jobs:
           engine: ${{ inputs.engine }}
           app: ${{ inputs.app }}
           allow-paid: ${{ inputs.allow_paid }}
+
+  # Hands the report back through the GitHub API, for agents whose network blocks artifact downloads.
+  # A separate job, so that the job running your app never gets write access.
+  deliver:
+    needs: run
+    if: always() && inputs.request_id
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: write
+    steps:
+      - env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          gh run download "$GITHUB_RUN_ID" --name open-simulator --dir report
+          (cd report && zip -qr ../report.zip .)
+          sha=$(jq -Rs '{encoding: "base64", content: .}' <(base64 -w0 report.zip) | gh api "repos/$GH_REPO/git/blobs" --input - --jq .sha)
+          echo "::notice title=open-simulator-report::$sha"
