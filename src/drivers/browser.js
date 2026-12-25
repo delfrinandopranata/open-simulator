@@ -61,6 +61,8 @@ export class BrowserDriver {
   #opening = false;
   #uploading = false;
   #mode;
+  /** The part of the screen that a page gets, once the phone was turned. */
+  #size;
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
     this.profile = playwright.devices[device];
@@ -68,6 +70,7 @@ export class BrowserDriver {
     this.engine = engine || this.profile.defaultBrowserType;
     if (!ENGINES.includes(this.engine)) throw new UsageError(`unknown engine "${this.engine}". Use ${ENGINES.join(', ')}`);
     this.device = `${device}, ${this.engine}`;
+    this.name = device;
   }
 
   async start() {
@@ -93,6 +96,7 @@ export class BrowserDriver {
     this.context.on('page', (page) => {
       this.#pages.push(page);
       if (this.#mode) page.emulateMedia({ colorScheme: this.#mode }).catch(() => {}); // it can be closed already
+      if (this.#size) page.setViewportSize(this.#size).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#note(`error in the page: ${readable(String(err?.message ?? err))}`));
       page.on('download', (download) => this.#note(`the page started the download "${download.suggestedFilename()}"`));
@@ -310,6 +314,15 @@ export class BrowserDriver {
   async appearance(mode) {
     this.#mode = mode;
     await Promise.all(this.#pages.map((page) => page.emulateMedia({ colorScheme: mode })));
+  }
+
+  /** Turn the phone. The bars of its browser take another part of the screen then, so Playwright has a size for each way. */
+  async rotate(orientation) {
+    if (!this.profile.hasTouch) throw new UsageError(`rotate needs a phone or a tablet, such as the device "iPhone 17". ${this.name} does not turn`);
+    const upright = this.name.replace(/ landscape$/, '');
+    this.#size = playwright.devices[orientation === 'landscape' ? `${upright} landscape` : upright].viewport;
+    await Promise.all(this.#pages.map((page) => page.setViewportSize(this.#size)));
+    return true;
   }
 
   async key(key) {
