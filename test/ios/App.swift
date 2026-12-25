@@ -71,23 +71,29 @@ struct Greeting: View {
     @StateObject private var place = Place()
     @Environment(\.colorScheme) private var scheme
     @StateObject private var inbox = Inbox()
+    @Environment(\.dynamicTypeSize) private var size
     @State private var shown = "Nothing yet"
 
     var body: some View {
-        VStack(spacing: 40) {
-            Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
-            Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
-            Text(scheme == .dark ? "Theme: dark" : "Theme: light")
-            Button("Greet") {
-                shown = "Hello"
-                NSLog("the demo greeted")
+        // The largest text does not fit on one screen.
+        ScrollView {
+            VStack(spacing: 24) {
+                Text(size == .accessibility5 ? "Text: largest" : size == .large ? "Text: normal" : "Text: other")
+                Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
+                Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
+                Text(scheme == .dark ? "Theme: dark" : "Theme: light")
+                Button("Greet") {
+                    shown = "Hello"
+                    NSLog("the demo greeted")
+                }
+                Text(shown)
+                Button("Get news") { inbox.ask() }
+                Text(inbox.text)
+                Button("Find me") { place.find() }
+                Text(place.text)
+                Button("Crash") { fatalError("the demo crashed on purpose") }
             }
-            Text(shown)
-            Button("Get news") { inbox.ask() }
-            Text(inbox.text)
-            Button("Find me") { place.find() }
-            Text(place.text)
-            Button("Crash") { fatalError("the demo crashed on purpose") }
+            .frame(maxWidth: .infinity)
         }
         .padding()
     }

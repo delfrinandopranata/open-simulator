@@ -60,6 +60,8 @@ try {
 
   await passes('dark', [see('Theme: light'), { appearance: 'dark' }, see('Theme: dark'), { appearance: 'light' }, see('Theme: light')]);
 
+  await passes('text-size', [see('Text: 1.0'), { textSize: 'largest' }, see('Text: 2.0'), { textSize: 'normal' }, see('Text: 1.0')]);
+
   await passes('fresh', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), see('Camera: not allowed')]);
 
   // The tap itself works, so only the crash can fail this.

@@ -281,3 +281,12 @@ test('dark mode on a borrowed device goes back to what it was', async () => {
   await driver.stop();
   assert.equal((await settings('emulator-5580')).night, 'auto');
 });
+
+test('large text on a borrowed device goes back to what it was', async () => {
+  await setState({ devices: [{ serial: 'emulator-5580', state: 'device', emulator: true, settings: { font_scale: '1.15' } }] });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  await driver.textSize('largest');
+  assert.equal((await settings('emulator-5580')).font_scale, '2.0');
+  await driver.stop();
+  assert.equal((await settings('emulator-5580')).font_scale, '1.15');
+});
