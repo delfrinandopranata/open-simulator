@@ -169,6 +169,8 @@ steps:
 | `network` | `network: offline`, `network: online` (browsers and Android: from here on) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
 | `textSize` | `textSize: largest`, `textSize: large`, `textSize: normal` (iOS and Android: the text size a user sets for all apps, to find layouts that break) |
+| `language` | `language: id-ID` (apps from the next `launch` on; Android needs version 13. In a browser before the first `open`) |
+| `timezone` | `timezone: Asia/Jakarta` (the same way. On Android for the whole phone) |
 | `push` | `push: Your order is on its way`, `push: { title: Order, body: On its way, data: { order: 7 }, app: com.example.myapp }` (iOS: sends a push notification, by default to the app launched last) |
 | `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }`, `scrollTo: { text: Indonesia, in: { id: countries } }` (swipes until it shows or the end; `in` scrolls one list instead of the middle of the screen, and also takes a text in that list, or `x` and `y`) |
 | `location` | `location: { latitude: -6.2, longitude: 106.8 }` (where the phone or browser says it is. Pages may use it from then on; an app still needs its permission) |

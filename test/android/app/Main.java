@@ -23,6 +23,7 @@ import android.widget.TextView;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.Locale;
+import java.util.TimeZone;
 
 /** A small app with what the live test needs: a counter it remembers, links, a text field, a permission, its location, its connection, a turn and a crash. */
 public class Main extends Activity {
@@ -49,6 +50,8 @@ public class Main extends Activity {
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         text("Text: " + getResources().getConfiguration().fontScale);
         text(dark ? "Theme: dark" : "Theme: light");
+        text("Language: " + getResources().getConfiguration().getLocales().get(0).toLanguageTag());
+        text("Zone: " + TimeZone.getDefault().getID());
         ConnectivityManager connection = getSystemService(ConnectivityManager.class);
         TextView network = text("Network: " + (connection.getActiveNetwork() == null ? "offline" : "online"));
         watch = new ConnectivityManager.NetworkCallback() {
