@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { sleep } from '../src/exec.js';
+import { toMarkdown } from '../src/report.js';
 import { setupBrowser } from '../src/setup.js';
 import { FREE_RUNNERS } from '../src/targets.js';
 import { fakeGitHub } from './helpers/fake-github.js';
@@ -246,6 +247,22 @@ test('a second run does not touch the report folder of one that is still going',
   killed.kill('SIGKILL');
   await new Promise((resolve) => killed.on('close', resolve));
   assert.equal(spawnSync(process.execPath, run([{ wait: 0 }]), { cwd }).status, 0);
+});
+
+test('a report folder that cannot be written stops the run before anything starts', () => {
+  const cwd = newDir();
+  writeFileSync(join(cwd, 'taken'), '');
+  const result = cli(['run', '[{"wait":0}]', '--out', 'taken'], { cwd });
+  assert.equal(result.status, 2);
+  assert.match(result.stderr, /cannot write the report to taken: .* Pass --out <dir>/);
+  assert.doesNotMatch(result.stdout, /Ready/);
+});
+
+test('the summary shows texts that look like tags, and says when a run was cancelled', () => {
+  const step = { action: 'assertVisible', text: 'x', ok: false, ms: 1, error: '"x" not on screen. Visible: a|b <b>Sale</b> &lt;' };
+  const report = { ok: false, state: 'cancelled', target: 'browser', device: 'Desktop Chrome', steps: [step] };
+  assert.match(toMarkdown(report), /❌ cancelled on browser[^]*Visible: a\\|b &lt;b>Sale&lt;\/b> &amp;lt;/);
+  assert.match(toMarkdown({ ...report, state: undefined }), /❌ failed on browser/);
 });
 
 test('a folder stands for the flows in it', () => {

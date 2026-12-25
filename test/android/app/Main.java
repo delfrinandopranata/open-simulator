@@ -71,9 +71,14 @@ public class Main extends Activity {
             photo.setText("Held");
             return true;
         });
-        float[] start = new float[1];
+        float[] start = new float[2];
         photo.setOnTouchListener((v, touch) -> {
-            if (touch.getAction() == MotionEvent.ACTION_DOWN) start[0] = touch.getX();
+            if (touch.getAction() == MotionEvent.ACTION_DOWN) {
+                start[0] = touch.getX();
+                start[1] = touch.getY();
+            }
+            boolean held = photo.getText().toString().equals("Held");
+            if (touch.getAction() == MotionEvent.ACTION_UP && held && touch.getY() - start[1] > v.getHeight()) photo.setText("Dropped lower");
             float moved = touch.getX() - start[0];
             if (touch.getAction() == MotionEvent.ACTION_UP && Math.abs(moved) > v.getWidth() / 3f) photo.setText(moved < 0 ? "Swiped left" : "Swiped right");
             return false;

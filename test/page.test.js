@@ -48,6 +48,13 @@ const pages = (port) => ({
   '/hover': html(`<style>nav ul { display: none; height: 60px; margin: 0 } nav:hover ul { display: block }</style><nav>Products<ul><li>Shoes</li></ul></nav><button onclick="this.textContent = 'Bought'">Buy</button>`),
   '/clear': html(`<input id="code" value="A1" readonly><input type="checkbox" id="box"><textarea id="note">Old</textarea><iframe style="width:250px;height:60px" srcdoc="<input id=inner value=Old><button>Inside</button>"></iframe>
     <input id="stuck" value="Kept" onkeydown="event.preventDefault()"><select id="price"><option>Free<option>Rp&nbsp;50.000</select>`),
+  '/board': html(`<style>div { height: 60px; width: 200px; border: 1px solid; touch-action: none; user-select: none }</style><div id="card">Card</div><div id="todo">To do</div><div id="done">Done</div><p id="out"></p><script>
+    let since; card.onpointerdown = (e) => (since = e.timeStamp);
+    const drop = (x, y, t) => { if (since && t - since > 500) out.textContent = 'Dropped on ' + document.elementFromPoint(x, y).id; };
+    card.ontouchend = (e) => drop(e.changedTouches[0].clientX, e.changedTouches[0].clientY, e.timeStamp);
+    document.onmouseup = (e) => drop(e.clientX, e.clientY, e.timeStamp);
+  </script>`),
+  '/native-board': html(`<p draggable="true">Card</p><div id="done" style="height:60px" ondragover="event.preventDefault()" ondrop="this.textContent = 'Got it'">Done</div>`),
   '/icons': html(`<style>button { width: 40px; height: 40px }</style><h1 id="head">Basket</h1><button title="Close" onclick="out.textContent = 'Closed'"></button>
     <button aria-labelledby="head"></button><button><svg width="20" height="20"><title>Search</title><circle cx="9" cy="9" r="8"/></svg></button><input aria-labelledby="head"><p id="price"></p><p id="out"></p>
     <script>price.textContent = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1250)</script>`),
@@ -350,6 +357,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ network: 'online' });
         await see('Connected');
         driver.takeNotes();
+      });
+      await t.test('dragging one element onto another', async () => {
+        await run({ open: `${base}/board` });
+        assert.match((await run({ drag: { text: 'Card', to: 'Done' } })).text, /^dragged \d+,\d+ to \d+,\d+$/);
+        await see('Dropped on done');
+        await run({ drag: { id: 'card', to: { id: 'todo' } } });
+        await see('Dropped on todo');
+        await assert.rejects(run({ drag: { text: 'Card', to: 'Nowhere', timeout: 100 } }), /"Nowhere" not on screen/);
+        if (device !== 'Desktop Chrome') return; // the browser's own dragging needs a mouse
+        await run({ open: `${base}/native-board` });
+        await run({ drag: { text: 'Card', to: 'Done' } });
+        await see('Got it');
       });
       await t.test('a swipe over one element', async () => {
         await run({ open: `${base}/rows` });

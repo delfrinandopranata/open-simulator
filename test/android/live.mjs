@@ -46,6 +46,9 @@ try {
 
   await passes('swipe', [{ swipe: { direction: 'left', text: 'Held' } }, see('Swiped left'), { swipe: { direction: 'right', text: 'Swiped left' } }, see('Swiped right')]);
 
+  // It has to be held first: the app counts no other finger that goes down there.
+  await passes('drag', [{ drag: { text: 'Swiped right', to: 'Crash' } }, see('Dropped lower')]);
+
   await passes('links', [
     { open: 'sample://cart/7' },
     see('Link: sample://cart/7'),

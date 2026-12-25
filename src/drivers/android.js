@@ -576,6 +576,11 @@ export class AndroidDriver {
     await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`);
   }
 
+  /** Pick up what is at `from`, and drop it at `to`. Android itself waits for as long as a long press takes. */
+  async drag(from, to) {
+    await this.shell(`input draganddrop ${from.x} ${from.y} ${to.x} ${to.y} 1000`);
+  }
+
   back() {
     return this.key('back');
   }
