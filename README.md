@@ -169,6 +169,7 @@ steps:
 | `swipe` | `swipe: up` (the direction the finger moves), `swipe: { direction: left, text: Milk }` (over this element, to delete a row or turn a card; also takes `id`, or `x` and `y`. In Firefox, Safari's engine and on a desktop, pages only scroll) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (phones and tablets, also in a browser) |
 | `mock` | `mock: { address: /api/cart, status: 500 }`, `mock: { address: /api/cart, body: { items: [] } }`, `mock: { address: /api/cart, off: true }` (browsers only: from here on, every request to an address that holds this text gets this answer instead of the server's, to test error messages and empty lists; `method: POST` limits it to one kind; `off` asks the server again) |
+| `allow` | `allow: notifications`, `allow: clipboard` (browsers only: what a person would allow when the page asks, from here on. `clipboard` is for "Paste" buttons, and Firefox does not have it. Without this step, pages see the answer of someone who allowed nothing) |
 | `network` | `network: offline`, `network: online` (browsers and Android: from here on) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
 | `textSize` | `textSize: largest`, `textSize: large`, `textSize: normal` (iOS and Android: the text size a user sets for all apps, to find layouts that break) |

@@ -15,6 +15,9 @@ steps:
   - tap: Order
   - assertVisible: 'Answer 503: Try later'
   - assertNoErrors
+  - allow: notifications
+  - tap: Remind me
+  - assertVisible: Reminders granted
   - tap: Copy code
   - assertCopied: SAVE20
   - download: { text: Export, contains: Ada }

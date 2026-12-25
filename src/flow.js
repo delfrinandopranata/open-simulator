@@ -29,6 +29,7 @@ export const ACTIONS = {
   timezone: 'zone',
   network: 'state',
   mock: 'address',
+  allow: 'permission',
   push: 'body',
   scrollTo: 'text',
   dialog: 'answer',
@@ -77,6 +78,7 @@ const FIELDS = {
   timezone: ['zone'],
   network: ['state'],
   mock: ['address', 'method', 'status', 'body', 'off'],
+  allow: ['permission'],
   push: ['body', 'title', 'app', 'data'],
   scrollTo: [...SELECTOR, 'direction', 'in'],
   dialog: ['answer'],
@@ -97,7 +99,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], camera: [], mock: [], download: [], assertAddress: [], assertCopied: [], assertNoErrors: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], camera: [], mock: [], allow: [], download: [], assertAddress: [], assertCopied: [], assertNoErrors: [], open: ['user', 'secret'] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -106,6 +108,7 @@ const MISSING = {
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
 const NETWORK = ['online', 'offline'];
+export const PERMISSIONS = ['notifications', 'clipboard'];
 const MODES = ['light', 'dark'];
 const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
@@ -265,6 +268,8 @@ export function normalizeStep(step, index = 0) {
     if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
   } else if (action === 'network') {
     if (!NETWORK.includes(params.state)) fail(`network needs ${NETWORK.join(' or ')}`);
+  } else if (action === 'allow') {
+    if (!PERMISSIONS.includes(params.permission)) fail(`allow needs ${PERMISSIONS.join(' or ')}. For a place use the location step, and for a camera the camera step`);
   } else if (action === 'appearance') {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'biometrics') {

@@ -107,6 +107,7 @@ export class BrowserDriver {
   #cameraScript;
   /** Answers that the flow gives instead of the server, the newest first. */
   #mocks = [];
+  #allowed = new Set();
   /** The requests that got one. */
   #mocked = new WeakSet();
   /** The connection to Chrome itself, for what Playwright has no function for. */
@@ -176,6 +177,7 @@ export class BrowserDriver {
     // A person's Chrome lets a "Copy" button work without asking. Playwright's own browser refuses it.
     if (this.engine === 'chromium') await this.#allow('clipboard-write');
     if (this.#settings.geolocation) await this.#allow('geolocation');
+    for (const name of this.#allowed) await this.#allow(name);
   }
 
   /** A note on something that went wrong in the page, which `assertNoErrors` looks for as well. */
@@ -561,6 +563,14 @@ export class BrowserDriver {
     this.#settings.geolocation = { latitude, longitude };
     await this.context.setGeolocation({ latitude, longitude });
     await this.#allow('geolocation');
+  }
+
+  /** What a person would allow in the question of the browser, which nobody can answer here. */
+  async allow(permission) {
+    const name = { notifications: 'notifications', clipboard: 'clipboard-read' }[permission];
+    if (name === 'clipboard-read' && this.engine === 'firefox') throw new Error('Firefox has no permission for the clipboard: it asks at every paste. Use chromium or webkit for this step');
+    this.#allowed.add(name);
+    await this.#allow(name);
   }
 
   /** Playwright's grantPermissions makes Chrome refuse everything that it does not name, also what needs no question. */

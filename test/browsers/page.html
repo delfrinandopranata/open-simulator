@@ -9,6 +9,7 @@
 <p id="zone">Drop files here</p>
 <button onclick="order()">Order</button>
 <button onclick="copy()">Copy code</button>
+<button onclick="Notification.requestPermission().then((answer) => (this.textContent = `Reminders ${answer}`))">Remind me</button>
 <video muted playsinline width="200"></video>
 <script>
   const at = new Date(Date.UTC(2026, 0, 1, 20));
