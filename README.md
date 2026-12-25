@@ -22,7 +22,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 setup chromium
 npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://example.com"},{"assertVisible":"Example Domain"}]' --device "Pixel 7"
 ```
 
-Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed on Linux.
+Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed. A Chromium that came with your agent's container is found too, and `OPEN_SIMULATOR_BROWSER_PATH` can point to one in another place.
 
 ## Where each simulator runs
 
