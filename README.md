@@ -212,7 +212,7 @@ Run several flows with one command:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows
 ```
 
-`flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, and a flow that fails, or whose simulator does not start, does not stop the next. `validate` takes several flows too, and `flow: flows` works in the GitHub action below.
+`flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, where `index.html` shows them all, and a flow that fails, or whose simulator does not start, does not stop the next. `validate` takes several flows too, and `flow: flows` works in the GitHub action below.
 
 ## Test your own iOS app
 
