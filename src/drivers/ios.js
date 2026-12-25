@@ -194,18 +194,24 @@ export class IosDriver {
   }
 
   /** Returns the name to launch the app by. */
-  async install(path) {
+  /** With `grant`, the app does not have to ask for its permissions. Returns the name of the app. */
+  async install(path, { grant = false } = {}) {
     if (!path.endsWith('.zip')) {
       await this.simctl(['install', this.udid, path]);
       const { code, stdout } = await exec('plutil', ['-extract', 'CFBundleIdentifier', 'raw', join(path, 'Info.plist')], { check: false });
-      return code === 0 ? stdout.trim() : undefined;
+      const app = code === 0 ? stdout.trim() : undefined;
+      if (grant) {
+        if (!app) throw new Error(`${path} has no readable Info.plist, so its permissions cannot be granted`);
+        await this.simctl(['privacy', this.udid, 'grant', 'all', app]);
+      }
+      return app;
     }
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       await exec('ditto', ['-x', '-k', path, dir]);
       const app = (await readdir(dir)).find((f) => f.endsWith('.app'));
       if (!app) throw new Error(`${path} has no .app at its top level`);
-      return await this.install(join(dir, app));
+      return await this.install(join(dir, app), { grant });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
