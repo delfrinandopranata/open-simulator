@@ -36,6 +36,14 @@ test('a swipe over an element starts on it, goes far enough and stays on the scr
   assert.throws(() => parseFlow('- swipe: {direction: left, exact: true}'), /swipe needs text or id, or x and y/);
 });
 
+test('a drag names both ends', () => {
+  const { steps } = parseFlow('- drag: {text: Milk, to: Done}\n- drag: {x: 1, y: 2, to: {id: bin}}');
+  assert.deepEqual(steps, [{ action: 'drag', text: 'Milk', to: { text: 'Done' } }, { action: 'drag', x: 1, y: 2, to: { id: 'bin' } }]);
+  for (const [flow, reason] of [['- drag: Milk', /drag needs to/], ['- drag: {to: Done}', /drag needs text or id, or x and y/], ['- drag: {text: Milk, to: {x: 1}}', /needs both x and y/], ['- drag: {text: Milk, to: {id: bin, timeout: 5}}', /timeout belongs to the drag/]]) {
+    assert.throws(() => parseFlow(flow), reason);
+  }
+});
+
 test('text is found by how it looks, not by the marks in it', () => {
   const on = (text) => [{ text, x: 0, y: 0, width: 9, height: 9 }];
   for (const [shown, wanted] of [['Rp\u00a050.000', 'Rp 50.000'], ['9:41\u202fPM', '9:41 PM'], ['Call \u2068Ada\u2069?', 'Call Ada?'], ['Order\n  sent', 'Order sent'], ['Inter\u00adnational', 'International']]) {
