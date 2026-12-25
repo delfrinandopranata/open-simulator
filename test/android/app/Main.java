@@ -6,6 +6,7 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.location.LocationManager;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
@@ -13,8 +14,9 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.util.Locale;
 
-/** A small app with what the live test needs: a counter it remembers, links, a text field, a permission, a turn and a crash. */
+/** A small app with what the live test needs: a counter it remembers, links, a text field, a permission, its location, a turn and a crash. */
 public class Main extends Activity {
     private LinearLayout list;
     private TextView link;
@@ -48,6 +50,9 @@ public class Main extends Activity {
             photo.setText("Held");
             return true;
         });
+        TextView place = text("Place: unknown");
+        button("Find me", () -> getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0,
+            (at) -> place.setText(String.format(Locale.ROOT, "Place: %.2f, %.2f", at.getLatitude(), at.getLongitude()))));
         button("Crash", () -> {
             throw new IllegalStateException("the cart is empty");
         });

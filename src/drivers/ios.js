@@ -425,6 +425,10 @@ export class IosDriver {
     return false;
   }
 
+  async setLocation(latitude, longitude) {
+    await this.simctl(['location', this.udid, 'set', `${latitude},${longitude}`]);
+  }
+
   async home() {
     await this.axe(['button', 'home']);
   }

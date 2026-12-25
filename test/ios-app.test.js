@@ -23,6 +23,7 @@ beforeEach(async () => {
   const errors = process.argv.find((a) => a.startsWith('--stderr=')).slice(9);
   require('node:fs').writeFileSync(process.env.HOME + '/Library/Developer/CoreSimulator/Devices/FAKE/data' + errors, process.env.FAKE_ERRORS ?? '');
 }
+if (process.argv[3] === 'location') require('node:fs').writeFileSync(process.env.HOME + '/location', process.argv.slice(4).join(' '));
 if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
 if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER);`);
   await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
@@ -43,6 +44,11 @@ const crashReport = (pid, said) =>
     `{"app_name":"Demo"}\n${JSON.stringify({ pid, exception: { type: 'EXC_BREAKPOINT', signal: 'SIGTRAP' }, asi: { 'libswiftCore.dylib': [said] } }, null, 2)}`,
   );
 const newDriver = () => Object.assign(new IosDriver(), { udid: 'FAKE', device: 'Fake iPhone' });
+
+test('the location goes to the simulator, latitude first', async () => {
+  await newDriver().setLocation(-6.2, 106.8);
+  assert.equal(await readFile(join(dir, 'location'), 'utf8'), 'FAKE set -6.2,106.8');
+});
 
 test('a crash of the iOS app is reported once, with the reason of that app only', async () => {
   await crashReport(1, 'Fatal error: another app');

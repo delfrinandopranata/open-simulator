@@ -445,6 +445,12 @@ export class AndroidDriver {
     }
   }
 
+  async setLocation(latitude, longitude) {
+    // The emulator answers KO, and adb still exits 0.
+    const { code, stdout, stderr } = await this.adb(['emu', 'geo', 'fix', String(longitude), String(latitude)], { check: false });
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not set the location, which works on emulators only: ${(stderr || stdout).trim()}`);
+  }
+
   async #start(args) {
     // `am start` prints its errors. Some Android versions exit 0 then, others 1.
     const { code, stdout, stderr } = await this.shell(`am start -W ${args}`, { check: false });

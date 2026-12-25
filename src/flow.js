@@ -18,6 +18,7 @@ export const ACTIONS = {
   rotate: 'orientation',
   scrollTo: 'text',
   dialog: 'answer',
+  location: 'latitude',
   back: null,
   home: null,
   wait: 'ms',
@@ -46,6 +47,7 @@ const FIELDS = {
   rotate: ['orientation'],
   scrollTo: [...SELECTOR, 'direction'],
   dialog: ['answer'],
+  location: ['latitude', 'longitude'],
   back: [],
   home: [],
   wait: ['ms'],
@@ -157,6 +159,10 @@ export function normalizeStep(step, index = 0) {
     if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
   } else if (action === 'dialog') {
     if (!ANSWERS.includes(params.answer)) fail(`dialog needs ${ANSWERS.join(' or ')}`);
+  } else if (action === 'location') {
+    const within = (v, limit) => Number.isFinite(v) && Math.abs(v) <= limit;
+    if (!within(params.latitude, 90)) fail('location needs latitude and longitude, and latitude is a number from -90 to 90');
+    if (!within(params.longitude, 180)) fail('location needs latitude and longitude, and longitude is a number from -180 to 180');
   } else if (action === 'type' && params.secret !== undefined) {
     if (params.text !== undefined) fail('type takes either text or secret, not both');
     if (typeof params.secret !== 'string' || !/^[a-z]\w{0,63}$/i.test(params.secret)) {

@@ -76,6 +76,15 @@ try {
     'clear',
     see('Your name'),
   ]);
+  await passes('location', [
+    { install: apk },
+    { launch: APP },
+    { location: { latitude: -6.2, longitude: 106.82 } },
+    { tap: 'Find me' },
+    see('Place: -6.20, 106.82'),
+    { location: { latitude: 52.37, longitude: 4.9 } },
+    see('Place: 52.37, 4.90'),
+  ]);
   console.log('\nAll as expected');
 } finally {
   await driver.stop();

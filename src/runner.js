@@ -177,6 +177,9 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'dialog':
       driver.dialogAnswer = step.answer;
       return {};
+    case 'location':
+      await driver.setLocation(step.latitude, step.longitude);
+      return {};
     case 'back':
       return (await driver.back()) === false ? { text: 'there was no page to go back to' } : {};
     case 'home':

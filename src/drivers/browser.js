@@ -239,6 +239,12 @@ export class BrowserDriver {
     return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
   }
 
+  /** Pages get the permission too, because no dialog that asks for it can be tapped here. */
+  async setLocation(latitude, longitude) {
+    await this.context.setGeolocation({ latitude, longitude });
+    await this.context.grantPermissions(['geolocation']);
+  }
+
   /** Returns whether there was a page to go back to. */
   async back() {
     const { page } = this;
