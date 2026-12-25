@@ -44,11 +44,14 @@ const matchesId = (actual, wanted) => actual === wanted || Boolean(actual?.endsW
 
 export const center = (e) => ({ x: Math.round(e.x + e.width / 2), y: Math.round(e.y + e.height / 2) });
 
+// Worth listing without a name as well: a button that shows only a picture can be tapped by its position.
+const TAPPABLE = /^(a|button|input|textarea|select|link)$/i;
+
 const short = (text) => (text.length > 200 ? `${text.slice(0, 200)}…` : text);
 
 export function formatElements(elements) {
   return elements
-    .filter((e) => (e.text || e.id || e.states) && e.width > 0 && e.height > 0)
+    .filter((e) => (e.text || e.id || e.states || TAPPABLE.test(e.role)) && e.width > 0 && e.height > 0)
     .map((e) => {
       const { x, y } = center(e);
       return `${e.role || 'element'} ${JSON.stringify(short(e.text))}${e.id ? ` id=${e.id}` : ''}${e.states ? ` (${e.states.join(', ')})` : ''} @${x},${y}`;
@@ -66,8 +69,23 @@ function strokeFrom({ start, length }, screen, forward, share, edge) {
   return (enough ? [from, to] : forward ? [near, clamp(near + screen * share)] : [far, clamp(far - screen * share)]).map(Math.round);
 }
 
-/** Start and end of a swipe that moves the finger in `direction`, over the middle of the screen or over the element `on`. */
+// Phones take a shorter move for a tap that slipped.
+const SHORTEST_SWIPE = 40;
+
+/** Start and end of a swipe that moves the finger in `direction`, over the middle of the screen or over the element `on`.
+ * With `on.inside` the finger stays inside it, so that a short list does not skip rows. */
 export function swipePoints({ width, height }, direction, on) {
+  if (on?.inside) {
+    const sideways = direction === 'left' || direction === 'right';
+    const { x, y } = center(on);
+    const [start, length, screen] = sideways ? [on.x, on.width, width] : [on.y, on.height, height];
+    // Clear of the edges, where phones go back or home. Not further, or nothing is left of a list at the top.
+    const edge = screen * (sideways ? 0.1 : 0.04);
+    const ends = [0.15, 0.85].map((share) => Math.round(Math.min(Math.max(start + length * share, edge), screen - edge)));
+    if (direction === 'left' || direction === 'up') ends.reverse();
+    // One row of a list is too low for a finger to scroll, so it only tells where to start.
+    if (Math.abs(ends[1] - ends[0]) >= SHORTEST_SWIPE) return ends.map((at) => (sideways ? { x: at, y } : { x, y: at }));
+  }
   if (on) {
     const { x, y } = center(on);
     const forward = direction === 'right' || direction === 'down';

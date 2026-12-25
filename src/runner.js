@@ -65,6 +65,15 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
 
 /** Swipe until the element shows, or until the end. Returns the number of swipes. */
 async function scrollToElement(driver, selector, { timeout, signal }) {
+  let on;
+  if (selector.in) {
+    const { text, id, x, y } = selector.in;
+    if (text || id) on = { ...(await waitForElement(driver, selector.in, { timeout: Math.min(timeout, driver.patience ?? DEFAULT_TIMEOUT), signal })).found, inside: true };
+    else {
+      await checkOnScreen(driver, selector.in);
+      on = { x, y, width: 0, height: 0 };
+    }
+  }
   const started = Date.now();
   let before;
   let still = 0;
@@ -82,11 +91,11 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     if (still === 2 || late) {
       if (found) return swipes;
       const where = late ? `in ${timeout / 1000}s` : 'at the end';
-      throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
+      throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}${on ? '' : '. To scroll a list that is not in the middle of the screen, name it with in'}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
     if (still) await sleep(1_000, signal);
     if (signal?.aborted) throw new CancelledError('cancelled');
-    moved = await driver.swipe(selector.direction ?? 'up');
+    moved = await driver.swipe(selector.direction ?? 'up', on);
   }
 }
 
