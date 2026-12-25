@@ -11,7 +11,8 @@ const FRAME_TIMEOUT = 2_000;
 
 /** In the page: the elements a person can see, in the coordinates of this frame. `view` is the part of the frame that shows. */
 function readElements(view) {
-  const interactive = 'a,button,input,select,textarea,summary,label,[role],[onclick]';
+  const editor = '[contenteditable]:not([contenteditable=false])';
+  const interactive = `a,button,input,select,textarea,summary,label,[role],[onclick],${editor}`;
   const shown = view ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const parentOf = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host;
   const inside = (el, outer) => {
@@ -72,8 +73,18 @@ function readElements(view) {
     return Boolean(el.closest('button:disabled,input:disabled,select:disabled,textarea:disabled') || label?.control?.matches(':disabled'));
   };
   const isBox = (el) => el.matches('input[type=checkbox],input[type=radio]');
+  const isSeen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  /** Text for screen readers only, cut down to a dot, as beside the × that closes something. */
+  const isForReaders = (el) => {
+    const { width, height } = el.getBoundingClientRect();
+    const { clip, clipPath } = getComputedStyle(el);
+    return width <= 1 || height <= 1 || clip !== 'auto' || /^inset\((50|100)%/.test(clipPath);
+  };
   /** What a person sees from the look of a control rather than from its text. */
   const statesOf = (el) => {
+    // A switch is often a label that is drawn instead of its box.
+    const box = el.matches('label') && el.control;
+    if (box && isBox(box) && (!isSeen(box) || isForReaders(box))) return statesOf(box);
     const aria = (name) => el.getAttribute(`aria-${name}`);
     const checked = isBox(el) ? (el.indeterminate ? 'mixed' : String(el.checked)) : aria('checked');
     return [
@@ -90,6 +101,8 @@ function readElements(view) {
     const named = ids.map((id) => el.getRootNode().getElementById(id)?.textContent.trim()).filter(Boolean).join(' ');
     return named || el.getAttribute('title') || el.querySelector('svg > title')?.textContent;
   };
+  /** The hint in an empty text editor, which the common ones draw from one of these. */
+  const placeholderOf = (el) => el.getAttribute('aria-placeholder') || (el.dataset.placeholder ?? el.querySelector('[data-placeholder]')?.dataset.placeholder);
   const out = [];
   const visit = (root) => {
     for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
@@ -100,23 +113,25 @@ function readElements(view) {
   const read = (el) => {
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) && !el.shadowRoot;
     if (!ownText && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
-    let { left: x, top: y, right, bottom } = visiblePart(el);
-    if (right <= x || bottom <= y || !el.checkVisibility({ visibilityProperty: true, opacityProperty: true })) return;
+    // Such text is somewhere beside what it names, so a tap belongs on the control around it.
+    const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
+    let { left: x, top: y, right, bottom } = visiblePart(place);
+    if (right <= x || bottom <= y || !isSeen(el)) return;
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
-    const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? el.innerText : '';
+    const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : ''; // a drawing has no innerText
     // The value of a box, mostly "on", is for the server and not on screen.
     const value = el.type === 'password' || isBox(el) ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
-    const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || el.alt || (el.matches(interactive) && hiddenName(el)) || '';
+    const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
-    const lines = [...el.getClientRects()];
-    if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), el)) {
+    const lines = [...place.getClientRects()];
+    if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
       const part = lines
         .map((r) => ({ x: Math.max(r.left, x), y: Math.max(r.top, y), right: Math.min(r.right, right), bottom: Math.min(r.bottom, bottom) }))
-        .find((p) => p.right > p.x && p.bottom > p.y && inside(hitAt((p.x + p.right) / 2, (p.y + p.bottom) / 2), el));
+        .find((p) => p.right > p.x && p.bottom > p.y && inside(hitAt((p.x + p.right) / 2, (p.y + p.bottom) / 2), place));
       if (part) ({ x, y, right, bottom } = part);
     }
-    const coveredBy = cover(el, (x + right) / 2, (y + bottom) / 2);
+    const coveredBy = cover(place, (x + right) / 2, (y + bottom) / 2);
     const width = right - x;
     const height = bottom - y;
     const states = statesOf(el);
@@ -132,6 +147,9 @@ function readElements(view) {
       ...(isDisabled(el) && { disabled: true }),
       ...(coveredBy && { coveredBy }),
     });
+    // The name of a field is not on screen, but what is in the field is.
+    const content = el.getAttribute('aria-label') && (el.matches('input,textarea,select') || (ownText && el.matches(editor))) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value));
+    if (content) out.push({ text: content.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
   const readBareText = () => {
