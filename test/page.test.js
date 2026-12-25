@@ -112,6 +112,9 @@ const pages = (port) => ({
     <script>const ask = { challenge: new Uint8Array(16) }</script>`),
   '/drive': html(`<div id="file" style="height:60px;background:#ccc">report.pdf</div><p id="out"></p><script>
     file.oncontextmenu = (e) => { e.preventDefault(); out.textContent = 'Menu at ' + Math.round(e.clientX) + ',' + Math.round(e.clientY); }</script>`),
+  '/styled': html(`<style>.empty:empty::before { content: "Nothing here \\"yet\\"" } .count::after { content: attr(data-count) " new" } .icon::before { content: "\\e901" } .add::before { content: "Add item" } .off::before { content: "Not shown"; }</style>
+    <div class="empty"></div><span class="count" data-count="7"></span><b class="icon">Star</b><i class="icon"></i><p class="off" hidden></p>
+    <button class="add" onclick="this.textContent = 'Added'; this.className = ''"></button>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -504,6 +507,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ swipe: { direction: 'right', text: 'report.pdf' } });
         await new Promise((resolve) => setTimeout(resolve, 800));
         assert.equal((await run('tree')).text.includes('report.pdf'), true);
+      });
+      await t.test('words that a style writes', async () => {
+        await run({ open: `${base}/styled` });
+        await see('Nothing here "yet"');
+        await see('7 new');
+        await run({ tap: 'Add item' });
+        await see('Added');
+        const tree = (await run('tree')).text;
+        assert.doesNotMatch(tree, /Not shown|\ue901|^i /m);
       });
       await t.test('what a page has to ask for', async () => {
         await run({ open: `${base}/asks` });

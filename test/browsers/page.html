@@ -3,6 +3,8 @@
 <meta name="viewport" content="width=device-width">
 <title>What depends on the browser</title>
 <p id="when"></p>
+<style>[data-count]::after { content: attr(data-count) " new" }</style>
+<p data-count="7"></p>
 <p id="seen">No camera</p>
 <button onclick="film().catch((err) => (seen.textContent = 'No camera: ' + err.message))">Film</button>
 <button onclick="save()">Export</button>
