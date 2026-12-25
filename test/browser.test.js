@@ -108,7 +108,8 @@ async function onPage(html, steps) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const driver = await createDriver('browser');
   try {
-    const flow = parseFlow([{ open: `http://127.0.0.1:${server.address().port}/` }, ...steps]);
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const flow = parseFlow([{ open: `${base}/` }, ...steps.map((s) => (s.open === 'BASE/slow' ? { open: `${base}/slow` } : s))]);
     return await runFlow(driver, flow, { outDir: await mkdtemp(join(tmpdir(), 'os-test-')) });
   } finally {
     await driver.stop();
@@ -125,6 +126,15 @@ test('after a popup closes, the flow goes on in the page that opened it', async 
   ]);
   assert.deepEqual(report.steps.filter((s) => !s.ok), []);
   assert.match(report.finalElements, /Main page/);
+});
+
+test('open shows its page, also when a tab from before arrives while it loads', async () => {
+  const report = await onPage(`<button onclick="setTimeout(() => window.open('/popup'), 500)">Later</button>`, [
+    { tap: 'Later' },
+    { open: 'BASE/slow' },
+    { assertVisible: { text: 'Arrived', timeout: 1000 } },
+  ]);
+  assert.deepEqual(report.steps.filter((s) => !s.ok), []);
 });
 
 test('a slow navigation is waited for', async () => {

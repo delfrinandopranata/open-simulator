@@ -175,7 +175,15 @@ export class BrowserDriver {
     const address = toAddress(url);
     const { page } = this;
     this.#opening = true;
-    const opened = page.goto(address, { waitUntil: 'load', timeout }).finally(() => (this.#opening = false));
+    // A tab that an earlier tap opened can arrive only now. It must not cover the page that the flow asks for.
+    const toFront = (frame) => {
+      if (frame === page.mainFrame() && this.#pages.includes(page)) this.#pages = [...this.#pages.filter((p) => p !== page), page];
+    };
+    page.on('framenavigated', toFront);
+    const opened = page.goto(address, { waitUntil: 'load', timeout }).finally(() => {
+      this.#opening = false;
+      page.off('framenavigated', toFront);
+    });
     await opened.catch(async (err) => {
       // Chromium still opens its error page after this, which would interrupt the next `open`.
       if (this.engine === 'chromium' && /net::/.test(err.message)) await page.waitForURL(/^chrome-error:/, { timeout: 1_000 }).catch(() => {});
