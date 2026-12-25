@@ -162,7 +162,7 @@ steps:
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
 | `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file) |
-| `key` | `key: enter` |
+| `key` | `key: enter`, `delete`, `tab` or `escape`; in a browser also `down`, `pageDown`, `f5`, a letter, or keys together such as `ctrl+k` |
 | `swipe` | `swipe: up` (the direction the finger moves), `swipe: { direction: left, text: Milk }` (over this element, to delete a row or turn a card; also takes `id`, or `x` and `y`. In Firefox, Safari's engine and on a desktop, pages only scroll) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |
 | `network` | `network: offline`, `network: online` (browsers and Android: from here on) |

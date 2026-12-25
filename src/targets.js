@@ -11,6 +11,11 @@ export const GRIP_TIME = 700;
 export const DOUBLE_TAP_GAP = 120;
 
 export const ANDROID_KEYS = { enter: 66, delete: 67, tab: 61, escape: 111, back: 4, home: 3 };
+/** What people call the keys of a browser. Every other name is Playwright's own, such as F5, a or PageDown. */
+export const BROWSER_KEYS = {
+  ctrl: 'Control', cmd: 'Meta', command: 'Meta', option: 'Alt', esc: 'Escape', return: 'Enter', delete: 'Backspace',
+  up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', pageup: 'PageUp', pagedown: 'PageDown',
+};
 // USB HID usage codes.
 export const IOS_KEYS = { enter: 40, escape: 41, delete: 42, tab: 43 };
 

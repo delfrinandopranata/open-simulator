@@ -68,12 +68,14 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
   const started = Date.now();
   let before;
   let still = 0;
+  let moved;
   for (let swipes = 0; ; swipes++) {
     const elements = await driver.elements();
     const [found] = matchElements(elements, selector);
     if (found && !found.coveredBy) return swipes;
     const now = JSON.stringify(elements);
-    still = now === before ? still + 1 : 0;
+    // A long empty part or a picture looks the same all the way, so what the browser says about moving counts more.
+    still = now === before && !moved ? still + 1 : 0;
     before = now;
     const late = Date.now() - started >= timeout;
     // One swipe that changes nothing can mean that more is still loading. Two mean the end.
@@ -84,7 +86,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     }
     if (still) await sleep(1_000, signal);
     if (signal?.aborted) throw new CancelledError('cancelled');
-    await driver.swipe(selector.direction ?? 'up');
+    moved = await driver.swipe(selector.direction ?? 'up');
   }
 }
 
