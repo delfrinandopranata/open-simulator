@@ -125,10 +125,23 @@ function checkFields(where, object, allowed, what) {
   }
 }
 
+/** How to write a step whose fields stand beside its action: `tap: Next` and `timeout: 300` in one step. */
+function rightForm(keys) {
+  const actions = keys.filter((key) => Object.hasOwn(ACTIONS, key));
+  if (actions.length > 1) return `. Make ${actions.join(' and ')} steps of their own`;
+  const [action] = actions;
+  const fields = keys.filter((key) => key !== action);
+  if (!action || !fields.every((name) => FIELDS[action].includes(name))) return '';
+  const inside = [...new Set([ACTIONS[action], ...fields])].filter(Boolean);
+  return `. Write the fields inside the action: ${action}: { ${inside.map((name) => `${name}: ...`).join(', ')} }`;
+}
+
 /** The code in its usual spelling, or nothing for what is no language code. */
 function languageCode(text) {
   try {
-    return Intl.getCanonicalLocales(typeof text === 'string' ? text : '')[0];
+    const [code] = Intl.getCanonicalLocales(typeof text === 'string' ? text : '');
+    // The rules allow up to eight letters for the language itself, but no language has more than three. Browsers refuse them.
+    return /^[a-z]{2,3}(-|$)/.test(code) ? code : undefined;
   } catch {
     return undefined;
   }
@@ -159,7 +172,7 @@ export function normalizeStep(step, index = 0) {
     if (typeof step.action === 'string') ({ action, ...value } = step);
     else {
       const keys = Object.keys(step);
-      if (keys.length !== 1) fail(`expected one action, got ${keys.length}`);
+      if (keys.length !== 1) fail(`expected one action, got ${keys.length}${rightForm(keys)}`);
       [action] = keys;
       value = step[action];
     }
