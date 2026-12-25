@@ -116,6 +116,19 @@ const pages = (port) => ({
     <div class="empty"></div><span class="count" data-count="7"></span><b class="icon">Star</b><i class="icon"></i><p class="off" hidden></p>
     <button class="add" onclick="this.textContent = 'Added'; this.className = ''"></button>`),
   // As big tables and editors do it: only the rows in sight exist, drawn a moment after scrolling, and one box around it all has a role.
+  // As in the component libraries: the words stand in the page, and what shows them stands in the component.
+  '/parts': html(`<style>w-box { display: contents }</style><w-button id="buy">Buy now</w-button><w-box>Are you sure?<b>Think</b></w-box><w-box hidden style="display:none">Closed</w-box><w-none>Never shown</w-none>
+    <w-list></w-list><p id="out"></p><script>
+    const define = (name, inner, ready = () => {}) => customElements.define(name, class extends HTMLElement {
+      connectedCallback() { this.value = 'inner-7'; this.attachShadow({ mode: 'open' }).innerHTML = inner; ready(this.shadowRoot); }
+    });
+    define('w-button', '<button><slot></slot></button>', (root) => (root.querySelector('button').onclick = () => (out.textContent = 'Bought')));
+    define('w-box', '<div style="padding:9px"><slot></slot><p><slot name="more">Usual words</slot></p></div>');
+    define('w-none', '<p>Own words</p>');
+    define('w-list', '<label id="l">Size</label><div style="margin-top:9px;height:30px" role="combobox" aria-expanded="false" aria-labelledby="l" tabindex="0"></div>', (root) => {
+      root.querySelector('div').onclick = () => (out.textContent = 'List open');
+    });
+  </script>`),
   '/rare': html(`<div role="tabpanel"><div role="grid"><div id="view" style="height:100px;overflow:auto"><div id="all" style="height:7500px;position:relative"></div></div></div></div>
     <div role="dialog"><b>Total</b> <i>12 USD</i></div><div contenteditable="true" data-placeholder="Write here" style="height:40px"><p><br></p></div><script>
     const draw = () => {
@@ -534,6 +547,20 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Write here');
         await run({ scrollTo: { text: 'Line 60', in: 'Line 1' } });
         await see('Line 60');
+      });
+      await t.test('words that a page puts into web components', async () => {
+        await run({ open: `${base}/parts` });
+        const tree = (await run('tree')).text;
+        assert.match(tree, /^button "Buy now"/m);
+        assert.match(tree, /^w-button "Buy now" id=buy/m);
+        assert.doesNotMatch(tree, /inner-7|Never shown|Closed/);
+        await see('Own words');
+        assert.equal(tree.match(/Are you sure\?/g).length, 1, tree);
+        await see('Usual words');
+        await run({ tap: 'Buy now' });
+        await see('Bought');
+        await run({ tap: 'Size' }); // the list and not its label, which only moves the focus
+        await see('List open');
       });
       await t.test('what a page has to ask for', async () => {
         await run({ open: `${base}/asks` });

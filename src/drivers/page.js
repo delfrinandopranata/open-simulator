@@ -30,8 +30,7 @@ function readElements(view) {
     return styles.get(el);
   };
   /** The part of `el` that no scrolling area cuts off. */
-  const visiblePart = (el) => {
-    const { left, top, right, bottom } = el.getBoundingClientRect();
+  const visiblePart = (el, { left, top, right, bottom } = el.getBoundingClientRect()) => {
     const box = { left: Math.max(left, shown.left), top: Math.max(top, shown.top), right: Math.min(right, shown.right), bottom: Math.min(bottom, shown.bottom) };
     let { position } = styleOf(el);
     for (let e = parentOf(el); e && e !== document.body && e !== document.documentElement; e = parentOf(e)) {
@@ -123,6 +122,12 @@ function readElements(view) {
     const { width, height } = field.getBoundingClientRect();
     return isSeen(field) && width && height ? undefined : field;
   };
+  /** What the page put into the slots of a control inside a web component, as in the button of `<x-button>Buy</x-button>`. */
+  const slottedText = (el) => {
+    if (!(el.getRootNode() instanceof ShadowRoot) || !el.matches(interactive) || el.matches(container)) return '';
+    const nodes = [...el.querySelectorAll('slot')].flatMap((slot) => slot.assignedNodes({ flatten: true }));
+    return nodes.map((n) => (n.nodeType === Node.TEXT_NODE ? n.data : (n.innerText ?? ''))).join(' ').replace(/\s+/g, ' ').trim();
+  };
   /** Whether all that `el` holds is in sight. Its text would tell of rows that are not. */
   const showsAll = (el, part) => {
     const { left, top, right, bottom } = el.getBoundingClientRect();
@@ -147,6 +152,22 @@ function readElements(view) {
   /** The hint in an empty text editor, which the common ones draw from one of these. */
   const placeholderOf = (el) => el.getAttribute('aria-placeholder') || (el.dataset.placeholder ?? el.querySelector('[data-placeholder]')?.dataset.placeholder);
   const out = [];
+  /** Text of an element that has no box of its own (`display: contents`), as in many dialogs that are web components. */
+  const readBoxless = (el) => {
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
+      let around = node.assignedSlot ?? (el.shadowRoot ? null : el);
+      while (around && getComputedStyle(around).display === 'contents') around = parentOf(around);
+      const holder = around?.closest(interactive); // a button or a label has these words already
+      if (!around || !isSeen(around) || (holder && !holder.matches(container))) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const { left: x, top: y, right, bottom } = visiblePart(around, range.getBoundingClientRect());
+      if (right <= x || bottom <= y) continue;
+      const coveredBy = cover(around, (x + right) / 2, (y + bottom) / 2);
+      out.push({ text: node.data.trim().replace(/\s+/g, ' ').slice(0, 5000), id: '', role: 'text', x, y, width: right - x, height: bottom - y, ...(coveredBy && { coveredBy }) });
+    }
+  };
   const visit = (root) => {
     for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
       read(el);
@@ -154,7 +175,9 @@ function readElements(view) {
     }
   };
   const read = (el) => {
-    const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) && !el.shadowRoot;
+    // A web component shows its own text only where it has a slot for it.
+    const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
+    if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);
     const styled = styledText(el);
     if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
@@ -166,10 +189,11 @@ function readElements(view) {
     // A closed list shows the chosen option only.
     const holdsMore = !ownText && el.matches(container) && !el.matches('a,button,label,summary,[onclick]') && !showsAll(el, part);
     const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').trim(); // a drawing has no innerText
+    // Web components name their value for scripts, and show it in a field of their own.
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
-    const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
+    const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') || el.localName.includes('-') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
-    const text = el.getAttribute('aria-label') || visibleText || styled || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
+    const text = el.getAttribute('aria-label') || visibleText || slottedText(el) || styled || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
