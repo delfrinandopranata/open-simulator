@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { swipePoints } from '../elements.js';
+import { pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
@@ -621,6 +621,13 @@ export class IosDriver {
   async swipe(direction, on) {
     const before = await this.elements();
     await this.#drag(...swipePoints(screenOf(before), direction, on), before);
+  }
+
+  async zoom(direction, on) {
+    const before = await this.elements();
+    const [from, to] = pinchPoints(screenOf(before), direction, on, 'x');
+    const radius = (from[1].x - from[0].x) / 2;
+    await this.#touch(['gesture', 'pinch', '-x', String(from[0].x + radius), '-y', String(from[0].y), '--radius', String(radius), '--scale', String((to[1].x - to[0].x) / 2 / radius)]);
   }
 
   /** Pick up what is at `from`, and drop it at `to`. */

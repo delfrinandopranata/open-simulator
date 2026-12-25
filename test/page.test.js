@@ -60,6 +60,14 @@ const pages = (port) => ({
     let clicks = 0, doubles = 0; const show = () => (out.textContent = clicks + (clicks === 1 ? ' click, ' : ' clicks, ') + doubles + ' double');
     onclick = () => { clicks++; show(); }; ondblclick = () => { doubles++; show(); };
   </script>`),
+  '/city': html(`<div style="height:200px;background:#ccc">Map</div><p id="out"></p><script>
+    const map = document.querySelector('div'); let start; const spread = ([a, b]) => Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY);
+    map.addEventListener('wheel', (e) => { e.preventDefault(); out.textContent = (e.ctrlKey ? 'Zoomed ' : 'Scrolled ') + (e.deltaY < 0 ? 'in' : 'out'); }, { passive: false });
+    map.addEventListener('touchstart', (e) => { e.preventDefault(); if (e.targetTouches.length === 2) start = spread(e.targetTouches); }, { passive: false });
+    map.addEventListener('touchmove', (e) => { if (start) out.textContent = 'Zoomed ' + (spread(e.targetTouches) > start ? 'in' : 'out'); });
+  </script>`),
+  '/photo': html(`<div style="height:500px;background:#ccc">Photo</div><button style="position:absolute;top:350px;left:190px" onclick="this.textContent = 'Liked'">Like</button>
+    <button style="position:absolute;top:0;left:0">Corner</button><div style="height:1500px"></div><button style="margin-left:190px" onclick="this.textContent = 'Sent'">Send</button>`),
   // A click on "Products" leaves the page, so only pointing at it can open its menu.
   '/menu': html(`<style>ul { display: none; margin: 0; padding: 0; width: 150px } nav, li { width: 150px } nav:hover > ul, li:hover > ul, button:hover + p { display: block } button + p { display: none }</style>
     <nav><a href="/hidden">Products</a><ul><li>Shoes<ul><li onclick="out.textContent = 'Chose Boots'">Boots</li></ul></li></ul></nav><div style="height:120px"></div><button disabled>Pay</button><p>Add an address first</p><p id="out"></p>`),
@@ -322,6 +330,30 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('1 click, 0 double');
         assert.match((await run({ doubleTap: 'Photo' })).text, /^tapped twice on \d+,\d+$/);
         await see('3 clicks, 1 double');
+      });
+      await t.test('two fingers on a map', async () => {
+        await run({ open: `${base}/city` });
+        await run({ zoom: { direction: 'in', text: 'Map' } });
+        await see('Zoomed in');
+        await run({ zoom: { direction: 'out', x: 150, y: 100 } });
+        await see('Zoomed out');
+      });
+      await t.test('taps and scrolling on a zoomed page', async () => {
+        if (device === 'Desktop Chrome') return;
+        const scale = () => driver.page.evaluate(() => visualViewport.scale);
+        await run({ open: `${base}/photo` });
+        await run({ zoom: 'in' });
+        assert.ok((await scale()) > 1.4 && (await scale()) < 2.2, `${await scale()}`);
+        await run({ assertNotVisible: 'Corner' });
+        await run({ tap: 'Like' });
+        await see('Liked');
+        await run({ scrollTo: 'Send' });
+        await run({ tap: 'Send' });
+        await see('Sent');
+        await run({ zoom: 'out' });
+        await run({ zoom: 'out' });
+        assert.equal(await scale(), 1);
+        await run({ scrollTo: { text: 'Corner', direction: 'down' } });
       });
       await t.test('pointing without clicking', async () => {
         await run({ open: `${base}/menu` });

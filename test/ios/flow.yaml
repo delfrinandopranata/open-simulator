@@ -54,6 +54,10 @@ steps:
   - waitFor: Swiped left
   - doubleTap: Swiped left
   - waitFor: Tapped twice
+  - zoom: in
+  - waitFor: Zoomed in
+  - zoom: { direction: out, text: Tapped twice }
+  - waitFor: Zoomed out
   - drag: { text: Drag me, to: Find me }
   - waitFor: Dropped lower
   - addMedia: test/fixtures/photo.png

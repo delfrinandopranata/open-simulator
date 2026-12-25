@@ -18,6 +18,7 @@ import android.util.Log;
 import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
+import android.view.ScaleGestureDetector;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -35,6 +36,7 @@ public class Main extends Activity {
     private ConnectivityManager.NetworkCallback watch;
     private TextView photoText;
     private Button door;
+    private ScaleGestureDetector fingers;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -48,6 +50,22 @@ public class Main extends Activity {
         int visits = saved.getInt("visits", 0) + (state == null ? 1 : 0);
         saved.edit().putInt("visits", visits).commit();
         text("Visits: " + visits);
+        TextView zoom = text("Zoom: none");
+        fingers = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
+            @Override
+            public void onScaleEnd(ScaleGestureDetector two) {
+                String side = two.getFocusX() < list.getWidth() / 2f ? "left" : "right";
+                zoom.setText((two.getCurrentSpan() > first ? "Zoom: in, " : "Zoom: out, ") + side);
+            }
+
+            private float first;
+
+            @Override
+            public boolean onScaleBegin(ScaleGestureDetector two) {
+                first = two.getCurrentSpan();
+                return true;
+            }
+        });
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         text(wide ? "Screen: sideways" : "Screen: upright");
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
@@ -114,6 +132,12 @@ public class Main extends Activity {
         });
         show(getIntent());
         Log.i("Sample", "opened with " + visits + " visits");
+    }
+
+    @Override
+    public boolean dispatchTouchEvent(MotionEvent touch) {
+        fingers.onTouchEvent(touch);
+        return super.dispatchTouchEvent(touch);
     }
 
     @Override

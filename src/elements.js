@@ -120,3 +120,31 @@ export function swipePoints({ width, height }, direction, on) {
     right: [at(0.15, 0.5), at(0.85, 0.5)],
   }[direction];
 }
+
+// How far the fingers of a pinch stay away from the edges, where phones go back or home or open their messages, and from each other.
+const PINCH_EDGE = 0.1;
+const PINCH_SHORTEST = 60;
+
+/**
+ * Where two fingers start and end to make what lies under them twice as large, or half as large: over the middle of
+ * the screen, over the element `on`, or around a point. Both start inside the element, or an app would take them for
+ * touches of two things. They move along the way that has more room, unless `axis` says which.
+ */
+export function pinchPoints({ width, height }, direction, on, axis) {
+  const box = on ?? { x: 0, y: 0, width, height };
+  const middle = center(box);
+  const point = !box.width && !box.height;
+  /** The distance of each finger from the middle where they are far apart. */
+  const reach = (along) => {
+    const [screen, length] = along === 'x' ? [width, box.width] : [height, box.height];
+    const room = Math.min(middle[along], screen - middle[along]) - screen * PINCH_EDGE;
+    const inside = point ? room : length * 0.4;
+    return Math.round(Math.min(room, direction === 'in' ? inside * 2 : inside));
+  };
+  const along = axis ?? (reach('x') > reach('y') ? 'x' : 'y');
+  const wide = reach(along);
+  if (wide < PINCH_SHORTEST / 2) throw new Error('there is no room for two fingers here. Zoom on something larger, or further from the edge');
+  const pair = (distance) => [-distance, distance].map((d) => ({ ...middle, [along]: middle[along] + d }));
+  const [narrow, far] = [pair(Math.round(wide / 2)), pair(wide)];
+  return direction === 'in' ? [narrow, far] : [far, narrow];
+}

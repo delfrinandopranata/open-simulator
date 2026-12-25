@@ -40,7 +40,7 @@ function call({ port, token }, method, message = Buffer.alloc(0)) {
     const connection = connect(`http://127.0.0.1:${port}`);
     const fail = (reason) => {
       connection.destroy();
-      reject(new Error(`the emulator's clipboard did not answer: ${reason}`));
+      reject(new Error(`the emulator did not answer: ${reason}`));
     };
     connection.on('error', (err) => fail(err.message));
     const request = connection.request({
@@ -88,12 +88,28 @@ function decode(message) {
   return message.subarray(start + 1).toString();
 }
 
-/** The clipboard of a running emulator, which adb itself cannot reach. Undefined when this emulator offers none. */
-export async function openClipboard(serial) {
+/** `TouchEvent` is a list of `Touch`: x, y, the number of the finger, and how hard it presses, where 0 lifts it. */
+function encodeTouches(points, pressure) {
+  const number = (value) => {
+    const bytes = [];
+    for (let left = value; ; left >>>= 7) {
+      bytes.push(left > 127 ? (left & 127) | 128 : left);
+      if (left <= 127) return bytes;
+    }
+  };
+  const touches = points.map(({ x, y }, finger) => [x, y, finger, pressure].flatMap((value, i) => [(i + 1) << 3, ...number(value)]));
+  return Buffer.from(touches.flatMap((touch) => [0x0a, touch.length, ...touch]));
+}
+
+/** What adb itself cannot reach in a running emulator: its clipboard, and several fingers at once. Undefined when it offers neither. */
+export async function openEmulator(serial) {
   const emulator = await findEmulator(serial);
   if (!emulator) return undefined;
   return {
     read: async () => decode(await call(emulator, 'getClipboard')),
     write: async (text) => void (await call(emulator, 'setClipboard', encode(text))),
+    /** One finger at each point, counted on the screen as the device is built, however it is turned. */
+    touch: async (points) => void (await call(emulator, 'sendTouch', encodeTouches(points, 1))),
+    lift: async (points) => void (await call(emulator, 'sendTouch', encodeTouches(points, 0))),
   };
 }
