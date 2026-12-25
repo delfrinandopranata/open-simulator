@@ -72,6 +72,9 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ textSize: 'large' }]).steps }), /textSize works on ios and android only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ push: 'a' }]).steps }), /push works on ios only/);
+  for (const target of ['android', 'ios']) {
+    assert.throws(check({ target, steps: parseFlow([{ hover: 'a' }]).steps }), /hover works on browser only/);
+  }
   check({ target: 'ios', steps: parseFlow([{ push: 'a' }]).steps })();
   check({ target: 'ios', steps: parseFlow([{ install: { path: 'a.app', grant: true } }]).steps })();
   check({ target: 'ios', steps: parseFlow(['logs', { launch: { app: 'a', fresh: true } }]).steps })();

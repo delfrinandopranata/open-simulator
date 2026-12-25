@@ -12,6 +12,7 @@ const DEFAULT_TIMEOUT = 15_000;
 const COVERED_TIMEOUT = 3_000;
 const SCREEN_HIDDEN = 'hidden, because a secret was typed. Add reveal: true to that step to keep screenshots';
 
+const DONE = { tap: 'tapped', longPress: 'held', hover: 'pointed at' };
 const SCROLL_TIMEOUT = 60_000;
 const MAX_NOTE = 300;
 
@@ -43,7 +44,8 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     const waited = Date.now() - started;
     const ambiguous = selector.exact && matches.length > 1;
     const covered = toTap && found?.coveredBy;
-    const disabled = toTap && found?.disabled;
+    // Pointing at a disabled button often shows why it is.
+    const disabled = toTap && selector.action !== 'hover' && found?.disabled;
     if (found && !ambiguous && !disabled) {
       if (!covered) return { found, matches };
       if (!selector.exact && waited >= Math.min(timeout, COVERED_TIMEOUT)) return { found, matches };
@@ -136,8 +138,9 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.open(step.url, { timeout: step.timeout, app: step.app });
       return {};
     case 'tap':
-    case 'longPress': {
-      const done = step.action === 'tap' ? 'tapped' : 'held';
+    case 'longPress':
+    case 'hover': {
+      const done = DONE[step.action];
       if (!step.text && !step.id) {
         await checkOnScreen(driver, step);
         await driver[step.action](step.x, step.y);
