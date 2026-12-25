@@ -16,6 +16,7 @@ const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin
 const ONE_PROCESS = ['--disable-site-isolation-trials'];
 
 const PICKER_TIMEOUT = 5_000;
+const STOP_TIMEOUT = 5_000;
 const INPUT_TIMEOUT = 15_000;
 const DRAG_MOVES = 15;
 const DRAG_PAUSE = 16;
@@ -52,6 +53,8 @@ export class BrowserDriver {
   target = 'browser';
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
   dialogAnswer = 'dismiss';
+  /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
+  patience = 60_000;
   #pages = [];
   #notes = [];
   #opening = false;
@@ -172,10 +175,19 @@ export class BrowserDriver {
     const address = toAddress(url);
     const { page } = this;
     this.#opening = true;
-    const opened = page.goto(address, { waitUntil: 'load', timeout }).finally(() => (this.#opening = false));
+    // A tab that an earlier tap opened can arrive only now. It must not cover the page that the flow asks for.
+    const toFront = (frame) => {
+      if (frame === page.mainFrame() && this.#pages.includes(page)) this.#pages = [...this.#pages.filter((p) => p !== page), page];
+    };
+    page.on('framenavigated', toFront);
+    const opened = page.goto(address, { waitUntil: 'load', timeout }).finally(() => {
+      this.#opening = false;
+      page.off('framenavigated', toFront);
+    });
     await opened.catch(async (err) => {
       // Chromium still opens its error page after this, which would interrupt the next `open`.
       if (this.engine === 'chromium' && /net::/.test(err.message)) await page.waitForURL(/^chrome-error:/, { timeout: 1_000 }).catch(() => {});
+      if (err.name === 'TimeoutError') await this.#stopLoading(page);
       // The rest is a colored log for terminals.
       throw new Error(err.message.split('\nCall log:')[0], { cause: err });
     });
@@ -350,9 +362,41 @@ export class BrowserDriver {
     return this.page.viewportSize();
   }
 
+  /** Give up on a page that is still on its way, and stay on the one before. */
+  async #stopLoading(page) {
+    if (this.engine !== 'chromium') return;
+    const stop = async () => {
+      const session = await page.context().newCDPSession(page);
+      await session.send('Page.stopLoading');
+      await session.detach();
+    };
+    await Promise.race([stop().catch(() => {}), sleep(STOP_TIMEOUT)]);
+  }
+
+  /** The browser tells nothing about a page while the next one is on its way, which is forever if its server never answers. */
+  async #answerOf(ask) {
+    const { page } = this;
+    const late = Symbol('late');
+    const within = async (answer, time) => {
+      let timer;
+      const limit = new Promise((resolve) => (timer = setTimeout(resolve, time, late)));
+      return Promise.race([answer, limit]).finally(() => clearTimeout(timer));
+    };
+    const answer = ask(page);
+    answer.catch(() => {}); // it can fail after nobody waits for it any more
+    let result = await within(answer, this.patience);
+    if (result !== late) return result;
+    await this.#stopLoading(page);
+    this.#note(`the next page did not answer within ${this.patience / 1000}s, so its loading was stopped`);
+    result = await within(answer, STOP_TIMEOUT);
+    if (result === late) throw new Error(`the page did not answer within ${this.patience / 1000}s`);
+    return result;
+  }
+
   /** `tapScale` draws one pixel per tap position, instead of the sharper picture of a phone's screen. */
   async screenshot({ tapScale = false } = {}) {
-    return this.page.screenshot({ scale: tapScale ? 'css' : 'device' });
+    // The limit is the one above, and not Playwright's own of 30 seconds.
+    return this.#answerOf((page) => page.screenshot({ scale: tapScale ? 'css' : 'device', timeout: 0 }));
   }
 
   async elements() {
@@ -369,6 +413,6 @@ export class BrowserDriver {
   }
 
   #readPage() {
-    return readFrame(this.page.mainFrame());
+    return this.#answerOf((page) => readFrame(page.mainFrame()));
   }
 }

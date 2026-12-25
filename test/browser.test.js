@@ -108,7 +108,8 @@ async function onPage(html, steps) {
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const driver = await createDriver('browser');
   try {
-    const flow = parseFlow([{ open: `http://127.0.0.1:${server.address().port}/` }, ...steps]);
+    const base = `http://127.0.0.1:${server.address().port}`;
+    const flow = parseFlow([{ open: `${base}/` }, ...steps.map((s) => (s.open === 'BASE/slow' ? { open: `${base}/slow` } : s))]);
     return await runFlow(driver, flow, { outDir: await mkdtemp(join(tmpdir(), 'os-test-')) });
   } finally {
     await driver.stop();
@@ -127,9 +128,52 @@ test('after a popup closes, the flow goes on in the page that opened it', async 
   assert.match(report.finalElements, /Main page/);
 });
 
+test('open shows its page, also when a tab from before arrives while it loads', async () => {
+  const report = await onPage(`<button onclick="setTimeout(() => window.open('/popup'), 500)">Later</button>`, [
+    { tap: 'Later' },
+    { open: 'BASE/slow' },
+    { assertVisible: { text: 'Arrived', timeout: 1000 } },
+  ]);
+  assert.deepEqual(report.steps.filter((s) => !s.ok), []);
+});
+
 test('a slow navigation is waited for', async () => {
   const report = await onPage('<a href="/slow">Next</a>', [{ tap: 'Next' }, { assertVisible: 'Arrived' }]);
   assert.deepEqual(report.steps.filter((s) => !s.ok), []);
+});
+
+/** Steps in a new browser on a page whose links lead to a server that never answers. */
+async function withoutAnswer(steps, patience) {
+  const server = createHttp((req, res) => {
+    if (req.url !== '/never') res.setHeader('content-type', 'text/html').end('<h1>Shop</h1><a href="/never">Pay</a>');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const driver = await createDriver('browser');
+  if (patience) driver.patience = patience;
+  let timer;
+  try {
+    const flow = parseFlow(steps(`http://127.0.0.1:${server.address().port}`));
+    const run = runFlow(driver, flow, { outDir: await mkdtemp(join(tmpdir(), 'os-test-')) });
+    return await Promise.race([run, new Promise((_, reject) => (timer = setTimeout(reject, 20_000, new Error('the run hangs'))))]);
+  } finally {
+    clearTimeout(timer);
+    await driver.stop();
+    server.closeAllConnections();
+    server.close();
+  }
+}
+
+test('open gives up on a server that never answers, and the run ends with the page before', async () => {
+  const report = await withoutAnswer((base) => [{ open: base }, { open: { url: `${base}/never`, timeout: 500 } }]);
+  assert.match(report.steps[1].error, /Timeout 500ms/);
+  assert.match(report.finalElements, /Shop/);
+});
+
+test('a link to a server that never answers does not hold the run for ever', async () => {
+  const report = await withoutAnswer((base) => [{ open: base }, { tap: 'Pay' }, { assertVisible: { text: 'Paid', timeout: 500 } }], 1_000);
+  assert.equal(report.ok, false);
+  assert.match(report.finalElements, /Shop/);
+  assert.match(JSON.stringify(report.steps), /the next page did not answer within 1s, so its loading was stopped/);
 });
 
 test('open takes a timeout of its own', async () => {

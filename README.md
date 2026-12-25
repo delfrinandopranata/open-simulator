@@ -274,6 +274,7 @@ jobs:
 | `... crashed:` and an exception | Fix the first line that names your own code. Add a `logs` step before the one that fails to see more |
 | `no app here opens this link` | Check the link and the app's intent filter, or name the app with `open: { url, app }` |
 | `... is disabled` | Do first what the app needs, such as filling in a field, or raise the step's `timeout` |
+| `another run (process ...) is writing its report to ...` | Give each run that goes at the same time a folder of its own with `--out` |
 | `... is covered by ...` | Close what covers it, or wait for it with `waitFor` first |
 | `... is not a free standard GitHub machine` | Pick one of the listed machines |
 | `chromium is not installed` | Run `npx -y github:delfrinandopranata/open-simulator#v1 setup chromium` |
