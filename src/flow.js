@@ -43,23 +43,25 @@ export const ACTIONS = {
 
 /** Every field an action accepts. Anything else is a mistake worth reporting. */
 const SELECTOR = ['text', 'id', 'exact', 'timeout'];
+/** For steps that act on one element, where several can look the same. */
+const TARGET = [...SELECTOR, 'near'];
 const FIELDS = {
   install: ['path', 'grant'],
   launch: ['app', 'fresh'],
   open: ['url', 'timeout', 'app', 'user', 'secret'],
-  tap: [...SELECTOR, 'x', 'y'],
-  doubleTap: [...SELECTOR, 'x', 'y'],
-  longPress: [...SELECTOR, 'x', 'y'],
-  hover: [...SELECTOR, 'x', 'y'],
-  drag: [...SELECTOR, 'x', 'y', 'to'],
+  tap: [...TARGET, 'x', 'y'],
+  doubleTap: [...TARGET, 'x', 'y'],
+  longPress: [...TARGET, 'x', 'y'],
+  hover: [...TARGET, 'x', 'y'],
+  drag: [...TARGET, 'x', 'y', 'to'],
   type: ['text', 'secret', 'reveal'],
   clear: [],
-  select: [...SELECTOR, 'option'],
-  upload: [...SELECTOR, 'file'],
+  select: [...TARGET, 'option'],
+  upload: [...TARGET, 'file'],
   addMedia: ['file'],
   camera: ['file'],
   key: ['key'],
-  swipe: ['direction', ...SELECTOR, 'x', 'y'],
+  swipe: ['direction', ...TARGET, 'x', 'y'],
   rotate: ['orientation'],
   appearance: ['mode'],
   textSize: ['size'],
@@ -183,6 +185,13 @@ export function normalizeStep(step, index = 0) {
     const { action: _, ...area } = normalizeStep({ tap: params.in }, index);
     params.in = area;
   }
+  if (params.near !== undefined) {
+    const { near } = params;
+    const text = isText(near) ? { text: near } : near;
+    if (!isObject(text) || Object.keys(text).some((name) => !['text', 'id', 'exact'].includes(name))) fail('near must be the text of something beside or above the element, or {id: ...}');
+    const { action: _, ...mark } = normalizeStep({ tap: text }, index);
+    params.near = mark;
+  }
   if (action === 'select') {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
     params.option = String(params.option);
@@ -213,7 +222,7 @@ export function normalizeStep(step, index = 0) {
     if (byPoint) {
       const valid = (v) => Number.isFinite(v) && v >= 0 && v <= MAX_COORDINATE;
       if (!valid(params.x) || !valid(params.y)) fail(`${action} needs both x and y, as numbers from 0 up`);
-      if (params.text || params.id || params.exact !== undefined || params.timeout !== undefined) {
+      if (params.text || params.id || params.exact !== undefined || params.timeout !== undefined || params.near !== undefined) {
         fail(`${action} takes either x and y, or text and id, not both`);
       }
     } else if (!params.text && !params.id) {
