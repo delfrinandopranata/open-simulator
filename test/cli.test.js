@@ -266,6 +266,18 @@ test('the summary shows texts that look like tags, and says when a run was cance
   assert.match(toMarkdown({ ...report, state: undefined }), /❌ failed on browser/);
 });
 
+test('a run goes on when nobody reads its output any more', async () => {
+  const cwd = newDir();
+  const child = spawn(process.execPath, [bin, 'run', '[{"wait":300},{"wait":300},{"wait":0}]'], { cwd, stdio: ['ignore', 'pipe', 'pipe'] });
+  const ended = new Promise((resolve) => child.on('close', resolve));
+  await new Promise((resolve) => child.stdout.once('data', resolve));
+  child.stdout.destroy();
+  child.stderr.destroy();
+  assert.equal(await ended, 0);
+  const report = JSON.parse(readFileSync(join(cwd, 'open-simulator-out', 'report.json'), 'utf8'));
+  assert.deepEqual([report.state, report.steps.length], ['passed', 3]);
+});
+
 test('a folder stands for the flows in it', () => {
   const dir = newDir();
   const flows = join(dir, 'flows');
