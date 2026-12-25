@@ -13,6 +13,7 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { sleep } from '../src/exec.js';
+import { buildBundle, bundleName } from './bundle.mjs';
 import { BOT, isShipped, MAIN, REPO } from './config.mjs';
 import { assertMayWrite, Blocked, eligibility } from './policy.mjs';
 import { createApi, gitIn, options, output, ROOT, run, sha256, summary } from './tools.mjs';
@@ -137,19 +138,22 @@ export async function pack({ dir = ROOT, version, source, out }) {
     if (!names.includes(needed)) throw new Error(`the package lacks ${needed}`);
   }
   const digest = sha256(await readFile(join(out, tarballName(version))));
-  const meta = { version, source, commit, package: tarballName(version), sha256: digest, files: names.length };
+  const bundle = await buildBundle({ dir, files: names });
+  await writeFile(join(out, bundleName(version)), bundle);
+  const meta = { version, source, commit, package: tarballName(version), sha256: digest, files: names.length, bundle: bundleName(version), bundleSha256: sha256(bundle) };
   await writeFile(join(out, META), `${JSON.stringify(meta, null, 2)}\n`);
-  await writeFile(join(out, SUMS), `${digest}  ${tarballName(version)}\n${sha256(await readFile(join(out, META)))}  ${META}\n`);
+  const sums = [[digest, meta.package], [meta.bundleSha256, meta.bundle], [sha256(await readFile(join(out, META))), META]];
+  await writeFile(join(out, SUMS), sums.map(([sum, name]) => `${sum}  ${name}\n`).join(''));
   return meta;
 }
 
 /** Read a built package and check it against its own checksums. */
 export async function readPackage(folder) {
   const meta = JSON.parse(await readFile(join(folder, META), 'utf8'));
-  if (!parseVersion(meta.version) || !/^[\da-f]{40}$/.test(meta.source) || meta.package !== tarballName(meta.version)) throw new Error(`${META} is not valid`);
+  if (!parseVersion(meta.version) || !/^[\da-f]{40}$/.test(meta.source) || meta.package !== tarballName(meta.version) || meta.bundle !== bundleName(meta.version)) throw new Error(`${META} is not valid`);
   const assets = {};
-  for (const name of [meta.package, META, SUMS]) assets[name] = await readFile(join(folder, name));
-  if (sha256(assets[meta.package]) !== meta.sha256) throw new Error('the package does not match its checksum');
+  for (const name of [meta.package, meta.bundle, META, SUMS]) assets[name] = await readFile(join(folder, name));
+  if (sha256(assets[meta.package]) !== meta.sha256 || sha256(assets[meta.bundle]) !== meta.bundleSha256) throw new Error('the package does not match its checksum');
   return { meta, assets };
 }
 

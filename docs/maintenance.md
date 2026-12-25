@@ -13,7 +13,7 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 | [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
 | [Verify](../.github/workflows/verify.yml) | Called by the first three | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
 
-GitHub often starts scheduled runs late, and skipped the first one completely (25 December 2026). So there are two starts a day; the second ends at once when a cycle of the same UTC day is done. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
+GitHub often starts scheduled runs late, the first one by almost 7 hours, and may skip one. So there are two starts a day; the second ends at once when a cycle of the same UTC day is done. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
 
 A quiet day is a success: the summary of the run shows what was tested, how much of the day's area the tests reach, and what comes next. It makes no commit, pull request or release.
 
@@ -62,6 +62,11 @@ The version follows what changed for users since the last release: a breaking ma
 3. **Publish**: draft, files with checksums, the tag `vX.Y.Z`, then the release. The tag points to a commit on top of the source that only sets the version, so `main` is never changed. `release.json` records both commits.
 4. **Smoke**: install the public release and use the public action.
 5. **Promote**: move `v1` to it. Only forward, and never across a major version.
+6. **List** it in the [official MCP Registry](https://registry.modelcontextprotocol.io), if that is allowed. A failure here holds nothing back, and the next cycle tries again.
+
+Each release also holds `open-simulator-X.Y.Z.mcpb`: the package with its dependencies in one file, which apps such as Claude Desktop install without npm. The registry lists that file.
+
+`registry` in [.github/automation.json](../.github/automation.json) decides what is listed: `false` for nothing, `"once"` for one version, `"always"` for every release. **Only the owner may turn it on.** A listing accepts the [registry's terms](https://modelcontextprotocol.io/registry/terms-of-service) in the owner's name and can be hidden but not erased.
 
 Releases wait for each other. When several changes land quickly, one release can hold them all.
 

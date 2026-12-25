@@ -9,7 +9,7 @@ import { fileURLToPath } from 'node:url';
 import { options, ROOT, run } from './tools.mjs';
 
 /** Speak MCP by hand, so that the test depends on nothing but the installed package. */
-async function useMcp(command, args, cwd, version) {
+export async function useMcp(command, args, cwd, version) {
   const child = spawn(command, args, { cwd, stdio: ['pipe', 'pipe', 'inherit'] });
   const waiting = new Map();
   let buffer = '';
@@ -51,6 +51,22 @@ async function useMcp(command, args, cwd, version) {
     child.stdin.end();
   }
   assert.equal(await exited, 0);
+}
+
+/** Start a .mcpb bundle from an empty folder with the command in its manifest, as an MCP app does. */
+export async function checkBundle(file, { version } = {}) {
+  const dir = await mkdtemp(join(tmpdir(), 'os-bundle-'));
+  try {
+    await run('unzip', ['-q', resolve(file), '-d', join(dir, 'app')]);
+    const { server, ...info } = JSON.parse(await readFile(join(dir, 'app/manifest.json'), 'utf8'));
+    if (version) assert.equal(info.version, version);
+    assert.ok(existsSync(join(dir, 'app', server.entry_point)));
+    const { command, args } = server.mcp_config;
+    await useMcp(command, args.map((a) => a.replace('${__dirname}', join(dir, 'app'))), dir, version);
+    return info.version;
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 /** `spec` is anything npm can install: a tarball, or github:owner/repo#tag. */
@@ -96,6 +112,7 @@ if (fileURLToPath(import.meta.url) === resolve(process.argv[1] ?? '')) {
       spec = join(scratch, stdout.trim().split('\n').pop());
     } else if (existsSync(spec)) spec = resolve(spec);
     console.log(`✅ ${spec} works for a new user (version ${await checkConsumer(spec, { version: opt.version })})`);
+    if (opt.bundle) console.log(`✅ ${opt.bundle} works in an MCP app (version ${await checkBundle(opt.bundle, { version: opt.version })})`);
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
