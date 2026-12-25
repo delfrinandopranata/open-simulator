@@ -9,6 +9,8 @@ steps:
   - assertVisible: id-ID, Januari, 2 at 3
   - tap: Film
   - waitFor: Camera 640 x 480, blue
+  - upload: { text: Drop files here, file: test/fixtures/photo.png }
+  - assertVisible: Dropped photo.png
   - tap: Copy code
   - assertCopied: SAVE20
   - download: { text: Export, contains: Ada }
