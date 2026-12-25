@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { ASKED, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, playCamera, readFrame, scrollAt, selectAt, textField } from './page.js';
+import { ASKED, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, OTHER_APP, playCamera, readFrame, scrollAt, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -149,6 +149,7 @@ export class BrowserDriver {
     // Chrome asks whether it may open the other app, and takes no input while it does. Nobody can answer here.
     await this.context.addInitScript(keepOutOfApps, OTHER_APP);
     await this.context.addInitScript(declineQuestions, ASKED);
+    if (this.engine === 'chromium' && this.profile.hasTouch) await this.context.addInitScript(stayOnPage);
     if (this.#mocks.length) await this.#answerMocked();
     if (this.#picture) this.#cameraScript = await this.context.addInitScript(playCamera, this.#picture);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
@@ -338,12 +339,19 @@ export class BrowserDriver {
     if (!(await this.approach(x, y))) throw new Error('a phone has no mouse to point with. Tap instead, or use a desktop such as "Desktop Chrome"');
   }
 
+  async rightClick(x, y) {
+    if (this.profile.hasTouch) throw new Error('a phone has no right mouse button. Use longPress instead, or a desktop such as "Desktop Chrome"');
+    await this.#input((page) => page.mouse.click(x, y, { button: 'right' }));
+  }
+
   async longPress(x, y) {
     await this.#input(async (page) => {
       if (this.profile.hasTouch && this.engine === 'chromium') {
         const session = await this.context.newCDPSession(page);
         await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
         await sleep(HOLD_TIME);
+        // As in Chrome on Android. The emulated one does not say it.
+        await openMenuAt(page.mainFrame(), { x, y });
         await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         return session.detach();
       }

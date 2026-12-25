@@ -316,14 +316,19 @@ function drop(el, files) {
   return true;
 }
 
-/** Drop files, as `{ name, type, content }` with the content in base64, on what is at `point`, also in a frame. */
-export async function dropAt(frame, point, files) {
+/** In the page: tell `el` what a right click or a long press tells it. A menu of the browser itself does not show here. */
+function openMenu(el, { x, y }) {
+  el.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'touch' }));
+}
+
+/** Run `act` in the page on what is at `point`, also in a frame. It gets `value`, or else the point as that frame counts it. */
+async function actAt(frame, point, act, value) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
     const child = await hit.contentFrame();
     const box = child && (await hit.evaluate(frameBox));
-    if (box) return await dropAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, files);
-    return await hit.evaluate(drop, files);
+    if (box) return await actAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, act, value);
+    return await hit.evaluate(act, value ?? point);
   } finally {
     await hit.dispose().catch(() => {});
   }
@@ -341,7 +346,18 @@ export function keepOutOfApps(mark) {
   });
 }
 
+/** Drop files, as `{ name, type, content }` with the content in base64. */
+export const dropAt = (frame, point, files) => actAt(frame, point, drop, files);
+export const openMenuAt = (frame, point) => actAt(frame, point, openMenu);
+
 export const ASKED = 'open-simulator: the page asked for ';
+
+/** In the page: keep a full Chrome from going back a page when a finger moves right over something that does not scroll. */
+export function stayOnPage() {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(':root { overscroll-behavior-x: none }');
+  document.adoptedStyleSheets.push(sheet);
+}
 
 /**
  * In the page: say no, as a person would who closes the question, when the page wants a passkey or to record the screen.
