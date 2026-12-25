@@ -6,6 +6,7 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
+import { AxeServer, withOutside } from './ios-outside.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -121,6 +122,7 @@ export function parseAxe(json) {
       y: f.y ?? 0,
       width: f.width ?? 0,
       height: f.height ?? 0,
+      ...(node.covered && { coveredBy: 'something that another app shows here' }),
     });
     (node.children ?? []).forEach(visit);
   };
@@ -168,6 +170,8 @@ export class IosDriver {
   #enrolledBefore;
 
   #stopped = false;
+  /** Answers what is at a point of the screen, once a screen needed it. */
+  #server;
 
   constructor({ device, servicesFolder, quietTimeout = QUIET_BOOT_TIMEOUT } = {}) {
     this.wanted = device;
@@ -258,6 +262,7 @@ export class IosDriver {
 
   async stop() {
     this.#stopped = true;
+    this.#server?.close();
     // The simulator keeps it, also when it is off.
     for (const [option, value] of Object.entries(this.#found)) await this.simctl(['ui', this.udid, option, value], { check: false });
     this.#found = {};
@@ -707,6 +712,15 @@ export class IosDriver {
   }
 
   async #describe() {
-    return JSON.parse((await this.axe(['describe-ui'])).stdout);
+    const tree = JSON.parse((await this.axe(['describe-ui'])).stdout);
+    try {
+      return await withOutside(tree, (point) => {
+        if (!this.#server || this.#server.closed) this.#server = new AxeServer(this.udid);
+        return this.#server.at(point);
+      });
+    } catch {
+      // The app closed that part meanwhile, or this axe is too old to be asked point by point.
+      return tree;
+    }
   }
 }
