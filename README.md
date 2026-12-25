@@ -107,7 +107,7 @@ The agent gets these tools:
 ## Turn on iOS and Android in the cloud
 
 1. In your public repository, run `npx -y github:delfrinandopranata/open-simulator#v1 init`.
-2. If you are testing your own app, add its build step to `.github/workflows/open-simulator.yml` where the comment says.
+2. If you are testing your own app, add its build step to `.github/workflows/open-simulator.yml` where the comment says. Here are the [steps for Expo and Flutter](docs/build-your-app.md).
 3. Commit the file and push it to your default branch. Later, `init --upgrade` replaces it with a newer one if you did not change it.
 4. Run a flow:
 
@@ -217,7 +217,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows
 
 ## Test your own iOS app
 
-Build it for the simulator, for example with `xcodebuild -sdk iphonesimulator`, and pass the `.app` folder or a zip of it to `install`. A crash fails the step here too, with what the app said last, such as `Fatal error: no user`.
+Build it for the simulator, for example with `xcodebuild -sdk iphonesimulator` or the [steps for Expo and Flutter](docs/build-your-app.md), and pass the `.app` folder or a zip of it to `install`. A crash fails the step here too, with what the app said last, such as `Fatal error: no user`.
 
 An iOS app asks for its permissions, as on a user's iPhone. `install: { path: build/MyApp.app, grant: true }` gives it contacts, photos, location, the microphone and the others that Apple's simulator can grant. Notifications are not among them: tap `Allow` when the app asks, before a `push` step. `fresh: true` takes them back.
 
