@@ -460,36 +460,110 @@ export function declineQuestions(mark) {
   decline(globalThis.CredentialsContainer, 'create', 'a passkey', wantsPasskey);
   decline(globalThis.CredentialsContainer, 'get', 'a passkey', wantsPasskey);
   decline(globalThis.MediaDevices, 'getDisplayMedia', 'a recording of the screen');
+  const ask = globalThis.MediaDevices?.prototype.getUserMedia;
+  if (!ask) return;
+  globalThis.MediaDevices.prototype.getUserMedia = function (want) {
+    const answer = ask.call(this, want);
+    answer.catch(() => console.debug(mark + (want?.video ? 'a camera' : 'a microphone')));
+    return answer;
+  };
 }
 
 /**
- * In the page: answer requests for a camera with one that shows a picture. Called again, it only changes the picture.
- * The browsers' own stand-ins are no help: Firefox and Safari's engine take no picture, and Playwright's Chromium has none.
+ * In the page: let the flow answer pages that open and save files themselves, as editors do in Chrome. No event of the
+ * browser tells of these pickers. What is saved becomes a download.
  */
-export function playCamera(picture) {
-  const KEY = Symbol.for('open-simulator camera');
-  // Not through an address, which the page's own rules can forbid.
-  const image = createImageBitmap(new Blob([Uint8Array.from(atob(picture), (sign) => sign.charCodeAt(0))]));
-  image.catch(() => {});
-  if (globalThis[KEY]) {
-    globalThis[KEY].image = image;
-    return;
+export function pickHere(mark) {
+  const KEY = Symbol.for('open-simulator picker');
+  if (!globalThis.showOpenFilePicker || !navigator.storage?.getDirectory) return;
+  /** A handle that a page can read, write and keep, like one from a picker. Each has a folder of its own, for its own name. */
+  const keep = async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle(`open-simulator-${crypto.randomUUID()}`, { create: true });
+    return folder.getFileHandle(name, { create: true });
+  };
+  globalThis.showOpenFilePicker = async (options) => {
+    const files = await new Promise((resolve) => {
+      globalThis[KEY] = { answer: resolve, multiple: Boolean(options?.multiple) };
+      console.debug(`${mark}a file`);
+    });
+    if (!files) throw new DOMException('The user aborted a request.', 'AbortError');
+    return Promise.all(
+      files.map(async ({ name, content }) => {
+        const handle = await keep(name);
+        const writable = await handle.createWritable();
+        await writable.write(Uint8Array.from(atob(content), (sign) => sign.charCodeAt(0)));
+        await writable.close();
+        return handle;
+      }),
+    );
+  };
+  globalThis.showSaveFilePicker = async (options) => {
+    const handle = await keep(options?.suggestedName || 'Untitled');
+    const open = handle.createWritable.bind(handle);
+    handle.createWritable = async (...args) => {
+      const writable = await open(...args);
+      const close = writable.close.bind(writable);
+      writable.close = async () => {
+        await close();
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(await handle.getFile());
+        link.download = handle.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      };
+      return writable;
+    };
+    return handle;
+  };
+}
+
+/** In the page: what its picker wants, or nothing if none is open. */
+export function openPicker() {
+  const { multiple } = globalThis[Symbol.for('open-simulator picker')] ?? {};
+  return multiple === undefined ? undefined : { multiple };
+}
+
+/** In the page: pick these files, or close the picker without any. */
+export function answerPicker(files) {
+  const KEY = Symbol.for('open-simulator picker');
+  globalThis[KEY]?.answer(files);
+  delete globalThis[KEY];
+}
+
+/**
+ * In the page: answer requests for a camera with one that shows a picture, and for a microphone with one that hears a
+ * sound, each once. Called again, it changes the picture, or plays the sound to the microphones that are open.
+ * The browsers' own stand-ins are no help: Firefox and Safari's engine take no files, and Playwright's Chromium has none.
+ */
+export function playDevices({ picture, sound }) {
+  const KEY = Symbol.for('open-simulator devices');
+  const bytes = (base64) => Uint8Array.from(atob(base64), (sign) => sign.charCodeAt(0));
+  const known = globalThis[KEY];
+  const devices = known ?? { heard: new Set() };
+  if (picture) {
+    // Not through an address, which the page's own rules can forbid.
+    devices.image = createImageBitmap(new Blob([bytes(picture)]));
+    devices.image.catch(() => {});
   }
-  const camera = { image };
-  Object.defineProperty(globalThis, KEY, { value: camera });
+  if (sound) {
+    devices.sound = bytes(sound).buffer;
+    for (const play of devices.heard) play().catch(() => {});
+  }
+  if (known) return;
+  Object.defineProperty(globalThis, KEY, { value: devices });
   const { mediaDevices, permissions } = navigator;
-  if (!mediaDevices) return; // Browsers give a camera to https and localhost only.
+  if (!mediaDevices) return; // Browsers give these to https and localhost only.
   const own = { ask: mediaDevices.getUserMedia.bind(mediaDevices), list: mediaDevices.enumerateDevices.bind(mediaDevices), query: permissions?.query.bind(permissions) };
   const wanted = (size, usual) => Math.round((typeof size === 'number' ? size : (size?.exact ?? size?.ideal ?? size?.max)) || usual);
 
-  mediaDevices.getUserMedia = async (want) => {
-    if (!want?.video) return own.ask(want);
+  const film = async (want) => {
     const canvas = document.createElement('canvas');
-    canvas.width = wanted(want.video.width, 1280);
-    canvas.height = wanted(want.video.height, 720);
+    canvas.width = wanted(want.width, 1280);
+    canvas.height = wanted(want.height, 720);
     const paint = canvas.getContext('2d');
     const draw = async () => {
-      const shown = await camera.image;
+      const shown = await devices.image;
       const scale = Math.min(canvas.width / shown.width, canvas.height / shown.height);
       const [width, height] = [shown.width * scale, shown.height * scale];
       // White, because a scanner needs a light edge around a code.
@@ -498,22 +572,66 @@ export function playCamera(picture) {
       paint.drawImage(shown, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
     };
     await draw();
-    const stream = canvas.captureStream(30);
-    const [video] = stream.getVideoTracks();
+    const [video] = canvas.captureStream(30).getVideoTracks();
     const timer = setInterval(() => (video.readyState === 'ended' ? clearInterval(timer) : draw().catch(() => {})), 100);
-    if (want.audio) {
-      // Silence, so that a page which records sound as well gets what it asked for.
-      const sound = new AudioContext().createMediaStreamDestination();
-      stream.addTrack(sound.stream.getAudioTracks()[0]);
-    }
-    return stream;
+    return video;
+  };
+
+  /** Silent before and after the sound. Without a sound, a page that films with sound as well still gets what it asked for. */
+  const listen = async () => {
+    const studio = new AudioContext();
+    const out = studio.createMediaStreamDestination();
+    const [audio] = out.stream.getAudioTracks();
+    let last;
+    const play = async () => {
+      if (!devices.sound) return;
+      const buffer = await studio.decodeAudioData(devices.sound.slice(0));
+      last?.stop();
+      last = new AudioBufferSourceNode(studio, { buffer });
+      last.connect(out);
+      last.start();
+    };
+    // Browsers play nothing before the first tap on a page.
+    const wake = () => studio.resume().catch(() => {});
+    const taps = ['pointerup', 'keydown'];
+    for (const tap of taps) addEventListener(tap, wake, true);
+    wake();
+    await play();
+    devices.heard.add(play);
+    const timer = setInterval(() => {
+      if (audio.readyState !== 'ended') return;
+      clearInterval(timer);
+      devices.heard.delete(play);
+      for (const tap of taps) removeEventListener(tap, wake, true);
+      studio.close();
+    }, 200);
+    return audio;
+  };
+
+  mediaDevices.getUserMedia = async (want) => {
+    if ((want?.video && !devices.image) || (want?.audio && !want.video && !devices.sound) || (!want?.video && !want?.audio)) return own.ask(want);
+    return new MediaStream(await Promise.all([want.audio && listen(), want.video && film(want.video)].filter(Boolean)));
   };
   mediaDevices.enumerateDevices = async () => {
-    const others = (await own.list()).filter((device) => device.kind !== 'videoinput');
-    const device = { deviceId: 'open-simulator', groupId: 'open-simulator', kind: 'videoinput', label: 'Camera' };
-    return [...others, { ...device, toJSON: () => device }];
+    const here = [devices.sound && ['audioinput', 'Microphone'], devices.image && ['videoinput', 'Camera']].filter(Boolean);
+    const others = (await own.list()).filter((device) => !here.some(([kind]) => kind === device.kind));
+    return [...others, ...here.map(([kind, label]) => {
+      const device = { deviceId: 'open-simulator', groupId: 'open-simulator', kind, label };
+      return { ...device, toJSON: () => device };
+    })];
   };
-  if (own.query) permissions.query = async (what) => (what?.name === 'camera' ? Object.assign(new EventTarget(), { name: 'camera', state: 'granted', onchange: null }) : own.query(what));
+  if (own.query) {
+    permissions.query = async (what) => {
+      const here = (what?.name === 'camera' && devices.image) || (what?.name === 'microphone' && devices.sound);
+      return here ? Object.assign(new EventTarget(), { name: what.name, state: 'granted', onchange: null }) : own.query(what);
+    };
+  }
+}
+
+/** In the page: whether this browser can play a sound. */
+export function canPlay(sound) {
+  const { buffer } = Uint8Array.from(atob(sound), (sign) => sign.charCodeAt(0));
+  return new OfflineAudioContext(1, 1, 44100).decodeAudioData(buffer).then(() => true, () => false);
 }
 
 /** How a page keeps the value of these fields. What a person types there depends on the language, and each part has its own place. */

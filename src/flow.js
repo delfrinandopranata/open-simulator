@@ -20,6 +20,7 @@ export const ACTIONS = {
   download: 'text',
   addMedia: 'file',
   camera: 'file',
+  microphone: 'file',
   key: 'key',
   swipe: 'direction',
   zoom: 'direction',
@@ -71,6 +72,7 @@ const FIELDS = {
   download: [...TARGET, 'contains'],
   addMedia: ['file'],
   camera: ['file'],
+  microphone: ['file'],
   key: ['key'],
   swipe: ['direction', ...TARGET, 'x', 'y'],
   zoom: ['direction', ...TARGET, 'x', 'y'],
@@ -103,7 +105,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], mock: [], allow: [], download: [], assertAddress: [], assertCopied: [], assertNoErrors: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], allow: [], download: [], assertAddress: [], assertCopied: [], assertNoErrors: [], open: ['user', 'secret'] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -121,6 +123,7 @@ const DIRECTIONS = ['up', 'down', 'left', 'right'];
 const ZOOMS = ['in', 'out'];
 const MEDIA = /[^/\\]\.(png|jpe?g|gif|webp|heic|mp4|mov)$/i;
 const PICTURE = /[^/\\]\.(png|jpe?g|gif|webp)$/i;
+const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
 const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
 const MAX_STEPS = 500;
@@ -247,6 +250,7 @@ export function normalizeStep(step, index = 0) {
   }
   if (action === 'addMedia' && !MEDIA.test(params.file)) fail('addMedia needs a photo or video: a png, jpg, gif, webp, heic, mp4 or mov file');
   if (action === 'camera' && !PICTURE.test(params.file)) fail('camera needs the picture to show: a png, jpg, gif or webp file');
+  if (action === 'microphone' && !SOUND.test(params.file)) fail('microphone needs the sound to hear: a wav, mp3, ogg or flac file');
   if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);
   if (action === 'zoom' && !ZOOMS.includes(params.direction)) fail(`zoom needs direction: ${ZOOMS.join(' or ')}`);
   // Without anything to swipe or zoom, these are for the whole screen.
@@ -275,7 +279,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'network') {
     if (!NETWORK.includes(params.state)) fail(`network needs ${NETWORK.join(' or ')}`);
   } else if (action === 'allow') {
-    if (!PERMISSIONS.includes(params.permission)) fail(`allow needs ${PERMISSIONS.join(', ')}. For a place use the location step, and for a camera the camera step`);
+    if (!PERMISSIONS.includes(params.permission)) fail(`allow needs ${PERMISSIONS.join(', ')}. For a place use the location step, and for a camera or a microphone the camera or microphone step`);
   } else if (action === 'appearance') {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'biometrics') {
