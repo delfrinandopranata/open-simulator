@@ -21,7 +21,7 @@ let failure;
 const record = ${JSON.stringify(join(dir, 'axe-hid-501', 'a-v3.sock.quarantine.json'))};
 const blocked = 'Device input is quarantined; nothing was sent. Check the simulator, then delete ' + record + ' to allow input again.';
 if (state.moveAt && Date.now() > state.moveAt) state.page = 'General';
-if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: state.wide ? { x: 0, y: 0, width: 874, height: 402 } : { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [...(state.button ? [{ type: 'Button', AXUniqueId: 'BackButton', AXLabel: 'Settings', frame: { x: 16, y: 62, width: 44, height: 44 } }] : []), { type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
+if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: state.wide ? { x: 0, y: 0, width: 874, height: 402 } : { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [...(state.button ? [{ type: 'Button', AXUniqueId: 'BackButton', AXLabel: 'Settings', frame: { x: 16, y: 62, width: 44, height: 44 } }] : []), { type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '', frame: { x: 16, y: 200, width: 370, height: 40 } }] }]));
 else if (fs.existsSync(record)) failure = blocked;
 else if (state.refusals-- > 0) failure = 'The input was refused. No input was sent.';
 else {
@@ -135,6 +135,20 @@ test('a page that went on loading is not another page', () => {
   assert.equal(isOtherPage(about, page('About', 'Copyright', 'Licence')), true);
 });
 
+test('what lies under the bar at the bottom, or below the screen, is scrolled up before a tap', async (t) => {
+  const { driver, calls } = await withAxe(t, [{ moves: true }, { moves: true }]);
+  assert.equal(await driver.approach(200, 800), false);
+  assert.deepEqual(await calls(), []);
+  assert.equal(await driver.approach(200, 844), true);
+  assert.deepEqual(await calls(), ['swipe --start-x 200 --start-y 612 --end-x 200 --end-y 205']);
+});
+
+test('a screen that cannot scroll is tapped as it is', async (t) => {
+  const { driver, calls } = await withAxe(t, [{}]);
+  assert.equal(await driver.approach(200, 850), false);
+  assert.equal((await calls()).length, 1);
+});
+
 test('a tap that axe cut short counts when the screen changed, and is never repeated', async (t) => {
   const opened = await withAxe(t, [], { tap: { error: stopped, page: 'General' } });
   await opened.driver.elements();
@@ -194,6 +208,19 @@ test('typing that axe cut short goes on where it stopped', async (t) => {
   const { driver, field } = await withAxe(t, [{ error: stopped, keeps: 3 }, { error: stopped, keeps: 0 }, { error: stopped, keeps: 99 }]);
   await driver.type('synthetic');
   assert.equal(await field(), 'synthetic');
+});
+
+test('a text field is tapped again when its tap got lost, and nothing else is', async (t) => {
+  const { driver, field, calls } = await withAxe(t, [{ keeps: 0 }, { keeps: 3 }]);
+  await driver.tap(200, 220);
+  await driver.type('Ada');
+  assert.equal(await field(), 'Ada');
+  assert.deepEqual(await calls(), ['tap -x 200 -y 220', 'type --stdin', 'tap -x 200 -y 220', 'type --stdin']);
+
+  const elsewhere = await withAxe(t, [{ keeps: 0 }, { keeps: 3 }]);
+  await elsewhere.driver.tap(200, 500);
+  await elsewhere.driver.type('Ada');
+  assert.deepEqual(await elsewhere.calls(), ['tap -x 200 -y 500', 'type --stdin', 'type --stdin']);
 });
 
 test('typing goes on when a part got lost although axe reports success', async (t) => {

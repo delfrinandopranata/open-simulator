@@ -83,7 +83,7 @@ const NOWHERE = { x: 0, y: 0 };
 /** They hold other things, or lie over them without hiding them. */
 const SHELLS = /^(Application|Group|ScrollArea|Slider)$/;
 const area = (f) => f.width * f.height;
-const holds = (f, { x, y }) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height;
+export const holds = (f, { x, y }) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height;
 const moved = (f, by) => ({ ...f, x: f.x + by.x, y: f.y + by.y });
 const distance = (f, { x, y }) => Math.hypot(Math.max(f.x - x, 0, x - f.x - f.width), Math.max(f.y - y, 0, y - f.y - f.height));
 const all = (node) => [node, ...(node.children ?? []).flatMap(all)];

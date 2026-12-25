@@ -98,8 +98,8 @@ struct Greeting: View {
     var body: some View {
         // The largest text does not fit on one screen.
         ScrollView {
-            // Close together, because iOS keeps taps on the bar at the bottom of the screen to itself.
-            VStack(spacing: 16) {
+            // So far apart that the last button lies under the bar at the bottom of the screen, where iOS takes no taps.
+            VStack(spacing: 20) {
                 Text(size == .accessibility5 ? "Text: largest" : size == .large ? "Text: normal" : "Text: other")
                 Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
                 Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
