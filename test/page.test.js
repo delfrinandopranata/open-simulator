@@ -52,6 +52,8 @@ const pages = (port) => ({
     <div contenteditable="true" data-placeholder="Write something"></div><div contenteditable="true" aria-label="Notes"></div>
     <input aria-label="City" value="Jakarta"><select aria-label="Size"><option>Small</select><input type="password" aria-label="Pin" value="hunter2">
     <svg width="100" height="30"><style>text { fill: red }</style><text x="5" y="20">March <tspan>42%</tspan></text></svg><p id="out"></p>`),
+  '/gap': html('<header style="position:sticky;top:0">Shop</header><div style="height:5000px"></div><p>Contact</p>'),
+  '/keys': html(`<p id="out"></p><script>onkeydown = (e) => { e.preventDefault(); if (!/Control|Shift/.test(e.key)) out.textContent = 'Heard ' + (e.ctrlKey ? 'Control ' : '') + e.key; }</script>`),
   '/like': html(`<div style="height:100px;width:150px;background:#ccc">Photo</div><p id="out"></p><script>
     let clicks = 0, doubles = 0; const show = () => (out.textContent = clicks + (clicks === 1 ? ' click, ' : ' clicks, ') + doubles + ' double');
     onclick = () => { clicks++; show(); }; ondblclick = () => { doubles++; show(); };
@@ -218,6 +220,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertNotVisible: 'hunter2' });
         assert.match((await run({ tap: { text: 'Dismiss', exact: true } })).text, /^tapped \d+,\d+$/);
         await see('Closed');
+      });
+      await t.test('a long empty part of a page is not its end', async () => {
+        await run({ open: `${base}/gap` });
+        assert.match((await run({ scrollTo: 'Contact' })).text, /^found after \d+ swipes$/);
+      });
+      await t.test('keys by the names that people use', async () => {
+        await run({ open: `${base}/keys` });
+        for (const [key, heard] of [['down', 'ArrowDown'], ['ctrl+k', 'Control k'], ['delete', 'Backspace'], ['a', 'a'], ['A', 'A'], ['+', '+'], ['ctrl++', 'Control +'], ['f5', 'F5']]) {
+          await run({ key });
+          await run({ assertVisible: { text: `Heard ${heard}`, exact: true, timeout: 500 } });
+        }
+        await assert.rejects(run({ key: 'nonsense' }), /unknown key "nonsense"\. Use a name such as/);
       });
       await t.test('a double tap', async () => {
         await run({ open: `${base}/like` });
