@@ -18,6 +18,7 @@ export const ACTIONS = {
   rotate: 'orientation',
   appearance: 'mode',
   network: 'state',
+  push: 'body',
   scrollTo: 'text',
   dialog: 'answer',
   location: 'latitude',
@@ -49,6 +50,7 @@ const FIELDS = {
   rotate: ['orientation'],
   appearance: ['mode'],
   network: ['state'],
+  push: ['body', 'title', 'app', 'data'],
   scrollTo: [...SELECTOR, 'direction'],
   dialog: ['answer'],
   location: ['latitude', 'longitude'],
@@ -64,11 +66,12 @@ const FIELDS = {
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { rotate: [], open: ['app'] };
+const IOS_ONLY = { push: [] };
 const APPS_ONLY = { logs: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
-  android: [],
+  android: [[IOS_ONLY, 'ios']],
   ios: [[ANDROID_ONLY, 'android'], [{ network: [] }, 'browser and android']],
-  browser: [[ANDROID_ONLY, 'android'], [APPS_ONLY, 'ios and android']],
+  browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
 const NETWORK = ['online', 'offline'];
@@ -185,7 +188,11 @@ export function normalizeStep(step, index = 0) {
     } else if (!isText(v)) fail(`${main} must be text`);
     else params[main] = String(v);
   }
-  if (action === 'open' && params.app !== undefined) {
+  if (action === 'push') {
+    if (params.title !== undefined && !isText(params.title)) fail('title must be text');
+    if (params.data !== undefined && (!isObject(params.data) || Object.hasOwn(params.data, 'aps'))) fail('data must be fields for the app, such as {order: 7}, without aps');
+  }
+  if (['open', 'push'].includes(action) && params.app !== undefined) {
     if (typeof params.app !== 'string' || !params.app.trim()) fail('app must be the name of an app, such as com.example.myapp');
   }
   return { action, ...params };

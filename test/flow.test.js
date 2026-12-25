@@ -28,6 +28,10 @@ test('mistakes are refused before anything starts', () => {
     ['- longPress: {x: 1}', /longPress needs both x and y/],
     ['- longPress: {exact: true}', /longPress needs text or id, or x and y/],
     ['- network: slow', /online or offline/],
+    ['- push: {title: a}', /push needs body/],
+    ['- push: {body: a, data: 7}', /data must be fields/],
+    ['- push: {body: a, data: {aps: {}}}', /without aps/],
+    ['- push: {body: a, app: 7}', /name of an app/],
     ['- appearance: blue', /light or dark/],
     ['- rotate: sideways', /portrait or landscape/],
     ['- location: 5', /needs latitude and longitude/],
@@ -65,6 +69,8 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'ios', steps: parseFlow([{ network: 'offline' }]).steps }), /network works on browser and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow(['logs']).steps }), /logs works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
+  assert.throws(check({ target: 'android', steps: parseFlow([{ push: 'a' }]).steps }), /push works on ios only/);
+  check({ target: 'ios', steps: parseFlow([{ push: 'a' }]).steps })();
   check({ target: 'ios', steps: parseFlow([{ install: { path: 'a.app', grant: true } }]).steps })();
   check({ target: 'ios', steps: parseFlow(['logs', { launch: { app: 'a', fresh: true } }]).steps })();
   assert.throws(check({ target: 'browser', steps: parseFlow([{ open: { url: 'a', app: 'b' } }]).steps }), /app in open works on android only/);

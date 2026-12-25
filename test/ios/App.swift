@@ -3,6 +3,7 @@ import Contacts
 import CoreLocation
 import Photos
 import SwiftUI
+import UserNotifications
 
 @main
 struct Demo: App {
@@ -12,6 +13,26 @@ struct Demo: App {
     }
 
     var body: some Scene { WindowGroup { Greeting() } }
+}
+
+/// Shows the push notifications that arrive while the app is open.
+final class Inbox: NSObject, ObservableObject, UNUserNotificationCenterDelegate {
+    @Published var text = "No news"
+
+    func ask() {
+        let center = UNUserNotificationCenter.current()
+        center.delegate = self
+        center.requestAuthorization(options: [.alert, .sound]) { yes, _ in
+            DispatchQueue.main.async { self.text = yes ? "News allowed" : "News refused" }
+        }
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent news: UNNotification, withCompletionHandler done: @escaping (UNNotificationPresentationOptions) -> Void) {
+        let content = news.request.content
+        let shown = "News: \(content.title), \(content.body), order \(content.userInfo["order"] ?? "none")"
+        DispatchQueue.main.async { self.text = shown }
+        done([])
+    }
 }
 
 /// Follows the location, and asks for the permission first.
@@ -49,6 +70,7 @@ func allowed() -> String {
 struct Greeting: View {
     @StateObject private var place = Place()
     @Environment(\.colorScheme) private var scheme
+    @StateObject private var inbox = Inbox()
     @State private var shown = "Nothing yet"
 
     var body: some View {
@@ -61,6 +83,8 @@ struct Greeting: View {
                 NSLog("the demo greeted")
             }
             Text(shown)
+            Button("Get news") { inbox.ask() }
+            Text(inbox.text)
             Button("Find me") { place.find() }
             Text(place.text)
             Button("Crash") { fatalError("the demo crashed on purpose") }

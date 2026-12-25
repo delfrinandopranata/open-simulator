@@ -471,6 +471,13 @@ export class IosDriver {
     }
   }
 
+  /** Deliver a push notification, as Apple's servers would. iOS drops it silently if the app may not show any. */
+  async push({ body, title, data, app = this.#last?.name }) {
+    if (!app) throw new Error('push needs app, or a launch step before it');
+    const alert = title === undefined ? { body } : { title: String(title), body };
+    await this.simctl(['push', this.udid, app, '-'], { input: JSON.stringify({ ...data, aps: { alert, sound: 'default' } }) });
+  }
+
   async appearance(mode) {
     this.#mode ??= (await this.simctl(['ui', this.udid, 'appearance'])).stdout.trim();
     await this.simctl(['ui', this.udid, 'appearance', mode]);
