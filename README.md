@@ -163,7 +163,7 @@ steps:
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
 | `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file) |
 | `download` | `download: Export`, `download: { text: Export, contains: Ada }` (browsers only: taps the button, waits for the file and says its name and size. Fails if the file is empty, or does not hold the text. The file itself is not kept) |
-| `addMedia` | `addMedia: photo.png` (iOS and Android: puts a photo or video on the phone, where it stays. In the app, open the photo picker and tap it: on Android `tap: Photo taken on`, on iOS by position, such as `tap: { x: 70, y: 330 }`, because Apple's picker is missing from `tree`) |
+| `addMedia` | `addMedia: photo.png` (iOS and Android: puts a photo or video on the phone, where it stays. In the app, open the photo picker and tap it: on Android `tap: Photo taken on`, on iOS `tap: Photo,`, which finds the newest) |
 | `camera` | `camera: ticket-qr.png` (browsers only: pages on `https` or `localhost` find a camera that shows this picture, without asking, to test QR scanners and photo pages. Repeat it to show another picture) |
 | `key` | `key: enter`, `delete`, `tab` or `escape`; in a browser also `down`, `pageDown`, `f5`, a letter, or keys together such as `ctrl+k` |
 | `swipe` | `swipe: up` (the direction the finger moves), `swipe: { direction: left, text: Milk }` (over this element, to delete a row or turn a card; also takes `id`, or `x` and `y`. In Firefox, Safari's engine and on a desktop, pages only scroll) |
@@ -171,7 +171,7 @@ steps:
 | `network` | `network: offline`, `network: online` (browsers and Android: from here on) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
 | `textSize` | `textSize: largest`, `textSize: large`, `textSize: normal` (iOS and Android: the text size a user sets for all apps, to find layouts that break) |
-| `biometrics` | `biometrics: enrolled`, then after the tap that signs in `biometrics: match` or `biometrics: noMatch` (Face ID or Touch ID on iOS, a fingerprint on an Android emulator. Set it up before the app checks for it; on Android that takes about half a minute and sets the PIN 1234. After `noMatch`, iOS asks whether to try again. That question is missing from `tree`, so tap it by position) |
+| `biometrics` | `biometrics: enrolled`, then after the tap that signs in `biometrics: match` or `biometrics: noMatch` (Face ID or Touch ID on iOS, a fingerprint on an Android emulator. Set it up before the app checks for it; on Android that takes about half a minute and sets the PIN 1234. After `noMatch`, iOS asks whether to try again: `tap: Try Face ID Again` or `tap: Cancel`) |
 | `language` | `language: id-ID` (apps from the next `launch` on; Android needs version 13. In a browser before the first `open`) |
 | `timezone` | `timezone: Asia/Jakarta` (the same way. On Android for the whole phone) |
 | `push` | `push: Your order is on its way`, `push: { title: Order, body: On its way, data: { order: 7 }, app: com.example.myapp }` (iOS: sends a push notification, by default to the app launched last) |
@@ -270,6 +270,7 @@ jobs:
 - `--runner` takes GitHub's free standard machines only, unless you pass `--allow-paid`.
 - Letters that an English keyboard lacks, such as `é`, `中文` or emoji, are pasted into the field on Android and iOS. After a word, iOS puts a space in front of pasted text. A real Android phone cannot do that, and an emulator you started yourself needs `-grpc 8554 -grpc-use-token`.
 - On phones in Firefox and Safari's engine, `doubleTap` double-clicks with a mouse, which a page that listens to touches only does not notice.
+- On iOS, web pages inside apps, the share sheet, the photo picker and the Face ID question come from other processes. They are read point by point, which takes some seconds on a free cloud Mac and can miss a short line of text that stands alone.
 - `longPress` holds a finger down on Android, iOS and phones in Chromium. Other browsers hold the mouse button, which a page that listens to touches only does not notice.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 

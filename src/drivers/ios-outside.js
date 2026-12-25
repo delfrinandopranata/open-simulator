@@ -56,36 +56,47 @@ export class AxeServer {
 
 // Smaller groups are parts of a button or a scroll bar.
 const SMALLEST = { width: 60, height: 40 };
-// Pages answer for a point near a line of text too, so rows this far apart miss none.
-const ROW = 22;
+/** The clock and the battery belong to iOS, and change while nothing happens in the app. */
+const STATUS_BAR = 54;
+// A question takes about 0.07 seconds on a free cloud Mac, so the first pass is coarse: nothing to tap is lower than this.
+const ROW = 44;
+const COLUMNS = [0.1, 0.3, 0.5, 0.7, 0.9];
+/** Around a row where something is, for single lines of text and small buttons side by side. */
+const LINE = 15;
 const COLUMN = 36;
-const MOST_POINTS = 400;
+const MOST_POINTS = 300;
 
+const NOWHERE = { x: 0, y: 0 };
+const area = (f) => f.width * f.height;
 const holds = (f, { x, y }) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height;
 const moved = (f, by) => ({ ...f, x: f.x + by.x, y: f.y + by.y });
-const NOWHERE = { x: 0, y: 0 };
+const distance = (f, { x, y }) => Math.hypot(Math.max(f.x - x, 0, x - f.x - f.width), Math.max(f.y - y, 0, y - f.y - f.height));
+const all = (node) => [node, ...(node.children ?? []).flatMap(all)];
+const nameOf = ({ type, AXLabel, AXValue, frame }) => JSON.stringify([type, AXLabel, AXValue, frame]);
 
-/** The groups that say nothing about what they hold, one for each place. */
+/** The groups that say nothing about what they hold, one for each place, small before large. */
 function emptyGroups(root) {
   const screen = root.frame;
   const groups = new Map();
-  const visit = (node) => {
-    if (node.children?.length) return node.children.forEach(visit);
-    if (node.type !== 'Group' || node.AXLabel || node.AXValue || !node.frame) return;
+  for (const node of all(root)) {
+    if (node.children?.length || node.type !== 'Group' || node.AXLabel || node.AXValue || !node.frame) continue;
     const [x, y] = [Math.max(node.frame.x, 0), Math.max(node.frame.y, 0)];
     const width = Math.min(node.frame.x + node.frame.width, screen.width) - x;
     const height = Math.min(node.frame.y + node.frame.height, screen.height) - y;
-    if (width < SMALLEST.width || height < SMALLEST.height) return;
+    if (width < SMALLEST.width || height < SMALLEST.height || y + height <= STATUS_BAR) continue;
     groups.set([x, y, width, height].map(Math.round).join(), { x, y, width, height, node });
-  };
-  visit(root);
-  return [...groups.values()];
+  }
+  return [...groups.values()].sort((a, b) => area(a) - area(b));
 }
 
 /** The tree with what other processes show in it. `ask` tells what is at a point. */
 export async function withOutside(tree, ask) {
-  const [root] = [tree].flat();
+  const [root, ...others] = [tree].flat();
   if (!root?.pid || !root.frame) return tree;
+  const { width, height } = root.frame;
+  // The home screen has many empty groups of its own. What iOS asks lies over the whole screen.
+  const isSystem = !root.AXLabel?.trim();
+  const groups = emptyGroups(root).filter((g) => !isSystem || area(g) > (width * height) / 2);
   const answers = new Map();
   const at = async (x, y) => {
     const point = { x: Math.round(x), y: Math.round(y) };
@@ -93,62 +104,76 @@ export async function withOutside(tree, ask) {
     if (!answers.has(key)) answers.set(key, { point, node: await ask(point) });
     return answers.get(key);
   };
+  const groupAt = (point) => groups.find((g) => holds(g, point));
 
-  // Most empty groups are plain backgrounds, and there the app itself answers.
-  const open = [];
-  for (const group of emptyGroups(root)) {
-    for (const [across, down] of [[0.5, 0.5], [0.25, 0.2], [0.75, 0.8]]) {
-      const { node } = await at(group.x + group.width * across, group.y + group.height * down);
-      if (node?.pid === root.pid) continue;
-      open.push(group);
-      break;
+  // Most empty groups are plain backgrounds, and there the app itself answers. A blank page answers nothing.
+  const open = new Set();
+  for (const group of groups) {
+    for (const [across, down] of [[0.5, 0.5], [0.25, 0.3]]) {
+      const point = { x: group.x + group.width * across, y: group.y + group.height * down };
+      if (groupAt(point) !== group) continue;
+      const { node } = await at(point.x, point.y);
+      if (node ? node.pid !== root.pid : !isSystem) open.add(group);
+      if (open.has(group)) break;
     }
   }
-  if (!open.length) return tree;
+  if (!open.size) return tree;
 
   const found = new Map();
   /** Some processes count from the corner of their own part of the screen. */
   const shifts = new Map();
+  const onScreen = (node) => moved(node.frame, shifts.get(node.pid) ?? NOWHERE);
+  /** Pages answer with the nearest thing, so there is nothing else as close to that point. */
+  const blanks = [];
   const take = ({ point, node }) => {
     if (!node?.frame || node.pid === root.pid) return false;
-    const group = open.findLast((g) => holds(g, point));
+    const group = groupAt(point);
     if (!shifts.has(node.pid)) {
       if (holds(node.frame, point)) shifts.set(node.pid, NOWHERE);
       else if (holds(moved(node.frame, group), point)) shifts.set(node.pid, { x: group.x, y: group.y });
     }
-    found.set(JSON.stringify(node), { node, group });
+    const f = onScreen(node);
+    if (f.y + f.height <= STATUS_BAR) return false;
+    found.set(nameOf(node), { node, group });
+    if (shifts.has(node.pid)) blanks.push({ point, radius: distance(f, point) });
     return true;
   };
-  const isKnown = (point) => [...found.values()].some(({ node }) => shifts.has(node.pid) && holds(moved(node.frame, shifts.get(node.pid)), point));
+  const isKnown = (point) =>
+    [...found.values()].some(({ node }) => shifts.has(node.pid) && holds(onScreen(node), point)) ||
+    blanks.some((b) => Math.hypot(b.point.x - point.x, b.point.y - point.y) < b.radius);
+  /** Whether something is at or near that point. */
   const look = async (x, y) => {
     const point = { x, y };
-    if (answers.size >= MOST_POINTS || !open.some((g) => holds(g, point)) || isKnown(point)) return false;
-    return take(await at(x, y));
+    if (y <= STATUS_BAR || y >= height || !open.has(groupAt(point))) return false;
+    if (isKnown(point)) return true;
+    return answers.size < MOST_POINTS && take(await at(x, y));
   };
-  for (const answer of answers.values()) if (open.some((g) => holds(g, answer.point))) take(answer);
+  for (const answer of [...answers.values()]) if (open.has(groupAt(answer.point))) take(answer);
 
-  const { width, height } = root.frame;
   const rows = [];
   for (let y = ROW / 2; y < height; y += ROW) {
     let some = false;
-    for (const share of [1, 3, 5, 7]) some = (await look((width * share) / 8, y)) || some;
+    for (const share of COLUMNS) some = (await look(width * share, y)) || some;
     if (some) rows.push(y);
   }
-  // Things that stand side by side need a closer look.
-  for (const y of rows) for (let x = COLUMN / 2; x < width; x += COLUMN) await look(x, y);
+  for (const row of rows) {
+    for (const y of [row, row - LINE, row + LINE]) for (let x = COLUMN / 2; x < width; x += COLUMN) await look(x, y);
+  }
   if (!found.size) return tree;
 
+  const inner = new Set([...found.values()].flatMap(({ node }) => all(node).slice(1).map(nameOf)));
   const place = (node, by) => ({ ...node, ...(node.frame && { frame: moved(node.frame, by) }), children: (node.children ?? []).map((child) => place(child, by)) });
-  const parts = [...found.values()].map(({ node }) => place(node, shifts.get(node.pid) ?? NOWHERE));
+  const parts = [...found].filter(([name]) => !inner.has(name)).map(([, { node }]) => place(node, shifts.get(node.pid) ?? NOWHERE));
+  parts.sort((a, b) => a.frame.y - b.frame.y || a.frame.x - b.frame.x);
+
   // What the app lists before the group lies behind it.
-  const covering = new Set([...found.values()].map(({ group }) => group));
-  const last = open.findLast((g) => covering.has(g));
-  let before = true;
+  const covering = [...new Set([...found.values()].map(({ group }) => group))];
+  const order = new Map(all(root).map((node, i) => [node, i]));
   const cover = (node) => {
-    if (node === last.node) before = false;
     const f = node.frame;
-    const hidden = before && f && [...covering].some((g) => holds(g, { x: f.x + f.width / 2, y: f.y + f.height / 2 }));
-    return { ...node, ...(hidden && { covered: true }), children: (node.children ?? []).map(cover) };
+    const middle = f && { x: f.x + f.width / 2, y: f.y + f.height / 2 };
+    const covered = middle && covering.some((g) => order.get(node) < order.get(g.node) && holds(g, middle));
+    return { ...node, ...(covered && { covered }), children: (node.children ?? []).map(cover) };
   };
-  return [...[tree].flat().map(cover), ...parts.sort((a, b) => a.frame.y - b.frame.y || a.frame.x - b.frame.x)];
+  return [{ ...root, children: (root.children ?? []).map(cover) }, ...others, ...parts];
 }

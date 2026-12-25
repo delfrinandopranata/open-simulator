@@ -558,7 +558,7 @@ export class IosDriver {
       return;
     }
     // iOS asks in a window of its own, on top of the app. What comes before that window is lost.
-    for (const deadline = Date.now() + this.patienceToMove; !isSystem(await this.elements()); await sleep(500)) {
+    for (const deadline = Date.now() + this.patienceToMove; !isSystem(await this.#ownElements()); await sleep(500)) {
       if (Date.now() > deadline) throw new Error('no app is asking for Face ID or Touch ID. Set it up first with biometrics: enrolled, before the app checks for it');
     }
     await this.#notify(...['pearl', 'fingerTouch'].flatMap((sensor) => ['-p', `com.apple.BiometricKit_Sim.${sensor}.${state.toLowerCase()}`]));
@@ -616,7 +616,7 @@ export class IosDriver {
     await this.#hold(orientation);
     const deadline = Date.now() + this.patienceToMove;
     for (;;) {
-      if (isWide(await this.elements()) === (orientation === 'landscape')) return true;
+      if (isWide(await this.#ownElements()) === (orientation === 'landscape')) return true;
       if (Date.now() > deadline) return false;
       await sleep(500);
     }
@@ -694,7 +694,7 @@ export class IosDriver {
   }
 
   async screenshot() {
-    const wide = isWide(this.#seen ?? (await this.elements().catch(() => [])));
+    const wide = isWide(this.#seen ?? (await this.#ownElements().catch(() => [])));
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       const file = join(dir, 'screen.png');
@@ -711,8 +711,17 @@ export class IosDriver {
     return (this.#seen = parseAxe(await this.#describe()));
   }
 
+  /** Only what the app in front draws itself, which is quicker to read. */
+  async #ownElements() {
+    return parseAxe(await this.#ownTree());
+  }
+
+  async #ownTree() {
+    return JSON.parse((await this.axe(['describe-ui'])).stdout);
+  }
+
   async #describe() {
-    const tree = JSON.parse((await this.axe(['describe-ui'])).stdout);
+    const tree = await this.#ownTree();
     try {
       return await withOutside(tree, (point) => {
         if (!this.#server || this.#server.closed) this.#server = new AxeServer(this.udid);
