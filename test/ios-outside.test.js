@@ -69,6 +69,29 @@ test('a plain background costs two questions, and a screen without empty groups 
   assert.equal(full.count, 0);
 });
 
+test('nothing is asked where the app lists something in front, nor soon again on the same screen', async () => {
+  const own = node('Group', null, frame(0, 0, 402, 874));
+  const rows = [250, 420].map((y) => node('Button', 'Row', frame(16, y, 370, 52)));
+  const list = simulator([], own);
+  await withOutside(screen(own, ...rows), list);
+  assert.equal(list.count, 0);
+  // Behind the group, as under a sheet, the rows say nothing about it.
+  const sheet = simulator([part(node('Button', 'Pay', frame(0, 60, 402, 700), { pid: OTHER }))]);
+  assert.ok(findElement(await read(screen(...rows, own), sheet), { text: 'Pay' }));
+
+  const ask = simulator([], own);
+  const memory = {};
+  await withOutside(screen(own), ask, memory);
+  await withOutside(screen(own), ask, memory);
+  assert.equal(ask.count, 2);
+  await withOutside(screen(own, node('Group', null, frame(9, 498, 384, 367))), ask, memory);
+  assert.ok(ask.count > 2);
+  memory.since = undefined;
+  const before = ask.count;
+  await withOutside(screen(own, node('Group', null, frame(9, 498, 384, 367))), ask, memory);
+  assert.ok(ask.count > before);
+});
+
 test('a page that answers with the nearest thing needs few questions', async () => {
   const things = [
     node('Heading', 'Web title', frame(8, 71, 124, 36), { pid: OTHER }),
@@ -113,7 +136,7 @@ async function withAxe(t, tree, serve) {
     `#!${process.execPath}
 const fs = require('node:fs');
 const say = (data) => console.log(JSON.stringify(data));
-if (process.argv[2] === 'describe-ui') say(${JSON.stringify(tree)});
+if (process.argv[2] === 'describe-ui') fs.appendFileSync(${JSON.stringify(join(dir, 'looks'))}, 'x'), say(${JSON.stringify(tree)});
 else { fs.appendFileSync(${JSON.stringify(join(dir, 'starts'))}, 'x'); ${serve} }
 `,
   );
@@ -126,7 +149,8 @@ else { fs.appendFileSync(${JSON.stringify(join(dir, 'starts'))}, 'x'); ${serve} 
     process.env.PATH = saved;
     await driver.stop();
   });
-  return { driver, starts: async () => (await readFile(join(dir, 'starts'), 'utf8')).length };
+  const count = (name) => async () => (await readFile(join(dir, name), 'utf8').catch(() => '')).length;
+  return { driver, starts: count('starts'), looks: count('looks') };
 }
 
 const web = screen(node('Group', null, frame(0, 60, 402, 200)));
@@ -141,6 +165,25 @@ test('the driver asks one axe for all points', async (t) => {
   );
   for (let i = 0; i < 2; i++) assert.equal(findElement(await driver.elements(), { text: 'Pay' }).y, 60);
   assert.equal(await starts(), 1);
+});
+
+test('after the start, one axe reads the screen again and again', async (t) => {
+  const { driver, starts, looks } = await withAxe(
+    t,
+    screen(node('Button', 'Old', frame(0, 60, 100, 40))),
+    `say({ data: { result: { ready: true } } });
+     require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => say(line === 'describe-ui' ? { data: { result: ${JSON.stringify(screen(node('Button', 'New', frame(0, 60, 100, 40))))} } } : { didError: true }));`,
+  );
+  driver.quick = true;
+  for (let i = 0; i < 3; i++) assert.deepEqual((await driver.elements()).map((e) => e.text), ['Demo', 'New']);
+  assert.deepEqual([await starts(), await looks()], [1, 0]);
+});
+
+test('when the server fails, axe is started for each look, and soon only that', async (t) => {
+  const { driver, starts, looks } = await withAxe(t, screen(), 'process.exit(64)');
+  driver.quick = true;
+  for (let i = 0; i < 5; i++) assert.deepEqual((await driver.elements()).map((e) => e.text), ['Demo']);
+  assert.deepEqual([await starts(), await looks()], [3, 5]);
 });
 
 test('an axe that cannot be asked point by point still gives the tree', async (t) => {
