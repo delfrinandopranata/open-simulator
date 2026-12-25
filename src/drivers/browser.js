@@ -325,15 +325,19 @@ export class BrowserDriver {
   }
 
   /** Tap what opens the file picker, and pick `file`. */
+  /** Pick one file, or a list of them. */
   async upload(x, y, file) {
-    if (!existsSync(file)) throw new Error(`no such file: ${file}`);
+    const files = [file].flat();
+    const missing = files.find((name) => !existsSync(name));
+    if (missing) throw new Error(`no such file: ${missing}`);
     this.#uploading = true;
     try {
       const picker = this.page.waitForEvent('filechooser', { timeout: PICKER_TIMEOUT }).catch(() => null);
       await this.tap(x, y);
       const chooser = await picker;
       if (!chooser) throw new Error('tapping this did not open a file picker');
-      await chooser.setFiles(resolve(file));
+      if (files.length > 1 && !chooser.isMultiple()) throw new Error('this takes one file at a time');
+      await chooser.setFiles(files.map((name) => resolve(name)));
     } finally {
       this.#uploading = false;
     }

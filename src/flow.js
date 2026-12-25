@@ -226,7 +226,8 @@ export function normalizeStep(step, index = 0) {
     params.to = to;
   }
   if (action === 'upload') {
-    if (typeof params.file !== 'string' || !params.file.trim()) fail('upload needs file, and the text or id of the button');
+    const files = [params.file].flat();
+    if (!files.length || !files.every((file) => typeof file === 'string' && file.trim())) fail('upload needs file, and the text or id of the button');
   }
   if (action === 'download' && params.contains !== undefined) {
     if (!isText(params.contains) || !String(params.contains)) fail('contains must be a text that the file holds');

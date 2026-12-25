@@ -93,7 +93,7 @@ const pages = (port) => ({
   '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
     <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
   '/files': html(`<button onclick="photo.click()">Choose photo</button><input type="file" id="photo" style="display:none" onchange="out.textContent = 'Got ' + this.files[0].name">
-    <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><p id="out"></p><button>Nothing</button>`),
+    <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><input type="file" id="many" multiple onchange="out.textContent = 'Many ' + [...this.files].map((f) => f.name)"><p id="out"></p><button>Nothing</button>`),
   '/map': html(`<p id="out">Nowhere</p><button onclick="navigator.geolocation.watchPosition((p) => (out.textContent = 'At ' + p.coords.latitude + ' ' + p.coords.longitude), (e) => (out.textContent = 'Refused'))">Find me</button>`),
   '/reach': html(`<p id="net"></p><p id="out"></p><button onclick="out.textContent = ''; fetch('/stuck').then(() => (out.textContent = 'Loaded'), () => (out.textContent = 'Not loaded'))">Load</button><script>
     addEventListener('offline', () => (net.textContent = 'No connection')); addEventListener('online', () => (net.textContent = 'Connected'));
@@ -459,6 +459,10 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Got package.json');
         await run({ upload: { id: 'plain', file: 'README.md' } });
         await see('Plain README.md');
+        await run({ upload: { id: 'many', file: ['package.json', 'README.md'] } });
+        await see('Many package.json,README.md');
+        await assert.rejects(run({ upload: { id: 'plain', file: ['package.json', 'README.md'] } }), /this takes one file at a time/);
+        await assert.rejects(run({ upload: { id: 'many', file: ['README.md', 'missing.png'] } }), /no such file: missing.png/);
         await assert.rejects(run({ upload: { id: 'plain', file: 'missing.png' } }), /no such file: missing.png/);
         await assert.rejects(run({ upload: { text: 'Nothing', file: 'README.md' } }), /did not open a file picker/);
         assert.deepEqual(driver.takeNotes(), []);
