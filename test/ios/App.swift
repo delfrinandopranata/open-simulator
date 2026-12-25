@@ -1,6 +1,7 @@
 import AVFoundation
 import Contacts
 import CoreLocation
+import LocalAuthentication
 import Photos
 import PhotosUI
 import SwiftUI
@@ -78,6 +79,7 @@ struct Greeting: View {
     @State private var row = "Swipe me"
     @State private var card = "Drag me"
     @State private var name = ""
+    @State private var door = "Unlock"
     @State private var chosen: PhotosPickerItem?
     @State private var photo = "No photo"
 
@@ -122,6 +124,12 @@ struct Greeting: View {
                 Text(inbox.text)
                 Button("Find me") { place.find() }
                 Text(place.text)
+                Button(door) {
+                    LAContext().evaluatePolicy(.deviceOwnerAuthenticationWithBiometrics, localizedReason: "Sign in") { yes, error in
+                        let why = (error as? LAError)?.code.rawValue ?? 0
+                        DispatchQueue.main.async { door = yes ? "Unlocked" : "Locked, reason \(why)" }
+                    }
+                }
                 Button("Crash") { fatalError("the demo crashed on purpose") }
             }
             .frame(maxWidth: .infinity)
