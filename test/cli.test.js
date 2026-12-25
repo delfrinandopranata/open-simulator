@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -160,6 +160,22 @@ test('a simulator that does not start fails its flow, not the others, and leaves
   assert.match(result.stderr, /1 of 2 flows passed\. Not passed: broken/);
   assert.equal(result.status, 3);
   assert.ok(!existsSync(join(folder, 'index.html')), 'the report of an earlier run is gone');
+});
+
+test('init in a subfolder puts the workflow where GitHub reads it', () => {
+  const dir = realpathSync(newDir());
+  const inner = join(dir, 'apps', 'web');
+  mkdirSync(inner, { recursive: true });
+  const workflow = join('.github', 'workflows', 'open-simulator.yml');
+  assert.equal(cli(['init'], { cwd: inner }).status, 0);
+  assert.ok(existsSync(join(inner, workflow)), 'without a repository it stays in this folder');
+  rmSync(join(inner, '.github'), { recursive: true });
+
+  mkdirSync(join(dir, '.git'));
+  const result = cli(['init'], { cwd: inner });
+  assert.ok(existsSync(join(dir, workflow)), result.stderr);
+  assert.ok(!existsSync(join(inner, '.github')));
+  assert.ok(result.stdout.includes(join(dir, workflow)), 'it says where the file is');
 });
 
 test('setup installs the browser that the flow needs, and so does the action', () => {
