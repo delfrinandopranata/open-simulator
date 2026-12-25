@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import playwright from 'playwright-core';
-import { swipePoints } from '../elements.js';
+import { center, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
@@ -31,6 +31,8 @@ const STOP_TIMEOUT = 5_000;
 const INPUT_TIMEOUT = 15_000;
 const DRAG_MOVES = 15;
 const DRAG_PAUSE = 16;
+const WHEEL_NOTCH = 100;
+const PAN_REST = 100;
 // Chromium keeps moving after a finger that left at speed, and takes a tap in that time only as the sign to stop.
 const GLIDE_TIME = 400;
 const MAX_NOTES = 10;
@@ -103,6 +105,8 @@ export class BrowserDriver {
   #lastDownload;
   #mode;
   #turned = false;
+  /** Whether a step may have zoomed a page, so that a part of it can be off the screen. */
+  #zoomed = false;
   #settings;
   /** What the camera shows, and how to take back the script that says so in new pages. */
   #picture;
@@ -321,7 +325,7 @@ export class BrowserDriver {
     await this.#input(async (page) => {
       if (!this.profile.hasTouch) return page.mouse.click(x, y);
       // Safari's engine shows a page made for desktops smaller on a phone. It counts a touch on the glass, but the mouse on the page.
-      const { scale, left, top } = this.engine === 'webkit' ? await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })) : { scale: 1, left: 0, top: 0 };
+      const { scale, left, top } = this.engine === 'webkit' ? await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })) : { ...(await this.#glass(page)), scale: 1 };
       await page.touchscreen.tap((x - left) * scale, (y - top) * scale);
     });
   }
@@ -329,10 +333,12 @@ export class BrowserDriver {
   async doubleTap(x, y) {
     await this.#input(async (page) => {
       // In the other engines two touches are no double click, which is what most pages listen to.
-      if (!this.profile.hasTouch || this.engine !== 'chromium') return page.mouse.dblclick(x, y);
-      await page.touchscreen.tap(x, y);
+      if (!this.#hasFingers) return page.mouse.dblclick(x, y);
+      const { left, top } = await this.#glass(page);
+      await page.touchscreen.tap(x - left, y - top);
       await sleep(DOUBLE_TAP_GAP);
-      await page.touchscreen.tap(x, y);
+      await page.touchscreen.tap(x - left, y - top);
+      this.#zoomed = true; // which is what a page made for desktops does then
     });
   }
 
@@ -348,9 +354,10 @@ export class BrowserDriver {
 
   async longPress(x, y) {
     await this.#input(async (page) => {
-      if (this.profile.hasTouch && this.engine === 'chromium') {
+      if (this.#hasFingers) {
+        const { left, top } = await this.#glass(page);
         const session = await this.context.newCDPSession(page);
-        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x, y }] });
+        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x - left, y: y - top }] });
         await sleep(HOLD_TIME);
         // As in Chrome on Android. The emulated one does not say it.
         await openMenuAt(page.mainFrame(), { x, y });
@@ -545,10 +552,68 @@ export class BrowserDriver {
 
   /** Scrolls what is under the finger. Returns whether anything moved, where that is known. */
   async swipe(direction, on) {
+    if (this.#zoomed) return this.#pan(direction, on);
     const [from, to] = swipePoints(this.screenSize(), direction, on);
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
-    if (on && this.profile.hasTouch && this.engine === 'chromium') return this.#slide(from, to);
+    if (on && this.#hasFingers) return this.#slide(from, to);
     return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
+  }
+
+  /** On a zoomed page only a finger reaches every part. Returns whether anything moved. */
+  async #pan(direction, on) {
+    const { left, top, width, height } = await this.#glass(this.page);
+    const [from, to] = swipePoints({ width, height }, direction, on && { ...on, x: on.x - left, y: on.y - top }).map(({ x, y }) => ({ x: x + left, y: y + top }));
+    if (on) return this.#slide(from, to);
+    // Without a rest at the end, the page would go on moving by itself.
+    // An enlarged picture can fill the screen, and moves although no element shows it.
+    const where = async () => JSON.stringify([await this.elements(), await this.page.evaluate(() => [scrollX, scrollY, visualViewport.offsetLeft, visualViewport.offsetTop])]);
+    const before = await where();
+    await this.#slide(from, to, PAN_REST);
+    return (await where()) !== before;
+  }
+
+  /** Two fingers on a phone. On a desktop the wheel with Ctrl held, which is also what a browser makes of two fingers on a touchpad. */
+  async zoom(direction, on) {
+    if (!this.#hasFingers) {
+      const { x, y } = center(on ?? { x: 0, y: 0, ...this.screenSize() });
+      return this.#input(async (page) => {
+        await page.mouse.move(x, y);
+        await page.keyboard.down('Control');
+        await page.mouse.wheel(0, direction === 'in' ? -WHEEL_NOTCH : WHEEL_NOTCH);
+        await page.keyboard.up('Control');
+      });
+    }
+    this.#zoomed = true;
+    await this.#input(async (page) => {
+      // The fingers move over the glass. Chromium wants them in the size that the page has at that moment.
+      let { left, top, width, height, scale } = await this.#glass(page);
+      const area = on && { x: (on.x - left) * scale, y: (on.y - top) * scale, width: on.width * scale, height: on.height * scale };
+      const [from, to] = pinchPoints({ width: width * scale, height: height * scale }, direction, area);
+      const session = await this.context.newCDPSession(page);
+      const touch = (type, points) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }, id) => ({ x: x / scale, y: y / scale, id })) });
+      await touch('touchStart', from);
+      for (let i = 1; i <= DRAG_MOVES; i++) {
+        const along = (a, b) => a + ((b - a) * i) / DRAG_MOVES;
+        ({ scale } = await this.#glass(page));
+        await touch('touchMove', from.map((start, id) => ({ x: along(start.x, to[id].x), y: along(start.y, to[id].y) })));
+        await sleep(DRAG_PAUSE);
+      }
+      await touch('touchEnd', []);
+      await session.detach();
+    });
+  }
+
+  /** Playwright moves fingers in Chromium only. */
+  get #hasFingers() {
+    return this.profile.hasTouch && this.engine === 'chromium';
+  }
+
+  /** The part of the page that is on the screen, and how large it is drawn. Touches count from its corner. */
+  async #glass(page) {
+    const whole = { left: 0, top: 0, ...page.viewportSize(), scale: 1 };
+    if (!this.#zoomed) return whole;
+    const look = () => ({ left: visualViewport.offsetLeft, top: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height, scale: visualViewport.scale });
+    return page.evaluate(look).catch(() => whole); // another page can be on its way
   }
 
   /** The list at a point, or null when only the page scrolls there. */
@@ -564,8 +629,9 @@ export class BrowserDriver {
   /** Move a finger, or the mouse where Playwright has no finger that moves. It rests at both ends for `rest` milliseconds. */
   async #slide(from, to, rest = 0) {
     await this.#input(async (page) => {
-      const finger = this.profile.hasTouch && this.engine === 'chromium' && (await this.context.newCDPSession(page));
-      const touch = (type, ...touchPoints) => finger.send('Input.dispatchTouchEvent', { type, touchPoints });
+      const finger = this.#hasFingers && (await this.context.newCDPSession(page));
+      const { left, top } = await this.#glass(page);
+      const touch = (type, ...points) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }) => ({ x: x - left, y: y - top })) });
       if (finger) await touch('touchStart', from);
       else {
         await page.mouse.move(from.x, from.y);
@@ -713,6 +779,10 @@ export class BrowserDriver {
   }
 
   #readPage() {
-    return this.#answerOf((page) => readFrame(page.mainFrame()));
+    return this.#answerOf(async (page) => {
+      if (!this.#zoomed) return readFrame(page.mainFrame());
+      const { left, top, width, height } = await this.#glass(page);
+      return readFrame(page.mainFrame(), { left, top, right: left + width, bottom: top + height });
+    });
   }
 }

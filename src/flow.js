@@ -22,6 +22,7 @@ export const ACTIONS = {
   camera: 'file',
   key: 'key',
   swipe: 'direction',
+  zoom: 'direction',
   rotate: 'orientation',
   appearance: 'mode',
   textSize: 'size',
@@ -72,6 +73,7 @@ const FIELDS = {
   camera: ['file'],
   key: ['key'],
   swipe: ['direction', ...TARGET, 'x', 'y'],
+  zoom: ['direction', ...TARGET, 'x', 'y'],
   rotate: ['orientation'],
   appearance: ['mode'],
   textSize: ['size'],
@@ -116,6 +118,7 @@ const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
+const ZOOMS = ['in', 'out'];
 const MEDIA = /[^/\\]\.(png|jpe?g|gif|webp|heic|mp4|mov)$/i;
 const PICTURE = /[^/\\]\.(png|jpe?g|gif|webp)$/i;
 const ANSWERS = ['accept', 'dismiss'];
@@ -245,8 +248,9 @@ export function normalizeStep(step, index = 0) {
   if (action === 'addMedia' && !MEDIA.test(params.file)) fail('addMedia needs a photo or video: a png, jpg, gif, webp, heic, mp4 or mov file');
   if (action === 'camera' && !PICTURE.test(params.file)) fail('camera needs the picture to show: a png, jpg, gif or webp file');
   if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);
-  // Without anything to swipe on, a swipe is for the whole screen.
-  const wholeScreen = action === 'swipe' && Object.keys(params).length === 1;
+  if (action === 'zoom' && !ZOOMS.includes(params.direction)) fail(`zoom needs direction: ${ZOOMS.join(' or ')}`);
+  // Without anything to swipe or zoom, these are for the whole screen.
+  const wholeScreen = ['swipe', 'zoom'].includes(action) && Object.keys(params).length === 1;
   if (FIELDS[action].includes('exact') && !wholeScreen) {
     const byPoint = params.x !== undefined || params.y !== undefined;
     for (const name of ['text', 'id']) {

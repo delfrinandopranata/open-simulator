@@ -5,17 +5,19 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { swipePoints } from '../elements.js';
+import { pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
-import { openClipboard } from './android-clipboard.js';
+import { openEmulator } from './android-emulator.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const KEYCODE_MOVE_END = 123;
 const KEYCODE_PASTE = 279;
 const CLIPBOARD_TIME = 1_000;
+const PINCH_MOVES = 12;
+const PINCH_PAUSE = 25;
 const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
 const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -53,6 +55,11 @@ const decode = (s) =>
     .replace(/&quot;/g, '"')
     .replace(/&apos;/g, "'")
     .replace(/&amp;/g, '&');
+
+/** A point of the screen as it is turned now, on the screen as the device is built. Each turn is a quarter to the left. */
+export function asBuilt({ x, y }, { width, height }, turn) {
+  return [{ x, y }, { x: height - 1 - y, y: x }, { x: width - 1 - x, y: height - 1 - y }, { x: y, y: width - 1 - x }][turn > 3 ? turn / 90 : turn];
+}
 
 export function parseUiAutomator(xml) {
   return [...xml.matchAll(/<node\b[^>]*>/g)].flatMap(([node]) => {
@@ -670,7 +677,7 @@ export class AndroidDriver {
 
   /** Android's `input` knows the keys of an English keyboard only. */
   async #paste(text) {
-    const clipboard = await openClipboard(this.serial);
+    const clipboard = await openEmulator(this.serial);
     if (!clipboard) throw new Error('only plain English letters, digits and signs can be typed here. Other text needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
     const before = await clipboard.read();
     await clipboard.write(text);
@@ -706,6 +713,29 @@ export class AndroidDriver {
   async swipe(direction, on) {
     const [from, to] = swipePoints(await this.screenSize(), direction, on);
     await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`);
+  }
+
+  /** Two fingers, which Android's own `input` command does not have. */
+  async zoom(direction, on) {
+    const emulator = await openEmulator(this.serial);
+    if (!emulator) throw new Error('zoom needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
+    // After real touches, Android's keyboard can take the next typing for a pen, and covers the screen with "Try out your stylus".
+    await this.#change('secure stylus_handwriting_enabled', 0);
+    const screen = await this.screenSize();
+    const [from, to] = pinchPoints(screen, direction, on);
+    const turn = Number((await this.shell('dumpsys window displays', { check: false })).stdout.match(/\bmCurrentRotation=(?:ROTATION_)?(\d+)/)?.[1] ?? 0);
+    const built = (points) => points.map((point) => asBuilt(point, screen, turn));
+    let at = from;
+    try {
+      for (let i = 0; i <= PINCH_MOVES; i++) {
+        const along = (a, b) => Math.round(a + ((b - a) * i) / PINCH_MOVES);
+        at = from.map((start, finger) => ({ x: along(start.x, to[finger].x), y: along(start.y, to[finger].y) }));
+        await emulator.touch(built(at));
+        await sleep(PINCH_PAUSE);
+      }
+    } finally {
+      await emulator.lift(built(at)); // a finger left behind would spoil every later touch
+    }
   }
 
   /** Pick up what is at `from`, and drop it at `to`. Android itself waits for as long as a long press takes. */

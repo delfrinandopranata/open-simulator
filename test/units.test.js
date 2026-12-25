@@ -8,7 +8,7 @@ import { createDriver } from '../src/drivers/index.js';
 import { parseAxe } from '../src/drivers/ios.js';
 import { mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices, UNNEEDED } from '../src/drivers/ios-start.js';
 import { toAddress } from '../src/drivers/address.js';
-import { center, findElement, swipePoints } from '../src/elements.js';
+import { center, findElement, pinchPoints, swipePoints } from '../src/elements.js';
 import { parseFlow } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
 
@@ -21,6 +21,21 @@ test('flow shorthand, objects and bare names normalize to the same shape', () =>
     { action: 'back' },
     { action: 'type', text: '5' },
   ]);
+});
+
+test('two fingers for a zoom start on the element, and never reach the edge of the screen', () => {
+  const phone = { width: 400, height: 800 };
+  const map = { x: 100, y: 200, width: 200, height: 100 };
+  assert.deepEqual(pinchPoints(phone, 'in', map), [[{ x: 120, y: 250 }, { x: 280, y: 250 }], [{ x: 40, y: 250 }, { x: 360, y: 250 }]]);
+  assert.deepEqual(pinchPoints(phone, 'out', map), [[{ x: 120, y: 250 }, { x: 280, y: 250 }], [{ x: 160, y: 250 }, { x: 240, y: 250 }]]);
+  for (const on of [undefined, { x: 200, y: 100, width: 0, height: 0 }]) {
+    const all = pinchPoints(phone, 'in', on).flat();
+    assert.ok(all.every(({ x, y }) => x >= 40 && x <= 360 && y >= 80 && y <= 720), 'the bar at the top opens under a finger that comes from it');
+  }
+  assert.throws(() => pinchPoints(phone, 'out', { x: 0, y: 300, width: 20, height: 20 }), /no room for two fingers/);
+  assert.deepEqual(parseFlow('- zoom: in\n- zoom: {direction: out, text: Map}').steps, [{ action: 'zoom', direction: 'in' }, { action: 'zoom', direction: 'out', text: 'Map' }]);
+  assert.throws(() => parseFlow('- zoom: {text: Map}'), /zoom needs direction: in or out/);
+  assert.throws(() => parseFlow('- zoom: left'), /zoom needs direction: in or out/);
 });
 
 test('a swipe over an element starts on it, goes far enough and stays on the screen', () => {

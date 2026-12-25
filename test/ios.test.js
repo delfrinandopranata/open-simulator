@@ -204,6 +204,13 @@ test('a double tap is one command, because a second one would start too late', a
   assert.deepEqual(await calls(), ['tap -x 5 -y 6 --count 2']);
 });
 
+test('two fingers start inside the element and stay on the screen', async (t) => {
+  const { driver, calls } = await withAxe(t, []);
+  await driver.zoom('in', { x: 100, y: 200, width: 200, height: 100 });
+  await driver.zoom('out', { x: 100, y: 200, width: 200, height: 100 });
+  assert.deepEqual((await calls()).filter((line) => line.startsWith('gesture')), ['gesture pinch -x 200 -y 250 --radius 80 --scale 2', 'gesture pinch -x 200 -y 250 --radius 80 --scale 0.5']);
+});
+
 test('typing that axe cut short goes on where it stopped', async (t) => {
   const { driver, field } = await withAxe(t, [{ error: stopped, keeps: 3 }, { error: stopped, keeps: 0 }, { error: stopped, keeps: 99 }]);
   await driver.type('synthetic');

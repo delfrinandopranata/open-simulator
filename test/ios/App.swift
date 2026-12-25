@@ -150,6 +150,7 @@ struct Greeting: View {
             }
             .frame(maxWidth: .infinity)
         }
+        .simultaneousGesture(MagnifyGesture().onEnded { shown = $0.magnification > 1 ? "Zoomed in" : "Zoomed out" })
         .padding()
     }
 }

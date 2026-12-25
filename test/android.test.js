@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { parseCrashes, parseDevices } from '../src/drivers/android.js';
+import { asBuilt, parseCrashes, parseDevices } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
 
 const savedPath = process.env.PATH;
@@ -344,9 +344,30 @@ test('an Android without a language for each app says so', async () => {
   await assert.rejects(driver.setLanguage('id-ID'), /needs Android 13 \(api 33\) or newer; this is api 30/);
 });
 
+/** The fingers in a `TouchEvent`. */
+function readTouches(message) {
+  const touches = [];
+  for (let at = 0; at < message.length; ) {
+    assert.equal(message[at], 0x0a);
+    const end = at + 2 + message[at + 1];
+    const values = {};
+    for (at += 2; at < end; ) {
+      const field = message[at++] >> 3;
+      let value = 0;
+      for (let shift = 0; ; shift += 7) {
+        value += (message[at] & 127) << shift;
+        if (message[at++] < 128) break;
+      }
+      values[field] = value;
+    }
+    touches.push({ x: values[1], y: values[2], finger: values[3], pressure: values[4] });
+  }
+  return touches;
+}
+
 /** The clipboard service of an emulator, with a token, and the file that says where it is. */
 async function withClipboard(t, serial, content = '') {
-  const state = { content, seen: [] };
+  const state = { content, seen: [], touched: [] };
   const server = createServer();
   server.on('stream', (stream, headers) => {
     if (headers.authorization !== 'Bearer right=') return stream.respond({ ':status': 200, 'grpc-status': '16', 'grpc-message': 'no token' }, { endStream: true });
@@ -356,7 +377,8 @@ async function withClipboard(t, serial, content = '') {
       const message = Buffer.concat(parts);
       assert.equal(message.readUInt32BE(1), message.length - 5);
       const reply = [];
-      if (headers[':path'].endsWith('/setClipboard')) {
+      if (headers[':path'].endsWith('/sendTouch')) state.touched.push(readTouches(message.subarray(5)));
+      else if (headers[':path'].endsWith('/setClipboard')) {
         const long = message.length > 5 + 2 + 127;
         if (message.length > 5) assert.equal(long ? (message[6] & 127) + (message[7] << 7) : message[6], message.length - (long ? 8 : 7));
         state.content = message.subarray(long ? 8 : 7).toString();
@@ -435,4 +457,27 @@ test('a real phone keeps its own PIN', async () => {
   await assert.rejects(driver.biometrics('enrolled'), /works on emulators only/);
   await driver.stop();
   assert.doesNotMatch(await readFile(join(dir, 'calls'), 'utf8'), /set-pin/);
+});
+
+test('two fingers go to the emulator itself, on the screen as it is built, and leave it again', async (t) => {
+  await setState({ devices: phones() });
+  running = await createDriver('android', { serial: 'emulator-5580' });
+  await assert.rejects(running.zoom('in'), /zoom needs an emulator that open-simulator started/);
+  const { touched } = await withClipboard(t, 'emulator-5580');
+  const { width, height } = await running.screenSize();
+  await running.zoom('in');
+  assert.ok((await calls()).some((args) => args.includes('settings put secure stylus_handwriting_enabled 0')), 'or the keyboard offers to try a stylus and takes all typing');
+  const gap = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
+  assert.deepEqual(touched[0].map((touch) => touch.finger), [0, 1]);
+  assert.ok(gap(touched.at(-1)) > 1.9 * gap(touched[0]));
+  assert.ok(touched.flat().every(({ x, y }) => x > 0 && x < width && y > 0 && y < height));
+  assert.deepEqual(touched.at(-1).map((touch) => touch.pressure), [0, 0]);
+  assert.ok(touched.slice(0, -1).flat().every((touch) => touch.pressure === 1));
+});
+
+test('a point on a turned screen is found on the screen as it is built', () => {
+  const wide = { width: 2400, height: 1080 };
+  assert.deepEqual(asBuilt({ x: 100, y: 200 }, { width: 1080, height: 2400 }, 0), { x: 100, y: 200 });
+  assert.deepEqual(asBuilt({ x: 100, y: 200 }, wide, 1), { x: 879, y: 100 });
+  assert.deepEqual(asBuilt({ x: 100, y: 200 }, wide, 270), { x: 200, y: 2299 });
 });
