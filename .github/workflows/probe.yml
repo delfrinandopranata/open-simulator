@@ -4,16 +4,15 @@ permissions: { contents: read }
 jobs:
   android:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { zoom: ['true'], n: [1, 2, 3, 4, 5, 6] } }
+    strategy: { fail-fast: false, matrix: { kind: [none, one, two] } }
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with: { persist-credentials: false }
       - run: |
           npm ci
-          [ ${{ matrix.zoom }} = true ] || sed -i -E "/passes\('zoom'/d; s/\{ zoom: .*'Zoom: out, right'\), //" test/android/live.mjs
-          grep -c zoom test/android/live.mjs || true
           sudo chmod 666 /dev/kvm
           node bin/open-simulator.js setup android || true
           test/android/build.sh "$RUNNER_TEMP/sample.apk"
-          node test/android/live.mjs "$RUNNER_TEMP/sample.apk" "$RUNNER_TEMP/android-app"
+          which convert || sudo apt-get install -yq imagemagick
+          node probe-android.mjs "$RUNNER_TEMP/sample.apk" ${{ matrix.kind }}
