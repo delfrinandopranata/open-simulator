@@ -1,0 +1,10 @@
+# What each browser does in its own way. GitHub runs it in Chrome, Firefox and Safari's engine.
+target: browser
+steps:
+  - language: id-ID
+  - timezone: Asia/Jakarta
+  - camera: test/fixtures/photo.png
+  - open: test/browsers/page.html
+  - assertVisible: id-ID, Januari, 2 at 3
+  - tap: Film
+  - waitFor: Camera 640 x 480, blue

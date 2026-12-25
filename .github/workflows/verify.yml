@@ -87,6 +87,10 @@ jobs:
           engine: ${{ matrix.engine }}
           artifact: open-simulator-${{ matrix.name }}
           retention-days: 3
+      - name: Test what each browser does in its own way
+        if: matrix.target == 'browser'
+        env: { DEVICE: '${{ matrix.device }}', ENGINE: '${{ matrix.engine }}' }
+        run: node bin/open-simulator.js run test/browsers/flow.yaml "--device=$DEVICE" "--engine=$ENGINE" --out "$RUNNER_TEMP/browsers"
       - name: Test an app of our own, from installation to crash
         if: matrix.target == 'android'
         run: |
