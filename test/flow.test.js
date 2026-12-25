@@ -26,6 +26,8 @@ test('mistakes are refused before anything starts', () => {
     ['- open: {url: "a.com", user: ada, secret: "hunter 2"}', /secret must be a name/],
     ['- select: Indonesia', /select needs text or id/],
     ['- select: {id: country}', /select needs option/],
+    ['- camera', /camera needs the picture/],
+    ['- camera: film.mp4', /camera needs the picture to show: a png/],
     ['- upload: {id: photo}', /upload needs file/],
     ['- upload: a.png', /upload needs text or id/],
     ['- clear: name', /takes no value/],

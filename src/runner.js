@@ -194,6 +194,10 @@ export async function runStep(driver, step, { signal } = {}) {
       if (!existsSync(step.file)) throw new Error(`no such file: ${step.file}`);
       await driver.addMedia(step.file);
       return {};
+    case 'camera':
+      if (!existsSync(step.file)) throw new Error(`no such file: ${step.file}`);
+      await driver.camera(step.file);
+      return {};
     case 'key':
       await driver.key(step.key);
       return {};

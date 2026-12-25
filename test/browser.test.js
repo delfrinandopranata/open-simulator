@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer as createHttp } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -95,6 +95,45 @@ test('a page shows the language and time zone of the flow, and what was set befo
   assert.match(asked[0], /^id-ID/);
   const late = await runFlow(driver, parseFlow([{ language: 'ar' }]), { outDir });
   assert.match(late.steps[0].error, /language has to come before the first open/);
+});
+
+test('a page finds a camera that shows the picture of the flow, and the next one after it changes', async (t) => {
+  // Its rules forbid pictures from data addresses, as many sites do.
+  const site = createHttp((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html', 'content-security-policy': "img-src 'self'" }).end(`<p id=size></p><p id=seen></p><video muted playsinline width=200></video>
+      <button onclick="start()">Scan</button><script>
+      async function start() {
+        const cameras = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'videoinput').length;
+        const video = document.querySelector('video');
+        video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: { ideal: 640 }, height: 480 }, audio: true });
+        await video.play();
+        size.textContent = [cameras + ' camera', video.videoWidth, video.videoHeight, video.srcObject.getAudioTracks().length + ' sound'].join(' ');
+        const canvas = document.createElement('canvas');
+        const paint = canvas.getContext('2d', { willReadFrequently: true });
+        canvas.width = 640; canvas.height = 480;
+        setInterval(() => {
+          paint.drawImage(video, 0, 0);
+          const [r, g, b] = paint.getImageData(320, 240, 1, 1).data;
+          seen.textContent = r > 200 && b < 60 ? 'red' : b > 200 && r < 60 ? 'blue' : [r, g, b].join();
+        }, 100);
+      }</script>`);
+  });
+  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
+  const driver = await createDriver('browser');
+  t.after(async () => {
+    await driver.stop();
+    site.closeAllConnections();
+    site.close();
+  });
+  const outDir = await mkdtemp(join(tmpdir(), 'os-test-'));
+  const [red, blue] = [join(outDir, 'red.png'), join(outDir, 'blue.png')];
+  for (const [file, color] of [[red, 'red'], [blue, 'blue']]) {
+    await driver.page.setContent(`<body style="background:${color}">`);
+    await writeFile(file, await driver.page.screenshot());
+  }
+  const steps = [{ camera: red }, { open: `127.0.0.1:${site.address().port}` }, { tap: 'Scan' }, { waitFor: '1 camera 640 480 1 sound' }, { waitFor: 'red' }];
+  const report = await runFlow(driver, parseFlow([...steps, { camera: blue }, { waitFor: 'blue' }, 'back', { open: `127.0.0.1:${site.address().port}` }, { tap: 'Scan' }, { waitFor: 'blue' }]), { outDir });
+  assert.ok(report.ok, `${report.steps.at(-1).error} ${report.finalElements}`);
 });
 
 test('a step in a browser waits for as long as the README says, however long a page may take to answer', async () => {
