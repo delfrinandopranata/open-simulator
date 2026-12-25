@@ -16,6 +16,8 @@ const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin
 const ONE_PROCESS = ['--disable-site-isolation-trials'];
 
 const PICKER_TIMEOUT = 5_000;
+const DRAG_MOVES = 15;
+const DRAG_PAUSE = 16;
 const MAX_NOTES = 10;
 // A page with many broken images must leave room for the dialogs and errors of the same step.
 const MAX_LOADING_NOTES = 6;
@@ -253,10 +255,27 @@ export class BrowserDriver {
     await this.#input((page) => page.keyboard.press(name === 'Delete' ? 'Backspace' : name));
   }
 
-  /** Scrolls what is under the finger. Returns whether anything moved. */
-  async swipe(direction) {
-    const [from, to] = swipePoints(this.screenSize(), direction);
+  /** Scrolls what is under the finger. Returns whether anything moved, where that is known. */
+  async swipe(direction, on) {
+    const [from, to] = swipePoints(this.screenSize(), direction, on);
+    // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
+    if (on && this.profile.hasTouch && this.engine === 'chromium') return this.#drag(from, to);
     return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
+  }
+
+  async #drag(from, to) {
+    await this.#input(async (page) => {
+      const session = await this.context.newCDPSession(page);
+      const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+      await touch('touchStart', from);
+      for (let i = 1; i <= DRAG_MOVES; i++) {
+        const along = (a, b) => a + ((b - a) * i) / DRAG_MOVES;
+        await touch('touchMove', { x: along(from.x, to.x), y: along(from.y, to.y) });
+        await sleep(DRAG_PAUSE);
+      }
+      await touch('touchEnd');
+      await session.detach();
+    });
   }
 
   /** Pages get the permission too, because no dialog that asks for it can be tapped here. */

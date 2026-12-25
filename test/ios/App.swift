@@ -73,6 +73,7 @@ struct Greeting: View {
     @StateObject private var inbox = Inbox()
     @Environment(\.dynamicTypeSize) private var size
     @State private var shown = "Nothing yet"
+    @State private var row = "Swipe me"
 
     var body: some View {
         // The largest text does not fit on one screen.
@@ -87,6 +88,10 @@ struct Greeting: View {
                     NSLog("the demo greeted")
                 }
                 Text(shown)
+                Text(row)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(DragGesture(minimumDistance: 20).onEnded { row = $0.translation.width < -100 ? "Swiped left" : "Swiped elsewhere" })
                 Button("Get news") { inbox.ask() }
                 Text(inbox.text)
                 Button("Find me") { place.find() }

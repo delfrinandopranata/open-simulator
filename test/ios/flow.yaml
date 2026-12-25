@@ -24,6 +24,8 @@ steps:
   - waitFor: Hello
   - logs
   - screenshot: greeting
+  - swipe: { direction: left, text: Swipe me }
+  - waitFor: Swiped left
   - tap: Get news
   - tap: { text: Allow, exact: true }
   - waitFor: News allowed
