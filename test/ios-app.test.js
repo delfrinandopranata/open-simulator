@@ -1,0 +1,99 @@
+import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { afterEach, beforeEach, test } from 'node:test';
+import { IosDriver } from '../src/drivers/ios.js';
+
+const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
+let dir;
+let app;
+
+/** A stand-in `xcrun` whose app is a real process, and an `axe` whose tap ends it. */
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), 'os-ios-'));
+  app = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)']);
+  const script = async (name, body) => {
+    await writeFile(join(dir, name), `#!${process.execPath}\n${body}`);
+    await chmod(join(dir, name), 0o755);
+  };
+  await script('xcrun', `if (process.argv[3] === 'launch') {
+  console.log('com.example.demo: ${app.pid}');
+  const errors = process.argv.find((a) => a.startsWith('--stderr=')).slice(9);
+  require('node:fs').writeFileSync(process.env.HOME + '/Library/Developer/CoreSimulator/Devices/FAKE/data' + errors, process.env.FAKE_ERRORS ?? '');
+}
+if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
+if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER);`);
+  await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
+  await mkdir(join(dir, 'Library/Logs/DiagnosticReports'), { recursive: true });
+  await mkdir(join(dir, 'Library/Developer/CoreSimulator/Devices/FAKE/data/tmp'), { recursive: true });
+  process.env.PATH = `${dir}:${saved.PATH}`;
+  process.env.HOME = dir;
+});
+afterEach(() => {
+  app.kill('SIGKILL');
+  Object.assign(process.env, saved);
+  for (const name of ['FAKE_ERRORS', 'FAKE_LOG', 'FAKE_CONTAINER']) delete process.env[name];
+});
+
+const crashReport = (pid, said) =>
+  writeFile(
+    join(dir, `Library/Logs/DiagnosticReports/Demo-${pid}.ips`),
+    `{"app_name":"Demo"}\n${JSON.stringify({ pid, exception: { type: 'EXC_BREAKPOINT', signal: 'SIGTRAP' }, asi: { 'libswiftCore.dylib': [said] } }, null, 2)}`,
+  );
+const newDriver = () => Object.assign(new IosDriver(), { udid: 'FAKE', device: 'Fake iPhone' });
+
+test('a crash of the iOS app is reported once, with the reason of that app only', async () => {
+  await crashReport(1, 'Fatal error: another app');
+  await crashReport(app.pid, 'Demo/App.swift:9: Fatal error: no user');
+  const driver = newDriver();
+  await driver.launch('com.example.demo');
+  assert.equal(await driver.takeCrash(), undefined);
+  await driver.tap(1, 1);
+  await new Promise((resolve) => (app.signalCode ? resolve() : app.once('exit', resolve)));
+  assert.deepEqual(await driver.takeCrash(), {
+    app: 'com.example.demo',
+    text: 'Demo/App.swift:9: Fatal error: no user; EXC_BREAKPOINT (SIGTRAP)',
+  });
+  assert.equal(await driver.takeCrash(), undefined);
+});
+
+test('launch fails when the iOS app closes right away', async () => {
+  await crashReport(app.pid, 'Fatal error: no server');
+  app.kill('SIGKILL');
+  await assert.rejects(newDriver().launch('com.example.demo'), /closed right after it opened: Fatal error: no server/);
+});
+
+test('a fresh launch empties the folders of that app, and nothing else', async () => {
+  const data = join(dir, 'FAKE/data/Containers/Data/Application/A1');
+  await mkdir(join(data, 'Documents/notes'), { recursive: true });
+  await writeFile(join(data, 'Documents/notes/a.txt'), 'old');
+  await writeFile(join(data, '.metadata.plist'), 'kept');
+  process.env.FAKE_CONTAINER = data;
+  await newDriver().launch('com.example.demo', { fresh: true });
+  assert.deepEqual(await readdir(join(data, 'Documents')), []);
+  assert.equal(await readFile(join(data, '.metadata.plist'), 'utf8'), 'kept');
+  process.env.FAKE_CONTAINER = join(dir, 'Library');
+  await assert.rejects(newDriver().launch('com.example.demo', { fresh: true }), /could not find the data/);
+  assert.deepEqual((await readdir(join(dir, 'Library'))).sort(), ['Developer', 'Logs']);
+});
+
+test('the last words of the app are used before macOS writes a crash report', async () => {
+  process.env.FAKE_ERRORS = 'noise\nDemo/App.swift:29: Fatal error: on purpose\n';
+  const driver = newDriver();
+  await driver.launch('com.example.demo');
+  await driver.tap(1, 1);
+  await new Promise((resolve) => (app.signalCode ? resolve() : app.once('exit', resolve)));
+  assert.equal((await driver.takeCrash()).text, 'Demo/App.swift:29: Fatal error: on purpose');
+  await driver.stop();
+});
+
+test('logs leaves out what the frameworks of Apple write', async () => {
+  process.env.FAKE_LOG = ['Timestamp Ty Process', 't Df Demo[1:2] (Foundation) greeted', 't Df Demo[1:2] [com.apple.UIKit:EventDispatch] noise', 't Df Demo[1:2] [com.example.demo:cart] added'].join('\n');
+  const driver = newDriver();
+  await assert.rejects(driver.logs(), /needs an app that this flow launched/);
+  await driver.launch('com.example.demo');
+  assert.deepEqual((await driver.logs()).split('\n').map((line) => line.split(' ').at(-1)), ['greeted', 'added']);
+  await driver.stop();
+});
