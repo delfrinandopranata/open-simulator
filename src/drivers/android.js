@@ -4,7 +4,7 @@ import { existsSync } from 'node:fs';
 import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { basename, join } from 'node:path';
 import { swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
@@ -16,6 +16,8 @@ const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const KEYCODE_MOVE_END = 123;
 const KEYCODE_PASTE = 279;
 const CLIPBOARD_TIME = 1_000;
+const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
+const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
@@ -361,6 +363,23 @@ export class AndroidDriver {
     // -t also takes the builds that Android Studio marks as for testing only.
     await this.adb(['install', '-r', '-t', ...(grant ? ['-g'] : []), path], { timeout: 5 * 60_000 });
     return (await this.#installed()).find((app) => !before.includes(app));
+  }
+
+  /** Put a photo or a video where the gallery and the photo pickers of all apps find it. */
+  async addMedia(file) {
+    // A folder of its own, so that nobody's photo of the same name gets replaced.
+    const path = `${MEDIA_FOLDER}/${basename(file).replace(/[^\w.-]/g, '_')}`;
+    await this.shell(`mkdir -p ${MEDIA_FOLDER}`);
+    await this.adb(['push', file, path], { timeout: 5 * 60_000 });
+    // adb keeps the date of the file, and pickers show the newest first.
+    await this.shell(`touch ${path}`);
+    const known = `content query --uri content://media/external/file --projection _id --where "_data='${path}'"`;
+    for (const deadline = Date.now() + MEDIA_TIMEOUT; ; await sleep(500)) {
+      // Android looks for new files by itself, but not at once.
+      await this.shell('content call --uri content://media --method scan_volume --arg external_primary', { check: false });
+      if (/_id=\d/.test((await this.shell(known, { check: false })).stdout)) return;
+      if (Date.now() > deadline) throw new Error(`Android did not take ${basename(file)} into its gallery`);
+    }
   }
 
   async #installed() {

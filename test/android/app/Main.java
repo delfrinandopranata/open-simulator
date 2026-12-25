@@ -6,10 +6,12 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
+import android.graphics.BitmapFactory;
 import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Bundle;
+import android.provider.MediaStore;
 import android.util.Log;
 import android.view.GestureDetector;
 import android.view.Gravity;
@@ -18,6 +20,8 @@ import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.TextView;
+import java.io.IOException;
+import java.io.InputStream;
 import java.util.Locale;
 
 /** A small app with what the live test needs: a counter it remembers, links, a text field, a permission, its location, its connection, a turn and a crash. */
@@ -26,6 +30,7 @@ public class Main extends Activity {
     private TextView link;
     private TextView camera;
     private ConnectivityManager.NetworkCallback watch;
+    private TextView photoText;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -92,6 +97,8 @@ public class Main extends Activity {
             if (touch.getAction() == MotionEvent.ACTION_UP && Math.abs(moved) > v.getWidth() / 3f) photo.setText(moved < 0 ? "Swiped left" : "Swiped right");
             return false;
         });
+        photoText = text("No photo");
+        button("Choose photo", () -> startActivityForResult(new Intent(MediaStore.ACTION_PICK_IMAGES), 2));
         TextView place = text("Place: unknown");
         button("Find me", () -> getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0,
             (at) -> place.setText(String.format(Locale.ROOT, "Place: %.2f, %.2f", at.getLatitude(), at.getLongitude()))));
@@ -100,6 +107,19 @@ public class Main extends Activity {
         });
         show(getIntent());
         Log.i("Sample", "opened with " + visits + " visits");
+    }
+
+    @Override
+    protected void onActivityResult(int request, int result, Intent data) {
+        if (request != 2 || result != RESULT_OK) return;
+        BitmapFactory.Options size = new BitmapFactory.Options();
+        size.inJustDecodeBounds = true;
+        try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+            BitmapFactory.decodeStream(in, null, size);
+            photoText.setText("Photo: " + size.outWidth + " x " + size.outHeight);
+        } catch (IOException e) {
+            photoText.setText("Photo not readable");
+        }
     }
 
     @Override

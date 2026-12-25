@@ -2,6 +2,7 @@ import AVFoundation
 import Contacts
 import CoreLocation
 import Photos
+import PhotosUI
 import SwiftUI
 import UserNotifications
 
@@ -76,6 +77,8 @@ struct Greeting: View {
     @State private var row = "Swipe me"
     @State private var card = "Drag me"
     @State private var name = ""
+    @State private var chosen: PhotosPickerItem?
+    @State private var photo = "No photo"
 
     var body: some View {
         // The largest text does not fit on one screen.
@@ -103,6 +106,14 @@ struct Greeting: View {
                     })
                 TextField("Your name", text: $name)
                 Text("Name: \(name)")
+                PhotosPicker("Choose photo", selection: $chosen, matching: .images)
+                    .onChange(of: chosen) { _, item in
+                        Task {
+                            guard let data = try? await item?.loadTransferable(type: Data.self), let image = UIImage(data: data) else { return photo = "Photo not readable" }
+                            photo = "Photo: \(Int(image.size.width * image.scale)) x \(Int(image.size.height * image.scale))"
+                        }
+                    }
+                Text(photo)
                 Button("Get news") { inbox.ask() }
                 Text(inbox.text)
                 Button("Find me") { place.find() }
