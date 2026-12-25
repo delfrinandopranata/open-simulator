@@ -5,12 +5,12 @@
  *   npm run maintain -- --dry-run --full   the same with the weekly checks
  *
  * On GitHub, maintain.yml runs `review` without any write access, and gives the
- * other commands (propose, merge, record) to separate jobs. Those take only the
+ * other commands (due, propose, merge, record) to separate jobs. Those take only the
  * name of a rule from it, and make the change again themselves.
  */
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BOT, BRANCH_PREFIX, LIMITS, MAIN, REPO } from './config.mjs';
+import { BOT, BRANCH_PREFIX, LIMITS, MAIN, MAINTAIN_WORKFLOW, REPO } from './config.mjs';
 import { assertMayWrite, Blocked, checkProblems, eligibility, identityProblems, mergeProblems, parseNumstat } from './policy.mjs';
 import { RULES } from './repairs.mjs';
 import { areaOf, checks, isWeekly } from './review.mjs';
@@ -201,6 +201,24 @@ export async function record({ api, problems, healthy, runUrl, now = new Date() 
   }
 }
 
+/**
+ * Whether a scheduled start has work to do. GitHub sometimes skips a start, so there are two a day,
+ * and the second one does nothing after a cycle of the same UTC day. `run` is this run's own id.
+ */
+export async function isDue({ api, run, event = 'schedule', now = new Date() }) {
+  if (event !== 'schedule') return { due: true, reason: 'somebody or a change asked for this cycle' };
+  let runs;
+  try {
+    runs = (await api.get(`/actions/workflows/${MAINTAIN_WORKFLOW}/runs?branch=${MAIN}&per_page=50`)).workflow_runs;
+  } catch (err) {
+    // One cycle too many does no harm. A day without one does.
+    return { due: true, reason: `earlier runs could not be read: ${err.message}` };
+  }
+  const today = now.toISOString().slice(0, 10);
+  const done = runs.find((r) => r.id !== run && r.created_at.startsWith(today) && r.status === 'completed' && ['success', 'failure'].includes(r.conclusion));
+  return done ? { due: false, reason: `today's cycle is done: ${done.html_url}` } : { due: true, reason: 'no cycle finished today' };
+}
+
 async function review(opt, api) {
   const git = gitIn(ROOT);
   const date = typeof opt.date === 'string' ? opt.date : new Date().toISOString().slice(0, 10);
@@ -262,6 +280,10 @@ async function main() {
     // Only the workflow may run without --dry-run, because only it has the jobs that follow.
     if (!opt['dry-run'] && !process.env.GITHUB_ACTIONS) throw new Error('add --dry-run; real cycles run in GitHub Actions');
     await review(opt, api);
+  } else if (command === 'due') {
+    const { due, reason } = await isDue({ api, run: Number(process.env.GITHUB_RUN_ID), event: process.env.GITHUB_EVENT_NAME });
+    output({ due });
+    summary(`### Start\n\n${due ? 'Starting' : 'Nothing to do'}: ${reason}.`);
   } else if (command === 'propose') {
     const result = await propose({ api, rule: opt.rule, base: opt.base, fingerprint: opt.fingerprint, evidence: runUrl });
     output({ number: result.number, head: result.number ? result.head : '' });
