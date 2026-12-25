@@ -21,6 +21,8 @@ const REDRAW_TIME = 1_000;
 const NIGHT = 'uimode night';
 /** The steps of Android's own font size setting. Before Android 14 it ends at 1.3, but apps get the larger one too. */
 const FONT_SCALES = { normal: '1.0', large: '1.3', largest: '2.0' };
+const AIRPLANE = 'airplane mode';
+const NETWORK_TIMEOUT = 60_000;
 const CRASH_LINES = 8;
 const LOG_LINES = 100;
 const ANIMATIONS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'];
@@ -320,6 +322,10 @@ export class AndroidDriver {
         await this.#night(value).catch((err) => problems.push(`dark mode (was ${value}): ${err.message}`));
         continue;
       }
+      if (name === AIRPLANE) {
+        await this.shell(`cmd connectivity airplane-mode ${value}`).catch((err) => problems.push(`airplane mode (was ${value}d): ${err.message}`));
+        continue;
+      }
       const command = value === 'null' || value === '' ? `settings delete ${name}` : `settings put ${name} ${quote(value)}`;
       await this.shell(command).catch((err) => problems.push(`${name} (was ${value}): ${err.message}`));
     }
@@ -462,6 +468,23 @@ export class AndroidDriver {
     // The emulator answers KO, and adb still exits 0.
     const { code, stdout, stderr } = await this.adb(['emu', 'geo', 'fix', String(longitude), String(latitude)], { check: false });
     if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not set the location, which works on emulators only: ${(stderr || stdout).trim()}`);
+  }
+
+  /** Airplane mode, which leaves adb connected unless that goes over the network too. */
+  async network(state) {
+    if (/:\d+$/.test(this.serial)) throw new Error(`${this.serial} is connected over the network, so going offline would lose it`);
+    if (this.#borrowed && !Object.hasOwn(this.#borrowed, AIRPLANE)) {
+      const { stdout } = await this.shell('settings get global airplane_mode_on');
+      this.#borrowed[AIRPLANE] = stdout.trim() === '1' ? 'enable' : 'disable';
+    }
+    const offline = state === 'offline';
+    await this.shell(`cmd connectivity airplane-mode ${offline ? 'enable' : 'disable'}`);
+    // Apps notice only when Android has closed or opened its connection.
+    const deadline = Date.now() + NETWORK_TIMEOUT;
+    while (/^Active default network: none/m.test((await this.shell('dumpsys connectivity')).stdout) !== offline) {
+      if (Date.now() > deadline) throw new Error(`the device did not go ${state} in ${NETWORK_TIMEOUT / 1000}s`);
+      await sleep(500);
+    }
   }
 
   async appearance(mode) {

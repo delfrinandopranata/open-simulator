@@ -170,6 +170,9 @@ export async function runStep(driver, step, { signal } = {}) {
       return (await driver.swipe(step.direction)) === false ? { text: 'nothing moved' } : {};
     case 'rotate':
       return (await driver.rotate(step.orientation)) ? {} : { text: `turned the phone, but what is on screen does not turn to ${step.orientation}` };
+    case 'network':
+      await driver.network(step.state);
+      return {};
     case 'appearance':
       await driver.appearance(step.mode);
       return {};

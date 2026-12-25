@@ -9,6 +9,10 @@ steps:
   - location: { latitude: -6.2, longitude: 106.8 }
   - tap: Find me
   - assertVisible: Near -6.2, 106.8
+  - network: offline
+  - assertVisible: You are offline
+  - network: online
+  - assertVisible: You are online
   - tap: Buy
   - assertVisible: Bought
   - swipe: up

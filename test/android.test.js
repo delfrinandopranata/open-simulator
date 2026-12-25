@@ -37,6 +37,8 @@ if (args[0] === '-s') {
     if (state.failOn === m[1] && m[2] === '0') { console.error('device went away'); process.exit(1); }
     device.settings[m[1]] = m[2].replace(/'/g, '');
   } else if ((m = command.match(/^settings delete global (\\S+)/))) delete device.settings[m[1]];
+  else if ((m = command.match(/^cmd connectivity airplane-mode (.*)/))) device.settings.airplane_mode_on = m[1] === 'enable' ? '1' : '0';
+  else if (command === 'dumpsys connectivity') console.log('Active default network: ' + (device.settings.airplane_mode_on === '1' ? 'none' : '100'));
   else if ((m = command.match(/^cmd uimode night ?(.*)/))) {
     if (m[1]) device.settings.night = m[1];
     console.log('Night mode: ' + (device.settings.night ?? 'no'));
@@ -255,6 +257,18 @@ test('turning a borrowed device puts its rotation back', async () => {
   assert.deepEqual([accelerometer_rotation, user_rotation], ['0', '1']);
   await driver.stop();
   assert.deepEqual(await settings('emulator-5580'), mine);
+});
+
+test('a borrowed device that went offline comes back online', async () => {
+  const device = { serial: 'emulator-5580', state: 'device', emulator: true, settings: { airplane_mode_on: '0' } };
+  await setState({ devices: [device, { ...device, serial: '192.168.1.5:5555' }] });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  await driver.network('offline');
+  assert.equal((await settings('emulator-5580')).airplane_mode_on, '1');
+  await driver.stop();
+  assert.equal((await settings('emulator-5580')).airplane_mode_on, '0');
+  const far = (running = await createDriver('android', { serial: '192.168.1.5:5555' }));
+  await assert.rejects(far.network('offline'), /connected over the network/);
 });
 
 test('dark mode on a borrowed device goes back to what it was', async () => {
