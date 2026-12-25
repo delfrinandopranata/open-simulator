@@ -28,6 +28,8 @@ test('mistakes are refused before anything starts', () => {
     ['- select: {id: country}', /select needs option/],
     ['- assertAddress: /', /a part of the address, such as/],
     ['- assertAddress', /needs address/],
+    ['- assertCopied: " "', /needs a text that was copied/],
+    ['- assertCopied: [a]', /takes one value/],
     ['- download: { text: Export, contains: [1] }', /contains must be a text/],
     ['- download', /needs text or id/],
     ['- camera', /camera needs the picture/],

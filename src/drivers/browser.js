@@ -75,6 +75,8 @@ export class BrowserDriver {
   /** What the camera shows, and how to take back the script that says so in new pages. */
   #picture;
   #cameraScript;
+  /** The page that shows what was copied. */
+  #clipboard;
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
     this.profile = playwright.devices[device];
@@ -464,6 +466,19 @@ export class BrowserDriver {
     Object.assign(this.#settings, { geolocation: { latitude, longitude }, permissions: ['geolocation'] });
     await this.context.setGeolocation({ latitude, longitude });
     await this.context.grantPermissions(['geolocation']);
+  }
+
+  /** The text on the clipboard, pasted into a page of its own. A page would have to ask before it may read it. */
+  async copied() {
+    if (!this.#clipboard) {
+      const context = await this.browser.newContext();
+      this.#clipboard = await context.newPage();
+      await this.#clipboard.setContent('<textarea></textarea>');
+    }
+    const field = this.#clipboard.locator('textarea');
+    await field.fill('');
+    await field.press('ControlOrMeta+V');
+    return field.inputValue();
   }
 
   /** The address of the page as a person reads it, and without what reports leave out. A `#/cart` names a page, so it stays. */

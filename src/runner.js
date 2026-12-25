@@ -121,6 +121,20 @@ async function waitForAddress(driver, { address, timeout = driver.patience ?? DE
   }
 }
 
+async function waitForCopied(driver, { text, timeout = driver.patience ?? DEFAULT_TIMEOUT }, signal) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const copied = await driver.copied();
+    if (copied.includes(text)) return;
+    if (Date.now() >= deadline) {
+      // What was copied can be a password or a key, and reports can be public.
+      const instead = copied ? `another text, ${copied.length} characters long, was` : 'no text was';
+      throw new Error(`"${text}" was not copied after ${timeout / 1000}s: ${instead}`);
+    }
+    await sleep(Math.min(200, Math.max(deadline - Date.now(), 0)), signal);
+  }
+}
+
 /** Where to tap `found`. A mouse on its way can close a menu that hung open, and the page then moves. */
 async function approach(driver, selector, found) {
   let at = center(found);
@@ -299,6 +313,9 @@ export async function runStep(driver, step, { signal } = {}) {
       return {};
     case 'assertAddress':
       await waitForAddress(driver, step, signal);
+      return {};
+    case 'assertCopied':
+      await waitForCopied(driver, step, signal);
       return {};
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
