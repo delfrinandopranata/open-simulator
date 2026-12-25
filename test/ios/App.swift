@@ -90,6 +90,7 @@ struct Greeting: View {
                 Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
                 Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
                 Text(scheme == .dark ? "Theme: dark" : "Theme: light")
+                Text("\(Locale.preferredLanguages.first ?? "none"), \(Locale.current.region?.identifier ?? "none"), \(TimeZone.current.identifier)")
                 Text(height == .compact ? "Screen: sideways" : "Screen: upright")
                 Button("Greet") {
                     shown = "Hello"

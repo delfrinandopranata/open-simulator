@@ -27,6 +27,8 @@ const NIGHT = 'uimode night';
 /** The steps of Android's own font size setting. Before Android 14 it ends at 1.3, but apps get the larger one too. */
 const FONT_SCALES = { normal: '1.0', large: '1.3', largest: '2.0' };
 const AIRPLANE = 'airplane mode';
+const ZONE = 'time zone';
+const LANGUAGE = 'language of ';
 const NETWORK_TIMEOUT = 60_000;
 const CRASH_LINES = 8;
 const LOG_LINES = 100;
@@ -136,6 +138,8 @@ export class AndroidDriver {
   timings = {};
   /** The settings of a device that is not ours, as they were, by `namespace name`. */
   #borrowed;
+  #language;
+  #zone;
   /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
   #apps = new Map();
   #app;
@@ -336,6 +340,15 @@ export class AndroidDriver {
         await this.shell(`cmd connectivity airplane-mode ${value}`).catch((err) => problems.push(`airplane mode (was ${value}d): ${err.message}`));
         continue;
       }
+      if (name === ZONE) {
+        await this.shell(`cmd alarm set-timezone ${quote(value)}`).catch((err) => problems.push(`${name} (was ${value}): ${err.message}`));
+        continue;
+      }
+      if (name.startsWith(LANGUAGE)) {
+        const app = name.slice(LANGUAGE.length);
+        await this.shell(`cmd locale set-app-locales ${quote(app)} --user current --locales ${quote(value)}`).catch((err) => problems.push(`${name} (was ${value}): ${err.message}`));
+        continue;
+      }
       const command = value === 'null' || value === '' ? `settings delete ${name}` : `settings put ${name} ${quote(value)}`;
       await this.shell(command).catch((err) => problems.push(`${name} (was ${value}): ${err.message}`));
     }
@@ -398,6 +411,9 @@ export class AndroidDriver {
       const { stdout, stderr } = await this.shell(`pm clear ${quote(app)}`, { check: false });
       if (!/^Success/m.test(stdout)) throw new Error(`could not clear the data of ${app}: ${(stdout + stderr).trim()}`);
     }
+    if (this.#language) await this.#translate(app);
+    // An app that runs already keeps showing the times of the zone before.
+    if (this.#zone) await this.shell(`am force-stop ${quote(app)}`);
     await this.#show(app, `-n ${quote(activity)}`);
   }
 
@@ -518,6 +534,41 @@ export class AndroidDriver {
     if (this.#borrowed && !Object.hasOwn(this.#borrowed, NIGHT)) this.#borrowed[NIGHT] = await this.#night();
     await this.#night(mode === 'dark' ? 'yes' : 'no');
     await sleep(REDRAW_TIME);
+  }
+
+  /** For the apps that are launched from here on. */
+  async setLanguage(code) {
+    const { stdout } = await this.shell('getprop ro.build.version.sdk');
+    if (Number(stdout) < 33) throw new Error(`language needs Android 13 (api 33) or newer; this is api ${stdout.trim()}`);
+    this.#language = code;
+  }
+
+  async #translate(app) {
+    const name = LANGUAGE + app;
+    if (this.#borrowed && !Object.hasOwn(this.#borrowed, name)) this.#borrowed[name] = await this.#languageOf(app);
+    await this.shell(`cmd locale set-app-locales ${quote(app)} --user current --locales ${quote(this.#language)}`);
+    const now = await this.#languageOf(app);
+    if (now !== this.#language) throw new Error(`${app} did not switch to ${this.#language}`);
+  }
+
+  async #languageOf(app) {
+    const { stdout } = await this.shell(`cmd locale get-app-locales ${quote(app)} --user current`);
+    return stdout.match(/\[(.*)\]/)?.[1] ?? '';
+  }
+
+  /** For the apps that are launched from here on. */
+  async setTimezone(zone) {
+    if (this.#borrowed && !Object.hasOwn(this.#borrowed, ZONE)) this.#borrowed[ZONE] = await this.#zoneNow();
+    // Or the network could set it back.
+    await this.#change('global auto_time_zone', 0);
+    await this.shell(`cmd alarm set-timezone ${quote(zone)}`);
+    const now = await this.#zoneNow();
+    if (now !== zone) throw new Error(`this device stayed in the time zone ${now}`);
+    this.#zone = zone;
+  }
+
+  async #zoneNow() {
+    return (await this.shell('getprop persist.sys.timezone')).stdout.trim() || 'GMT';
   }
 
   async textSize(size) {

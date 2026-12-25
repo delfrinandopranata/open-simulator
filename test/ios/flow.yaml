@@ -7,8 +7,11 @@ steps:
   - assertVisible: 'Allowed: contacts, photos, microphone, location'
   - launch: com.example.demo
   - waitFor: Start 2
+  - language: id-ID
+  - timezone: Asia/Jakarta
   - launch: { app: com.example.demo, fresh: true }
   - waitFor: Start 1
+  - assertVisible: 'id-ID, ID, Asia/Jakarta'
   - assertVisible: 'Allowed: nothing'
   - assertVisible: 'Theme: light'
   - appearance: dark

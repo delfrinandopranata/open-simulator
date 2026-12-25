@@ -151,6 +151,9 @@ export class IosDriver {
   #found = {};
   /** The same, also after it crashed. */
   #last;
+  /** What `simctl launch` gets for the language and the time zone of the flow. */
+  #language = [];
+  #zone;
   /** The files with what the apps print to standard error. */
   #printed = [];
 
@@ -299,7 +302,7 @@ export class IosDriver {
     const errors = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', name);
     this.#printed.push(errors);
     const { stdout } = await this.#timed('lastLaunchMs', () =>
-      this.simctl(['launch', '--terminate-running-process', `--stderr=${name}`, this.udid, app]),
+      this.simctl(['launch', '--terminate-running-process', `--stderr=${name}`, this.udid, app, ...this.#language], { env: this.#zone }),
     );
     const pid = Number(stdout.match(/:\s*(\d+)\s*$/)?.[1]);
     if (!pid) return;
@@ -307,6 +310,16 @@ export class IosDriver {
     await sleep(LAUNCH_CHECK);
     const crash = await this.takeCrash();
     if (crash) throw new Error(`${app} closed right after it opened: ${crash.text}`);
+  }
+
+  /** For the apps that are launched from here on. */
+  async setLanguage(code) {
+    this.#language = ['-AppleLanguages', `(${code})`, '-AppleLocale', code.replace(/-/g, '_')];
+  }
+
+  /** For the apps that are launched from here on. */
+  async setTimezone(zone) {
+    this.#zone = { SIMCTL_CHILD_TZ: zone };
   }
 
   async #forget(app) {

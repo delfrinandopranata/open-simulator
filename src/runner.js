@@ -231,6 +231,12 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'textSize':
       await driver.textSize(step.size);
       return {};
+    case 'language':
+      await driver.setLanguage(step.language);
+      return {};
+    case 'timezone':
+      await driver.setTimezone(step.zone);
+      return {};
     case 'push':
       await driver.push(step);
       return {};
