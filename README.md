@@ -155,7 +155,7 @@ steps:
 | `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
-| `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
+| `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }`. In a browser, write a date as `2026-12-25`, a time as `14:30` and a color as `#ff0000` |
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
 | `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file) |

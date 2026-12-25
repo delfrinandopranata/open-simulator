@@ -19,3 +19,7 @@ steps:
   - assertNotVisible: { text: Item 1, exact: true }
   - scrollTo: Item 50
   - screenshot: scrolled
+  - scrollTo: { id: day }
+  - tap: { id: day }
+  - type: { text: '2026-12-25', reveal: true }
+  - assertVisible: Chose 2026-12-25

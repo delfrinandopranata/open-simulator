@@ -7,7 +7,7 @@ import { sleep } from '../exec.js';
 import { ENGINES, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
-import { isEditing, readFrame, scrollAt, selectAt } from './page.js';
+import { clearSpecial, fillSpecial, isEditing, missingValue, readFrame, scrollAt, selectAt } from './page.js';
 
 const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
 
@@ -203,13 +203,18 @@ export class BrowserDriver {
     });
   }
 
+  /** Returns what is still missing, if anything. */
   async type(text) {
-    await this.page.keyboard.type(text);
+    if (await fillSpecial(this.page.mainFrame(), text)) return undefined;
+    await this.#input((page) => page.keyboard.type(text));
+    // Typing can also open another page.
+    return missingValue(this.page.mainFrame()).catch(() => undefined);
   }
 
   async clear() {
     const editable = await this.page.evaluate(isEditing);
     if (!editable) throw new Error('no text field is selected. Tap one first');
+    if (await clearSpecial(this.page.mainFrame())) return;
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.press('Backspace');
   }

@@ -19,12 +19,14 @@
   <button id="find">Find me</button> <span id="place"></span>
   <iframe title="Shop" srcdoc="<button onclick=&quot;this.textContent = 'Bought'&quot;>Buy</button>"></iframe>
   <ul></ul>
+  <p><label for="day">Day</label> <input type="date" id="day"> <span id="chosen"></span></p>
   <script>
     document.querySelector('ul').innerHTML = Array.from({ length: 50 }, (_, i) => `<li>Item ${i + 1}</li>`).join('');
     document.querySelector('form').addEventListener('submit', (event) => {
       event.preventDefault();
       document.querySelector('[role=status]').textContent = `Hello ${document.querySelector('#name').value}`;
     });
+    document.querySelector('#day').addEventListener('change', (event) => (document.querySelector('#chosen').textContent = `Chose ${event.target.value}`));
     for (const state of ['online', 'offline']) addEventListener(state, () => (document.querySelector('[role=status]').textContent = `You are ${state}`));
     document.querySelector('#find').addEventListener('click', () => {
       const show = (text) => (document.querySelector('#place').textContent = text);

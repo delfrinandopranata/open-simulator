@@ -259,6 +259,80 @@ export function isEditing() {
   return Boolean(el) && (el.isContentEditable || el.matches('input,textarea,iframe'));
 }
 
+/** How a page keeps the value of these fields. What a person types there depends on the language, and each part has its own place. */
+const VALUES = {
+  date: { form: /^\d{4}-\d\d-\d\d$/, example: '2026-12-25' },
+  month: { form: /^\d{4}-\d\d$/, example: '2026-12' },
+  week: { form: /^\d{4}-W\d\d$/, example: '2026-W52' },
+  time: { form: /^\d\d:\d\d(:\d\d)?$/, example: '14:30' },
+  'datetime-local': { form: /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d)?$/, example: '2026-12-25T14:30' },
+  // Keys cannot give a color.
+  color: { form: /^/, example: '#ff0000' },
+};
+
+/** The field that has the focus, also inside a frame, when it is one of `VALUES` and can be changed. */
+async function specialField(frame) {
+  const handle = await frame.evaluateHandle(() => {
+    let el = document.activeElement;
+    while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+    return el;
+  });
+  const child = await handle.asElement()?.contentFrame();
+  if (child) {
+    await handle.dispose().catch(() => {});
+    return specialField(child);
+  }
+  const type = await handle.evaluate((el) => (el?.localName === 'input' && !el.readOnly && !el.disabled ? el.type : ''));
+  if (Object.hasOwn(VALUES, type)) return { field: handle, type };
+  await handle.dispose().catch(() => {});
+  return null;
+}
+
+/**
+ * Give a date, a time or a color its value. Returns false when keys have to do it: in any other field, and
+ * for a date as a person types it. `text` is not in the error, because it can be private.
+ */
+export async function fillSpecial(frame, text) {
+  const special = await specialField(frame);
+  if (!special) return false;
+  const { field, type } = special;
+  try {
+    if (!VALUES[type].form.test(text)) return false;
+    const value = type === 'datetime-local' ? text.replace(' ', 'T') : text;
+    // A day that does not exist, like February 30, leaves the field empty without an error.
+    const taken = await field.fill(value, { timeout: FRAME_TIMEOUT }).then(() => field.evaluate((el) => el.value), () => '');
+    if (!taken) throw new Error(`this ${type} field does not take that value. Example: ${VALUES[type].example}`);
+    return true;
+  } finally {
+    await field.dispose().catch(() => {});
+  }
+}
+
+/** Empty a date or a time as a whole, not only the part that has the focus. Returns false for any other field. */
+export async function clearSpecial(frame) {
+  const special = await specialField(frame);
+  if (!special) return false;
+  try {
+    if (special.type === 'color') throw new Error('a color field cannot be empty');
+    await special.field.fill('', { timeout: FRAME_TIMEOUT });
+    return true;
+  } finally {
+    await special.field.dispose().catch(() => {});
+  }
+}
+
+/** What to write instead, when a date or time has no value yet. */
+export async function missingValue(frame) {
+  const special = await specialField(frame);
+  if (!special) return undefined;
+  try {
+    if (await special.field.evaluate((el) => el.value)) return undefined;
+    return `the ${special.type} field has no complete value yet. Example: ${VALUES[special.type].example}`;
+  } finally {
+    await special.field.dispose().catch(() => {});
+  }
+}
+
 /** Choose an option of the list at `point`, or of the list whose label is there. */
 export async function selectAt(frame, point, option) {
   const hit = await frame.evaluateHandle(elementAt, point);
