@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
-import { IOS_KEYS as KEYS } from '../targets.js';
+import { HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
@@ -124,6 +124,8 @@ export class IosDriver {
   patience = 2 * 60_000;
   // For the same reason, a part of a text can arrive this much later than the rest.
   typingQuiet = 10_000;
+  /** How long the screen may take to move after a `back`, before the drag counts as lost. */
+  backPatience = 30_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
   #app;
   /** The same, also after it crashed. */
@@ -304,8 +306,12 @@ export class IosDriver {
     await this.axe(['tap', '-x', String(x), '-y', String(y)]);
   }
 
+  async longPress(x, y) {
+    await this.axe(['tap', '-x', String(x), '-y', String(y), '--hold', String(HOLD_TIME / 1000)]);
+  }
+
   async type(text) {
-    const before = await this.#fields();
+    const before = await this.#look();
     let rest = text;
     for (let attempt = 1; ; attempt++) {
       let failure;
@@ -316,49 +322,80 @@ export class IosDriver {
         failure = err;
       }
       // A busy Mac can let through a part of the text only, also when axe reports success. The field tells how much.
-      const typed = await this.#typed(before, text, failure);
+      const { typed, screen } = await this.#typed(before, text, failure);
       if (typed === text.length) return;
       if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
-      if (!failure && !typed) return; // the text can have gone to something that is not a text field
+      // Text that changed something else than a field went there, and must not go there twice.
+      if (!failure && (typed === undefined || (!typed && screen !== before.screen))) return;
       if (attempt === 5) throw failure ?? new Error(`only ${typed} of ${text.length} characters arrived in the text field`);
       rest = text.slice(typed);
     }
   }
 
-  /** How much of `text` is in a field once nothing more arrives. Undefined when that is not clear. */
+  /** How much of `text` is in a field once nothing more arrives, and the screen then. Undefined when that is not clear. */
   async #typed(before, text, failure) {
     let typed = null;
     let changed = Date.now();
     for (;;) {
-      const now = typedLength(before, await this.#fields(), text);
-      if (now === text.length || (now === undefined && !failure)) return now;
+      const { values, screen } = await this.#look();
+      const now = typedLength(before.values, values, text);
+      if (now === text.length || (now === undefined && !failure)) return { typed: now, screen };
       if (now !== typed) changed = Date.now();
-      else if (Date.now() - changed > this.typingQuiet) return now;
+      else if (Date.now() - changed > this.typingQuiet) return { typed: now, screen };
       typed = now;
       await sleep(500);
     }
   }
 
-  /** What is in each text field now. */
-  async #fields() {
-    const values = [];
+  /** The screen, what is in each text field, and whether any of them holds more than its own name. */
+  async #look() {
+    const tree = await this.#describe();
+    const fields = [];
     const visit = (node) => {
-      if (isField(node)) values.push(String(node.AXValue ?? ''));
+      if (isField(node)) fields.push(node);
       (node.children ?? []).forEach(visit);
     };
-    [await this.#describe()].flat().forEach(visit);
-    return values;
+    [tree].flat().forEach(visit);
+    return {
+      screen: JSON.stringify(parseAxe(tree)),
+      values: fields.map((f) => String(f.AXValue ?? '')),
+      filled: fields.some((f) => f.AXValue && f.AXValue !== f.AXLabel),
+    };
   }
 
+  /** Empty the field. Returns false when nothing changed on screen although a field holds text. */
   async clear() {
+    const before = await this.#look();
     for (let attempt = 1; ; attempt++) {
+      let failure;
       try {
         // Command+A, then Delete. Doing both twice does no harm.
         await this.axe(['key-combo', '--modifiers', '227', '--key', '4']);
-        return void (await this.key('delete'));
+        await this.key('delete');
       } catch (err) {
-        if (!CUT_SHORT.test(err.message) || attempt === 3) throw err;
+        if (!CUT_SHORT.test(err.message)) throw err;
+        failure = err;
       }
+      if (!failure && !before.filled) return true;
+      // A busy Mac can lose either key, also when axe reports success.
+      const cleared = await this.#cleared(before);
+      if (cleared) return true;
+      if (attempt === 3) {
+        if (failure) throw failure;
+        return false;
+      }
+    }
+  }
+
+  /** Whether a field lost its text, once there was time for it. Without Command+A, Delete takes the last letter only. */
+  async #cleared(before) {
+    const started = Date.now();
+    for (;;) {
+      const { values } = await this.#look();
+      if (values.length !== before.values.length) return true;
+      if (values.some((value, i) => value !== before.values[i] && !(value && before.values[i].startsWith(value)))) return true;
+      if (Date.now() - started > this.typingQuiet) return false;
+      await sleep(500);
     }
   }
 
@@ -373,12 +410,19 @@ export class IosDriver {
     await this.#drag(...swipePoints(screenOf(before), direction), before);
   }
 
+  /** Returns whether the screen changed. */
   async back() {
     // iOS has no back button; a drag from the left edge does the same.
     const before = await this.elements();
     const { width, height } = screenOf(before);
     const y = Math.round(height / 2);
-    await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before);
+    // On a busy Mac, axe can report success for a drag that never arrived, or that moves the screen much later. Without
+    // a look, the next `back` would take the late change for its own.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before)) return true;
+      if (await this.#changed(before, this.backPatience)) return true;
+    }
+    return false;
   }
 
   async home() {
@@ -391,6 +435,18 @@ export class IosDriver {
   }
 
   /** Move a finger over the screen that showed `before`. */
+  /** Whether the screen comes to rest at something else than before, within that time. */
+  async #changed(before, patience) {
+    const deadline = Date.now() + patience;
+    let late;
+    do {
+      late = Date.now() >= deadline;
+      if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return true;
+    } while (!late);
+    return false;
+  }
+
+  /** Returns true when it already saw the screen move. */
   async #drag(from, to, before) {
     const args = [
       'swipe',
@@ -399,16 +455,14 @@ export class IosDriver {
     ];
     for (let attempt = 1; ; attempt++) {
       try {
-        return void (await this.axe(args));
+        await this.axe(args);
+        return false;
       } catch (err) {
         // On a busy Mac, axe lifts the finger halfway. That can be far enough, so the screen has to tell.
         const blocked = BLOCKED.test(err.message);
         if (!blocked && !CUT_SHORT.test(err.message)) throw err;
         // A finger that is released late moves the screen late.
-        const deadline = Date.now() + (blocked ? BLOCKED_SETTLE_TIME : 0);
-        do {
-          if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return;
-        } while (Date.now() < deadline);
+        if (await this.#changed(before, blocked ? BLOCKED_SETTLE_TIME : 0)) return true;
         if (blocked || attempt === 3) throw err;
       }
     }

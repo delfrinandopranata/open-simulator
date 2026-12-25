@@ -9,7 +9,7 @@ steps:
   - screenshot: about
   - back
   - back
-  - waitFor: General
+  - waitFor: Accessibility
   - scrollTo: Developer
   - screenshot: end
   - launch: com.apple.Preferences
@@ -23,3 +23,7 @@ steps:
   - assertVisible: Battery
   - assertNotVisible: Wrong
   - screenshot: search
+  - home
+  - longPress: Safari
+  - waitFor: Edit Home Screen
+  - screenshot: menu

@@ -37,6 +37,12 @@ const pages = (port) => ({
   '/form': html(`<input id="name" value="Old name"><label for="country">Country</label><select id="country" onchange="out.textContent = 'Chose ' + this.value">
     <option value="">Pick one</option><option value="id">Indonesia</option><option value="xx" disabled>Atlantis</option></select><p id="out"></p>
     <iframe style="width:250px;height:60px" srcdoc="<select id=size><option>Small<option>Large</select>"></iframe>`),
+  '/hold': html(`<button id="photo">Photo</button><p id="out">Nothing yet</p><script>
+    let timer; let how;
+    const start = (kind) => () => { how = kind; timer = setTimeout(() => (out.textContent = 'Held by ' + how), 700); };
+    photo.addEventListener('touchstart', start('finger')); photo.addEventListener('mousedown', start('mouse'));
+    for (const end of ['touchend', 'touchcancel', 'mouseup']) photo.addEventListener(end, () => clearTimeout(timer));
+  </script>`),
   '/wrap': html('<p style="width:200px;font:20px/30px monospace">Please read <a href="#ok" onclick="this.textContent=\'Opened\'">our terms</a> <button style="font:inherit;border:0;padding:0">No</button></p>'),
   '/states': html(`<label><input type="checkbox" onchange="setTimeout(() => (send.disabled = !this.checked), 300)"> Agree</label><button id="send" disabled onclick="this.textContent = 'Sent'"><span>Send</span></button>
     <button disabled>Never</button><button aria-expanded="false" aria-pressed="true">More</button><button aria-disabled="true" onclick="this.textContent = 'Explained'">Why</button>
@@ -158,6 +164,14 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: { id: 'photo' } });
         await run({ wait: 500 });
         assert.deepEqual(driver.takeNotes().sort(), ['the page asked for a file; the upload step can pick one', 'the page started the download "list.csv"']);
+      });
+      await t.test('a long press', async () => {
+        await run({ open: `${base}/hold` });
+        await run({ tap: 'Photo' });
+        await run({ wait: 900 });
+        await see('Nothing yet');
+        assert.match((await run({ longPress: 'Photo' })).text, /^held \d+,\d+$/);
+        await see(device === 'Pixel 9' ? 'Held by finger' : 'Held by mouse');
       });
       await t.test('a link that wraps over two lines', async () => {
         await run({ open: `${base}/wrap` });

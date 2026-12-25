@@ -191,6 +191,9 @@ test('a tap outside the screen fails instead of doing nothing', async () => {
     assert.match(report.steps[0].error, /outside the screen, which is 402x681/);
   }
   assert.deepEqual(driver.calls, [['tap', 401, 680]]);
+  const held = await runFlow(driver, parseFlow([{ longPress: { x: 5, y: 6 } }, { longPress: { x: 5000, y: 6 } }]), { outDir: await newDir() });
+  assert.deepEqual(held.steps.map((s) => s.ok), [true, false]);
+  assert.deepEqual(driver.calls.at(-1), ['longPress', 5, 6]);
 });
 
 const crashing = (after, overrides = {}) => {

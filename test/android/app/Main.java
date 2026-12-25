@@ -42,6 +42,12 @@ public class Main extends Activity {
         list.addView(name);
         list.setFocusableInTouchMode(true); // or the field would open the keyboard at once
         button("Ask for camera", () -> requestPermissions(new String[] {Manifest.permission.CAMERA}, 1));
+        TextView photo = text("Hold me");
+        photo.setPadding(40, 40, 40, 40);
+        photo.setOnLongClickListener((v) -> {
+            photo.setText("Held");
+            return true;
+        });
         button("Crash", () -> {
             throw new IllegalStateException("the cart is empty");
         });
