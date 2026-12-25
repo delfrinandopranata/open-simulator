@@ -1,26 +1,42 @@
+# What each browser does in its own way. GitHub runs it in Chrome, Firefox and Safari's engine.
 target: browser
 steps:
+  - language: id-ID
+  - timezone: Asia/Jakarta
+  - camera: test/fixtures/photo.png
+  - open: test/browsers/page.html
+  - assertAddress: browsers/page.html
+  - assertVisible: id-ID, Januari, 2 at 3
+  - tap: Film
+  - waitFor: Camera 640 x 480, blue
+  - upload: { text: Drop files here, file: test/fixtures/photo.png }
+  - assertVisible: Dropped photo.png
+  - mock: { address: shop.example/api, method: POST, status: 503, body: { error: Try later } }
+  - tap: Order
+  - assertVisible: 'Answer 503: Try later'
+  - assertNoErrors
+  - allow: notifications
+  - tap: Remind me
+  - assertVisible: Reminders settled
+  - tap: Copy code
+  - assertCopied: SAVE20
+  - download: { text: Export, contains: Ada }
+  # Passkeys belong to a web address, so this page pretends to have one. It is made for desktops, so an iPhone shows it smaller.
+  - allow: passkeys
   - mock:
-      address: shop.example/plain
+      address: shop.example/login
       body: |
-        <!doctype html><button id="b" style="margin:200px">Use</button><p id="log" style="height:300px">none</p><div id="two" style="margin-left:500px;width:200px;height:200px;background:#ccc">Place</div><script>
-          let out = '';
-          for (const t of ['pointerdown', 'pointerup', 'click', 'dblclick']) addEventListener(t, (e) => { out += ' ' + t + Math.round(e.clientX) + ',' + Math.round(e.clientY) + e.target.tagName; log.textContent = out; }, true);
+        <!doctype html><button onclick="signIn().then(() => (this.textContent = 'Signed in'), (err) => (this.textContent = err.message))">Use a passkey</button>
+        <script>
+          async function signIn() {
+            document.querySelector('button').textContent = 'Asking';
+            const challenge = new Uint8Array(16);
+            const user = { id: new Uint8Array(4), name: 'ada', displayName: 'Ada' };
+            const pubKeyCredParams = [{ type: 'public-key', alg: -7 }];
+            await navigator.credentials.create({ publicKey: { challenge, user, pubKeyCredParams, rp: { name: 'Shop' }, authenticatorSelection: { residentKey: 'required' } } });
+            await navigator.credentials.get({ publicKey: { challenge } });
+          }
         </script>
-  - open: https://shop.example/plain
-  - wait: 500
-  - tap: Use
-  - wait: 300
-  - tree
-  - doubleTap: Use
-  - wait: 300
-  - tree
-  - longPress: Use
-  - wait: 300
-  - tree
-  - drag: { text: Use, to: Place }
-  - wait: 300
-  - tree
-  - tap: Place
-  - wait: 300
-  - tree
+  - open: https://shop.example/login
+  - tap: Use a passkey
+  - assertVisible: Signed in
