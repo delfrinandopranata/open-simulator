@@ -53,6 +53,9 @@ const pages = (port) => ({
   '/files': html(`<button onclick="photo.click()">Choose photo</button><input type="file" id="photo" style="display:none" onchange="out.textContent = 'Got ' + this.files[0].name">
     <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><p id="out"></p><button>Nothing</button>`),
   '/gone': html('Not here'),
+  '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
+    const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
+  </script>`),
   '/stuck': html('<p>Short page</p>'),
 });
 
@@ -231,6 +234,16 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ upload: { id: 'plain', file: 'missing.png' } }), /no such file: missing.png/);
         await assert.rejects(run({ upload: { text: 'Nothing', file: 'README.md' } }), /did not open a file picker/);
         assert.deepEqual(driver.takeNotes(), []);
+      });
+      await t.test('dark mode, also in a new tab', async () => {
+        await run({ open: `${base}/theme` });
+        await see('It is light');
+        await run({ appearance: 'dark' });
+        await see('It is dark');
+        await run({ tap: 'Another' });
+        await see('It is dark');
+        await run({ appearance: 'light' });
+        await see('It is light');
       });
       await t.test('a swipe that moves nothing says so', async () => {
         await run({ open: `${base}/stuck` });

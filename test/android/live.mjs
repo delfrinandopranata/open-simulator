@@ -56,6 +56,8 @@ try {
   const turned = await passes('turn', [{ rotate: 'landscape' }, see('Screen: sideways'), { swipe: 'up' }, { rotate: 'portrait' }, see('Screen: upright')]);
   assert.equal(turned.steps[0].output, undefined);
 
+  await passes('dark', [see('Theme: light'), { appearance: 'dark' }, see('Theme: dark'), { appearance: 'light' }, see('Theme: light')]);
+
   await passes('fresh', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), see('Camera: not allowed')]);
 
   // The tap itself works, so only the crash can fail this.
