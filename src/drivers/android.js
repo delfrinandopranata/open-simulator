@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
-import { ANDROID_KEYS as KEYS } from '../targets.js';
+import { ANDROID_KEYS as KEYS, HOLD_TIME } from '../targets.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
@@ -456,6 +456,10 @@ export class AndroidDriver {
 
   async tap(x, y) {
     await this.shell(`input tap ${x} ${y}`);
+  }
+
+  async longPress(x, y) {
+    await this.shell(`input swipe ${x} ${y} ${x} ${y} ${HOLD_TIME}`);
   }
 
   async type(text) {

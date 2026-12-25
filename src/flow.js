@@ -8,6 +8,7 @@ export const ACTIONS = {
   launch: 'app',
   open: 'url',
   tap: 'text',
+  longPress: 'text',
   type: 'text',
   clear: null,
   select: 'option',
@@ -35,6 +36,7 @@ const FIELDS = {
   launch: ['app', 'fresh'],
   open: ['url', 'timeout', 'app'],
   tap: [...SELECTOR, 'x', 'y'],
+  longPress: [...SELECTOR, 'x', 'y'],
   type: ['text', 'secret', 'reveal'],
   clear: [],
   select: [...SELECTOR, 'option'],
@@ -140,12 +142,12 @@ export function normalizeStep(step, index = 0) {
     }
     if (byPoint) {
       const valid = (v) => Number.isFinite(v) && v >= 0 && v <= MAX_COORDINATE;
-      if (!valid(params.x) || !valid(params.y)) fail('tap needs both x and y, as numbers from 0 up');
+      if (!valid(params.x) || !valid(params.y)) fail(`${action} needs both x and y, as numbers from 0 up`);
       if (params.text || params.id || params.exact !== undefined || params.timeout !== undefined) {
-        fail('tap takes either x and y, or text and id, not both');
+        fail(`${action} takes either x and y, or text and id, not both`);
       }
     } else if (!params.text && !params.id) {
-      fail(`${action} needs text or id${action === 'tap' ? ', or x and y' : ''}`);
+      fail(`${action} needs text or id${FIELDS[action].includes('x') ? ', or x and y' : ''}`);
     }
   } else if (action === 'wait') {
     if (params.ms === undefined) fail('wait needs milliseconds');
