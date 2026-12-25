@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile } from 'node:fs/promises';
 import { createServer as createHttp } from 'node:http';
@@ -83,6 +84,42 @@ test('a step in a browser waits for as long as the README says, however long a p
   } finally {
     await driver.stop();
   }
+});
+
+test('a site behind a browser password opens, and no report shows the password', async (t) => {
+  process.env.OPEN_SIMULATOR_SECRET_SITE = 'synthetic-secret';
+  t.after(() => delete process.env.OPEN_SIMULATOR_SECRET_SITE);
+  const site = (page, got = []) => createHttp((req, res) => {
+    const [, code = ''] = (req.headers.authorization ?? '').split(' ');
+    got.push(Buffer.from(code, 'base64').toString());
+    if (!/^ada:(synthetic-secret|p@ss word)$/.test(got.at(-1))) res.writeHead(401, { 'www-authenticate': 'Basic realm="Staging"' }).end('Locked');
+    else res.writeHead(200, { 'content-type': 'text/html' }).end(page);
+  }).listen(0, '127.0.0.1');
+  const gotElsewhere = [];
+  const other = site('', gotElsewhere);
+  await once(other, 'listening');
+  const locked = site(`<p>Welcome</p><img src="http://127.0.0.1:${other.address().port}/"><a href="/next">Next</a>`);
+  await once(locked, 'listening');
+  t.after(() => (locked.close(), other.close()));
+  const { port } = locked.address();
+  const run = async (step) => {
+    const driver = await createDriver('browser');
+    const outDir = await mkdtemp(join(tmpdir(), 'os-test-'));
+    try {
+      const report = await runFlow(driver, parseFlow([step, { assertVisible: 'Welcome' }, { tap: 'Next' }, { assertVisible: 'Welcome' }, { open: 'http://ada:p%40ss%20word@127.0.0.1:1/' }]), { outDir });
+      return { report, files: (await Promise.all(['report.json', 'report.md', 'index.html'].map((f) => readFile(join(outDir, f), 'utf8')))).join() };
+    } finally {
+      await driver.stop();
+    }
+  };
+  for (const step of [{ open: { url: `127.0.0.1:${port}`, user: 'ada', secret: 'site' } }, { open: `http://ada:p%40ss%20word@127.0.0.1:${port}/` }]) {
+    const { report, files } = await run(step);
+    assert.equal(report.failedStep, 5, JSON.stringify(report.steps));
+    assert.doesNotMatch(files, /synthetic-secret|p@ss word|p%40ss/);
+    assert.ok(report.finalScreenshot, 'a page never shows this password, so the screen stays');
+  }
+  assert.ok(gotElsewhere.length, 'the picture was asked for');
+  assert.ok(gotElsewhere.every((login) => ['', ':'].includes(login)), 'another site gets no password');
 });
 
 test('an agent can drive a simulator over MCP', async () => {

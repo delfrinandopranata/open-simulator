@@ -154,6 +154,9 @@ async function checkoutWarnings({ push, ref, branchKnown }) {
   const quiet = (...args) => git(...args).catch(() => '');
   const branch = await quiet('branch', '--show-current');
   if (!push && !branchKnown && branch && branch !== ref) warnings.push(`this run tests ${ref}, not your branch ${branch}. To test the branch, push it and pass it as ref`);
+  // A push takes them along. Without a branch of that name here or on GitHub there is nothing to compare.
+  const unpushed = push || (!branchKnown && branch !== ref) ? 0 : Number(await quiet('rev-list', '--count', `refs/remotes/origin/${ref}..refs/heads/${ref}`));
+  if (unpushed) warnings.push(`this run does not have the last ${unpushed === 1 ? 'commit' : `${unpushed} commits`} of your branch ${ref}. Push first to test ${unpushed === 1 ? 'it' : 'them'}`);
   if (await quiet('status', '--porcelain', '--untracked-files=no')) warnings.push('your uncommitted changes are not part of this run');
   return warnings;
 }

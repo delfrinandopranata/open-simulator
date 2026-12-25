@@ -132,7 +132,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 result 676b1f2a9c01d3e4-5
 
 Over MCP, `simulator_cloud_run` answers within 50 seconds and `simulator_cloud_result` gets the rest. If your client allows longer calls, pass `wait: 600` to get the result in one call. You can start several runs at once, such as one for each simulator.
 
-A cloud run tests what is on GitHub, not your uncommitted changes. The result says which branch and commit it tested.
+A cloud run tests what is on GitHub, not your uncommitted changes or commits that you did not push. It warns you about both. The result says which branch and commit it tested.
 
 ## Write a flow
 
@@ -152,7 +152,7 @@ steps:
 |---|---|
 | `install` | `install: build/app.apk` (also `.app` or a zipped `.app`), `install: { path: build/app.apk, grant: false }` (the app has to ask for its permissions; `true` grants them. Default: `true` on Android, `false` on iOS) |
 | `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (iOS and Android: forget its data and permissions first) |
-| `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
+| `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app), `open: { url: 'https://staging.example.com', user: ada, secret: staging_password }` (browsers: for a site that the browser itself asks a password for) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `doubleTap` | `doubleTap: Photo`, and everything that `tap` takes (to zoom in, or to like a photo; a double click on a desktop) |
 | `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
@@ -230,7 +230,7 @@ iOS keeps what an app saved in the keychain, also after `fresh: true`.
 ## Keep passwords out of reports
 
 - What a flow types shows as `•••` in reports, logs, job summaries and MCP results. Add `reveal: true` to a step to show it. Screenshots still show whatever your app displays.
-- For a password, use `type: { secret: login_password }`. It types the environment variable `OPEN_SIMULATOR_SECRET_LOGIN_PASSWORD`, so the value is never in the flow. Only variables with that prefix can be typed.
+- For a password, use `type: { secret: login_password }`. It types the environment variable `OPEN_SIMULATOR_SECRET_LOGIN_PASSWORD`, so the value is never in the flow. Only variables with that prefix can be typed. `open` takes a `secret` too, for a site behind a browser password.
 - After a secret is typed, screenshots and screen text are left out until the simulator stops, because the app might show it. If your app hides it, add `reveal: true` to that step to keep them.
 - In the cloud, add the variable to the `run` job of `.github/workflows/open-simulator.yml` from a repository secret. The file has a comment that shows how.
 - **Everything else in a public repository is public.** Anyone can read the steps in the run's log, the report with its screenshots, page errors, crashes and app logs, and the request that `--push` commits, which stays in the history of your branch. Literal text in a `type` step is part of the steps.

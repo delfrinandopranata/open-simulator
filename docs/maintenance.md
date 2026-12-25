@@ -8,11 +8,12 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 |---|---|---|---|
 | [CI](../.github/workflows/ci.yml) | Pull requests | All stable tests, on the pull request merged into `main` | Nothing |
 | [Release](../.github/workflows/release.yml) | Every push to `main` | Tests what landed, and publishes it when something users get has changed | Tags and releases, in two small jobs |
-| [Maintenance](../.github/workflows/maintain.yml) | Daily 02:17 UTC (09:17 Jakarta) | Tests everything, looks closer at one area, repairs what a rule can repair, finishes releases | One repair branch and pull request, issues |
+| [Maintenance](../.github/workflows/maintain.yml) | Daily 02:17 UTC (09:17 Jakarta), and 14:43 UTC if that did not happen | Tests everything, looks closer at one area, repairs what a rule can repair, finishes releases | One repair branch and pull request, issues |
+| [Catch up](../.github/workflows/catch-up.yml) | Every push to `main` | Starts Maintenance when no cycle finished for 36 hours | Starts that one workflow |
 | [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
 | [Verify](../.github/workflows/verify.yml) | Called by the first three | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
 
-GitHub often starts scheduled runs late. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
+GitHub often starts scheduled runs late, and skipped the first one completely (25 December 2026). So there are two starts a day; the second ends at once when a cycle of the same UTC day is done. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
 
 A quiet day is a success: the summary of the run shows what was tested, how much of the day's area the tests reach, and what comes next. It makes no commit, pull request or release.
 
@@ -88,7 +89,7 @@ Releases wait for each other. When several changes land quickly, one release can
 
 GitHub turns off schedules in public repositories after 60 days without activity, and it can skip runs. A schedule cannot report that it is not running, so something outside GitHub has to look. [automation/watchdog.mjs](../automation/watchdog.mjs) needs only Node.js 20 and one file. It starts one cycle if none finished for 36 hours, and turns the schedule back on only if GitHub turned it off for inactivity. A schedule that a person turned off stays off.
 
-**It is not connected to anything yet.** To run it daily on a computer that is usually on, add this line with `crontab -e`:
+The Catch up workflow runs it whenever a change lands on `main`. **While nothing lands, nothing outside GitHub runs it yet.** To cover that too, on a computer that is usually on add this line with `crontab -e`:
 
 ```
 0 14 * * * cd /path/to/open-simulator && GITHUB_TOKEN="$(gh auth token)" node automation/watchdog.mjs
