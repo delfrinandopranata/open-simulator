@@ -87,6 +87,9 @@ const pages = (port) => ({
     <a href="/save" download="list.csv">Export</a><input type="file" id="photo">`),
   '/exports': html(`<p>Title</p><a href="/file/list.csv">Export</a> <a href="/file/excel.csv">Excel</a> <a href="/file/list.csv" target="_blank">In a new tab</a> <a href="/file/none.csv">Nothing in it</a> <a href="/file/half.csv">Broken</a>
     <button onclick="window.open(''); list.click()">Leaves an empty tab</button> <button onclick="window.open('').document.write('Your file is coming'); list.click()">Says so in a tab</button><a id="list" href="/file/list.csv"></a>`),
+  '/cart': html(`<p id="out">Empty</p><script>
+    const ask = (method, address) => fetch(address, { method, credentials: 'include' }).then(async (r) => (out.textContent = method + ' ' + r.status + ' ' + (await r.text()).slice(0, 30)), () => (out.textContent = 'Failed'));
+  </script><button onclick="ask('GET', '/api/Ada')">Load</button><button onclick="ask('POST', '/api/Ada')">Order</button><button onclick="ask('GET', 'https://shop.example/api/Ada?key=t0ken')">Other site</button>`),
   '/switch': html(`<style>label{display:inline-block;width:44px;height:24px;background:#ccc}label input{opacity:0;width:0;height:0}</style>
     <label><input type="checkbox" id="dark" aria-label="Dark mode" onchange="out.textContent = 'Dark ' + this.checked"></label>
     <label><input type="checkbox" data-testid="news" onchange="out.textContent = 'News ' + this.checked"></label><p id="out">Neither</p>`),
@@ -252,7 +255,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ scrollTo: 'City 30' }), /name it with in/);
         assert.match((await run({ scrollTo: { text: 'City 30', in: { id: 'cities' } } })).text, /^found after \d+ swipes$/);
         await run({ scrollTo: { text: 'City 1', exact: true, direction: 'down', in: 'City 30' } });
-        await assert.rejects(run({ scrollTo: { text: 'Nowhere', in: { id: 'cities' } } }), /"Nowhere" not found after \d+ swipes, at the end\. Visible/);
+        await assert.rejects(run({ scrollTo: { text: 'Nowhere', in: { id: 'cities' } } }), /"Nowhere" not found after \d+ swipes, at the end\. To look the other way, add direction: down\. Visible/);
         assert.match((await run('tree')).text, /^progress "" \(40 of 100\) @[^]*^input "Volume" \(3 of 10\) @[^]*^slider "Zoom" \(5 of 9\) @[^]*^button "" @/m);
       });
       await t.test('a long empty part of a page is not its end', async () => {
@@ -389,6 +392,29 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Dark false');
         await run({ tap: { id: 'news' } });
         await see('News true');
+      });
+      await t.test('answers that come from the flow', async () => {
+        await run({ open: `${base}/cart` });
+        await run({ tap: 'Load' });
+        await see('GET 500');
+        driver.takeNotes();
+        await run({ mock: { address: '/api/Ada', body: { items: ['Milk'] } } });
+        await run({ mock: { address: '/api/Ada', method: 'post', status: 503, body: 'Try later' } });
+        await run({ tap: 'Load' });
+        await see('GET 200 {"items":["Milk"]}');
+        await run({ tap: 'Order' });
+        await see('POST 503 Try later');
+        await run({ tap: 'Other site' });
+        await see('GET 200 {"items":["Milk"]}');
+        assert.deepEqual(driver.takeNotes(), [
+          `GET ${base}/api/Ada got the answer of the mock step, 200`,
+          `POST ${base}/api/Ada got the answer of the mock step, 503`,
+          'GET https://shop.example/api/Ada got the answer of the mock step, 200',
+        ]);
+        await run({ mock: { address: '/api/Ada', off: true } });
+        await run({ tap: 'Load' });
+        await see('GET 500');
+        driver.takeNotes();
       });
       await t.test('checking what was copied', async () => {
         await run({ open: `${base}/copy` });

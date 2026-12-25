@@ -28,6 +28,7 @@ export const ACTIONS = {
   language: 'language',
   timezone: 'zone',
   network: 'state',
+  mock: 'address',
   push: 'body',
   scrollTo: 'text',
   dialog: 'answer',
@@ -74,6 +75,7 @@ const FIELDS = {
   language: ['language'],
   timezone: ['zone'],
   network: ['state'],
+  mock: ['address', 'method', 'status', 'body', 'off'],
   push: ['body', 'title', 'app', 'data'],
   scrollTo: [...SELECTOR, 'direction', 'in'],
   dialog: ['answer'],
@@ -93,7 +95,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], camera: [], download: [], assertAddress: [], assertCopied: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], camera: [], mock: [], download: [], assertAddress: [], assertCopied: [], open: ['user', 'secret'] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -188,7 +190,7 @@ export function normalizeStep(step, index = 0) {
   checkFields(where, params, FIELDS[action], action);
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
-  for (const name of ['exact', 'reveal', 'grant', 'fresh']) {
+  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'off']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   for (const name of ['timeout', 'ms']) {
@@ -295,6 +297,14 @@ export function normalizeStep(step, index = 0) {
   }
   // Every address holds a slash, so that alone would check nothing.
   if (action === 'assertAddress' && !/[\p{L}\p{N}]/u.test(params.address)) fail('assertAddress needs a part of the address, such as /thanks');
+  if (action === 'mock') {
+    if (!isText(params.address) || !/[\p{L}\p{N}]/u.test(params.address)) fail('mock needs a part of the address to answer for, such as /api/cart');
+    params.address = String(params.address);
+    if (params.method !== undefined && !/^[a-z]+$/i.test(params.method)) fail('method must be one such as GET or POST');
+    if (params.method) params.method = params.method.toUpperCase();
+    if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');
+    if (!params.off && params.status === undefined && params.body === undefined) fail('mock needs the answer: status, body or both, or off: true for the real server');
+  }
   if (action === 'assertCopied') {
     if (!isText(params.text) || !String(params.text).trim()) fail('assertCopied needs a text that was copied, or a part of it');
     params.text = String(params.text);

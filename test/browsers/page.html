@@ -7,6 +7,7 @@
 <button onclick="film().catch((err) => (seen.textContent = 'No camera: ' + err.message))">Film</button>
 <button onclick="save()">Export</button>
 <p id="zone">Drop files here</p>
+<button onclick="order()">Order</button>
 <button onclick="copy()">Copy code</button>
 <video muted playsinline width="200"></video>
 <script>
@@ -25,6 +26,16 @@
     field.select();
     document.execCommand('copy');
     field.remove();
+  }
+  // To another site and in JSON, so the browser asks that site first whether it may.
+  async function order() {
+    const button = document.querySelector('[onclick="order()"]');
+    try {
+      const answer = await fetch('https://shop.example/api/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      button.textContent = `Answer ${answer.status}: ${(await answer.json()).error}`;
+    } catch (err) {
+      button.textContent = `No answer: ${err.message}`;
+    }
   }
   const zone = document.querySelector('#zone');
   zone.ondragover = (event) => event.preventDefault();

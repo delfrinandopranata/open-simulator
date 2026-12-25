@@ -60,6 +60,26 @@ function opensPage(request) {
   }
 }
 
+/** An address as a person reads it. */
+function decoded(address) {
+  try {
+    return decodeURI(address);
+  } catch {
+    return address; // a stray % sign
+  }
+}
+
+/** What a server would say that this text is. */
+function typeOf(text) {
+  if (text.trimStart().startsWith('<')) return 'text/html; charset=utf-8';
+  try {
+    JSON.parse(text);
+    return 'application/json';
+  } catch {
+    return 'text/plain; charset=utf-8';
+  }
+}
+
 const NOBODY = { username: '', password: '' };
 
 export class BrowserDriver {
@@ -82,6 +102,10 @@ export class BrowserDriver {
   /** What the camera shows, and how to take back the script that says so in new pages. */
   #picture;
   #cameraScript;
+  /** Answers that the flow gives instead of the server, the newest first. */
+  #mocks = [];
+  /** The requests that got one. */
+  #mocked = new WeakSet();
   /** The connection to Chrome itself, for what Playwright has no function for. */
   #chrome;
   /** The page that shows what was copied. */
@@ -120,6 +144,7 @@ export class BrowserDriver {
     if (this.engine === 'firefox') await this.context.grantPermissions(['geolocation']);
     // Chrome asks whether it may open the other app, and takes no input while it does. Nobody can answer here.
     await this.context.addInitScript(keepOutOfApps, OTHER_APP);
+    if (this.#mocks.length) await this.#answerMocked();
     if (this.#picture) this.#cameraScript = await this.context.addInitScript(playCamera, this.#picture);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
@@ -167,8 +192,8 @@ export class BrowserDriver {
   }
 
   #answered(response) {
-    if (response.status() < 400) return;
     const request = response.request();
+    if (response.status() < 400 || this.#mocked.has(request)) return;
     const answer = `answered ${response.status()} ${response.statusText()}`.trim();
     if (opensPage(request)) this.#note(`the server ${answer}`);
     else this.#note(`${request.method()} ${readable(request.url())} ${answer}`, MAX_LOADING_NOTES);
@@ -407,6 +432,38 @@ export class BrowserDriver {
     await this.context.setOffline(this.#settings.offline);
   }
 
+  /** From here on, answer requests to an address that holds this one, or let them through to the server again. */
+  async mock({ address, method, status = 200, body, off }) {
+    const first = !this.#mocks.length;
+    this.#mocks = this.#mocks.filter((m) => m.address !== address || (method && m.method !== method));
+    if (off) return;
+    const text = typeof body === 'string' ? body : body === undefined ? '' : JSON.stringify(body);
+    this.#mocks.unshift({ address, method, status, body: text, contentType: typeOf(text) });
+    if (first) await this.#answerMocked();
+  }
+
+  async #answerMocked() {
+    await this.context.unrouteAll();
+    await this.context.route('**/*', async (route) => {
+      const request = route.request();
+      const address = decoded(request.url());
+      // Before some requests to another site, the browser asks whether that site allows them.
+      const asked = await request.headerValue('access-control-request-method');
+      const mock = this.#mocks.find((m) => address.includes(m.address) && (!m.method || m.method === (asked ?? request.method())));
+      if (!mock) return route.fallback();
+      this.#mocked.add(request);
+      if (!asked) this.#note(`${request.method()} ${readable(request.url())} got the answer of the mock step, ${mock.status}`);
+      // A page may read an answer from another site only if that site says so.
+      const origin = (await request.headerValue('origin')) ?? '*';
+      const headers = { 'access-control-allow-origin': origin, ...(origin !== '*' && { 'access-control-allow-credentials': 'true' }) };
+      if (asked) {
+        Object.assign(headers, { 'access-control-allow-methods': asked, 'access-control-allow-headers': (await request.headerValue('access-control-request-headers')) ?? '' });
+        return route.fulfill({ status: 204, headers });
+      }
+      await route.fulfill({ status: mock.status, body: mock.body, contentType: mock.contentType, headers });
+    });
+  }
+
   async setLanguage(code) {
     await this.#startOver('language', { locale: code });
   }
@@ -520,10 +577,7 @@ export class BrowserDriver {
   address() {
     const url = new URL(this.page.url());
     url.username = url.password = '';
-    let whole = url.href;
-    try {
-      whole = decodeURI(whole);
-    } catch {} // a stray % sign
+    const whole = decoded(url.href);
     const [route] = url.hash.startsWith('#/') ? url.hash.split('?') : [''];
     return { whole, short: readable(url.href) + route };
   }

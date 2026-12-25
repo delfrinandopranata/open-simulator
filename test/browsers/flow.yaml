@@ -11,6 +11,9 @@ steps:
   - waitFor: Camera 640 x 480, blue
   - upload: { text: Drop files here, file: test/fixtures/photo.png }
   - assertVisible: Dropped photo.png
+  - mock: { address: shop.example/api, method: POST, status: 503, body: { error: Try later } }
+  - tap: Order
+  - assertVisible: 'Answer 503: Try later'
   - tap: Copy code
   - assertCopied: SAVE20
   - download: { text: Export, contains: Ada }
