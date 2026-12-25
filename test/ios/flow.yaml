@@ -23,6 +23,16 @@ steps:
   - screenshot: large-text
   - textSize: normal
   - assertVisible: 'Text: normal'
+  - assertVisible: 'Screen: upright'
+  - rotate: landscape
+  - assertVisible: 'Screen: sideways'
+  - screenshot: sideways
+  - tap: Greet
+  - waitFor: Hello
+  - swipe: up
+  - rotate: portrait
+  - assertVisible: 'Screen: upright'
+  - launch: com.example.demo
   - tap: Greet
   - waitFor: Hello
   - logs

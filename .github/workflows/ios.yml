@@ -36,6 +36,9 @@ jobs:
           # The last step crashes the app, so the run has to fail there, and with that reason.
           node bin/open-simulator.js run test/ios/flow.yaml --out "$RUNNER_TEMP/demo" && exit 1
           jq -e '.failedStep == .planned and (.steps[-1].error | test("com.example.demo crashed:.*on purpose"; "p"))' "$RUNNER_TEMP/demo/report.json"
+          # The picture of a turned phone has to be turned too.
+          sideways=$(find "$RUNNER_TEMP/demo" -name '*sideways*.png')
+          test "$(sips -g pixelWidth "$sideways" | awk 'END { print $2 }')" -gt "$(sips -g pixelHeight "$sideways" | awk 'END { print $2 }')"
           jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
       - name: Show where the time went
         if: always()

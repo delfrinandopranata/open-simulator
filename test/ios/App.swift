@@ -73,6 +73,7 @@ struct Greeting: View {
     @Environment(\.colorScheme) private var scheme
     @StateObject private var inbox = Inbox()
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.verticalSizeClass) private var height
     @State private var shown = "Nothing yet"
     @State private var row = "Swipe me"
     @State private var card = "Drag me"
@@ -83,13 +84,14 @@ struct Greeting: View {
     var body: some View {
         // The largest text does not fit on one screen.
         ScrollView {
+            // Close together, because iOS keeps taps on the bar at the bottom of the screen to itself.
             VStack(spacing: 16) {
                 Text(size == .accessibility5 ? "Text: largest" : size == .large ? "Text: normal" : "Text: other")
                 Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
                 Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
                 Text(scheme == .dark ? "Theme: dark" : "Theme: light")
-                // On one line, because the buttons below must stay clear of the bar at the bottom of the screen.
                 Text("\(Locale.preferredLanguages.first ?? "none"), \(Locale.current.region?.identifier ?? "none"), \(TimeZone.current.identifier)")
+                Text(height == .compact ? "Screen: sideways" : "Screen: upright")
                 Button("Greet") {
                     shown = "Hello"
                     NSLog("the demo greeted")
