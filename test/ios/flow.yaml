@@ -11,9 +11,7 @@ steps:
   - timezone: Asia/Jakarta
   - launch: { app: com.example.demo, fresh: true }
   - waitFor: Start 1
-  - assertVisible: 'Language: id-ID'
-  - assertVisible: 'Region: ID'
-  - assertVisible: 'Zone: Asia/Jakarta'
+  - assertVisible: 'id-ID, ID, Asia/Jakarta'
   - assertVisible: 'Allowed: nothing'
   - assertVisible: 'Theme: light'
   - appearance: dark
