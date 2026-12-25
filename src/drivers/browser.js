@@ -48,6 +48,8 @@ function opensPage(request) {
   }
 }
 
+const NOBODY = { username: '', password: '' };
+
 export class BrowserDriver {
   target = 'browser';
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
@@ -69,14 +71,18 @@ export class BrowserDriver {
   }
 
   async start() {
+    const executablePath = this.#executable();
     this.browser = await playwright[this.engine].launch({
-      executablePath: this.#executable(),
+      executablePath,
       args: this.engine === 'chromium' && this.profile.isMobile ? ONE_PROCESS : undefined,
       proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     });
     const { defaultBrowserType, ...profile } = this.profile;
     // Firefox has no mobile mode and refuses the option.
     if (this.engine === 'firefox') delete profile.isMobile;
+    // A full Chrome asks a person for the password of a site, or of a picture in a page, and the page never loads.
+    // Playwright's own browser does not ask. An answer that the site refuses lets the page go on in both.
+    if (executablePath && this.engine === 'chromium') profile.httpCredentials = NOBODY;
     this.context = await this.browser.newContext(profile);
     // Playwright gives Firefox a permission for the address that loaded last, which can be a frame of the page. Given
     // before anything loads, it counts for every address. A page still learns no location before the flow sets one.
@@ -169,8 +175,11 @@ export class BrowserDriver {
     await this.open(url);
   }
 
-  async open(url, { timeout = 30_000 } = {}) {
+  async open(url, { timeout = 30_000, login } = {}) {
     const address = toAddress(url);
+    // For this site only: a page can load things from others, which must not get the password. Those that ask for one
+    // get the empty one.
+    if (login) await this.context.setHTTPCredentials([{ ...login, origin: new URL(address).origin }, NOBODY]);
     const { page } = this;
     this.#opening = true;
     // A tab that an earlier tap opened can arrive only now. It must not cover the page that the flow asks for.
