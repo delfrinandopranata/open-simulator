@@ -75,10 +75,10 @@ const FIELDS = {
   logs: ['app'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
-const ANDROID_ONLY = { rotate: [], open: ['app'] };
+const ANDROID_ONLY = { open: ['app'] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], open: ['user', 'secret'] };
-const APPS_ONLY = { logs: [], addMedia: [], textSize: [], launch: ['fresh'], install: ['grant'] };
+const APPS_ONLY = { logs: [], addMedia: [], textSize: [], rotate: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [{ network: [] }, 'browser and android'], [BROWSER_ONLY, 'browser']],
