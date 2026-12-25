@@ -6,6 +6,7 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
+import { AxeServer, withOutside } from './ios-outside.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -121,6 +122,7 @@ export function parseAxe(json) {
       y: f.y ?? 0,
       width: f.width ?? 0,
       height: f.height ?? 0,
+      ...(node.covered && { coveredBy: 'something that another app shows here' }),
     });
     (node.children ?? []).forEach(visit);
   };
@@ -168,6 +170,8 @@ export class IosDriver {
   #enrolledBefore;
 
   #stopped = false;
+  /** Answers what is at a point of the screen, once a screen needed it. */
+  #server;
 
   constructor({ device, servicesFolder, quietTimeout = QUIET_BOOT_TIMEOUT } = {}) {
     this.wanted = device;
@@ -258,6 +262,7 @@ export class IosDriver {
 
   async stop() {
     this.#stopped = true;
+    this.#server?.close();
     // The simulator keeps it, also when it is off.
     for (const [option, value] of Object.entries(this.#found)) await this.simctl(['ui', this.udid, option, value], { check: false });
     this.#found = {};
@@ -553,7 +558,7 @@ export class IosDriver {
       return;
     }
     // iOS asks in a window of its own, on top of the app. What comes before that window is lost.
-    for (const deadline = Date.now() + this.patienceToMove; !isSystem(await this.elements()); await sleep(500)) {
+    for (const deadline = Date.now() + this.patienceToMove; !isSystem(await this.#ownElements()); await sleep(500)) {
       if (Date.now() > deadline) throw new Error('no app is asking for Face ID or Touch ID. Set it up first with biometrics: enrolled, before the app checks for it');
     }
     await this.#notify(...['pearl', 'fingerTouch'].flatMap((sensor) => ['-p', `com.apple.BiometricKit_Sim.${sensor}.${state.toLowerCase()}`]));
@@ -611,7 +616,7 @@ export class IosDriver {
     await this.#hold(orientation);
     const deadline = Date.now() + this.patienceToMove;
     for (;;) {
-      if (isWide(await this.elements()) === (orientation === 'landscape')) return true;
+      if (isWide(await this.#ownElements()) === (orientation === 'landscape')) return true;
       if (Date.now() > deadline) return false;
       await sleep(500);
     }
@@ -689,7 +694,7 @@ export class IosDriver {
   }
 
   async screenshot() {
-    const wide = isWide(this.#seen ?? (await this.elements().catch(() => [])));
+    const wide = isWide(this.#seen ?? (await this.#ownElements().catch(() => [])));
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       const file = join(dir, 'screen.png');
@@ -706,7 +711,25 @@ export class IosDriver {
     return (this.#seen = parseAxe(await this.#describe()));
   }
 
-  async #describe() {
+  /** Only what the app in front draws itself, which is quicker to read. */
+  async #ownElements() {
+    return parseAxe(await this.#ownTree());
+  }
+
+  async #ownTree() {
     return JSON.parse((await this.axe(['describe-ui'])).stdout);
+  }
+
+  async #describe() {
+    const tree = await this.#ownTree();
+    try {
+      return await withOutside(tree, (point) => {
+        if (!this.#server || this.#server.closed) this.#server = new AxeServer(this.udid);
+        return this.#server.at(point);
+      });
+    } catch {
+      // The app closed that part meanwhile, or this axe is too old to be asked point by point.
+      return tree;
+    }
   }
 }

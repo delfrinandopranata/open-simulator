@@ -6,6 +6,7 @@ import Photos
 import PhotosUI
 import SwiftUI
 import UserNotifications
+import WebKit
 
 @main
 struct Demo: App {
@@ -69,7 +70,18 @@ func allowed() -> String {
     return all.filter { $0.1 }.map { $0.0 }.joined(separator: ", ")
 }
 
+/// Drawn by another process, as the share sheet and the photo picker are.
+struct Inside: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView()
+        view.loadHTMLString("<meta name=viewport content='width=device-width'><h1>Web title</h1><p>Web words</p><input placeholder='Web field'><button onclick=\"this.textContent='Web tapped'\">Web button</button>", baseURL: nil)
+        return view
+    }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+}
+
 struct Greeting: View {
+    @State private var web = false
     @StateObject private var place = Place()
     @Environment(\.colorScheme) private var scheme
     @StateObject private var inbox = Inbox()
@@ -94,9 +106,13 @@ struct Greeting: View {
                 Text(scheme == .dark ? "Theme: dark" : "Theme: light")
                 Text("\(Locale.preferredLanguages.first ?? "none"), \(Locale.current.region?.identifier ?? "none"), \(TimeZone.current.identifier)")
                 Text(height == .compact ? "Screen: sideways" : "Screen: upright")
-                Button("Greet") {
-                    shown = "Hello"
-                    NSLog("the demo greeted")
+                HStack(spacing: 40) {
+                    Button("Greet") {
+                        shown = "Hello"
+                        NSLog("the demo greeted")
+                    }
+                    Button("Web") { web = true }.sheet(isPresented: $web) { Inside() }
+                    ShareLink("Share", item: "Shared words")
                 }
                 Text(shown)
                 Text(row)

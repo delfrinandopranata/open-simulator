@@ -1,0 +1,149 @@
+import assert from 'node:assert/strict';
+import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { test } from 'node:test';
+import { findElement } from '../src/elements.js';
+import { IosDriver, parseAxe } from '../src/drivers/ios.js';
+import { withOutside } from '../src/drivers/ios-outside.js';
+
+const APP = 100;
+const OTHER = 200;
+const frame = (x, y, width, height) => ({ x, y, width, height });
+const node = (type, AXLabel, f, { pid = APP, children = [] } = {}) => ({ type, AXLabel, frame: f, pid, children });
+const screen = (...children) => [node('Application', 'Demo', frame(0, 0, 402, 874), { children })];
+const holds = (f, { x, y }) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height;
+
+/** Answers as the simulator does, and counts. `parts` are what another process shows, by their place on screen. */
+function simulator(parts, background) {
+  const ask = async (point) => {
+    ask.count++;
+    return parts.find((p) => holds(p.at, point))?.node ?? background;
+  };
+  ask.count = 0;
+  return ask;
+}
+const part = (n, at = n.frame) => ({ node: n, at });
+const read = async (tree, ask) => parseAxe(await withOutside(tree, ask));
+
+test('a web page inside an app is read, and what lies behind it counts as covered', async () => {
+  const tree = screen(
+    node('Button', 'Greet', frame(150, 300, 100, 20)),
+    node('Button', 'Above', frame(150, 20, 100, 20)),
+    node('Group', null, frame(0, 60, 402, 814)),
+    node('Button', 'Floating', frame(150, 700, 100, 40)),
+  );
+  const ask = simulator([
+    part(node('Heading', 'Web title', frame(8, 125, 124, 30), { pid: OTHER })),
+    part(node('Button', 'Yes', frame(8, 165, 40, 44), { pid: OTHER })),
+    part(node('Button', 'No', frame(56, 165, 40, 44), { pid: OTHER })),
+  ]);
+  const elements = await read(tree, ask);
+  assert.deepEqual(elements.slice(-3).map((e) => [e.text, e.x, e.y]), [['Web title', 8, 125], ['Yes', 8, 165], ['No', 56, 165]]);
+  assert.ok(ask.count < 200, `${ask.count} questions`);
+  const covered = (text) => Boolean(findElement(elements, { text }).coveredBy);
+  assert.deepEqual(['Greet', 'Above', 'Floating', 'Yes'].map(covered), [true, false, false, false]);
+});
+
+test('a part that counts from its own corner, like the share sheet, is put where it is on screen', async () => {
+  const sheet = node('Group', null, frame(0, 0, 384, 366), {
+    pid: OTHER,
+    // iOS nests groups of the same size.
+    children: [node('Group', null, frame(0, 0, 384, 366), { pid: OTHER, children: [node('Button', 'Copy', frame(20, 200, 340, 50), { pid: OTHER })] })],
+  });
+  const tree = screen(node('Group', null, frame(9, 499, 384, 366)));
+  const elements = await read(tree, simulator([part(sheet, frame(9, 499, 384, 366))]));
+  const { x, y } = findElement(elements, { text: 'Copy' });
+  assert.deepEqual([x, y], [29, 699]);
+  assert.equal(elements.filter((e) => e.text === 'Copy').length, 1);
+});
+
+test('a plain background costs two questions, and a screen without empty groups none', async () => {
+  const own = node('Group', null, frame(0, 0, 402, 874));
+  const ask = simulator([], own);
+  const tree = screen(own, node('Button', 'Greet', frame(150, 300, 100, 20)));
+  assert.equal(await withOutside(tree, ask), tree);
+  assert.equal(ask.count, 2);
+  const full = simulator([], own);
+  await withOutside(screen(node('Button', 'Greet', frame(150, 300, 100, 20))), full);
+  assert.equal(full.count, 0);
+});
+
+test('a page that answers with the nearest thing needs few questions', async () => {
+  const things = [
+    node('Heading', 'Web title', frame(8, 71, 124, 36), { pid: OTHER }),
+    node('StaticText', 'Web words', frame(8, 125, 70, 18), { pid: OTHER }),
+    node('TextField', 'Web field', frame(8, 165, 154, 21), { pid: OTHER }),
+    node('Button', 'Web button', frame(161, 165, 86, 21), { pid: OTHER }),
+  ];
+  const far = (f, { x, y }) => Math.hypot(Math.max(f.x - x, 0, x - f.x - f.width), Math.max(f.y - y, 0, y - f.y - f.height));
+  let count = 0;
+  const ask = async (point) => {
+    count++;
+    const [near] = things.slice().sort((a, b) => far(a.frame, point) - far(b.frame, point));
+    return far(near.frame, point) < 150 ? near : undefined;
+  };
+  const elements = await read(screen(node('Group', null, frame(0, 62, 402, 778))), ask);
+  assert.deepEqual(elements.slice(-4).map((e) => e.text), things.map((e) => e.AXLabel));
+  assert.ok(count < 120, `${count} questions`);
+});
+
+test('the clock is left out, and a question of iOS is read', async () => {
+  const front = [node('Application', ' ', frame(0, 0, 402, 874), { children: [node('Group', null, frame(0, 0, 402, 874)), node('Group', null, frame(30, 291, 64, 64))] })];
+  const clock = part(node('StaticText', '12:30 PM', frame(52, 22, 45, 20), { pid: 300 }), frame(0, 0, 402, 60));
+  const question = simulator([clock, part(node('Button', 'Cancel', frame(57, 410, 288, 48), { pid: OTHER }))]);
+  assert.deepEqual((await read(front, question)).map((e) => e.text).filter((text) => text.trim()), ['Cancel']);
+  const home = simulator([clock]);
+  assert.equal(await withOutside(front, home), front);
+  assert.equal(home.count, 2);
+});
+
+test('an empty page is given up after a number of questions', async () => {
+  const ask = simulator([]);
+  const tree = screen(node('Group', null, frame(0, 0, 402, 874)));
+  assert.equal(await withOutside(tree, ask), tree);
+  assert.ok(ask.count <= 100, `${ask.count} questions`);
+});
+
+/** An `axe` that answers `describe-ui` with `tree`, and `serve` as `serve` does. */
+async function withAxe(t, tree, serve) {
+  const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
+  await writeFile(
+    join(dir, 'axe'),
+    `#!${process.execPath}
+const fs = require('node:fs');
+const say = (data) => console.log(JSON.stringify(data));
+if (process.argv[2] === 'describe-ui') say(${JSON.stringify(tree)});
+else { fs.appendFileSync(${JSON.stringify(join(dir, 'starts'))}, 'x'); ${serve} }
+`,
+  );
+  await chmod(join(dir, 'axe'), 0o755);
+  const saved = process.env.PATH;
+  process.env.PATH = `${dir}:${saved}`;
+  const driver = new IosDriver();
+  driver.udid = 'FAKE';
+  t.after(async () => {
+    process.env.PATH = saved;
+    await driver.stop();
+  });
+  return { driver, starts: async () => (await readFile(join(dir, 'starts'), 'utf8')).length };
+}
+
+const web = screen(node('Group', null, frame(0, 60, 402, 200)));
+const page = node('Button', 'Pay', frame(0, 60, 402, 200), { pid: OTHER });
+
+test('the driver asks one axe for all points', async (t) => {
+  const { driver, starts } = await withAxe(
+    t,
+    web,
+    `say({ data: { result: { ready: true } } });
+     require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => say(/^describe-ui --point \\d+,\\d+$/.test(line) ? { data: { result: ${JSON.stringify(page)} } } : { didError: true, data: {} }));`,
+  );
+  for (let i = 0; i < 2; i++) assert.equal(findElement(await driver.elements(), { text: 'Pay' }).y, 60);
+  assert.equal(await starts(), 1);
+});
+
+test('an axe that cannot be asked point by point still gives the tree', async (t) => {
+  const { driver } = await withAxe(t, web, 'process.exit(64)');
+  assert.deepEqual((await driver.elements()).map((e) => e.text), ['Demo', '']);
+});

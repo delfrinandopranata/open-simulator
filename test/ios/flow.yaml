@@ -32,6 +32,19 @@ steps:
   - swipe: up
   - rotate: portrait
   - assertVisible: 'Screen: upright'
+  # The names of photos and buttons that come from iOS follow the language of the app.
+  - language: en-US
+  - launch: com.example.demo
+  - tap: Web
+  - tap: Web field
+  - type: { text: Ada, reveal: true }
+  - tap: Web button
+  - waitFor: Web tapped
+  - screenshot: web
+  - launch: com.example.demo
+  - tap: Share
+  - waitFor: Save to Files
+  - screenshot: share
   - launch: com.example.demo
   - tap: Greet
   - waitFor: Hello
@@ -45,10 +58,8 @@ steps:
   - waitFor: Dropped lower
   - addMedia: test/fixtures/photo.png
   - tap: Choose photo
-  - wait: 15000
-  - screenshot: picker
-  # Apple's picker runs outside the app, so its photos are not in the tree. The newest comes first.
-  - tap: { x: 70, y: 330 }
+  # The newest comes first.
+  - tap: Photo,
   - waitFor: 'Photo: 320 x 200'
   - tap: Your name
   - type: { text: 'Zoë 中文 🎉', reveal: true }
@@ -72,10 +83,9 @@ steps:
   - biometrics: enrolled
   - tap: Unlock
   - biometrics: noMatch
-  - wait: 5000
+  - waitFor: Face Not Recognized
   - screenshot: other-face
-  # Cancel. The question of iOS runs outside the app, so its buttons are not in the tree.
-  - tap: { x: 201, y: 515 }
+  - tap: Cancel
   - waitFor: Locked, reason -2
   - tap: Locked, reason -2
   - biometrics: match
