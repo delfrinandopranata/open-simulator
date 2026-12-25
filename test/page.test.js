@@ -155,6 +155,12 @@ const pages = (port) => ({
       show('Saved');
     }
   </script>`),
+  // A menu at the side, a strip of filters and a box with terms, each with something out of sight. The page itself is long.
+  '/beside': html(`<style>.menu { position: fixed; left: 0; top: 40px; height: 90px; width: 90px; overflow: auto; background: #fff }</style>
+    <button id="first">First thing</button><div class="menu">${Array.from({ length: 40 }, (_, i) => `<p>Menu ${i + 1}</p>`).join('')}</div>
+    <div style="position:absolute;top:0;left:100px;width:200px;overflow-x:auto;white-space:nowrap">${Array.from({ length: 30 }, (_, i) => `<button>Filter ${i + 1}</button>`).join('')}</div>
+    <div style="overflow:hidden;width:200px;height:30px;position:relative"><p style="position:absolute;left:900px">Hidden slide</p></div><p style="position:fixed;left:-500px">Closed menu</p>
+    <div style="height:2500px"></div><iframe style="width:250px;height:90px" srcdoc="<div style='height:60px;overflow:auto'><p style='height:900px'>Rules</p><button>I agree</button></div>"></iframe><div style="height:900px"></div><p>Last line</p>`),
   '/rare': html(`<div role="tabpanel"><div role="grid"><div id="view" style="height:100px;overflow:auto"><div id="all" style="height:7500px;position:relative"></div></div></div></div>
     <div role="dialog"><b>Total</b> <i>12 USD</i></div><div contenteditable="true" data-placeholder="Write here" style="height:40px"><p><br></p></div><script>
     const draw = () => {
@@ -322,11 +328,20 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
       });
       await t.test('a list beside the middle of the screen', async () => {
         await run({ open: `${base}/lists` });
-        await assert.rejects(run({ scrollTo: 'City 30' }), /name it with in/);
+        await assert.rejects(run({ scrollTo: 'City 99' }), /name it with in/);
         assert.match((await run({ scrollTo: { text: 'City 30', in: { id: 'cities' } } })).text, /^found after \d+ swipes$/);
         await run({ scrollTo: { text: 'City 1', exact: true, direction: 'down', in: 'City 30' } });
         await assert.rejects(run({ scrollTo: { text: 'Nowhere', in: { id: 'cities' } } }), /"Nowhere" not found after \d+ swipes, at the end\. To look the other way, add direction: down\. Visible/);
         assert.match((await run('tree')).text, /^progress "" \(40 of 100\) @[^]*^input "Volume" \(3 of 10\) @[^]*^slider "Zoom" \(5 of 9\) @[^]*^button "" @/m);
+      });
+      await t.test('what no swipe over the middle of the screen reaches', async () => {
+        await run({ open: `${base}/beside` });
+        for (const text of ['Last line', 'First thing', 'Menu 35', 'Filter 28', 'I agree', 'First thing']) {
+          await run({ scrollTo: text });
+          await see(text);
+        }
+        for (const text of ['Hidden slide', 'Closed menu']) await assert.rejects(run({ scrollTo: text }), /not found after \d+ swipes, at the end/);
+        await assert.rejects(run({ scrollTo: { text: 'Menu 1', exact: true, direction: 'up' } }), /look the other way, add direction: down/);
       });
       await t.test('a long empty part of a page is not its end', async () => {
         await run({ open: `${base}/gap` });

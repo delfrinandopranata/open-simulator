@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -658,6 +658,11 @@ export class BrowserDriver {
     if (!this.#zoomed) return whole;
     const look = () => ({ left: visualViewport.offsetLeft, top: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height, scale: visualViewport.scale });
     return page.evaluate(look).catch(() => whole); // another page can be on its way
+  }
+
+  /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */
+  async reveal({ text, id, exact }) {
+    return revealIn(this.page.mainFrame(), { text, id, exact }).catch(() => false); // the page can go away meanwhile
   }
 
   /** The list at a point, or null when only the page scrolls there. */
