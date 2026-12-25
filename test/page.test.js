@@ -40,6 +40,9 @@ const pages = (port) => ({
   '/when': html(`<style>input { display: block; width: 250px; height: 30px }</style><input type="date" id="day" aria-label="Day"><input type="time" id="hour"><input type="datetime-local" id="both"><input type="color" id="ink">
     <input type="date" id="fixed" value="2020-01-01" readonly><p id="out"></p><iframe style="width:280px;height:60px" srcdoc="<input type=date id=inner style='width:200px;height:30px'>"></iframe>
     <script>document.onchange = (e) => (out.textContent += e.target.id + ' ' + e.target.value + '; ')</script>`),
+  '/icons': html(`<style>button { width: 40px; height: 40px }</style><h1 id="head">Basket</h1><button title="Close" onclick="out.textContent = 'Closed'"></button>
+    <button aria-labelledby="head"></button><button><svg width="20" height="20"><title>Search</title><circle cx="9" cy="9" r="8"/></svg></button><input aria-labelledby="head"><p id="price"></p><p id="out"></p>
+    <script>price.textContent = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1250)</script>`),
   '/hold': html(`<button id="photo">Photo</button><p id="out">Nothing yet</p><script>
     let timer; let how;
     const start = (kind) => () => { how = kind; timer = setTimeout(() => (out.textContent = 'Held by ' + how), 700); };
@@ -154,6 +157,14 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ select: { id: 'country', option: 'Mars' } }), /no option "Mars". It has: Pick one \| Indonesia/);
         await assert.rejects(run({ select: { id: 'country', option: 'Atlantis' } }), /cannot be chosen/);
         await assert.rejects(run({ select: { id: 'name', option: 'x' } }), /not a list/);
+      });
+      await t.test('icons without text, and a price as pages format it', async () => {
+        await run({ open: `${base}/icons` });
+        const named = (await driver.elements()).filter((e) => /button|input/.test(e.role)).map((e) => e.text);
+        assert.deepEqual(named, ['Close', 'Basket', 'Search', 'Basket']);
+        await run({ tap: 'Close' });
+        await see('Closed');
+        await run({ assertVisible: { text: '1.250,00 €', exact: true, timeout: 500 } });
       });
       await t.test('dates, times and colors', async () => {
         await run({ open: `${base}/when` });

@@ -83,6 +83,12 @@ function readElements(view) {
       (el.matches(':disabled') || aria('disabled') === 'true') && 'disabled',
     ].filter(Boolean);
   };
+  /** The name of a control that shows only a picture. */
+  const hiddenName = (el) => {
+    const ids = el.getAttribute('aria-labelledby')?.split(/\s+/) ?? [];
+    const named = ids.map((id) => el.getRootNode().getElementById(id)?.textContent.trim()).filter(Boolean).join(' ');
+    return named || el.getAttribute('title') || el.querySelector('svg > title')?.textContent;
+  };
   const out = [];
   const visit = (root) => {
     for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
@@ -100,7 +106,7 @@ function readElements(view) {
     const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? el.innerText : '';
     // The value of a box, mostly "on", is for the server and not on screen.
     const value = el.type === 'password' || isBox(el) ? '' : el.value;
-    const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || el.alt || '';
+    const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || el.alt || (el.matches(interactive) && hiddenName(el)) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...el.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), el)) {

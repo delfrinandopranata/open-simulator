@@ -23,6 +23,17 @@ test('flow shorthand, objects and bare names normalize to the same shape', () =>
   ]);
 });
 
+test('text is found by how it looks, not by the marks in it', () => {
+  const on = (text) => [{ text, x: 0, y: 0, width: 9, height: 9 }];
+  for (const [shown, wanted] of [['Rp\u00a050.000', 'Rp 50.000'], ['9:41\u202fPM', '9:41 PM'], ['Call \u2068Ada\u2069?', 'Call Ada?'], ['Order\n  sent', 'Order sent'], ['Inter\u00adnational', 'International']]) {
+    assert.ok(findElement(on(shown), { text: wanted }), wanted);
+    assert.ok(findElement(on(shown), { text: wanted, exact: true }), `${wanted}, exact`);
+    assert.ok(findElement(on(wanted), { text: shown }), `${wanted}, copied from the screen`);
+  }
+  assert.ok(findElement(on('“Maps” wants your location'), { text: '"Maps" wants' }));
+  assert.equal(findElement(on('Rp 50.000'), { text: 'rp 50.000', exact: true }), undefined, 'exact still tells capitals apart');
+});
+
 test('bad flows name the step at fault', () => {
   assert.throws(() => parseFlow('[]'), /list of steps/);
   assert.throws(() => parseFlow('- back\n- fly: up'), /step 2: unknown action "fly"/);

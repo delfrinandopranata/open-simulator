@@ -5,8 +5,12 @@
  * ignores taps, and `states`, a list of words such as "checked".
  */
 const area = (e) => e.width * e.height;
+// Marks that nobody sees: where a word may break, and which way text runs. iPhones put them around names.
+const INVISIBLE = /[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
+/** Text as it looks. Prices and dates often hold a space that does not break, and a line break looks like a space too. */
+const seen = (text) => text.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
 // Android writes "Don’t allow" with a curly apostrophe, and nobody types it that way.
-const plain = (text) => text.trim().toLowerCase().replace(/[‘’]/g, "'");
+const plain = (text) => seen(text).toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
 const label = (e) => plain(e.text);
 
 /** All elements that fit, best first: whole text before part of it, uncovered before covered, small before large. */
@@ -15,7 +19,7 @@ export function matchElements(elements, { text, id, exact }) {
   const uncoveredFirst = (a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy);
   if (!text) return candidates.sort(uncoveredFirst);
   const order = (list) => list.sort((a, b) => uncoveredFirst(a, b) || area(a) - area(b));
-  if (exact) return order(candidates.filter((e) => e.text.trim() === text.trim()));
+  if (exact) return order(candidates.filter((e) => seen(e.text) === seen(text)));
   const want = plain(text);
   const whole = order(candidates.filter((e) => label(e) === want));
   return whole.length ? whole : order(candidates.filter((e) => label(e).includes(want)));
