@@ -13,6 +13,7 @@ const QUIET_BOOT_TIMEOUT = 7 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
 const COMMAND_TIMEOUT = 5 * 60_000;
 
+const UTF8 = { LC_ALL: 'en_US.UTF-8' };
 const LAUNCH_CHECK = 1_000;
 const LOG_LINES = 100;
 // What Swift and Objective-C print right before they end an app.
@@ -388,13 +389,31 @@ export class IosDriver {
     }
   }
 
+  /** axe presses the keys of an English keyboard. Other text is pasted, with Command+V. */
   async type(text) {
+    if (/^[\x20-\x7e]*$/.test(text)) {
+      const safe = new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`);
+      return this.#enter(text, (rest) => this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe }));
+    }
+    // simctl reads and writes other letters correctly only when it is told to use UTF-8.
+    const copy = (input) => this.simctl(['pbcopy', this.udid], { input, sensitive: true, env: UTF8 });
+    const before = (await this.simctl(['pbpaste', this.udid], { check: false, env: UTF8 })).stdout;
+    await copy(text);
+    try {
+      await this.#enter(text, () => this.axe(['key-combo', '--modifiers', '227', '--key', '25']));
+    } finally {
+      await copy(before);
+    }
+  }
+
+  /** Send text to the field that has the focus, and send again what did not arrive. */
+  async #enter(text, send) {
     const before = await this.#look();
     let rest = text;
     for (let attempt = 1; ; attempt++) {
       let failure;
       try {
-        await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`) });
+        await send(rest);
       } catch (err) {
         if (!BLOCKED.test(err.message) && !CUT_SHORT.test(err.message)) throw err;
         failure = err;

@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
-import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
@@ -300,4 +301,62 @@ test('large text on a borrowed device goes back to what it was', async () => {
   assert.equal((await settings('emulator-5580')).font_scale, '2.0');
   await driver.stop();
   assert.equal((await settings('emulator-5580')).font_scale, '1.15');
+});
+
+/** The clipboard service of an emulator, with a token, and the file that says where it is. */
+async function withClipboard(t, serial, content = '') {
+  const state = { content, seen: [] };
+  const server = createServer();
+  server.on('stream', (stream, headers) => {
+    if (headers.authorization !== 'Bearer right=') return stream.respond({ ':status': 200, 'grpc-status': '16', 'grpc-message': 'no token' }, { endStream: true });
+    const parts = [];
+    stream.on('data', (part) => parts.push(part));
+    stream.on('end', () => {
+      const message = Buffer.concat(parts);
+      assert.equal(message.readUInt32BE(1), message.length - 5);
+      const reply = [];
+      if (headers[':path'].endsWith('/setClipboard')) {
+        const long = message.length > 5 + 2 + 127;
+        if (message.length > 5) assert.equal(long ? (message[6] & 127) + (message[7] << 7) : message[6], message.length - (long ? 8 : 7));
+        state.content = message.subarray(long ? 8 : 7).toString();
+        state.seen.push(state.content);
+      } else if (state.content) reply.push(10, Buffer.byteLength(state.content), ...Buffer.from(state.content));
+      stream.respond({ ':status': 200, 'content-type': 'application/grpc' }, { waitForTrailers: true });
+      stream.on('wantTrailers', () => stream.sendTrailers({ 'grpc-status': '0' }));
+      stream.end(Buffer.from([0, 0, 0, 0, reply.length, ...reply]));
+    });
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const saved = process.env.XDG_RUNTIME_DIR;
+  process.env.XDG_RUNTIME_DIR = dir;
+  t.after(() => {
+    server.close();
+    if (saved === undefined) delete process.env.XDG_RUNTIME_DIR;
+    else process.env.XDG_RUNTIME_DIR = saved;
+  });
+  await mkdir(join(dir, 'avd/running'), { recursive: true });
+  const describe = (pid, port, token) => writeFile(join(dir, `avd/running/pid_${pid}.ini`), `port.serial=${port}\ngrpc.port=${server.address().port}\ngrpc.token=${token}\n`);
+  await describe(1, 5999, 'wrong');
+  await describe(2, serial.split('-')[1], 'right=');
+  return state;
+}
+
+test('text that an English keyboard lacks is pasted, and the clipboard gets its content back', async (t) => {
+  await setState({ devices: phones() });
+  running = await createDriver('android', { serial: 'emulator-5580' });
+  const clipboard = await withClipboard(t, 'emulator-5580', 'mine');
+  await running.type('Zoë 中文 🎉');
+  assert.deepEqual(clipboard.seen, ['Zoë 中文 🎉', 'mine']);
+  const long = `${'x'.repeat(300)}é`;
+  await running.type(long);
+  assert.deepEqual(clipboard.seen.slice(2), [long, 'mine']);
+  const pastes = (await calls()).filter((args) => args[3] === 'input keyevent 279');
+  assert.equal(pastes.length, 2);
+  assert.ok(!JSON.stringify(await calls()).includes('Zo'), 'the text is in no command');
+});
+
+test('a phone without a clipboard service says what it can type', async () => {
+  await setState({ devices: phones() });
+  running = await createDriver('android', { serial: 'PHONE1', allowPhysical: true });
+  await assert.rejects(running.type('secret é'), (err) => /plain English letters/.test(err.message) && !err.message.includes('secret'));
 });

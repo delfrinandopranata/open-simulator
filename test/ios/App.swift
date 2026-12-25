@@ -75,6 +75,7 @@ struct Greeting: View {
     @State private var shown = "Nothing yet"
     @State private var row = "Swipe me"
     @State private var card = "Drag me"
+    @State private var name = ""
 
     var body: some View {
         // The largest text does not fit on one screen.
@@ -100,6 +101,8 @@ struct Greeting: View {
                     .gesture(LongPressGesture(minimumDuration: 0.4).sequenced(before: DragGesture()).onEnded { end in
                         if case .second(true, let move?) = end, move.translation.height > 60 { card = "Dropped lower" }
                     })
+                TextField("Your name", text: $name)
+                Text("Name: \(name)")
                 Button("Get news") { inbox.ask() }
                 Text(inbox.text)
                 Button("Find me") { place.find() }

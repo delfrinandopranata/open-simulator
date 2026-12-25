@@ -276,8 +276,5 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     if (step.action === 'key' && keys && !Object.hasOwn(keys, step.key.toLowerCase())) {
       throw new UsageError(`step ${i + 1}: unknown key "${step.key}". Use ${Object.keys(keys).join(', ')}`);
     }
-    if (step.action === 'type' && target === 'android' && step.text && !/^[\x20-\x7e]*$/.test(step.text)) {
-      throw new UsageError(`step ${i + 1}: Android can type plain ASCII text only`);
-    }
   });
 }

@@ -4,6 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { IosDriver } from '../src/drivers/ios.js';
+import { UNNEEDED } from '../src/drivers/ios-start.js';
 
 /** A Mac with one iPhone, which hangs while its services are off if `hangs` is set. */
 async function fakeMac(t, { hangs }) {
@@ -46,4 +47,8 @@ test('an iPhone that starts without its services starts once', async (t) => {
   await driver.start();
   assert.deepEqual(await boots(), ['simctl bootstatus FAKE -b']);
   assert.equal(driver.timings.failedStartMs, undefined);
+});
+
+test('the services stay on that apps freeze without, or that iOS cannot start without', () => {
+  for (const name of ['assistantd', 'biomed', 'dmd', 'sleepd', 'diagnosticd']) assert.ok(!UNNEEDED.includes(`com.apple.${name}`), name);
 });
