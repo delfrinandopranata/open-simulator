@@ -17,6 +17,7 @@ export const ACTIONS = {
   swipe: 'direction',
   rotate: 'orientation',
   appearance: 'mode',
+  network: 'state',
   push: 'body',
   scrollTo: 'text',
   dialog: 'answer',
@@ -48,6 +49,7 @@ const FIELDS = {
   swipe: ['direction'],
   rotate: ['orientation'],
   appearance: ['mode'],
+  network: ['state'],
   push: ['body', 'title', 'app', 'data'],
   scrollTo: [...SELECTOR, 'direction'],
   dialog: ['answer'],
@@ -68,10 +70,11 @@ const IOS_ONLY = { push: [] };
 const APPS_ONLY = { logs: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios']],
-  ios: [[ANDROID_ONLY, 'android']],
+  ios: [[ANDROID_ONLY, 'android'], [{ network: [] }, 'browser and android']],
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
+const NETWORK = ['online', 'offline'];
 const MODES = ['light', 'dark'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
@@ -163,6 +166,8 @@ export function normalizeStep(step, index = 0) {
     if (!DIRECTIONS.includes(params.direction)) fail(`swipe needs ${DIRECTIONS.join(', ')}`);
   } else if (action === 'rotate') {
     if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
+  } else if (action === 'network') {
+    if (!NETWORK.includes(params.state)) fail(`network needs ${NETWORK.join(' or ')}`);
   } else if (action === 'appearance') {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'dialog') {

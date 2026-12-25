@@ -53,6 +53,9 @@ const pages = (port) => ({
   '/files': html(`<button onclick="photo.click()">Choose photo</button><input type="file" id="photo" style="display:none" onchange="out.textContent = 'Got ' + this.files[0].name">
     <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><p id="out"></p><button>Nothing</button>`),
   '/map': html(`<p id="out">Nowhere</p><button onclick="navigator.geolocation.watchPosition((p) => (out.textContent = 'At ' + p.coords.latitude + ' ' + p.coords.longitude), (e) => (out.textContent = 'Refused'))">Find me</button>`),
+  '/reach': html(`<p id="net"></p><p id="out"></p><button onclick="out.textContent = ''; fetch('/stuck').then(() => (out.textContent = 'Loaded'), () => (out.textContent = 'Not loaded'))">Load</button><script>
+    addEventListener('offline', () => (net.textContent = 'No connection')); addEventListener('online', () => (net.textContent = 'Connected'));
+  </script>`),
   '/gone': html('Not here'),
   '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
     const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
@@ -253,6 +256,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('It is dark');
         await run({ appearance: 'light' });
         await see('It is light');
+      });
+      await t.test('offline and back', async () => {
+        await run({ open: `${base}/reach` });
+        await run({ tap: 'Load' });
+        await see('Loaded');
+        await run({ network: 'offline' });
+        await see('No connection');
+        await run({ tap: 'Load' });
+        await see('Not loaded');
+        await run({ network: 'online' });
+        await see('Connected');
+        driver.takeNotes();
       });
       await t.test('a swipe that moves nothing says so', async () => {
         await run({ open: `${base}/stuck` });

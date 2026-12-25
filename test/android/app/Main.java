@@ -7,6 +7,8 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.location.LocationManager;
+import android.net.ConnectivityManager;
+import android.net.Network;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
@@ -16,11 +18,12 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.util.Locale;
 
-/** A small app with what the live test needs: a counter it remembers, links, a text field, a permission, its location, a turn and a crash. */
+/** A small app with what the live test needs: a counter it remembers, links, a text field, a permission, its location, its connection, a turn and a crash. */
 public class Main extends Activity {
     private LinearLayout list;
     private TextView link;
     private TextView camera;
+    private ConnectivityManager.NetworkCallback watch;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -38,6 +41,20 @@ public class Main extends Activity {
         text(wide ? "Screen: sideways" : "Screen: upright");
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
         text(dark ? "Theme: dark" : "Theme: light");
+        ConnectivityManager connection = getSystemService(ConnectivityManager.class);
+        TextView network = text("Network: " + (connection.getActiveNetwork() == null ? "offline" : "online"));
+        watch = new ConnectivityManager.NetworkCallback() {
+            @Override
+            public void onAvailable(Network found) {
+                runOnUiThread(() -> network.setText("Network: online"));
+            }
+
+            @Override
+            public void onLost(Network lost) {
+                runOnUiThread(() -> network.setText("Network: offline"));
+            }
+        };
+        connection.registerDefaultNetworkCallback(watch);
         link = text("");
         camera = text("Camera: " + (allowed() ? "allowed" : "not allowed"));
         EditText name = new EditText(this);
@@ -60,6 +77,12 @@ public class Main extends Activity {
         });
         show(getIntent());
         Log.i("Sample", "opened with " + visits + " visits");
+    }
+
+    @Override
+    protected void onDestroy() {
+        getSystemService(ConnectivityManager.class).unregisterNetworkCallback(watch);
+        super.onDestroy();
     }
 
     @Override
