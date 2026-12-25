@@ -174,6 +174,8 @@ test('scrolling stops at its time limit and when it is cancelled', async () => {
   let n = 0;
   const endless = () => Object.assign(fakeDriver(), { elements: async () => [box(`Row ${++n}`)], swipe: () => new Promise((done) => setTimeout(done, 5)) });
   const late = await runFlow(endless(), parseFlow([{ scrollTo: { text: 'Missing', timeout: 50 } }]), { outDir: await newDir() });
+  const patient = await runFlow({ ...endless(), scrollPatience: 50 }, parseFlow([{ scrollTo: 'Missing' }]), { outDir: await newDir() });
+  assert.match(patient.steps[0].error, /in 0.05s/, 'a slow device sets its own limit');
   assert.match(late.steps[0].error, /not found after \d+ swipes?, in 0\.05s/);
   const controller = new AbortController();
   setTimeout(() => controller.abort(), 50);

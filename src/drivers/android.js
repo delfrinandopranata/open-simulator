@@ -452,6 +452,12 @@ export class AndroidDriver {
     }
   }
 
+  async setLocation(latitude, longitude) {
+    // The emulator answers KO, and adb still exits 0.
+    const { code, stdout, stderr } = await this.adb(['emu', 'geo', 'fix', String(longitude), String(latitude)], { check: false });
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not set the location, which works on emulators only: ${(stderr || stdout).trim()}`);
+  }
+
   async appearance(mode) {
     if (this.#borrowed && !Object.hasOwn(this.#borrowed, NIGHT)) this.#borrowed[NIGHT] = await this.#night();
     await this.#night(mode === 'dark' ? 'yes' : 'no');

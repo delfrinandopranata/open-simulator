@@ -177,11 +177,14 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.push(step);
       return {};
     case 'scrollTo': {
-      const swipes = await scrollToElement(driver, step, { timeout: step.timeout ?? Math.max(SCROLL_TIMEOUT, driver.patience ?? 0), signal });
+      const swipes = await scrollToElement(driver, step, { timeout: step.timeout ?? driver.scrollPatience ?? SCROLL_TIMEOUT, signal });
       return { text: swipes ? `found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}` : 'already on screen' };
     }
     case 'dialog':
       driver.dialogAnswer = step.answer;
+      return {};
+    case 'location':
+      await driver.setLocation(step.latitude, step.longitude);
       return {};
     case 'back':
       return (await driver.back()) === false ? { text: 'there was no page to go back to' } : {};

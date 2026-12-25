@@ -48,6 +48,7 @@ if (args[0] === '-s') {
   else if (command.startsWith('pidof')) console.log(state.pid ?? '');
   else if (command.startsWith('pm clear')) console.log(state.clear ?? 'Success');
   else if (command.startsWith('pm list')) console.log((state.apps ?? []).map((a) => 'package:' + a).join('\\n'));
+  else if (args[2] === 'emu') console.log(state.emu ?? 'OK');
   else if (args[2] === 'install') state.apps = [...(state.apps ?? []), 'com.example'];
   else if (command.startsWith('am start')) {
     if (state.unresolved) console.log('Error: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW }'), (process.exitCode = 1);
@@ -233,6 +234,16 @@ test('an app can keep its permission prompts, start clean and open its own links
   await change({ unresolved: true, clear: 'Failed' });
   await assert.rejects(driver.open('nope://a'), /no app here opens this link/);
   await assert.rejects(driver.launch('com.example', { fresh: true }), /could not clear the data of com\.example: Failed/);
+});
+
+test('the location goes to the emulator, longitude first, and a refusal is told', async () => {
+  const device = { serial: 'emulator-5580', state: 'device', emulator: true, settings: {} };
+  await setState({ devices: [device] });
+  const driver = (running = await createDriver('android', { serial: 'emulator-5580' }));
+  await driver.setLocation(-6.2, 106.8);
+  assert.match(await readFile(join(dir, 'calls'), 'utf8'), /"emu","geo","fix","106.8","-6.2"/);
+  await setState({ devices: [device], emu: 'KO: bad argument' });
+  await assert.rejects(driver.setLocation(1, 2), /works on emulators only: KO: bad argument/);
 });
 
 test('turning a borrowed device puts its rotation back', async () => {

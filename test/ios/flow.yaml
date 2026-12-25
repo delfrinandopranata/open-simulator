@@ -24,4 +24,10 @@ steps:
   - push: { title: Order, body: On its way, data: { order: 7 } }
   - waitFor: 'News: Order, On its way, order 7'
   - screenshot: push
+  - location: { latitude: -6.2, longitude: 106.82 }
+  - tap: Find me
+  - tap: Allow While Using App
+  - waitFor: Place -6.20, 106.82
+  - location: { latitude: 52.37, longitude: 4.9 }
+  - waitFor: Place 52.37, 4.90
   - tap: Crash

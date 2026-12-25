@@ -35,6 +35,26 @@ final class Inbox: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
     }
 }
 
+/// Follows the location, and asks for the permission first.
+final class Place: NSObject, ObservableObject, CLLocationManagerDelegate {
+    @Published var text = "Place unknown"
+    private let manager = CLLocationManager()
+
+    func find() {
+        manager.delegate = self
+        manager.requestWhenInUseAuthorization()
+        manager.startUpdatingLocation()
+    }
+
+    func locationManager(_ manager: CLLocationManager, didUpdateLocations all: [CLLocation]) {
+        guard let at = all.last?.coordinate else { return }
+        text = String(format: "Place %.2f, %.2f", at.latitude, at.longitude)
+    }
+
+    // The system also calls this when it knows no location yet. More can follow.
+    func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
+}
+
 /// What the app may use without asking.
 func allowed() -> String {
     let location = CLLocationManager().authorizationStatus
@@ -48,6 +68,7 @@ func allowed() -> String {
 }
 
 struct Greeting: View {
+    @StateObject private var place = Place()
     @Environment(\.colorScheme) private var scheme
     @StateObject private var inbox = Inbox()
     @State private var shown = "Nothing yet"
@@ -64,6 +85,8 @@ struct Greeting: View {
             Text(shown)
             Button("Get news") { inbox.ask() }
             Text(inbox.text)
+            Button("Find me") { place.find() }
+            Text(place.text)
             Button("Crash") { fatalError("the demo crashed on purpose") }
         }
         .padding()
