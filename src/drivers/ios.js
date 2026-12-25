@@ -6,7 +6,7 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
-import { AxeServer, withOutside } from './ios-outside.js';
+import { AxeServer, holds, withOutside } from './ios-outside.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -153,6 +153,8 @@ export class IosDriver {
   crashPatience = 30_000;
   /** What was on screen at the last look, if nothing was done since. */
   #seen;
+  /** Where the last tap went, until the next input other than typing. */
+  #tapped;
   /** How long the screen may take to move after a touch, before the touch counts as lost. */
   patienceToMove = 30_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
@@ -190,6 +192,7 @@ export class IosDriver {
 
   simctl(args, options) {
     this.#seen = undefined;
+    if (args[0] === 'launch' || args[0] === 'openurl') this.#tapped = undefined;
     return exec('xcrun', ['simctl', ...args], { timeout: COMMAND_TIMEOUT, ...options });
   }
 
@@ -206,6 +209,7 @@ export class IosDriver {
 
   async #axeOnce(args, options) {
     if (args[0] !== 'describe-ui') this.#seen = undefined;
+    if (!['describe-ui', 'type', 'key-combo'].includes(args[0])) this.#tapped = undefined;
     try {
       return await exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
     } catch (err) {
@@ -431,6 +435,7 @@ export class IosDriver {
 
   async tap(x, y) {
     await this.#touch(['tap', '-x', String(x), '-y', String(y)]);
+    this.#tapped = { x, y };
   }
 
   async doubleTap(x, y) {
@@ -482,13 +487,16 @@ export class IosDriver {
         failure = err;
       }
       // A busy Mac can let through a part of the text only, also when axe reports success. The field tells how much.
-      const { typed, screen } = await this.#typed(before, text, failure);
+      const { typed, screen, fields } = await this.#typed(before, text, failure);
       if (typed === text.length) return;
       if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
       // Text that changed something else than a field went there, and must not go there twice.
       if (!failure && (typed === undefined || (!typed && screen !== before.screen))) return;
       if (attempt === 5) throw failure ?? new Error(typed ? `only ${typed} of ${text.length} characters arrived in the text field` : 'the text arrived in no field. Tap the field first, and wait for what the tap opens');
       rest = text.slice(typed);
+      // A busy Mac can lose the tap that chose the field, also when axe reports success. The same tap again does no harm there.
+      const tapped = this.#tapped;
+      if (!typed && tapped && fields.some((f) => f.frame && holds(f.frame, tapped))) await this.tap(tapped.x, tapped.y);
     }
   }
 
@@ -497,11 +505,11 @@ export class IosDriver {
     let typed = null;
     let changed = Date.now();
     for (;;) {
-      const { values, screen } = await this.#look();
+      const { values, screen, fields } = await this.#look();
       const now = typedLength(before.values, values, text);
-      if (now === text.length || (now === undefined && !failure)) return { typed: now, screen };
+      if (now === text.length || (now === undefined && !failure)) return { typed: now, screen, fields };
       if (now !== typed) changed = Date.now();
-      else if (Date.now() - changed > this.typingQuiet) return { typed: now, screen };
+      else if (Date.now() - changed > this.typingQuiet) return { typed: now, screen, fields };
       typed = now;
       await sleep(500);
     }
@@ -517,6 +525,7 @@ export class IosDriver {
     };
     [tree].flat().forEach(visit);
     return {
+      fields,
       screen: JSON.stringify(parseAxe(tree)),
       values: fields.map((f) => String(f.AXValue ?? '')),
       filled: fields.some((f) => f.AXValue && f.AXValue !== f.AXLabel),
