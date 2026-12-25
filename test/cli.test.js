@@ -162,6 +162,13 @@ test('a simulator that does not start fails its flow, not the others, and leaves
   assert.ok(!existsSync(join(folder, 'index.html')), 'the report of an earlier run is gone');
 });
 
+test('a machine that cannot run Android points to the cloud, not to a missing tool', () => {
+  const env = { ...process.env, PATH: newDir(), ANDROID_HOME: '', ANDROID_SDK_ROOT: '' };
+  const result = cli(['run', '- home', '--target', 'android', '--out', newDir()], { env });
+  assert.equal(result.status, 3);
+  assert.match(result.stderr, process.platform === 'linux' && !existsSync('/dev/kvm') ? /no \/dev\/kvm.* open-simulator cloud/ : /Android SDK is missing.* open-simulator cloud/);
+});
+
 test('a folder stands for the flows in it', () => {
   const dir = newDir();
   const flows = join(dir, 'flows');

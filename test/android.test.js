@@ -73,7 +73,7 @@ afterEach(async () => {
 const original = { window_animation_scale: '1.5', animator_duration_scale: '0.5' };
 const setState = (state) => writeFile(join(dir, 'state.json'), JSON.stringify(state));
 const settings = async (serial) => JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')).devices.find((d) => d.serial === serial).settings;
-const calls = async () => (await readFile(join(dir, 'calls'), 'utf8')).trim().split('\n').map(JSON.parse);
+const calls = async () => (await readFile(join(dir, 'calls'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map((line) => JSON.parse(line));
 const phones = () => [
   { serial: 'PHONE1', state: 'device', settings: { ...original } },
   { serial: 'emulator-5580', state: 'device', emulator: true, settings: { ...original } },
