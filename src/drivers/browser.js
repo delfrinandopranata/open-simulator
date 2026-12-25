@@ -2,7 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import playwright from 'playwright-core';
-import { pinchPoints, swipePoints } from '../elements.js';
+import { center, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
@@ -565,9 +565,9 @@ export class BrowserDriver {
   /** Two fingers on a phone. On a desktop the wheel with Ctrl held, which is also what a browser makes of two fingers on a touchpad. */
   async zoom(direction, on) {
     if (!this.#hasFingers) {
-      const [from, to] = pinchPoints(this.screenSize(), direction, on);
+      const { x, y } = center(on ?? { x: 0, y: 0, ...this.screenSize() });
       return this.#input(async (page) => {
-        await page.mouse.move((from[0].x + from[1].x) / 2, (from[0].y + from[1].y) / 2);
+        await page.mouse.move(x, y);
         await page.keyboard.down('Control');
         await page.mouse.wheel(0, direction === 'in' ? -WHEEL_NOTCH : WHEEL_NOTCH);
         await page.keyboard.up('Control');
