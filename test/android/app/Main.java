@@ -7,10 +7,12 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.BitmapFactory;
+import android.hardware.biometrics.BiometricPrompt;
 import android.location.LocationManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Bundle;
+import android.os.CancellationSignal;
 import android.provider.MediaStore;
 import android.util.Log;
 import android.view.GestureDetector;
@@ -32,6 +34,7 @@ public class Main extends Activity {
     private TextView camera;
     private ConnectivityManager.NetworkCallback watch;
     private TextView photoText;
+    private Button door;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -105,6 +108,7 @@ public class Main extends Activity {
         TextView place = text("Place: unknown");
         button("Find me", () -> getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0,
             (at) -> place.setText(String.format(Locale.ROOT, "Place: %.2f, %.2f", at.getLatitude(), at.getLongitude()))));
+        door = button("Unlock", this::unlock);
         button("Crash", () -> {
             throw new IllegalStateException("the cart is empty");
         });
@@ -141,6 +145,22 @@ public class Main extends Activity {
         camera.setText("Camera: " + (allowed() ? "allowed" : "refused"));
     }
 
+    private void unlock() {
+        BiometricPrompt.Builder prompt = new BiometricPrompt.Builder(this).setTitle("Sign in")
+            .setNegativeButton("Use password", getMainExecutor(), (dialog, which) -> door.setText("Password"));
+        prompt.build().authenticate(new CancellationSignal(), getMainExecutor(), new BiometricPrompt.AuthenticationCallback() {
+            @Override
+            public void onAuthenticationSucceeded(BiometricPrompt.AuthenticationResult result) {
+                door.setText("Unlocked");
+            }
+
+            @Override
+            public void onAuthenticationError(int code, CharSequence why) {
+                door.setText("Locked: " + why);
+            }
+        });
+    }
+
     private boolean allowed() {
         return checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED;
     }
@@ -156,11 +176,12 @@ public class Main extends Activity {
         return view;
     }
 
-    private void button(String label, Runnable work) {
+    private Button button(String label, Runnable work) {
         Button view = new Button(this);
         view.setAllCaps(false);
         view.setText(label);
         view.setOnClickListener((v) -> work.run());
         list.addView(view);
+        return view;
     }
 }

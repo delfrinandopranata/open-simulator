@@ -24,6 +24,7 @@ export const ACTIONS = {
   rotate: 'orientation',
   appearance: 'mode',
   textSize: 'size',
+  biometrics: 'state',
   language: 'language',
   timezone: 'zone',
   network: 'state',
@@ -68,6 +69,7 @@ const FIELDS = {
   rotate: ['orientation'],
   appearance: ['mode'],
   textSize: ['size'],
+  biometrics: ['state'],
   language: ['language'],
   timezone: ['zone'],
   network: ['state'],
@@ -90,7 +92,7 @@ const FIELDS = {
 const ANDROID_ONLY = { open: ['app'] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], camera: [], download: [], assertAddress: [], open: ['user', 'secret'] };
-const APPS_ONLY = { logs: [], addMedia: [], textSize: [], launch: ['fresh'], install: ['grant'] };
+const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [{ network: [] }, 'browser and android'], [BROWSER_ONLY, 'browser']],
@@ -99,6 +101,7 @@ const MISSING = {
 const ORIENTATIONS = ['portrait', 'landscape'];
 const NETWORK = ['online', 'offline'];
 const MODES = ['light', 'dark'];
+const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
@@ -244,6 +247,8 @@ export function normalizeStep(step, index = 0) {
     if (!NETWORK.includes(params.state)) fail(`network needs ${NETWORK.join(' or ')}`);
   } else if (action === 'appearance') {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
+  } else if (action === 'biometrics') {
+    if (!BIOMETRICS.includes(params.state)) fail(`biometrics needs ${BIOMETRICS.join(', ')}`);
   } else if (action === 'textSize') {
     if (!TEXT_SIZES.includes(params.size)) fail(`textSize needs ${TEXT_SIZES.join(', ')}`);
   } else if (action === 'language') {

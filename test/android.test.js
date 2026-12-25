@@ -56,6 +56,19 @@ if (args[0] === '-s') {
   else if (command.startsWith('pidof')) console.log(state.pid ?? '');
   else if (command.startsWith('pm clear')) console.log(state.clear ?? 'Success');
   else if (command.startsWith('pm list')) console.log((state.apps ?? []).map((a) => 'package:' + a).join('\\n'));
+  else if (args[3] === 'finger' && state.finger) {
+    if (args[4] === 'touch') state.finger.touched.push(args[5]);
+    if (args[4] === 'touch' && state.finger.page === 'Touch the sensor') state.finger.page = 'DONE';
+    if (args[4] === 'touch' && args[5] === '1') state.finger.asking = false;
+    console.log('OK');
+  } else if (state.finger && command.startsWith('locksettings')) {
+    state.finger.pin = command;
+    console.log("Pin set to '1234'");
+  } else if (state.finger && command.includes('FINGERPRINT_ENROLL')) state.finger.page = 'PIN';
+  else if (state.finger && command.startsWith('input text 1234')) state.finger.page = 'I AGREE';
+  else if (state.finger && command.startsWith('input tap')) (state.finger.count = state.finger.page === 'DONE' ? 1 : 0), (state.finger.page = 'Touch the sensor');
+  else if (state.finger && command.startsWith('uiautomator')) console.log('<hierarchy><node text="' + state.finger.page + '" resource-id="' + (state.finger.page === 'PIN' ? 'com.android.settings:id/password_entry' : '') + '" class="android.widget.Button" bounds="[0,0][100,50]" /></hierarchy>');
+  else if (state.finger && command === 'dumpsys fingerprint') console.log('{"prints":[{"id":0,"count":' + state.finger.count + '}]}\\nCurrent operation: ' + (state.finger.asking ? '{[17] FingerprintAuthenticationClient}' : 'null'));
   else if (args[2] === 'emu') console.log(state.emu ?? 'OK');
   else if (args[2] === 'install') state.apps = [...(state.apps ?? []), 'com.example'];
   else if (command.startsWith('am start')) {
@@ -397,4 +410,29 @@ test('a photo goes into a folder of its own, is made the newest, and is waited f
   const sent = (await calls()).map((args) => args.slice(2).join(' '));
   assert.ok(sent.indexOf(`push my photos/a 'b'.png ${path}`) >= 0);
   assert.ok(sent.indexOf(`shell touch ${path}`) > sent.indexOf(`push my photos/a 'b'.png ${path}`));
+});
+
+test('a fingerprint is set up in the settings of Android, and touches the sensor when an app asks', async () => {
+  const finger = { count: 0, touched: [], asking: true };
+  await setState({ devices: [{ serial: 'emulator-5580', state: 'device', emulator: true, settings: {} }], finger });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  const now = async () => JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')).finger;
+  await driver.biometrics('enrolled');
+  assert.equal((await now()).count, 1);
+  assert.match((await now()).pin, /set-pin 1234/);
+  await setState({ ...JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')), finger: { count: 1, touched: [], asking: true } });
+  await driver.biometrics('enrolled');
+  await driver.biometrics('noMatch');
+  await driver.biometrics('match');
+  assert.deepEqual((await now()).touched, ['2', '1'], 'nothing is set up twice');
+  await driver.stop();
+  assert.match((await now()).pin, /clear --old 1234/, 'a borrowed emulator loses the PIN again');
+});
+
+test('a real phone keeps its own PIN', async () => {
+  await setState({ devices: [{ serial: 'emulator-5580', state: 'device', emulator: true, settings: {} }], emu: 'KO: not an emulator' });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  await assert.rejects(driver.biometrics('enrolled'), /works on emulators only/);
+  await driver.stop();
+  assert.doesNotMatch(await readFile(join(dir, 'calls'), 'utf8'), /set-pin/);
 });

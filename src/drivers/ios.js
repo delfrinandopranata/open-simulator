@@ -17,6 +17,7 @@ const COMMAND_TIMEOUT = 5 * 60_000;
 const UTF8 = { LC_ALL: 'en_US.UTF-8' };
 const LAUNCH_CHECK = 1_000;
 const LOG_LINES = 100;
+const ENROLLED = 'com.apple.BiometricKit.enrollmentChanged';
 const TURNER = fileURLToPath(new URL('./ios-rotate.m', import.meta.url));
 /** How iOS numbers the ways to hold a phone. For landscape its left side is down, as when Simulator.app turns it left. */
 const HELD = { portrait: 1, landscape: 3 };
@@ -60,6 +61,9 @@ const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add',
 
 /** Undefined when the screen could not be read. */
 const isWide = ([root]) => (root?.width ? root.width > root.height : undefined);
+
+/** Whether iOS itself is in front, with its home screen or a question, and not an app. */
+const isSystem = ([root]) => root?.text?.trim() === '';
 
 const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
 
@@ -160,6 +164,8 @@ export class IosDriver {
   /** The folder with the program that turns the simulator, once a flow needed it. */
   #turner;
   #sideways = false;
+  /** Whether Face ID was set up before the flow did it. */
+  #enrolledBefore;
 
   #stopped = false;
 
@@ -256,6 +262,7 @@ export class IosDriver {
     for (const [option, value] of Object.entries(this.#found)) await this.simctl(['ui', this.udid, option, value], { check: false });
     this.#found = {};
     if (this.#sideways && !this.startedHere) await this.#hold('portrait').catch(() => {});
+    if (this.#enrolledBefore === false) await this.#notify('-s', ENROLLED, '0', '-p', ENROLLED).catch(() => {});
     if (this.#turner) await rm(this.#turner, { recursive: true, force: true });
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
     for (const file of this.#printed.splice(0)) await rm(file, { force: true });
@@ -536,6 +543,24 @@ export class IosDriver {
 
   async appearance(mode) {
     await this.#change('appearance', mode);
+  }
+
+  /** `enrolled` sets up a face, or a finger on older phones. `match` and `noMatch` show that one or another. */
+  async biometrics(state) {
+    if (state === 'enrolled') {
+      this.#enrolledBefore ??= (await this.#notify('-g', ENROLLED)).trim().endsWith('1');
+      await this.#notify('-s', ENROLLED, '1', '-p', ENROLLED);
+      return;
+    }
+    // iOS asks in a window of its own, on top of the app. What comes before that window is lost.
+    for (const deadline = Date.now() + this.patienceToMove; !isSystem(await this.elements()); await sleep(500)) {
+      if (Date.now() > deadline) throw new Error('no app is asking for Face ID or Touch ID. Set it up first with biometrics: enrolled, before the app checks for it');
+    }
+    await this.#notify(...['pearl', 'fingerTouch'].flatMap((sensor) => ['-p', `com.apple.BiometricKit_Sim.${sensor}.${state.toLowerCase()}`]));
+  }
+
+  async #notify(...args) {
+    return (await this.simctl(['spawn', this.udid, 'notifyutil', ...args])).stdout;
   }
 
   async textSize(size) {

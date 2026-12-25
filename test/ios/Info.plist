@@ -12,6 +12,7 @@
   <key>UIDeviceFamily</key><array><integer>1</integer></array>
   <key>NSContactsUsageDescription</key><string>Shows whether it was allowed.</string>
   <key>NSPhotoLibraryUsageDescription</key><string>Shows whether it was allowed.</string>
+  <key>NSFaceIDUsageDescription</key><string>Signs in.</string>
   <key>NSMicrophoneUsageDescription</key><string>Shows whether it was allowed.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>Shows whether it was allowed.</string>
   <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
