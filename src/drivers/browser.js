@@ -7,9 +7,8 @@ import { sleep } from '../exec.js';
 import { ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
+import { findBrowser } from './installed.js';
 import { clearSpecial, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, readFrame, scrollAt, selectAt, textField } from './page.js';
-
-const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -152,11 +151,10 @@ export class BrowserDriver {
   }
 
   #executable() {
-    if (process.env.OPEN_SIMULATOR_BROWSER_PATH) return process.env.OPEN_SIMULATOR_BROWSER_PATH;
-    if (existsSync(playwright[this.engine].executablePath())) return undefined;
-    const system = this.engine === 'chromium' && SYSTEM_CHROMES.find(existsSync);
-    if (system) return system;
-    throw new UnavailableError(`${this.engine} is not installed. Run: ${COMMAND} setup ${this.engine}`);
+    const found = findBrowser(this.engine);
+    if (!found) throw new UnavailableError(`${this.engine} is not installed. Run: ${COMMAND} setup ${this.engine}`);
+    // Playwright knows better which of its own programs to start.
+    return found === playwright[this.engine].executablePath() ? undefined : found;
   }
 
   async stop() {
@@ -218,6 +216,11 @@ export class BrowserDriver {
 
   async tap(x, y) {
     await this.#input((page) => (this.profile.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)));
+  }
+
+  /** Point at something without clicking, which opens the menus of many desktop pages. */
+  async hover(x, y) {
+    if (!(await this.approach(x, y))) throw new Error('a phone has no mouse to point with. Tap instead, or use a desktop such as "Desktop Chrome"');
   }
 
   async longPress(x, y) {

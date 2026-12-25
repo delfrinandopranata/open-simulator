@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { sleep } from '../src/exec.js';
+import { findBrowser } from '../src/drivers/installed.js';
 import { toMarkdown } from '../src/report.js';
 import { setupBrowser } from '../src/setup.js';
 import { FREE_RUNNERS } from '../src/targets.js';
@@ -321,6 +322,33 @@ test('setup installs the browser that the flow needs, and so does the action', (
   const install = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Install the browser');
   assert.match(install.run, / setup .*-- "\$FLOW"$/);
   assert.equal(install.env.FLOW, '${{ inputs.flow }}');
+});
+
+test('a Chromium that is already here is used when none can be installed', { skip: process.platform !== 'linux' }, () => {
+  const dir = newDir();
+  const real = process.env.OPEN_SIMULATOR_BROWSER_PATH || findBrowser('chromium');
+  const blocked = { ...process.env, PATH: dir, PLAYWRIGHT_DOWNLOAD_HOST: 'http://127.0.0.1:1', PLAYWRIGHT_BROWSERS_PATH: join(dir, 'browsers') };
+  const setup = (engine, path) => cli(['setup', engine], { cwd: dir, env: { ...blocked, OPEN_SIMULATOR_BROWSER_PATH: path } });
+  const chromium = setup('chromium', real);
+  assert.equal(chromium.status, 0, chromium.stderr);
+  assert.ok(chromium.stdout.includes(`${real} is here and works`));
+  assert.notEqual(setup('chromium', '/bin/false').status, 0, 'one that does not start is no help');
+  assert.notEqual(setup('firefox', real).status, 0, 'the path is one of Chromium');
+});
+
+test('Chromium of another Playwright version is found, the newest first', { skip: process.platform !== 'linux' }, () => {
+  const dir = newDir();
+  const add = (path) => (mkdirSync(join(dir, path), { recursive: true }), writeFileSync(join(dir, path, 'chrome'), ''));
+  const find = () => {
+    const code = `import('${new URL('../src/drivers/installed.js', import.meta.url)}').then((m) => console.log(m.otherChromiums().join()))`;
+    const env = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: dir };
+    return execFileSync(process.execPath, ['-e', code], { env, encoding: 'utf8' }).trim();
+  };
+  assert.equal(find(), '');
+  add('chromium-999/chrome-linux');
+  assert.equal(find(), join(dir, 'chromium-999/chrome-linux/chrome'));
+  add('chromium-1243/chrome-linux64');
+  assert.equal(find(), [join(dir, 'chromium-1243/chrome-linux64/chrome'), join(dir, 'chromium-999/chrome-linux/chrome')].join());
 });
 
 test('a browser download that gets stuck is stopped with all it started, and tried again', async () => {

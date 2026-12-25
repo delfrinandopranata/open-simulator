@@ -22,7 +22,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 setup chromium
 npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://example.com"},{"assertVisible":"Example Domain"}]' --device "Pixel 7"
 ```
 
-Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed on Linux.
+Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed. A Chromium that came with your agent's container is found too, and `OPEN_SIMULATOR_BROWSER_PATH` can point to one in another place.
 
 ## Where each simulator runs
 
@@ -155,6 +155,7 @@ steps:
 | `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
+| `hover` | `hover: Products`, and everything that `tap` takes (desktop browsers only: points the mouse without clicking, to open a menu or see what a button says) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }`. In a browser, write a date as `2026-12-25`, a time as `14:30` and a color as `#ff0000` |
 | `drag` | `drag: { text: Milk, to: Done }`, `drag: { id: card, to: { x: 100, y: 200 } }` (holds the first element and drops it on the second; both have to be on screen) |
 | `clear` | `clear` (empties the field you tapped) |
