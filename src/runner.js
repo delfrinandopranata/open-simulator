@@ -244,8 +244,9 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.addMedia(step.file);
       return {};
     case 'camera':
+    case 'microphone':
       if (!existsSync(step.file)) throw new Error(`no such file: ${step.file}`);
-      await driver.camera(step.file);
+      await driver[step.action](step.file);
       return {};
     case 'key':
       await driver.key(step.key);

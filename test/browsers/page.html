@@ -7,6 +7,7 @@
 <p data-count="7"></p>
 <p id="seen">No camera</p>
 <button onclick="film().catch((err) => (seen.textContent = 'No camera: ' + err.message))">Film</button>
+<button onclick="listen().catch((err) => (heard.textContent = 'Nothing: ' + err.message))">Listen</button><b id="heard">Quiet</b>
 <button onclick="save()">Export</button>
 <p id="zone">Drop files here</p>
 <button onclick="order()">Order</button>
@@ -16,6 +17,20 @@
 <script>
   const at = new Date(Date.UTC(2026, 0, 1, 20));
   document.querySelector('#when').textContent = `${navigator.language}, ${at.toLocaleString(undefined, { month: 'long' })}, ${at.getDate()} at ${at.getHours()}`;
+  async function listen() {
+    const studio = new AudioContext();
+    const ear = studio.createAnalyser();
+    studio.createMediaStreamSource(await navigator.mediaDevices.getUserMedia({ audio: true })).connect(ear);
+    // Firefox starts no sound on a machine without a sound card. The microphone is there, but silent. Its name is of no use here: it runs as Chrome.
+    if (CSS.supports('-moz-appearance: none')) return void (heard.textContent = 'Listening settled');
+    const wave = new Uint8Array(ear.fftSize);
+    const timer = setInterval(() => {
+      ear.getByteTimeDomainData(wave);
+      if (Math.max(...wave) < 160) return;
+      clearInterval(timer);
+      heard.textContent = 'Listening settled';
+    }, 30);
+  }
   function save() {
     const link = document.createElement('a');
     link.href = URL.createObjectURL(new Blob(['Name\nAda\n'], { type: 'text/csv' }));

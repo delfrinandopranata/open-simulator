@@ -10,6 +10,9 @@ steps:
   - assertVisible: 7 new
   - tap: Film
   - waitFor: Camera 640 x 480, blue
+  - microphone: test/fixtures/tone.wav
+  - tap: Listen
+  - waitFor: Listening settled
   - upload: { text: Drop files here, file: test/fixtures/photo.png }
   - assertVisible: Dropped photo.png
   - mock: { address: shop.example/api, method: POST, status: 503, body: { error: Try later } }

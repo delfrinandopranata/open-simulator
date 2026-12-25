@@ -157,6 +157,49 @@ test('a page finds a camera that shows the picture of the flow, and the next one
   assert.ok(report.ok, `${report.steps.at(-1).error} ${report.finalElements}`);
 });
 
+test('a page hears the sound of the flow each time it starts to listen, and the next one while it listens', async (t) => {
+  const site = createHttp((req, res) => {
+    res.writeHead(200, { 'content-type': 'text/html' }).end(`<p id=state>Idle</p><p id=heard></p><button onclick="talk().catch((err) => (state.textContent = err.name))">Talk</button><button onclick="track.stop()">Stop</button><script>
+      let track;
+      async function talk() {
+        const found = (await navigator.mediaDevices.enumerateDevices()).filter((d) => d.kind === 'audioinput').length;
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: { echoCancellation: true } });
+        [track] = stream.getTracks();
+        state.textContent = found + ' microphone ' + stream.getTracks().map((t) => t.kind);
+        const studio = new AudioContext();
+        const ear = new AnalyserNode(studio, { fftSize: 4096, smoothingTimeConstant: 0 });
+        studio.createMediaStreamSource(stream).connect(ear);
+        const levels = new Float32Array(ear.frequencyBinCount);
+        let before = 'quiet';
+        const timer = setInterval(() => {
+          if (track.readyState === 'ended') return clearInterval(timer);
+          ear.getFloatFrequencyData(levels);
+          const top = levels.indexOf(Math.max(...levels));
+          const now = levels[top] < -50 ? 'quiet' : Math.abs((top * studio.sampleRate) / 4096 - 440) < 30 ? 'tone' : 'noise';
+          if (now !== before) heard.textContent += ' ' + now;
+          before = now;
+        }, 30);
+      }</script>`);
+  });
+  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
+  const driver = await createDriver('browser');
+  t.after(async () => {
+    await driver.stop();
+    site.closeAllConnections();
+    site.close();
+  });
+  const outDir = await mkdtemp(join(tmpdir(), 'os-test-'));
+  const run = (...steps) => runFlow(driver, parseFlow(steps), { outDir });
+  const tone = { microphone: 'test/fixtures/tone.wav' };
+  const none = await run({ open: `127.0.0.1:${site.address().port}` }, { tap: 'Talk' }, { waitFor: 'NotFoundError' });
+  assert.ok(none.ok, none.steps.at(-1).error);
+  assert.match(JSON.stringify(none.steps), /the page asked for a microphone, and none is here; the microphone step gives it one/);
+  const report = await run(tone, { tap: 'Talk' }, { waitFor: '1 microphone audio' }, { waitFor: 'tone quiet' }, tone, { waitFor: 'tone quiet tone quiet' }, { tap: 'Stop' }, { tap: 'Talk' }, { waitFor: 'tone quiet tone quiet tone quiet' });
+  assert.ok(report.ok, `${report.steps.at(-1).error} ${report.finalElements}`);
+  await writeFile(join(outDir, 'broken.wav'), 'no sound');
+  assert.match((await run({ microphone: join(outDir, 'broken.wav') })).steps[0].error, /cannot play broken\.wav/);
+});
+
 test('a step in a browser waits for as long as the README says, however long a page may take to answer', async () => {
   const driver = await createDriver('browser');
   const outDir = await mkdtemp(join(tmpdir(), 'os-test-'));
