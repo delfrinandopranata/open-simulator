@@ -48,7 +48,8 @@ test('a web page inside an app is read, and what lies behind it counts as covere
 test('a part that counts from its own corner, like the share sheet, is put where it is on screen', async () => {
   const sheet = node('Group', null, frame(0, 0, 384, 366), {
     pid: OTHER,
-    children: [node('Button', 'Copy', frame(20, 200, 340, 50), { pid: OTHER })],
+    // iOS nests groups of the same size.
+    children: [node('Group', null, frame(0, 0, 384, 366), { pid: OTHER, children: [node('Button', 'Copy', frame(20, 200, 340, 50), { pid: OTHER })] })],
   });
   const tree = screen(node('Group', null, frame(9, 499, 384, 366)));
   const elements = await read(tree, simulator([part(sheet, frame(9, 499, 384, 366))]));

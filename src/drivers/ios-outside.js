@@ -161,7 +161,8 @@ export async function withOutside(tree, ask) {
   }
   if (!found.size) return tree;
 
-  const inner = new Set([...found.values()].flatMap(({ node }) => all(node).slice(1).map(nameOf)));
+  // A part of something else that was found. Groups often hold a group of the same size, which is no reason to drop them.
+  const inner = new Set([...found].flatMap(([name, { node }]) => all(node).map(nameOf).filter((other) => other !== name)));
   const place = (node, by) => ({ ...node, ...(node.frame && { frame: moved(node.frame, by) }), children: (node.children ?? []).map((child) => place(child, by)) });
   const parts = [...found].filter(([name]) => !inner.has(name)).map(([, { node }]) => place(node, shifts.get(node.pid) ?? NOWHERE));
   parts.sort((a, b) => a.frame.y - b.frame.y || a.frame.x - b.frame.x);

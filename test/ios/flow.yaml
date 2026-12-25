@@ -32,6 +32,8 @@ steps:
   - swipe: up
   - rotate: portrait
   - assertVisible: 'Screen: upright'
+  # The names of photos and buttons that come from iOS follow the language of the app.
+  - language: en-US
   - launch: com.example.demo
   - tap: Web
   - tap: Web field
