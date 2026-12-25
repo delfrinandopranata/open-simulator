@@ -46,6 +46,9 @@ const pages = (port) => ({
   </script>`),
   '/apps': html(`<a href="tel:123">Call</a> <a href="#" onclick="location.href = 'myapp://cart?token=t0ken'; return false">Open app</a> <button onclick="this.textContent = 'Still works'">Then</button>`),
   '/hover': html(`<style>nav ul { display: none; height: 60px; margin: 0 } nav:hover ul { display: block }</style><nav>Products<ul><li>Shoes</li></ul></nav><button onclick="this.textContent = 'Bought'">Buy</button>`),
+  // A click on "Products" leaves the page, so only pointing at it can open its menu.
+  '/menu': html(`<style>ul { display: none; margin: 0; padding: 0; width: 150px } nav, li { width: 150px } nav:hover > ul, li:hover > ul, button:hover + p { display: block } button + p { display: none }</style>
+    <nav><a href="/hidden">Products</a><ul><li>Shoes<ul><li onclick="out.textContent = 'Chose Boots'">Boots</li></ul></li></ul></nav><div style="height:120px"></div><button disabled>Pay</button><p>Add an address first</p><p id="out"></p>`),
   '/clear': html(`<input id="code" value="A1" readonly><input type="checkbox" id="box"><textarea id="note">Old</textarea><iframe style="width:250px;height:60px" srcdoc="<input id=inner value=Old><button>Inside</button>"></iframe>
     <input id="stuck" value="Kept" onkeydown="event.preventDefault()"><select id="price"><option>Free<option>Rp&nbsp;50.000</select>`),
   '/board': html(`<style>div { height: 60px; width: 200px; border: 1px solid; touch-action: none; user-select: none }</style><div id="card">Card</div><div id="todo">To do</div><div id="done">Done</div><p id="out"></p><script>
@@ -189,6 +192,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Products' });
         await run({ tap: 'Buy' });
         await see('Bought');
+      });
+      await t.test('pointing without clicking', async () => {
+        await run({ open: `${base}/menu` });
+        if (device !== 'Desktop Chrome') return assert.rejects(run({ hover: 'Products' }), /a phone has no mouse/);
+        await run({ assertNotVisible: 'Shoes' });
+        assert.match((await run({ hover: 'Products' })).text, /^pointed at \d+,\d+$/);
+        await run({ hover: 'Shoes' });
+        await run({ tap: 'Boots' });
+        await see('Chose Boots');
+        await run({ hover: 'Pay' });
+        await see('Add an address first');
+        await run({ assertNotVisible: 'Shoes' });
       });
       await t.test('typing without a field says so', async () => {
         await run({ open: `${base}/stuck` });

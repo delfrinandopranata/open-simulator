@@ -9,6 +9,7 @@ export const ACTIONS = {
   open: 'url',
   tap: 'text',
   longPress: 'text',
+  hover: 'text',
   drag: 'text',
   type: 'text',
   clear: null,
@@ -43,6 +44,7 @@ const FIELDS = {
   open: ['url', 'timeout', 'app'],
   tap: [...SELECTOR, 'x', 'y'],
   longPress: [...SELECTOR, 'x', 'y'],
+  hover: [...SELECTOR, 'x', 'y'],
   drag: [...SELECTOR, 'x', 'y', 'to'],
   type: ['text', 'secret', 'reveal'],
   clear: [],
@@ -71,10 +73,11 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { rotate: [], open: ['app'] };
 const IOS_ONLY = { push: [] };
+const BROWSER_ONLY = { hover: [] };
 const APPS_ONLY = { logs: [], textSize: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
-  android: [[IOS_ONLY, 'ios']],
-  ios: [[ANDROID_ONLY, 'android'], [{ network: [] }, 'browser and android']],
+  android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
+  ios: [[ANDROID_ONLY, 'android'], [{ network: [] }, 'browser and android'], [BROWSER_ONLY, 'browser']],
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
 const ORIENTATIONS = ['portrait', 'landscape'];

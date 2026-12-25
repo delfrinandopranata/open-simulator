@@ -220,6 +220,11 @@ export class BrowserDriver {
     await this.#input((page) => (this.profile.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)));
   }
 
+  /** Point at something without clicking, which opens the menus of many desktop pages. */
+  async hover(x, y) {
+    if (!(await this.approach(x, y))) throw new Error('a phone has no mouse to point with. Tap instead, or use a desktop such as "Desktop Chrome"');
+  }
+
   async longPress(x, y) {
     await this.#input(async (page) => {
       if (this.profile.hasTouch && this.engine === 'chromium') {
