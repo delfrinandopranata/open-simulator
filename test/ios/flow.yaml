@@ -26,6 +26,8 @@ steps:
   - screenshot: greeting
   - swipe: { direction: left, text: Swipe me }
   - waitFor: Swiped left
+  - drag: { text: Drag me, to: Find me }
+  - waitFor: Dropped lower
   - tap: Get news
   - tap: { text: Allow, exact: true }
   - waitFor: News allowed

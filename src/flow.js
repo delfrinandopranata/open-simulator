@@ -9,6 +9,7 @@ export const ACTIONS = {
   open: 'url',
   tap: 'text',
   longPress: 'text',
+  drag: 'text',
   type: 'text',
   clear: null,
   select: 'option',
@@ -42,6 +43,7 @@ const FIELDS = {
   open: ['url', 'timeout', 'app'],
   tap: [...SELECTOR, 'x', 'y'],
   longPress: [...SELECTOR, 'x', 'y'],
+  drag: [...SELECTOR, 'x', 'y', 'to'],
   type: ['text', 'secret', 'reveal'],
   clear: [],
   select: [...SELECTOR, 'option'],
@@ -142,6 +144,13 @@ export function normalizeStep(step, index = 0) {
   if (action === 'select') {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
     params.option = String(params.option);
+  }
+  if (action === 'drag') {
+    if (params.to === undefined || Array.isArray(params.to)) fail('drag needs to, the text of the element to drop it on, or {id: ...} or {x: ..., y: ...}');
+    // The same rules as for a tap, but the step has one timeout for both ends.
+    if (isObject(params.to) && params.to.timeout !== undefined) fail('timeout belongs to the drag, not inside to');
+    const { action: _, ...to } = normalizeStep({ tap: params.to }, index);
+    params.to = to;
   }
   if (action === 'upload') {
     if (typeof params.file !== 'string' || !params.file.trim()) fail('upload needs file, and the text or id of the button');

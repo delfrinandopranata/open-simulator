@@ -4,7 +4,7 @@ import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
-import { ENGINES, HOLD_TIME } from '../targets.js';
+import { ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { clearSpecial, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, readFrame, scrollAt, selectAt, textField } from './page.js';
@@ -299,22 +299,35 @@ export class BrowserDriver {
   async swipe(direction, on) {
     const [from, to] = swipePoints(this.screenSize(), direction, on);
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
-    if (on && this.profile.hasTouch && this.engine === 'chromium') return this.#drag(from, to);
+    if (on && this.profile.hasTouch && this.engine === 'chromium') return this.#slide(from, to);
     return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
   }
 
-  async #drag(from, to) {
+  /** Pick up what is at `from`, and drop it at `to`. */
+  async drag(from, to) {
+    await this.#slide(from, to, GRIP_TIME);
+  }
+
+  /** Move a finger, or the mouse where Playwright has no finger that moves. It rests at both ends for `rest` milliseconds. */
+  async #slide(from, to, rest = 0) {
     await this.#input(async (page) => {
-      const session = await this.context.newCDPSession(page);
-      const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
-      await touch('touchStart', from);
+      const finger = this.profile.hasTouch && this.engine === 'chromium' && (await this.context.newCDPSession(page));
+      const touch = (type, ...touchPoints) => finger.send('Input.dispatchTouchEvent', { type, touchPoints });
+      if (finger) await touch('touchStart', from);
+      else {
+        await page.mouse.move(from.x, from.y);
+        await page.mouse.down();
+      }
+      await sleep(rest);
       for (let i = 1; i <= DRAG_MOVES; i++) {
         const along = (a, b) => a + ((b - a) * i) / DRAG_MOVES;
-        await touch('touchMove', { x: along(from.x, to.x), y: along(from.y, to.y) });
+        const at = { x: along(from.x, to.x), y: along(from.y, to.y) };
+        await (finger ? touch('touchMove', at) : page.mouse.move(at.x, at.y));
         await sleep(DRAG_PAUSE);
       }
-      await touch('touchEnd');
-      await session.detach();
+      await sleep(rest / 2);
+      await (finger ? touch('touchEnd') : page.mouse.up());
+      if (finger) await finger.detach();
     });
   }
 

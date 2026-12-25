@@ -4,7 +4,7 @@ import { join } from 'node:path';
 import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
-import { HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
+import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -505,6 +505,11 @@ export class IosDriver {
     await this.#drag(...swipePoints(screenOf(before), direction, on), before);
   }
 
+  /** Pick up what is at `from`, and drop it at `to`. */
+  async drag(from, to) {
+    await this.#drag(from, to, await this.elements(), undefined, GRIP_TIME);
+  }
+
   /** Returns whether another page came up. */
   async back() {
     const before = await this.elements();
@@ -549,9 +554,9 @@ export class IosDriver {
   }
 
   /** Returns true when it already saw the screen move. */
-  async #drag(from, to, before, differs) {
+  async #drag(from, to, before, differs, rest) {
     const args = [
-      'swipe',
+      ...(rest ? ['drag', '--hold', String(rest / 1000)] : ['swipe']),
       ...['--start-x', String(from.x), '--start-y', String(from.y)],
       ...['--end-x', String(to.x), '--end-y', String(to.y)],
     ];

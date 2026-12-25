@@ -176,6 +176,19 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'key':
       await driver.key(step.key);
       return {};
+    case 'drag': {
+      const timeout = step.timeout ?? driver.patience;
+      const place = async (selector, toTap) => {
+        if (selector.text || selector.id) return center((await waitForElement(driver, selector, { timeout, signal, toTap })).found);
+        await checkOnScreen(driver, selector);
+        return { x: selector.x, y: selector.y };
+      };
+      // The end first: what the finger picks up is then the last thing that was looked up.
+      const to = await place(step.to, false);
+      const from = await place(step, true);
+      await driver.drag(from, to);
+      return { text: `dragged ${from.x},${from.y} to ${to.x},${to.y}` };
+    }
     case 'swipe': {
       let on;
       if (step.text || step.id) ({ found: on } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal }));

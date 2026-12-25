@@ -74,6 +74,7 @@ struct Greeting: View {
     @Environment(\.dynamicTypeSize) private var size
     @State private var shown = "Nothing yet"
     @State private var row = "Swipe me"
+    @State private var card = "Drag me"
 
     var body: some View {
         // The largest text does not fit on one screen.
@@ -92,6 +93,12 @@ struct Greeting: View {
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 20).onEnded { row = $0.translation.width < -100 ? "Swiped left" : "Swiped elsewhere" })
+                Text(card)
+                    .frame(maxWidth: .infinity)
+                    .contentShape(Rectangle())
+                    .gesture(LongPressGesture(minimumDuration: 0.4).sequenced(before: DragGesture()).onEnded { end in
+                        if case .second(true, let move?) = end, move.translation.height > 60 { card = "Dropped lower" }
+                    })
                 Button("Get news") { inbox.ask() }
                 Text(inbox.text)
                 Button("Find me") { place.find() }

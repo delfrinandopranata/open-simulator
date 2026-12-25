@@ -4,6 +4,8 @@ export const ENGINES = ['chromium', 'webkit', 'firefox'];
 
 /** How long a finger stays down in a long press. Phones take half a second for one, and slow simulators need more. */
 export const HOLD_TIME = 1_000;
+/** How long the finger of a drag rests before it moves. A longer rest opens a menu in some apps. */
+export const GRIP_TIME = 700;
 
 export const ANDROID_KEYS = { enter: 66, delete: 67, tab: 61, escape: 111, back: 4, home: 3 };
 // USB HID usage codes.
