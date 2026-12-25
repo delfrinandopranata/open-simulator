@@ -123,17 +123,21 @@ const PINCH_SHORTEST = 60;
 /**
  * Where two fingers start and end to make what lies under them twice as large, or half as large: over the middle of
  * the screen, over the element `on`, or around a point. Both start inside the element, or an app would take them for
- * touches of two things. They move along its longer side, unless `axis` says which.
+ * touches of two things. They move along the way that has more room, unless `axis` says which.
  */
 export function pinchPoints({ width, height }, direction, on, axis) {
   const box = on ?? { x: 0, y: 0, width, height };
   const middle = center(box);
   const point = !box.width && !box.height;
-  const along = axis ?? ((point ? height > width : box.height > box.width) ? 'y' : 'x');
-  const [screen, length] = along === 'x' ? [width, box.width] : [height, box.height];
-  const room = Math.min(middle[along], screen - middle[along]) - screen * PINCH_EDGE;
-  const inside = point ? room : length * 0.4;
-  const wide = Math.round(Math.min(room, direction === 'in' ? inside * 2 : inside));
+  /** The distance of each finger from the middle where they are far apart. */
+  const reach = (along) => {
+    const [screen, length] = along === 'x' ? [width, box.width] : [height, box.height];
+    const room = Math.min(middle[along], screen - middle[along]) - screen * PINCH_EDGE;
+    const inside = point ? room : length * 0.4;
+    return Math.round(Math.min(room, direction === 'in' ? inside * 2 : inside));
+  };
+  const along = axis ?? (reach('x') > reach('y') ? 'x' : 'y');
+  const wide = reach(along);
   if (wide < PINCH_SHORTEST / 2) throw new Error('there is no room for two fingers here. Zoom on something larger, or further from the edge');
   const pair = (distance) => [-distance, distance].map((d) => ({ ...middle, [along]: middle[along] + d }));
   const [narrow, far] = [pair(Math.round(wide / 2)), pair(wide)];

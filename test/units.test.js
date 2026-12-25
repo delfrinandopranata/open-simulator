@@ -30,7 +30,7 @@ test('two fingers for a zoom start on the element, and never reach the edge of t
   assert.deepEqual(pinchPoints(phone, 'out', map), [[{ x: 120, y: 250 }, { x: 280, y: 250 }], [{ x: 160, y: 250 }, { x: 240, y: 250 }]]);
   for (const on of [undefined, { x: 200, y: 100, width: 0, height: 0 }]) {
     const all = pinchPoints(phone, 'in', on).flat();
-    assert.ok(all.every(({ x, y }) => x === 200 && y >= 80 && y <= 720), 'the bar at the top opens under a finger that comes from it');
+    assert.ok(all.every(({ x, y }) => x >= 40 && x <= 360 && y >= 80 && y <= 720), 'the bar at the top opens under a finger that comes from it');
   }
   assert.throws(() => pinchPoints(phone, 'out', { x: 0, y: 300, width: 20, height: 20 }), /no room for two fingers/);
   assert.deepEqual(parseFlow('- zoom: in\n- zoom: {direction: out, text: Map}').steps, [{ action: 'zoom', direction: 'in' }, { action: 'zoom', direction: 'out', text: 'Map' }]);
