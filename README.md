@@ -154,6 +154,7 @@ steps:
 | `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (iOS and Android: forget its data and permissions first) |
 | `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
+| `doubleTap` | `doubleTap: Photo`, and everything that `tap` takes (to zoom in, or to like a photo; a double click on a desktop) |
 | `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
 | `hover` | `hover: Products`, and everything that `tap` takes (desktop browsers only: points the mouse without clicking, to open a menu or see what a button says) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }`. In a browser, write a date as `2026-12-25`, a time as `14:30` and a color as `#ff0000` |
@@ -261,6 +262,7 @@ jobs:
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
 - `--runner` takes GitHub's free standard machines only, unless you pass `--allow-paid`.
 - Letters that an English keyboard lacks, such as `é`, `中文` or emoji, are pasted into the field on Android and iOS. After a word, iOS puts a space in front of pasted text. A real Android phone cannot do that, and an emulator you started yourself needs `-grpc 8554 -grpc-use-token`.
+- On phones in Firefox and Safari's engine, `doubleTap` double-clicks with a mouse, which a page that listens to touches only does not notice.
 - `longPress` holds a finger down on Android, iOS and phones in Chromium. Other browsers hold the mouse button, which a page that listens to touches only does not notice.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 

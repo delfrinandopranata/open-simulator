@@ -4,7 +4,7 @@ import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
-import { ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
+import { DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
@@ -53,7 +53,7 @@ export class BrowserDriver {
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
   dialogAnswer = 'dismiss';
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
-  patience = 60_000;
+  answerPatience = 60_000;
   #pages = [];
   #notes = [];
   #opening = false;
@@ -216,6 +216,16 @@ export class BrowserDriver {
 
   async tap(x, y) {
     await this.#input((page) => (this.profile.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)));
+  }
+
+  async doubleTap(x, y) {
+    await this.#input(async (page) => {
+      // In the other engines two touches are no double click, which is what most pages listen to.
+      if (!this.profile.hasTouch || this.engine !== 'chromium') return page.mouse.dblclick(x, y);
+      await page.touchscreen.tap(x, y);
+      await sleep(DOUBLE_TAP_GAP);
+      await page.touchscreen.tap(x, y);
+    });
   }
 
   /** Point at something without clicking, which opens the menus of many desktop pages. */
@@ -387,12 +397,12 @@ export class BrowserDriver {
     };
     const answer = ask(page);
     answer.catch(() => {}); // it can fail after nobody waits for it any more
-    let result = await within(answer, this.patience);
+    let result = await within(answer, this.answerPatience);
     if (result !== late) return result;
     await this.#stopLoading(page);
-    this.#note(`the next page did not answer within ${this.patience / 1000}s, so its loading was stopped`);
+    this.#note(`the next page did not answer within ${this.answerPatience / 1000}s, so its loading was stopped`);
     result = await within(answer, STOP_TIMEOUT);
-    if (result === late) throw new Error(`the page did not answer within ${this.patience / 1000}s`);
+    if (result === late) throw new Error(`the page did not answer within ${this.answerPatience / 1000}s`);
     return result;
   }
 

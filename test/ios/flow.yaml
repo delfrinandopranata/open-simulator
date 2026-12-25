@@ -26,6 +26,8 @@ steps:
   - screenshot: greeting
   - swipe: { direction: left, text: Swipe me }
   - waitFor: Swiped left
+  - doubleTap: Swiped left
+  - waitFor: Tapped twice
   - drag: { text: Drag me, to: Find me }
   - waitFor: Dropped lower
   - tap: Your name

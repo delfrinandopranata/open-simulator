@@ -370,6 +370,10 @@ export class IosDriver {
     await this.#touch(['tap', '-x', String(x), '-y', String(y)]);
   }
 
+  async doubleTap(x, y) {
+    await this.#touch(['tap', '-x', String(x), '-y', String(y), '--count', '2']);
+  }
+
   async longPress(x, y) {
     await this.#touch(['tap', '-x', String(x), '-y', String(y), '--hold', String(HOLD_TIME / 1000)]);
   }

@@ -7,6 +7,9 @@ export const HOLD_TIME = 1_000;
 /** How long the finger of a drag rests before it moves. A longer rest opens a menu in some apps. */
 export const GRIP_TIME = 700;
 
+/** From the start of one tap of a double tap to the next. Android ignores a second tap within 40 ms, and none counts after 300. */
+export const DOUBLE_TAP_GAP = 120;
+
 export const ANDROID_KEYS = { enter: 66, delete: 67, tab: 61, escape: 111, back: 4, home: 3 };
 // USB HID usage codes.
 export const IOS_KEYS = { enter: 40, escape: 41, delete: 42, tab: 43 };

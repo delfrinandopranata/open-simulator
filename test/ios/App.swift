@@ -94,6 +94,7 @@ struct Greeting: View {
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())
                     .gesture(DragGesture(minimumDistance: 20).onEnded { row = $0.translation.width < -100 ? "Swiped left" : "Swiped elsewhere" })
+                    .simultaneousGesture(TapGesture(count: 2).onEnded { row = "Tapped twice" })
                 Text(card)
                     .frame(maxWidth: .infinity)
                     .contentShape(Rectangle())

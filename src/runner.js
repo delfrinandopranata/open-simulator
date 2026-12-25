@@ -12,7 +12,7 @@ const DEFAULT_TIMEOUT = 15_000;
 const COVERED_TIMEOUT = 3_000;
 const SCREEN_HIDDEN = 'hidden, because a secret was typed. Add reveal: true to that step to keep screenshots';
 
-const DONE = { tap: 'tapped', longPress: 'held', hover: 'pointed at' };
+const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', hover: 'pointed at' };
 const SCROLL_TIMEOUT = 60_000;
 const MAX_NOTE = 300;
 
@@ -138,6 +138,7 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.open(step.url, { timeout: step.timeout, app: step.app });
       return {};
     case 'tap':
+    case 'doubleTap':
     case 'longPress':
     case 'hover': {
       const done = DONE[step.action];

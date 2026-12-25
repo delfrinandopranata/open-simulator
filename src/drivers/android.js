@@ -8,7 +8,7 @@ import { join } from 'node:path';
 import { swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
-import { ANDROID_KEYS as KEYS, HOLD_TIME } from '../targets.js';
+import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
 import { openClipboard } from './android-clipboard.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
@@ -525,6 +525,11 @@ export class AndroidDriver {
 
   async tap(x, y) {
     await this.shell(`input tap ${x} ${y}`);
+  }
+
+  async doubleTap(x, y) {
+    // Starting `input` can take longer than the pause that Android allows, so the second one starts while the first runs.
+    await this.shell(`input tap ${x} ${y} & sleep ${DOUBLE_TAP_GAP / 1000}; input tap ${x} ${y} && wait`);
   }
 
   async longPress(x, y) {

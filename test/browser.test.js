@@ -72,6 +72,19 @@ test('a failed step stops the flow and says what was on screen', async () => {
   }
 });
 
+test('a step in a browser waits for as long as the README says, however long a page may take to answer', async () => {
+  const driver = await createDriver('browser');
+  const outDir = await mkdtemp(join(tmpdir(), 'os-test-'));
+  try {
+    const report = await runFlow(driver, parseFlow([{ open: url }, { assertNotVisible: 'Greet' }]), { outDir });
+    const [, step] = report.steps;
+    assert.match(step.error, /"Greet" is still on screen/);
+    assert.ok(step.ms < 15_000, `it took ${step.ms} ms`);
+  } finally {
+    await driver.stop();
+  }
+});
+
 test('an agent can drive a simulator over MCP', async () => {
   const client = new Client({ name: 'test', version: '1' });
   const bin = fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url));
@@ -149,7 +162,7 @@ async function withoutAnswer(steps, patience) {
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   const driver = await createDriver('browser');
-  if (patience) driver.patience = patience;
+  if (patience) driver.answerPatience = patience;
   let timer;
   try {
     const flow = parseFlow(steps(`http://127.0.0.1:${server.address().port}`));
