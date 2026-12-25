@@ -75,6 +75,8 @@ export class BrowserDriver {
   /** What the camera shows, and how to take back the script that says so in new pages. */
   #picture;
   #cameraScript;
+  /** The connection to Chrome itself, for what Playwright has no function for. */
+  #chrome;
   /** The page that shows what was copied. */
   #clipboard;
 
@@ -136,6 +138,9 @@ export class BrowserDriver {
     this.context.on('response', (response) => this.#answered(response));
     this.context.on('requestfailed', (request) => this.#unanswered(request));
     await this.context.newPage();
+    // A person's Chrome lets a "Copy" button work without asking. Playwright's own browser refuses it.
+    if (this.engine === 'chromium') await this.#allow('clipboard-write');
+    if (this.#settings.geolocation) await this.#allow('geolocation');
   }
 
   #note(text, limit = MAX_NOTES) {
@@ -463,9 +468,20 @@ export class BrowserDriver {
 
   /** Pages get the permission too, because no dialog that asks for it can be tapped here. */
   async setLocation(latitude, longitude) {
-    Object.assign(this.#settings, { geolocation: { latitude, longitude }, permissions: ['geolocation'] });
+    this.#settings.geolocation = { latitude, longitude };
     await this.context.setGeolocation({ latitude, longitude });
-    await this.context.grantPermissions(['geolocation']);
+    await this.#allow('geolocation');
+  }
+
+  /** Playwright's grantPermissions makes Chrome refuse everything that it does not name, also what needs no question. */
+  async #allow(name) {
+    if (this.engine !== 'chromium') return this.context.grantPermissions([name]);
+    const session = await this.context.newCDPSession(this.page);
+    const { targetInfo } = await session.send('Target.getTargetInfo');
+    await session.detach();
+    // Chrome takes a permission back when the session that gave it ends, so this one belongs to the whole browser.
+    this.#chrome ??= await this.browser.newBrowserCDPSession();
+    await this.#chrome.send('Browser.setPermission', { permission: { name }, setting: 'granted', browserContextId: targetInfo.browserContextId });
   }
 
   /** The text on the clipboard, pasted into a page of its own. A page would have to ask before it may read it. */

@@ -447,6 +447,10 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('At -6.2 106.8');
         await run({ location: { latitude: 52.37, longitude: 4.9 } });
         await see('At 52.37 4.9');
+        // Chrome must not refuse other things now, such as copying.
+        await run({ open: `${base}/copy` });
+        await run({ tap: 'Copy code' });
+        await run({ assertCopied: 'SAVE20' });
       });
       await t.test('uploading a file', async () => {
         await run({ open: `${base}/files` });
