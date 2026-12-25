@@ -1,0 +1,30 @@
+name: Catch up
+
+# GitHub can skip the daily start of Maintenance, or stop starting it. When a change lands
+# and no cycle finished for 36 hours, this starts one. Usually it does nothing.
+on:
+  push:
+    branches: [main]
+    # These start a cycle themselves.
+    paths-ignore: [automation/**, .github/workflows/maintain.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: catch-up
+  cancel-in-progress: false
+
+jobs:
+  watchdog:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      actions: write
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, persist-credentials: false }
+      - env: { GITHUB_TOKEN: '${{ github.token }}' }
+        run: node automation/watchdog.mjs | tee -a "$GITHUB_STEP_SUMMARY"
