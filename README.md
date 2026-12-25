@@ -164,6 +164,7 @@ steps:
 | `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
 | `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }` (swipes until it shows or the end) |
+| `location` | `location: { latitude: -6.2, longitude: 106.8 }` (where the phone or browser says it is. Pages may use it from then on; an app still needs its permission) |
 | `back`, `home` | `back` |
 | `wait` | `wait: 500` (milliseconds) |
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |

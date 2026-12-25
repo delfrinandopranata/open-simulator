@@ -73,6 +73,9 @@ export class BrowserDriver {
     // Firefox has no mobile mode and refuses the option.
     if (this.engine === 'firefox') delete profile.isMobile;
     this.context = await this.browser.newContext(profile);
+    // Playwright gives Firefox a permission for the address that loaded last, which can be a frame of the page. Given
+    // before anything loads, it counts for every address. A page still learns no location before the flow sets one.
+    if (this.engine === 'firefox') await this.context.grantPermissions(['geolocation']);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
       this.#pages.push(page);
@@ -245,6 +248,12 @@ export class BrowserDriver {
   async swipe(direction) {
     const [from, to] = swipePoints(this.screenSize(), direction);
     return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
+  }
+
+  /** Pages get the permission too, because no dialog that asks for it can be tapped here. */
+  async setLocation(latitude, longitude) {
+    await this.context.setGeolocation({ latitude, longitude });
+    await this.context.grantPermissions(['geolocation']);
   }
 
   /** Returns whether there was a page to go back to. */
