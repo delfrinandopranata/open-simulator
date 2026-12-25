@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { center, distinctMatches, formatElements, matchElements } from './elements.js';
@@ -177,6 +178,10 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.upload(x, y, step.file);
       return {};
     }
+    case 'addMedia':
+      if (!existsSync(step.file)) throw new Error(`no such file: ${step.file}`);
+      await driver.addMedia(step.file);
+      return {};
     case 'key':
       await driver.key(step.key);
       return {};
