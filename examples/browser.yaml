@@ -6,6 +6,9 @@ steps:
   - tap: Greet
   - assertVisible: Hello Ada
   - screenshot: greeting
+  - location: { latitude: -6.2, longitude: 106.8 }
+  - tap: Find me
+  - assertVisible: Near -6.2, 106.8
   - tap: Buy
   - assertVisible: Bought
   - swipe: up

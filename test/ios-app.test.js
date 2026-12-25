@@ -26,7 +26,9 @@ if (process.argv[3] === 'launch') {
   const errors = process.argv.find((a) => a.startsWith('--stderr=')).slice(9);
   require('node:fs').writeFileSync(process.env.HOME + '/Library/Developer/CoreSimulator/Devices/FAKE/data' + errors, process.env.FAKE_ERRORS ?? '');
 }
+if (process.argv[3] === 'location') require('node:fs').writeFileSync(process.env.HOME + '/location', process.argv.slice(4).join(' '));
 if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
+if (process.argv[3] === 'ui' && process.argv.length === 6) console.log('light');
 if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER);`);
   await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
   await mkdir(join(dir, 'Library/Logs/DiagnosticReports'), { recursive: true });
@@ -47,6 +49,11 @@ const crashReport = (pid, said) =>
   );
 const newDriver = () => Object.assign(new IosDriver(), { udid: 'FAKE', device: 'Fake iPhone' });
 
+test('the location goes to the simulator, latitude first', async () => {
+  await newDriver().setLocation(-6.2, 106.8);
+  assert.equal(await readFile(join(dir, 'location'), 'utf8'), 'FAKE set -6.2,106.8');
+});
+
 test('a crash of the iOS app is reported once, with the reason of that app only', async () => {
   await crashReport(1, 'Fatal error: another app');
   await crashReport(app.pid, 'Demo/App.swift:9: Fatal error: no user');
@@ -60,6 +67,20 @@ test('a crash of the iOS app is reported once, with the reason of that app only'
     text: 'Demo/App.swift:9: Fatal error: no user; EXC_BREAKPOINT (SIGTRAP)',
   });
   assert.equal(await driver.takeCrash(), undefined);
+});
+
+test('an app that iOS ends in the background did not crash', async () => {
+  const closed = async (home) => {
+    const driver = Object.assign(newDriver(), { crashPatience: 0 });
+    await driver.launch('com.example.demo');
+    if (home) await driver.home();
+    return driver;
+  };
+  const [behind, inFront] = [await closed(true), await closed(false)];
+  app.kill('SIGKILL');
+  await new Promise((resolve) => app.once('exit', resolve));
+  assert.equal(await behind.takeCrash(), undefined);
+  assert.match((await inFront.takeCrash()).text, /left no crash report/);
 });
 
 test('launch fails when the iOS app closes right away', async () => {
@@ -109,4 +130,12 @@ test('an iOS app gets its permissions only when the flow asks for that', async (
   assert.match(await calls(), /grant contacts com.example.demo/);
   assert.match(await calls(), /install FAKE Demo.app\n(privacy FAKE grant (?!all)[a-z-]+ com.example.demo\n)+sqlite3 /);
   assert.match(await calls(), /Devices\/FAKE\/data\/Library\/TCC\/TCC.db UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = 'com.example.demo'\n$/);
+});
+
+test('an iPhone goes back to its own appearance at the end', async () => {
+  const driver = newDriver();
+  await driver.appearance('dark');
+  await driver.stop();
+  const calls = (await readFile(join(dir, 'calls.txt'), 'utf8')).trim().split('\n');
+  assert.deepEqual(calls, ['ui FAKE appearance', 'ui FAKE appearance dark', 'ui FAKE appearance light']);
 });

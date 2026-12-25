@@ -56,6 +56,8 @@ try {
   const turned = await passes('turn', [{ rotate: 'landscape' }, see('Screen: sideways'), { swipe: 'up' }, { rotate: 'portrait' }, see('Screen: upright')]);
   assert.equal(turned.steps[0].output, undefined);
 
+  await passes('dark', [see('Theme: light'), { appearance: 'dark' }, see('Theme: dark'), { appearance: 'light' }, see('Theme: light')]);
+
   await passes('fresh', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), see('Camera: not allowed')]);
 
   // The tap itself works, so only the crash can fail this.
@@ -75,6 +77,15 @@ try {
     { assertNotVisible: 'Wrong' },
     'clear',
     see('Your name'),
+  ]);
+  await passes('location', [
+    { install: apk },
+    { launch: APP },
+    { location: { latitude: -6.2, longitude: 106.82 } },
+    { tap: 'Find me' },
+    see('Place: -6.20, 106.82'),
+    { location: { latitude: 52.37, longitude: 4.9 } },
+    see('Place: 52.37, 4.90'),
   ]);
   console.log('\nAll as expected');
 } finally {

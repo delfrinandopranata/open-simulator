@@ -8,7 +8,8 @@ import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
 import { checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
-import { clearReport, runFlow } from './runner.js';
+import { timeSpent } from './report.js';
+import { clearReport, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { ENGINES } from './targets.js';
 import { COMMAND, VERSION } from './version.js';
@@ -201,6 +202,8 @@ async function command(argv) {
 
   const show = (report, where = '', dir = outDir) => {
     if (!report.ok && report.failedStep !== undefined) log(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
+    if (report.startError) log(`The simulator did not start: ${report.startError}`);
+    if (timeSpent(report)) log(`Time: ${timeSpent(report)}`);
     log(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(dir, 'index.html')}`);
     return report.ok ? EXIT.ok : report.state === 'cancelled' ? EXIT.cancelled : EXIT.failed;
   };
@@ -243,16 +246,28 @@ async function command(argv) {
       const runOne = async ({ flow, chosen, name: label }, signal) => {
         const dir = several ? join(outDir, label) : outDir;
         const options = { ...chosen, serial: opt.serial, allowPhysical: opt['allow-physical'] };
+        const summarize = async () => {
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            await appendFile(process.env.GITHUB_STEP_SUMMARY, `${several ? `**${label}**\n\n` : ''}${await readFile(join(dir, 'report.md'), 'utf8')}`);
+          }
+        };
         // If the simulator does not start, the report of an earlier run must not pass for this one.
         await clearReport(dir);
-        const driver = await createDriver(chosen.target, options, { signal });
+        let driver;
+        try {
+          driver = await createDriver(chosen.target, options, { signal });
+        } catch (err) {
+          if (!signal.aborted) {
+            await reportFailedStart(err, { ...chosen, flow, outDir: dir });
+            await summarize();
+          }
+          throw err;
+        }
         let report;
         try {
           log(`Ready: ${driver.device}`);
           report = await runFlow(driver, flow, { outDir: dir, signal, onStep: (entry) => log(say(entry)) });
-          if (process.env.GITHUB_STEP_SUMMARY) {
-            await appendFile(process.env.GITHUB_STEP_SUMMARY, `${several ? `**${label}**\n\n` : ''}${await readFile(join(dir, 'report.md'), 'utf8')}`);
-          }
+          await summarize();
         } finally {
           await driver.stop();
         }

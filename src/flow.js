@@ -16,8 +16,10 @@ export const ACTIONS = {
   key: 'key',
   swipe: 'direction',
   rotate: 'orientation',
+  appearance: 'mode',
   scrollTo: 'text',
   dialog: 'answer',
+  location: 'latitude',
   back: null,
   home: null,
   wait: 'ms',
@@ -44,8 +46,10 @@ const FIELDS = {
   key: ['key'],
   swipe: ['direction'],
   rotate: ['orientation'],
+  appearance: ['mode'],
   scrollTo: [...SELECTOR, 'direction'],
   dialog: ['answer'],
+  location: ['latitude', 'longitude'],
   back: [],
   home: [],
   wait: ['ms'],
@@ -65,6 +69,7 @@ const MISSING = {
   browser: [[ANDROID_ONLY, 'android'], [APPS_ONLY, 'ios and android']],
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
+const MODES = ['light', 'dark'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
 const ANSWERS = ['accept', 'dismiss'];
@@ -155,8 +160,14 @@ export function normalizeStep(step, index = 0) {
     if (!DIRECTIONS.includes(params.direction)) fail(`swipe needs ${DIRECTIONS.join(', ')}`);
   } else if (action === 'rotate') {
     if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
+  } else if (action === 'appearance') {
+    if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'dialog') {
     if (!ANSWERS.includes(params.answer)) fail(`dialog needs ${ANSWERS.join(' or ')}`);
+  } else if (action === 'location') {
+    const within = (v, limit) => Number.isFinite(v) && Math.abs(v) <= limit;
+    if (!within(params.latitude, 90)) fail('location needs latitude and longitude, and latitude is a number from -90 to 90');
+    if (!within(params.longitude, 180)) fail('location needs latitude and longitude, and longitude is a number from -180 to 180');
   } else if (action === 'type' && params.secret !== undefined) {
     if (params.text !== undefined) fail('type takes either text or secret, not both');
     if (typeof params.secret !== 'string' || !/^[a-z]\w{0,63}$/i.test(params.secret)) {

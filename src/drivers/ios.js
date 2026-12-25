@@ -5,13 +5,14 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
+import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
+// Without the services that no app needs, a start takes about 3 minutes. A new iOS may miss one of them and hang.
+const QUIET_BOOT_TIMEOUT = 7 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
 const COMMAND_TIMEOUT = 5 * 60_000;
 
-// macOS writes the report a few seconds after the app is gone, and later on a slow Mac.
-const CRASH_REPORT_TIMEOUT = 30_000;
 const LAUNCH_CHECK = 1_000;
 const LOG_LINES = 100;
 // What Swift and Objective-C print right before they end an app.
@@ -35,29 +36,17 @@ export function parseCrash(ips) {
   return { pid, reason: [...said, kind].filter(Boolean).join('; ') };
 }
 
-const versionOf = (runtime) => runtime.match(/iOS-(\d+)-(\d+)/)?.slice(1).map(Number) ?? [0, 0];
-
-/** Pick the named device, or the iPhone on the newest iOS. A booted one wins. */
-export function pickSimulator(list, name) {
-  const all = Object.entries(list.devices)
-    .filter(([runtime]) => runtime.includes('.iOS-'))
-    .flatMap(([runtime, devices]) => devices.map((d) => ({ ...d, version: versionOf(runtime) })))
-    .filter((d) => d.isAvailable && (name ? d.name === name || d.udid === name : d.name.startsWith('iPhone')))
-    .sort(
-      (a, b) =>
-        (b.state === 'Booted') - (a.state === 'Booted') || b.version[0] - a.version[0] || b.version[1] - a.version[1],
-    );
-  if (!all.length) throw new Error(name ? `no iOS simulator named "${name}"` : 'no iPhone simulator is installed');
-  return all[0];
-}
-
 // What axe says when a slow simulator made it stop halfway, with every finger and key released.
 const CUT_SHORT = /Input stopped\. Some input may have been sent/;
 
 // What axe says when it is not sure that a finger or key was released. It refuses all input to the simulator until
 // someone has looked at the screen and deleted this file. It says so too about the very command that caused it.
 const BLOCKED = /Device input is quarantined; nothing was sent\. Check the simulator, then delete (\/.+?\/axe-hid-\d+\/[^/]+\.quarantine\.json) to allow input again/;
+// What axe says when a busy simulator did not take the input at all, so it can simply be sent again.
+const REFUSED = /No input was sent\./;
 const BLOCKED_SETTLE_TIME = 20_000;
+/** Apps draw themselves again after a change between light and dark. */
+const REDRAW_TIME = 1_000;
 
 /** By name, because `simctl privacy grant all` reports success and grants the location only. */
 const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
@@ -95,6 +84,17 @@ function textOf(node) {
   return name || value || String(node.title || '');
 }
 
+const isDifferent = (before, after) => JSON.stringify(before) !== JSON.stringify(after);
+
+/** Whether these are two pages, and not one page that went on loading. */
+export function isOtherPage(before, after) {
+  const title = (elements) => ['Application', 'Heading'].map((role) => elements.find((e) => e.role === role)?.text).join('\n');
+  if (title(before) !== title(after)) return true;
+  const now = new Set(after.map((e) => e.text));
+  const texts = before.filter((e) => e.text);
+  return texts.filter((e) => now.has(e.text)).length < texts.length / 2;
+}
+
 export function parseAxe(json) {
   const out = [];
   const visit = (node) => {
@@ -125,26 +125,51 @@ export class IosDriver {
   timings = {};
   // Free cloud Macs draw the iPhone without a graphics card: a tap can take over 30 seconds to show its result.
   patience = 2 * 60_000;
+  /** One swipe there can take 40 seconds until the list rests, and a long list needs several. */
+  scrollPatience = 5 * 60_000;
   // For the same reason, a part of a text can arrive this much later than the rest.
   typingQuiet = 10_000;
-  /** How long the screen may take to move after a `back`, before the drag counts as lost. */
-  backPatience = 30_000;
+  /** macOS writes a crash report a few seconds after the app is gone, and later on a slow Mac. */
+  crashPatience = 30_000;
+  /** What was on screen at the last look, if nothing was done since. */
+  #seen;
+  /** How long the screen may take to move after a touch, before the touch counts as lost. */
+  patienceToMove = 30_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
   #app;
+  /** The appearance from before the flow changed it. */
+  #mode;
   /** The same, also after it crashed. */
   #last;
   /** The files with what the apps print to standard error. */
   #printed = [];
 
-  constructor({ device } = {}) {
+  #stopped = false;
+
+  constructor({ device, servicesFolder, quietTimeout = QUIET_BOOT_TIMEOUT } = {}) {
     this.wanted = device;
+    this.services = { folder: servicesFolder };
+    this.quietTimeout = quietTimeout;
   }
 
   simctl(args, options) {
+    this.#seen = undefined;
     return exec('xcrun', ['simctl', ...args], { timeout: COMMAND_TIMEOUT, ...options });
   }
 
   async axe(args, options) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.#axeOnce(args, options);
+      } catch (err) {
+        if (!REFUSED.test(err.message) || attempt === 3) throw err;
+        await sleep(2000);
+      }
+    }
+  }
+
+  async #axeOnce(args, options) {
+    if (args[0] !== 'describe-ui') this.#seen = undefined;
     try {
       return await exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
     } catch (err) {
@@ -177,14 +202,29 @@ export class IosDriver {
     const sim = pickSimulator(JSON.parse(stdout), this.wanted);
     this.udid = sim.udid;
     this.device = `${sim.name}, iOS ${sim.version.join('.')}`;
-    this.startedHere = sim.state !== 'Booted';
-    await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout: BOOT_TIMEOUT }));
-    await this.#timed('homeScreenMs', () => this.#waitForHome());
+    this.startedHere = sim.state !== 'Booted' || process.env.OPEN_SIMULATOR_STARTED === sim.udid;
+    if (!isOn(sim) && mayChangeSimulators()) await switchOffServices(sim.udid, this.services);
+    if (!(await servicesAreOff(this.udid, this.services))) return this.#boot(BOOT_TIMEOUT);
+    const started = Date.now();
+    try {
+      await this.#boot(this.quietTimeout);
+    } catch (err) {
+      if (this.#stopped) throw err;
+      this.timings.failedStartMs = Date.now() - started;
+      await this.simctl(['shutdown', this.udid], { check: false });
+      await switchOnServices(this.udid, this.services);
+      await this.#boot(BOOT_TIMEOUT);
+    }
+  }
+
+  async #boot(timeout) {
+    await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout }));
+    await this.#timed('homeScreenMs', () => this.#waitForHome(timeout));
   }
 
   /** iOS reports that it booted while it is still too busy to open apps. Its home screen shows when it is ready. */
-  async #waitForHome() {
-    const deadline = Date.now() + BOOT_TIMEOUT;
+  async #waitForHome(timeout) {
+    const deadline = Date.now() + timeout;
     for (;;) {
       const elements = await this.elements().catch(() => []);
       if (elements.filter((e) => e.text && e.width).length > 1) return;
@@ -194,11 +234,14 @@ export class IosDriver {
   }
 
   async stop() {
+    this.#stopped = true;
+    // The simulator keeps it, also when it is off.
+    if (this.#mode) await this.simctl(['ui', this.udid, 'appearance', this.#mode], { check: false });
+    this.#mode = undefined;
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
     for (const file of this.#printed.splice(0)) await rm(file, { force: true });
   }
 
-  /** Returns the name to launch the app by. */
   /** With `grant`, the app does not have to ask for its permissions. Returns the name of the app. */
   async install(path, { grant = false } = {}) {
     if (!path.endsWith('.zip')) {
@@ -286,14 +329,15 @@ export class IosDriver {
     const app = this.#app;
     if (!app || isRunning(app.pid)) return undefined;
     this.#app = undefined;
-    const deadline = Date.now() + CRASH_REPORT_TIMEOUT;
+    const deadline = Date.now() + this.crashPatience;
     // Known at once, while the report can take a minute.
     const printed = (await readFile(app.errors, 'utf8').catch(() => '')).split('\n').filter((line) => LAST_WORDS.test(line));
     if (printed.length) return { app: app.name, text: printed.join('\n') };
     for (;;) {
       const reason = await this.#crashReason(app);
       if (reason) return { app: app.name, text: reason };
-      if (Date.now() >= deadline) return { app: app.name, text: 'it closed and left no crash report' };
+      // iOS ends apps in the background when it needs their memory. That is no crash.
+      if (Date.now() >= deadline) return app.behind ? undefined : { app: app.name, text: 'it closed and left no crash report' };
       await sleep(1_000);
     }
   }
@@ -320,11 +364,22 @@ export class IosDriver {
   }
 
   async tap(x, y) {
-    await this.axe(['tap', '-x', String(x), '-y', String(y)]);
+    await this.#touch(['tap', '-x', String(x), '-y', String(y)]);
   }
 
   async longPress(x, y) {
-    await this.axe(['tap', '-x', String(x), '-y', String(y), '--hold', String(HOLD_TIME / 1000)]);
+    await this.#touch(['tap', '-x', String(x), '-y', String(y), '--hold', String(HOLD_TIME / 1000)]);
+  }
+
+  /** A touch that axe cut short counts when the screen changed. It is not repeated, because it can have arrived unseen. */
+  async #touch(args) {
+    const before = this.#seen;
+    try {
+      await this.axe(args);
+    } catch (err) {
+      if (!before || !(CUT_SHORT.test(err.message) || BLOCKED.test(err.message))) throw err;
+      if (!(await this.#changed(before, this.patienceToMove))) throw err;
+    }
   }
 
   async type(text) {
@@ -333,7 +388,7 @@ export class IosDriver {
     for (let attempt = 1; ; attempt++) {
       let failure;
       try {
-        await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}`) });
+        await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`) });
       } catch (err) {
         if (!BLOCKED.test(err.message) && !CUT_SHORT.test(err.message)) throw err;
         failure = err;
@@ -344,7 +399,7 @@ export class IosDriver {
       if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
       // Text that changed something else than a field went there, and must not go there twice.
       if (!failure && (typed === undefined || (!typed && screen !== before.screen))) return;
-      if (attempt === 5) throw failure ?? new Error(`only ${typed} of ${text.length} characters arrived in the text field`);
+      if (attempt === 5) throw failure ?? new Error(typed ? `only ${typed} of ${text.length} characters arrived in the text field` : 'the text arrived in no field. Tap the field first, and wait for what the tap opens');
       rest = text.slice(typed);
     }
   }
@@ -416,6 +471,12 @@ export class IosDriver {
     }
   }
 
+  async appearance(mode) {
+    this.#mode ??= (await this.simctl(['ui', this.udid, 'appearance'])).stdout.trim();
+    await this.simctl(['ui', this.udid, 'appearance', mode]);
+    await sleep(REDRAW_TIME);
+  }
+
   async key(key) {
     const code = KEYS[key.toLowerCase()];
     if (!code) throw new Error(`unknown key "${key}". Use ${Object.keys(KEYS).join(', ')}`);
@@ -427,23 +488,30 @@ export class IosDriver {
     await this.#drag(...swipePoints(screenOf(before), direction), before);
   }
 
-  /** Returns whether the screen changed. */
+  /** Returns whether another page came up. */
   async back() {
-    // iOS has no back button; a drag from the left edge does the same.
     const before = await this.elements();
+    // The button in the bar at the top, which iOS names itself. Without one, a drag from the left edge does the same.
+    const button = before.find((e) => e.id === 'BackButton' && e.width && e.height);
     const { width, height } = screenOf(before);
     const y = Math.round(height / 2);
-    // On a busy Mac, axe can report success for a drag that never arrived, or that moves the screen much later. Without
+    // On a busy Mac, axe can report success for input that never arrived, or that moves the screen much later. Without
     // a look, the next `back` would take the late change for its own.
     for (let attempt = 1; attempt <= 2; attempt++) {
-      if (await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before)) return true;
-      if (await this.#changed(before, this.backPatience)) return true;
+      if (button) await this.tap(Math.round(button.x + button.width / 2), Math.round(button.y + button.height / 2));
+      else if (await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before, isOtherPage)) return true;
+      if (await this.#changed(before, this.patienceToMove, isOtherPage)) return true;
     }
     return false;
   }
 
+  async setLocation(latitude, longitude) {
+    await this.simctl(['location', this.udid, 'set', `${latitude},${longitude}`]);
+  }
+
   async home() {
     await this.axe(['button', 'home']);
+    if (this.#app) this.#app.behind = true;
   }
 
   async screenSize() {
@@ -453,18 +521,18 @@ export class IosDriver {
 
   /** Move a finger over the screen that showed `before`. */
   /** Whether the screen comes to rest at something else than before, within that time. */
-  async #changed(before, patience) {
+  async #changed(before, patience, differs = isDifferent) {
     const deadline = Date.now() + patience;
     let late;
     do {
       late = Date.now() >= deadline;
-      if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return true;
+      if (differs(before, await this.#settled())) return true;
     } while (!late);
     return false;
   }
 
   /** Returns true when it already saw the screen move. */
-  async #drag(from, to, before) {
+  async #drag(from, to, before, differs) {
     const args = [
       'swipe',
       ...['--start-x', String(from.x), '--start-y', String(from.y)],
@@ -479,7 +547,7 @@ export class IosDriver {
         const blocked = BLOCKED.test(err.message);
         if (!blocked && !CUT_SHORT.test(err.message)) throw err;
         // A finger that is released late moves the screen late.
-        if (await this.#changed(before, blocked ? BLOCKED_SETTLE_TIME : 0)) return true;
+        if (await this.#changed(before, blocked ? BLOCKED_SETTLE_TIME : 0, differs)) return true;
         if (blocked || attempt === 3) throw err;
       }
     }
@@ -509,7 +577,7 @@ export class IosDriver {
   }
 
   async elements() {
-    return parseAxe(await this.#describe());
+    return (this.#seen = parseAxe(await this.#describe()));
   }
 
   async #describe() {

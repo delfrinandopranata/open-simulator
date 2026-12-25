@@ -16,6 +16,9 @@ const KEYCODE_MOVE_END = 123;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
+/** Apps draw themselves again after a change between light and dark. */
+const REDRAW_TIME = 1_000;
+const NIGHT = 'uimode night';
 const CRASH_LINES = 8;
 const LOG_LINES = 100;
 const ANIMATIONS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'];
@@ -311,6 +314,10 @@ export class AndroidDriver {
     this.#borrowed = undefined;
     const problems = [];
     for (const [name, value] of Object.entries(borrowed ?? {})) {
+      if (name === NIGHT) {
+        await this.#night(value).catch((err) => problems.push(`dark mode (was ${value}): ${err.message}`));
+        continue;
+      }
       const command = value === 'null' || value === '' ? `settings delete ${name}` : `settings put ${name} ${quote(value)}`;
       await this.shell(command).catch((err) => problems.push(`${name} (was ${value}): ${err.message}`));
     }
@@ -447,6 +454,26 @@ export class AndroidDriver {
       if (Date.now() > deadline) return false;
       await sleep(500);
     }
+  }
+
+  async setLocation(latitude, longitude) {
+    // The emulator answers KO, and adb still exits 0.
+    const { code, stdout, stderr } = await this.adb(['emu', 'geo', 'fix', String(longitude), String(latitude)], { check: false });
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not set the location, which works on emulators only: ${(stderr || stdout).trim()}`);
+  }
+
+  async appearance(mode) {
+    if (this.#borrowed && !Object.hasOwn(this.#borrowed, NIGHT)) this.#borrowed[NIGHT] = await this.#night();
+    await this.#night(mode === 'dark' ? 'yes' : 'no');
+    await sleep(REDRAW_TIME);
+  }
+
+  /** Set the night mode, if one is given, and return the one that is on: yes, no, auto or a custom one. */
+  async #night(mode = '') {
+    const { stdout } = await this.shell(`cmd uimode night ${mode}`.trim());
+    const now = stdout.match(/^Night mode: (\w+)/m)?.[1];
+    if (!now || (mode && now !== mode)) throw new Error(`this device does not change between light and dark: ${stdout.trim()}`);
+    return now;
   }
 
   async #start(args) {
