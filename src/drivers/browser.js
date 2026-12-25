@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
@@ -9,13 +9,17 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { ASKED, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, OTHER_APP, playCamera, readFrame, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
+import { ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, OTHER_APP, playDevices, readFrame, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
 const ONE_PROCESS = ['--disable-site-isolation-trials'];
 
 const PICKER_TIMEOUT = 5_000;
+// None of its settings changes that.
+const NO_SOUND_CARD = 'Firefox plays no sound on a machine without a sound card, so the page finds a microphone that stays silent. Use chromium or webkit to let it hear';
+/** Every page and frame gets a copy of the sound. */
+const MAX_SOUND = 10 * 1024 * 1024;
 /** What pages ask about a dropped file most. A picker finds the type itself. */
 const FILE_TYPES = {
   png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', heic: 'image/heic',
@@ -104,9 +108,9 @@ export class BrowserDriver {
   #mode;
   #turned = false;
   #settings;
-  /** What the camera shows, and how to take back the script that says so in new pages. */
-  #picture;
-  #cameraScript;
+  /** What the camera shows and the microphone hears, and how to take back the script that says so in new pages. */
+  #devices = {};
+  #devicesScript;
   /** Answers that the flow gives instead of the server, the newest first. */
   #mocks = [];
   #allowed = new Set();
@@ -153,7 +157,7 @@ export class BrowserDriver {
     await this.context.addInitScript(declineQuestions, ASKED);
     if (this.engine === 'chromium' && this.profile.hasTouch) await this.context.addInitScript(stayOnPage);
     if (this.#mocks.length) await this.#answerMocked();
-    if (this.#picture) this.#cameraScript = await this.context.addInitScript(playCamera, this.#picture);
+    if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
       this.#pages.push(page);
@@ -208,7 +212,9 @@ export class BrowserDriver {
     }
     if (message.text().startsWith(ASKED)) {
       const what = message.text().slice(ASKED.length);
-      this.#note(`the page asked for ${what}, and nobody is here to allow it${what === 'a passkey' ? '; the step "allow: passkeys" does' : ''}`);
+      const device = /^a (camera|microphone)$/.exec(what)?.[1];
+      if (device) this.#note(`the page asked for ${what}, and none is here; the ${device} step gives it one`);
+      else this.#note(`the page asked for ${what}, and nobody is here to allow it${what === 'a passkey' ? '; the step "allow: passkeys" does' : ''}`);
       return;
     }
     // The browser logs every failed request as well, without saying which. Those have notes of their own.
@@ -422,12 +428,26 @@ export class BrowserDriver {
 
   /** Every page finds a camera that shows this picture, and no page has to ask for it. */
   async camera(file) {
-    this.#picture = (await readFile(file)).toString('base64');
-    await this.#cameraScript?.dispose();
-    this.#cameraScript = await this.context.addInitScript(playCamera, this.#picture);
+    await this.#connect({ picture: (await readFile(file)).toString('base64') });
+  }
+
+  /** Every page finds a microphone that hears this sound, once each time a page starts to listen, and at once where one listens already. */
+  async microphone(file) {
+    const { size } = await stat(file);
+    if (size > MAX_SOUND) throw new Error(`the sound is too big: ${Math.ceil(size / 1024 / 1024)} MB, and at most ${MAX_SOUND / 1024 / 1024} MB fit`);
+    const sound = (await readFile(file)).toString('base64');
+    if (!(await this.page.evaluate(canPlay, sound))) throw new Error(`this browser cannot play ${basename(file)}. Use a wav file`);
+    await this.#connect({ sound });
+    if (this.engine === 'firefox' && process.platform === 'linux' && !existsSync('/dev/snd')) this.#note(NO_SOUND_CARD);
+  }
+
+  async #connect(device) {
+    Object.assign(this.#devices, device);
+    await this.#devicesScript?.dispose();
+    this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // A frame can go away meanwhile.
     const frames = this.#pages.flatMap((page) => page.frames());
-    await Promise.all(frames.map((frame) => frame.evaluate(playCamera, this.#picture).catch(() => {})));
+    await Promise.all(frames.map((frame) => frame.evaluate(playDevices, device).catch(() => {})));
   }
 
   /**
