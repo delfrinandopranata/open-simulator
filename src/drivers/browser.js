@@ -53,7 +53,7 @@ export class BrowserDriver {
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
   dialogAnswer = 'dismiss';
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
-  patience = 60_000;
+  answerPatience = 60_000;
   #pages = [];
   #notes = [];
   #opening = false;
@@ -397,12 +397,12 @@ export class BrowserDriver {
     };
     const answer = ask(page);
     answer.catch(() => {}); // it can fail after nobody waits for it any more
-    let result = await within(answer, this.patience);
+    let result = await within(answer, this.answerPatience);
     if (result !== late) return result;
     await this.#stopLoading(page);
-    this.#note(`the next page did not answer within ${this.patience / 1000}s, so its loading was stopped`);
+    this.#note(`the next page did not answer within ${this.answerPatience / 1000}s, so its loading was stopped`);
     result = await within(answer, STOP_TIMEOUT);
-    if (result === late) throw new Error(`the page did not answer within ${this.patience / 1000}s`);
+    if (result === late) throw new Error(`the page did not answer within ${this.answerPatience / 1000}s`);
     return result;
   }
 
