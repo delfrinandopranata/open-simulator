@@ -13,7 +13,7 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 | [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
 | [Verify](../.github/workflows/verify.yml) | Called by the first three | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
 
-GitHub often starts scheduled runs late, and skipped the first one completely (25 December 2026). So there are two starts a day; the second ends at once when a cycle of the same UTC day is done. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
+GitHub often starts scheduled runs late, the first one by almost 7 hours, and may skip one. So there are two starts a day; the second ends at once when a cycle of the same UTC day is done. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
 
 A quiet day is a success: the summary of the run shows what was tested, how much of the day's area the tests reach, and what comes next. It makes no commit, pull request or release.
 
