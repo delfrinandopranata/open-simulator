@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { center, distinctMatches, formatElements, matchElements } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
-import { HIDDEN, Privacy, readSecret } from './redact.js';
+import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { writeReport } from './report.js';
 import { VERSION } from './version.js';
 
@@ -147,7 +147,8 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.launch(step.app, { fresh: step.fresh });
       return {};
     case 'open':
-      await driver.open(step.url, { timeout: step.timeout, app: step.app });
+      if (step.secret) privacy.add(readSecret(step.secret));
+      await driver.open(step.url, { timeout: step.timeout, app: step.app, login: step.secret && { username: step.user, password: readSecret(step.secret) } });
       return {};
     case 'tap':
     case 'doubleTap':
@@ -370,6 +371,8 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal,
   };
   const saveProgress = () => writeFile(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
   await saveProgress();
+  // Before the first step, because an error page can show the address of a later one.
+  for (const step of flow.steps) for (const password of passwordsIn(step.url ?? step.app ?? '')) privacy.add(password);
 
   for (const [i, step] of flow.steps.entries()) {
     const stepStarted = Date.now();

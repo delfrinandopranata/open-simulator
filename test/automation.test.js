@@ -7,7 +7,7 @@ import { FREE_RUNNERS } from '../src/targets.js';
 import { MAIN, REPO, STABLE_CHECKS } from '../automation/config.mjs';
 import { checkBundle, checkConsumer } from '../automation/consumer.mjs';
 import { generate } from '../automation/generate.mjs';
-import { build, findRepair, isResting, merge, propose, readFindings, record } from '../automation/maintain.mjs';
+import { build, findRepair, isDue, isResting, merge, propose, readFindings, record } from '../automation/maintain.mjs';
 import { checkProblems, eligibility, mergeProblems } from '../automation/policy.mjs';
 import { fixForward, pack, plan, promote, publish } from '../automation/release.mjs';
 import { NAME, REGISTRY, register } from '../automation/registry.mjs';
@@ -435,6 +435,25 @@ test('a finding is written down once, rests after two attempts, and is closed wh
   assert.equal((await readFindings(api)).has('spoofed'), false);
   await record({ api, problems: [], healthy: true, now });
   assert.equal(state.issues[0].state, 'closed');
+});
+
+test('two starts on one day do the work once, and a skipped start is made up for', async () => {
+  const now = new Date('2026-12-25T14:43:00Z');
+  const run = (created_at, extra = {}) => ({ id: 1, created_at, status: 'completed', conclusion: 'success', html_url: 'run/1', ...extra });
+  const due = async (runs, options) => (await isDue({ api: { get: async () => ({ workflow_runs: runs }) }, run: 9, now, ...options })).due;
+
+  assert.equal(await due([run('2026-12-25T02:20:00Z')]), false, 'the morning cycle is done');
+  assert.equal(await due([run('2026-12-25T02:20:00Z', { conclusion: 'failure' })]), false, 'its findings are written down already');
+  assert.equal(await due([run('2026-12-24T21:29:00Z')]), true, 'GitHub skipped the morning start');
+  assert.equal(await due([run('2026-12-25T02:20:00Z', { conclusion: 'cancelled' })]), true);
+  assert.equal(await due([run('2026-12-25T14:43:00Z', { id: 9, status: 'in_progress', conclusion: null })]), true, 'its own run does not count');
+  assert.equal(await due([run('2026-12-25T02:20:00Z')], { event: 'push' }), true, 'only the timer can be redundant');
+  const blind = { get: async () => { throw new Error('GitHub is down'); } };
+  assert.equal((await isDue({ api: blind, run: 9, now })).due, true);
+
+  const steps = parse(readFileSync(join(root, '.github/workflows/maintain.yml'), 'utf8')).jobs.review.steps;
+  const after = steps.slice(steps.findIndex((s) => s.id === 'due') + 1);
+  assert.ok(after.length && after.every((s) => s.if === "steps.due.outputs.due == 'true'"));
 });
 
 test('the watchdog fails loudly when GitHub does not answer', async () => {

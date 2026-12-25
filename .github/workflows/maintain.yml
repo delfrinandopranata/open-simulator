@@ -5,6 +5,8 @@ name: Maintenance
 on:
   schedule:
     - cron: '17 2 * * *' # 09:17 in Jakarta
+    # GitHub skips a start now and then. This one ends at once when today's cycle is done.
+    - cron: '43 14 * * *' # 21:43 in Jakarta
   workflow_dispatch:
     inputs:
       dry_run: { description: Check only, type: boolean, default: false }
@@ -27,6 +29,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
+      actions: read
       contents: read
       issues: read
     outputs:
@@ -42,9 +45,15 @@ jobs:
         with: { ref: main, fetch-depth: 0, persist-credentials: false }
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with: { node-version: lts/* }
-      - run: npm ci
-      - run: node bin/open-simulator.js setup chromium
+      - id: due
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: npm run maintain -- due
+      - if: steps.due.outputs.due == 'true'
+        run: npm ci
+      - if: steps.due.outputs.due == 'true'
+        run: node bin/open-simulator.js setup chromium
       - id: review
+        if: steps.due.outputs.due == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           FULL: ${{ inputs.full }}

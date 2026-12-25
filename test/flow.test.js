@@ -22,6 +22,8 @@ test('mistakes are refused before anything starts', () => {
     ['- scrollTo: {direction: up}', /needs text or id/],
     ['- scrollTo: {text: a, in: {x: 1}}', /needs both x and y/],
     ['- scrollTo: {text: a, in: {id: b, timeout: 5}}', /timeout belongs to the scrollTo/],
+    ['- open: {url: "a.com", user: ada}', /both user and secret/],
+    ['- open: {url: "a.com", user: ada, secret: "hunter 2"}', /secret must be a name/],
     ['- select: Indonesia', /select needs text or id/],
     ['- select: {id: country}', /select needs option/],
     ['- upload: {id: photo}', /upload needs file/],
@@ -78,6 +80,7 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow([{ addMedia: 'photo.png' }]).steps }), /addMedia works on ios and android only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ push: 'a' }]).steps }), /push works on ios only/);
   for (const target of ['android', 'ios']) {
+    assert.throws(check({ target, steps: parseFlow([{ open: { url: 'a.com', user: 'a', secret: 'b' } }]).steps }), /user in open works on browser only/);
     assert.throws(check({ target, steps: parseFlow([{ hover: 'a' }]).steps }), /hover works on browser only/);
   }
   check({ target: 'ios', steps: parseFlow([{ push: 'a' }]).steps })();
