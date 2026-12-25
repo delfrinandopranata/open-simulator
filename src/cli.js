@@ -1,5 +1,5 @@
 import { existsSync, statSync } from 'node:fs';
-import { appendFile, readdir, readFile } from 'node:fs/promises';
+import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
@@ -8,7 +8,7 @@ import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
 import { checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
-import { timeSpent } from './report.js';
+import { timeSpent, writeOverview } from './report.js';
 import { clearReport, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { ENGINES } from './targets.js';
@@ -275,6 +275,8 @@ async function command(argv) {
       };
       return cancellable(async (signal) => {
         const done = [];
+        // What an earlier run of one flow left here must not pass for the result of these.
+        if (several) await clearReport(outDir);
         for (const each of checked) {
           if (several) log(`\n▶ ${each.name}`);
           try {
@@ -293,7 +295,9 @@ async function command(argv) {
         }
         const passed = done.filter((d) => d.report.ok).length;
         const failed = done.filter((d) => !d.report.ok).map((d) => d.name);
-        log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} flows passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}`);
+        log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} flows passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}. Report: ${join(outDir, 'index.html')}`);
+        await mkdir(outDir, { recursive: true });
+        await writeOverview(outDir, { flows: done, planned: checked.length });
         print({ ok: passed === checked.length, version: VERSION, planned: checked.length, flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
         if (signal.aborted) return EXIT.cancelled;
         const codes = new Set(done.filter((d) => !d.report.ok).map((d) => d.code));

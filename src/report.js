@@ -1,3 +1,4 @@
+import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 
@@ -73,6 +74,21 @@ export function toMarkdown(report) {
   ].join('\n');
 }
 
+/** The top of a page, up to its heading. */
+const pageStart = (title) => `<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>${esc(title)}</title><style>
+:root{color-scheme:light dark}
+body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:1rem}
+h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2rem}
+code,pre{font-size:.875rem;overflow-wrap:anywhere}pre{white-space:pre-wrap;margin:.5rem 0}
+img{display:block;width:auto;max-width:min(100%,300px);height:auto;margin:.5rem 0;border:1px solid #8888;border-radius:12px}
+ol{padding-left:1.75rem}li{margin:.75rem 0}
+.box{border-left:4px solid #c62828;padding:.25rem .75rem;margin:1rem 0}.ok strong{color:#2e7d32}.bad strong{color:#c62828}
+@media (prefers-color-scheme:dark){.ok strong{color:#81c784}.bad strong{color:#ef9a9a}}
+</style></head><body><main>
+`;
+
 function toHtml(report) {
   const failed = report.steps.findIndex((s) => !s.ok);
   const next = nextAction(report);
@@ -85,19 +101,7 @@ ${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${(s.notes ?? []).map((n) => `<p>N
     )
     .join('\n');
   const skipped = (report.planned ?? report.steps.length) - report.steps.length;
-  return `<!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>${status}: open-simulator report</title><style>
-:root{color-scheme:light dark}
-body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:1rem}
-h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2rem}
-code,pre{font-size:.875rem;overflow-wrap:anywhere}pre{white-space:pre-wrap;margin:.5rem 0}
-img{display:block;width:auto;max-width:min(100%,300px);height:auto;margin:.5rem 0;border:1px solid #8888;border-radius:12px}
-ol{padding-left:1.75rem}li{margin:.75rem 0}
-.box{border-left:4px solid #c62828;padding:.25rem .75rem;margin:1rem 0}.ok strong{color:#2e7d32}.bad strong{color:#c62828}
-@media (prefers-color-scheme:dark){.ok strong{color:#81c784}.bad strong{color:#ef9a9a}}
-</style></head><body><main>
-<h1>${status} on ${esc(report.target)}</h1>
+  return `${pageStart(`${status}: open-simulator report`)}<h1>${status} on ${esc(report.target)}</h1>
 <p>${esc(report.device)}. ${report.steps.length} of ${report.planned ?? report.steps.length} steps ran in ${seconds(report.ms)}.</p>
 ${failed >= 0 ? `<section class="box" aria-labelledby="failed"><h2 id="failed">What failed</h2><p><a href="#step-${failed + 1}">Step ${failed + 1}</a>: <code>${esc(summarize(report.steps[failed]))}</code></p><pre>${esc(report.steps[failed].error)}</pre></section>` : ''}
 ${report.startError ? `<section class="box" aria-labelledby="start"><h2 id="start">The simulator did not start</h2><pre>${esc(report.startError)}</pre></section>` : ''}
@@ -112,6 +116,29 @@ ${report.captureError ? `<p>${esc(report.captureError)}</p>` : ''}
 ${report.finalElements ? `<details><summary>On screen at the end</summary><pre>${esc(report.finalElements)}</pre></details>` : ''}
 </main></body></html>
 `;
+}
+
+/**
+ * One page for several flows, with a link to the report of each.
+ * `flows` holds `{name, report}` for each that was started, and `planned` counts all.
+ */
+export async function writeOverview(dir, { flows, planned }) {
+  const passed = flows.filter((f) => f.report.ok).length;
+  const title = `${passed} of ${planned} flows passed`;
+  const rows = flows.map(({ name, report }) => {
+    const status = report.ok ? 'Passed' : report.state === 'cancelled' ? 'Cancelled' : 'Failed';
+    const link = (path, text) => `<a href="${esc(encodeURI(`${name}/${path}`))}">${text}</a>`;
+    const reason = report.steps?.find((s) => !s.ok)?.error ?? report.error?.message;
+    const screen = report.finalScreenshot && `<img src="${esc(encodeURI(`${name}/${report.finalScreenshot}`))}" alt="Final screen of ${esc(name)}">`;
+    return `<li class="${report.ok ? 'ok' : 'bad'}"><strong>${status}</strong> ${existsSync(join(dir, name, 'index.html')) ? link('index.html', esc(name)) : esc(name)} <small>${esc([report.device, report.ms !== undefined && seconds(report.ms)].filter(Boolean).join(', '))}</small>
+${reason ? `<pre>${esc(reason)}</pre>` : ''}${screen ? link('index.html', screen) : ''}</li>`;
+  });
+  const missing = planned - flows.length;
+  await writeFile(join(dir, 'index.html'), `${pageStart(`${title}: open-simulator report`)}<h1>${title}</h1>
+<ol>${rows.join('\n')}</ol>
+${missing > 0 ? `<p>${missing} later ${missing === 1 ? 'flow was' : 'flows were'} not run.</p>` : ''}
+</main></body></html>
+`);
 }
 
 export async function writeReport(dir, report) {

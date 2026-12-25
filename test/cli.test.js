@@ -185,6 +185,25 @@ test('a machine that cannot run Android points to the cloud, not to a missing to
   assert.match(result.stderr, process.platform === 'linux' && !existsSync('/dev/kvm') ? /no \/dev\/kvm.* open-simulator cloud/ : /Android SDK is missing.* open-simulator cloud/);
 });
 
+test('several flows share one page, and the page of an earlier run does not stay', () => {
+  const dir = newDir();
+  writeFileSync(join(dir, 'good.yaml'), '- wait: 1');
+  writeFileSync(join(dir, 'bad <b>.yaml'), '- assertVisible: {text: Nothing <i>, timeout: 0}');
+  const out = join(dir, 'open-simulator-out');
+  const page = () => readFileSync(join(out, 'index.html'), 'utf8');
+  assert.equal(cli(['run', 'good.yaml'], { cwd: dir }).status, 0);
+  assert.match(page(), /<h1>Passed on browser/);
+
+  const result = cli(['run', 'good.yaml', 'bad <b>.yaml'], { cwd: dir });
+  assert.equal(result.status, 1);
+  assert.match(page(), /<h1>1 of 2 flows passed/);
+  assert.ok(!existsSync(join(out, 'report.json')) && !existsSync(join(out, 'final.png')), 'nothing of the earlier run is left');
+  assert.match(page(), /Nothing &lt;i&gt;/, 'the reason is there, as text');
+  const links = [...page().matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => decodeURI(m[1]));
+  assert.ok(links.length >= 4);
+  for (const link of links) assert.ok(existsSync(join(out, link)), link);
+});
+
 test('a folder stands for the flows in it', () => {
   const dir = newDir();
   const flows = join(dir, 'flows');
