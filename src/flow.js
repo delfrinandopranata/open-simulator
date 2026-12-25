@@ -57,8 +57,8 @@ const FIELDS = {
   logs: ['app'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
-const ANDROID_ONLY = { rotate: [], install: ['grant'], open: ['app'] };
-const APPS_ONLY = { logs: [], launch: ['fresh'] };
+const ANDROID_ONLY = { rotate: [], open: ['app'] };
+const APPS_ONLY = { logs: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [],
   ios: [[ANDROID_ONLY, 'android']],

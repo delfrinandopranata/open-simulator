@@ -59,6 +59,9 @@ const CUT_SHORT = /Input stopped\. Some input may have been sent/;
 const BLOCKED = /Device input is quarantined; nothing was sent\. Check the simulator, then delete (\/.+?\/axe-hid-\d+\/[^/]+\.quarantine\.json) to allow input again/;
 const BLOCKED_SETTLE_TIME = 20_000;
 
+/** By name, because `simctl privacy grant all` reports success and grants the location only. */
+const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
+
 const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
 
 /**
@@ -196,21 +199,35 @@ export class IosDriver {
   }
 
   /** Returns the name to launch the app by. */
-  async install(path) {
+  /** With `grant`, the app does not have to ask for its permissions. Returns the name of the app. */
+  async install(path, { grant = false } = {}) {
     if (!path.endsWith('.zip')) {
       await this.simctl(['install', this.udid, path]);
       const { code, stdout } = await exec('plutil', ['-extract', 'CFBundleIdentifier', 'raw', join(path, 'Info.plist')], { check: false });
-      return code === 0 ? stdout.trim() : undefined;
+      const app = code === 0 ? stdout.trim() : undefined;
+      if (grant) {
+        if (!app) throw new Error(`${path} has no readable Info.plist, so its permissions cannot be granted`);
+        await this.#grantAll(app);
+      }
+      return app;
     }
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       await exec('ditto', ['-x', '-k', path, dir]);
       const app = (await readdir(dir)).find((f) => f.endsWith('.app'));
       if (!app) throw new Error(`${path} has no .app at its top level`);
-      return await this.install(join(dir, app));
+      return await this.install(join(dir, app), { grant });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  async #grantAll(app) {
+    for (const service of PERMISSIONS) await this.simctl(['privacy', this.udid, 'grant', service, app]);
+    // simctl notes the photos in the form from before iOS 14. Apps do not see that, and ask again.
+    const notes = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', 'Library', 'TCC', 'TCC.db');
+    const client = app.replaceAll("'", "''");
+    await exec('sqlite3', ['-cmd', '.timeout 10000', notes, `UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = '${client}'`]);
   }
 
   /** With `fresh`, the app starts as if it was just installed: without its files, settings and permissions. */
