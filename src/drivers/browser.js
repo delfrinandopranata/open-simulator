@@ -61,6 +61,7 @@ export class BrowserDriver {
   #opening = false;
   #uploading = false;
   #mode;
+  #settings;
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
     this.profile = playwright.devices[device];
@@ -78,12 +79,17 @@ export class BrowserDriver {
       proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
     });
     const { defaultBrowserType, ...profile } = this.profile;
+    this.#settings = profile;
     // Firefox has no mobile mode and refuses the option.
     if (this.engine === 'firefox') delete profile.isMobile;
     // A full Chrome asks a person for the password of a site, or of a picture in a page, and the page never loads.
     // Playwright's own browser does not ask. An answer that the site refuses lets the page go on in both.
     if (executablePath && this.engine === 'chromium') profile.httpCredentials = NOBODY;
-    this.context = await this.browser.newContext(profile);
+    await this.#openContext();
+  }
+
+  async #openContext() {
+    this.context = await this.browser.newContext(this.#settings);
     // Playwright gives Firefox a permission for the address that loaded last, which can be a frame of the page. Given
     // before anything loads, it counts for every address. A page still learns no location before the flow sets one.
     if (this.engine === 'firefox') await this.context.grantPermissions(['geolocation']);
@@ -302,11 +308,28 @@ export class BrowserDriver {
     }
   }
 
-  /** `light` or `dark`, for the pages that are open and those that open later. */
   async network(state) {
-    await this.context.setOffline(state === 'offline');
+    this.#settings.offline = state === 'offline';
+    await this.context.setOffline(this.#settings.offline);
   }
 
+  async setLanguage(code) {
+    await this.#startOver('language', { locale: code });
+  }
+
+  async setTimezone(zone) {
+    await this.#startOver('timezone', { timezoneId: zone });
+  }
+
+  /** A browser takes these only for a new window. An open page would lose what the flow did in it. */
+  async #startOver(step, settings) {
+    if (this.#pages.some((page) => page.url() !== 'about:blank')) throw new Error(`in a browser, ${step} has to come before the first open`);
+    Object.assign(this.#settings, settings);
+    await this.context.close();
+    await this.#openContext();
+  }
+
+  /** `light` or `dark`, for the pages that are open and those that open later. */
   async appearance(mode) {
     this.#mode = mode;
     await Promise.all(this.#pages.map((page) => page.emulateMedia({ colorScheme: mode })));
@@ -360,6 +383,7 @@ export class BrowserDriver {
 
   /** Pages get the permission too, because no dialog that asks for it can be tapped here. */
   async setLocation(latitude, longitude) {
+    Object.assign(this.#settings, { geolocation: { latitude, longitude }, permissions: ['geolocation'] });
     await this.context.setGeolocation({ latitude, longitude });
     await this.context.grantPermissions(['geolocation']);
   }

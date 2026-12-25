@@ -32,7 +32,12 @@ if (args[0] === '-s') {
   let m;
   if (command.includes('qemu')) console.log(device.emulator ? '1' : '');
   else if (command.includes('ro.product.model')) console.log('Fake');
+  else if (command.includes('ro.build.version.sdk')) console.log(state.sdk ?? '35');
   else if (command.includes('ro.build')) console.log('15');
+  else if (command === 'getprop persist.sys.timezone') console.log(device.settings.zone ?? '');
+  else if ((m = command.match(/^cmd alarm set-timezone '?([^']*)/))) device.settings.zone = m[1];
+  else if ((m = command.match(/^cmd locale set-app-locales .* --locales '?([^']*)/))) device.settings.language = m[1];
+  else if (command.startsWith('cmd locale get-app-locales')) console.log('Locales for com.example for user 0 are [' + (device.settings.language ?? '') + ']');
   else if ((m = command.match(/^settings get global (\\S+)/))) console.log(device.settings[m[1]] ?? 'null');
   else if ((m = command.match(/^settings put global (\\S+) (.*)/))) {
     if (state.failOn === m[1] && m[2] === '0') { console.error('device went away'); process.exit(1); }
@@ -304,6 +309,26 @@ test('large text on a borrowed device goes back to what it was', async () => {
   assert.equal((await settings('emulator-5580')).font_scale, '2.0');
   await driver.stop();
   assert.equal((await settings('emulator-5580')).font_scale, '1.15');
+});
+
+test('an app opens in another language and time zone, and a borrowed device gets its own back', async () => {
+  const own = { zone: 'Europe/Paris', language: 'fr-FR', auto_time_zone: '1' };
+  await setState({ devices: [{ serial: 'emulator-5580', state: 'device', emulator: true, settings: { ...own } }], front: 'com.example/.Main' });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  await driver.setLanguage('id-ID');
+  await driver.setTimezone('Asia/Jakarta');
+  await driver.launch('com.example');
+  const { zone, language, auto_time_zone } = await settings('emulator-5580');
+  assert.deepEqual({ zone, language, auto_time_zone }, { zone: 'Asia/Jakarta', language: 'id-ID', auto_time_zone: '0' });
+  await driver.stop();
+  const after = await settings('emulator-5580');
+  assert.deepEqual({ zone: after.zone, language: after.language, auto_time_zone: after.auto_time_zone }, own);
+});
+
+test('an Android without a language for each app says so', async () => {
+  await setState({ devices: [{ serial: 'emulator-5580', state: 'device', emulator: true, settings: {} }], sdk: '30' });
+  const driver = (running = await createDriver('android', { serial: 'emulator-5580' }));
+  await assert.rejects(driver.setLanguage('id-ID'), /needs Android 13 \(api 33\) or newer; this is api 30/);
 });
 
 /** The clipboard service of an emulator, with a token, and the file that says where it is. */

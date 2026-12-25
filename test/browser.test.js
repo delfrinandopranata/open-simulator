@@ -73,6 +73,30 @@ test('a failed step stops the flow and says what was on screen', async () => {
   }
 });
 
+test('a page shows the language and time zone of the flow, and what was set before them stays', async (t) => {
+  const asked = [];
+  const site = createHttp((req, res) => {
+    asked.push(req.headers['accept-language']);
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' }).end(`<p id=a></p><p id=b></p><p id=c></p><script>
+      a.textContent = new Date(Date.UTC(2026, 0, 1, 20)).toLocaleString(undefined, { dateStyle: 'full', timeStyle: 'short' });
+      b.textContent = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+      navigator.geolocation.getCurrentPosition((at) => (c.textContent = 'at ' + at.coords.latitude), (err) => (c.textContent = err.message));</script>`);
+  });
+  await new Promise((resolve) => site.listen(0, 'localhost', resolve));
+  const driver = await createDriver('browser');
+  t.after(async () => {
+    await driver.stop();
+    site.close();
+  });
+  const outDir = await mkdtemp(join(tmpdir(), 'os-test-'));
+  const steps = [{ appearance: 'dark' }, { location: { latitude: 5, longitude: 5 } }, { language: 'id-id' }, { timezone: 'asia/jakarta' }, { open: `localhost:${site.address().port}` }];
+  const report = await runFlow(driver, parseFlow([...steps, { waitFor: 'Jumat, ' }, { assertVisible: 'Januari 2026' }, { assertVisible: '03.00' }, { assertVisible: 'dark' }, { waitFor: 'at 5' }]), { outDir });
+  assert.ok(report.ok, `${report.steps.at(-1).error} ${report.finalElements}`);
+  assert.match(asked[0], /^id-ID/);
+  const late = await runFlow(driver, parseFlow([{ language: 'ar' }]), { outDir });
+  assert.match(late.steps[0].error, /language has to come before the first open/);
+});
+
 test('a step in a browser waits for as long as the README says, however long a page may take to answer', async () => {
   const driver = await createDriver('browser');
   const outDir = await mkdtemp(join(tmpdir(), 'os-test-'));

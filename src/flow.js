@@ -22,6 +22,8 @@ export const ACTIONS = {
   rotate: 'orientation',
   appearance: 'mode',
   textSize: 'size',
+  language: 'language',
+  timezone: 'zone',
   network: 'state',
   push: 'body',
   scrollTo: 'text',
@@ -59,6 +61,8 @@ const FIELDS = {
   rotate: ['orientation'],
   appearance: ['mode'],
   textSize: ['size'],
+  language: ['language'],
+  timezone: ['zone'],
   network: ['state'],
   push: ['body', 'title', 'app', 'data'],
   scrollTo: [...SELECTOR, 'direction', 'in'],
@@ -104,6 +108,27 @@ function checkFields(where, object, allowed, what) {
   if (unknown.length) {
     const hint = allowed.length ? `Use ${allowed.join(', ')}` : 'It takes none';
     throw new UsageError(`${where}: ${what} has no field "${unknown[0]}". ${hint}`);
+  }
+}
+
+/** The code in its usual spelling, or nothing for what is no language code. */
+function languageCode(text) {
+  try {
+    return Intl.getCanonicalLocales(typeof text === 'string' ? text : '')[0];
+  } catch {
+    return undefined;
+  }
+}
+
+/** The zone in the spelling that phones need. They know no differences such as +07:00. */
+function zoneName(text) {
+  if (typeof text !== 'string' || !/^[a-z]/i.test(text)) return undefined;
+  try {
+    const known = new Intl.DateTimeFormat('en', { timeZone: text }).resolvedOptions().timeZone;
+    // Node can answer with an older name of the same zone.
+    return known.toLowerCase() === text.toLowerCase() ? known : text;
+  } catch {
+    return undefined;
   }
 }
 
@@ -200,6 +225,10 @@ export function normalizeStep(step, index = 0) {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'textSize') {
     if (!TEXT_SIZES.includes(params.size)) fail(`textSize needs ${TEXT_SIZES.join(', ')}`);
+  } else if (action === 'language') {
+    params.language = languageCode(params.language) ?? fail('language needs a code such as id-ID, ar or zh-Hant-TW');
+  } else if (action === 'timezone') {
+    params.zone = zoneName(params.zone) ?? fail('timezone needs the name of a zone, such as Asia/Jakarta or UTC');
   } else if (action === 'dialog') {
     if (!ANSWERS.includes(params.answer)) fail(`dialog needs ${ANSWERS.join(' or ')}`);
   } else if (action === 'location') {

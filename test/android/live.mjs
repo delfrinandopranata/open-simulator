@@ -69,6 +69,9 @@ try {
 
   await passes('text-size', [see('Text: 1.0'), { textSize: 'largest' }, see('Text: 2.0'), { textSize: 'normal' }, see('Text: 1.0')]);
 
+  await passes('language', [{ language: 'id-ID' }, { timezone: 'Asia/Jakarta' }, { launch: APP }, see('Language: id-ID'), see('Zone: Asia/Jakarta')]);
+  await passes('language-back', [{ language: 'en-US' }, { timezone: 'UTC' }, { launch: APP }, see('Language: en-US'), see('Zone: UTC')]);
+
   await passes('fresh', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), see('Camera: not allowed')]);
 
   // The tap itself works, so only the crash can fail this.

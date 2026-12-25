@@ -159,6 +159,13 @@ test('a slow simulator gets its own waiting time, and a step can still set one',
   await assert.rejects(runStep(slow, { action: 'waitFor', text: 'Go', timeout: 0 }), /not on screen after 0s/);
 });
 
+test('signs that no keyboard has are found with the ones it has', () => {
+  for (const [shown, typed] of [['Loading…', 'Loading...'], ['1 – 2', '1 - 2'], ['“Quoted” — it', '"Quoted" - it'], ['cafe\u0301', 'caf\u00e9'], ['caf\u00e9', 'cafe\u0301']]) {
+    const element = { text: shown, id: '', x: 0, y: 0, width: 9, height: 9 };
+    assert.equal(findElement([element], { text: typed }), element, typed);
+  }
+});
+
 test('a label with a curly apostrophe is found with a plain one', () => {
   const deny = { text: 'Don’t allow', id: '', x: 0, y: 0, width: 9, height: 9 };
   assert.equal(findElement([deny], { text: "don't allow" }), deny);

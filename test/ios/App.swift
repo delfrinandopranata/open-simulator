@@ -88,6 +88,9 @@ struct Greeting: View {
                 Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
                 Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
                 Text(scheme == .dark ? "Theme: dark" : "Theme: light")
+                Text("Language: \(Locale.preferredLanguages.first ?? "none")")
+                Text("Region: \(Locale.current.region?.identifier ?? "none")")
+                Text("Zone: \(TimeZone.current.identifier)")
                 Button("Greet") {
                     shown = "Hello"
                     NSLog("the demo greeted")

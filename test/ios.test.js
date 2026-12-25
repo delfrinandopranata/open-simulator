@@ -59,6 +59,7 @@ const fs = require('node:fs');
 const state = JSON.parse(fs.readFileSync(${JSON.stringify(state)}));
 const args = process.argv.slice(2).join(' ');
 if (args === 'simctl pbpaste FAKE') process.stdout.write(state.clipboard ?? 'mine');
+if (args.startsWith('simctl launch')) state.launched = [args.split(' FAKE ')[1], process.env.SIMCTL_CHILD_TZ];
 if (args === 'simctl pbcopy FAKE') state.clipboard = fs.readFileSync(0, process.env.LC_ALL === 'en_US.UTF-8' ? 'utf8' : 'latin1');
 fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
 `,
@@ -71,8 +72,19 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
   driver.udid = 'FAKE';
   driver.typingQuiet = 100;
   driver.patienceToMove = 3000;
-  return { driver, clipboard: async () => JSON.parse(await readFile(state, 'utf8')).clipboard, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
+  return { driver, launched: async () => JSON.parse(await readFile(state, 'utf8')).launched, clipboard: async () => JSON.parse(await readFile(state, 'utf8')).clipboard, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
 }
+
+test('an app is launched in the language and time zone of the flow', async (t) => {
+  const { driver, launched } = await withAxe(t, []);
+  await driver.launch('com.example');
+  assert.deepEqual(await launched(), ['com.example', null]);
+  await driver.setLanguage('zh-Hant-TW');
+  await driver.setTimezone('Asia/Taipei');
+  await driver.launch('com.example');
+  assert.deepEqual(await launched(), ['com.example -AppleLanguages (zh-Hant-TW) -AppleLocale zh_Hant_TW', 'Asia/Taipei']);
+});
+
 const stopped = 'Input stopped. Some input may have been sent; it was not repeated. Read the screen before trying again.';
 
 test('a swipe that axe cut short counts when the screen moved', async (t) => {
