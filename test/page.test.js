@@ -353,6 +353,10 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.match((await run({ download: { text: 'Export', contains: 'Zoë' } })).text, /^downloaded "list\.csv", 9 bytes$/);
         await run({ download: { text: 'Excel', contains: 'Zoë' } });
         await run({ download: { text: 'In a new tab', contains: 'Ada' } });
+        await see('Title');
+        await run({ tap: 'In a new tab' });
+        await run({ wait: 500 });
+        await see('Title');
         await assert.rejects(run({ download: { text: 'Export', contains: 'Bob' } }), /the file "list\.csv", 9 bytes, does not hold "Bob"/);
         await assert.rejects(run({ download: 'Nothing in it' }), /the file "none\.csv" is empty/);
         await assert.rejects(run({ download: { text: 'Broken', timeout: 5000 } }), /the download "half\.csv" failed/);
