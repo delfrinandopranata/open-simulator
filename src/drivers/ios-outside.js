@@ -154,11 +154,17 @@ export async function withOutside(tree, ask, memory = {}) {
   const onScreen = (node) => moved(node.frame, shifts.get(node.pid) ?? NOWHERE);
   /** Pages answer with the nearest thing, so there is nothing else as close to that point. */
   const blanks = [];
-  const take = ({ point, node }) => {
+  /** Whether the answer lies elsewhere: a page answers with what is nearest, and does so in the middle of that thing too. */
+  const isNearest = async (node) => {
+    const { x, y, width: w, height: h } = node.frame;
+    const { node: there } = await at(x + w / 2, y + h / 2);
+    return Boolean(there) && nameOf(there) === nameOf(node);
+  };
+  const take = async ({ point, node }) => {
     if (!node?.frame || node.pid === root.pid) return false;
     const group = groupAt(point);
     if (!shifts.has(node.pid)) {
-      if (holds(node.frame, point)) shifts.set(node.pid, NOWHERE);
+      if (holds(node.frame, point) || (await isNearest(node))) shifts.set(node.pid, NOWHERE);
       else if (holds(moved(node.frame, group), point)) shifts.set(node.pid, { x: group.x, y: group.y });
     }
     const f = onScreen(node);
@@ -175,9 +181,9 @@ export async function withOutside(tree, ask, memory = {}) {
     const point = { x, y };
     if (y <= STATUS_BAR || y >= height || !open.has(groupAt(point))) return false;
     if (isKnown(point)) return true;
-    return answers.size < MOST_POINTS && take(await at(x, y));
+    return answers.size < MOST_POINTS && (await take(await at(x, y)));
   };
-  for (const answer of [...answers.values()]) if (open.has(groupAt(answer.point))) take(answer);
+  for (const answer of [...answers.values()]) if (open.has(groupAt(answer.point))) await take(answer);
 
   const rows = [];
   for (let y = ROW / 2; y < height; y += ROW) {
