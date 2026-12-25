@@ -10,6 +10,10 @@ steps:
   - launch: { app: com.example.demo, fresh: true }
   - waitFor: Start 1
   - assertVisible: 'Allowed: nothing'
+  - assertVisible: 'Theme: light'
+  - appearance: dark
+  - assertVisible: 'Theme: dark'
+  - screenshot: dark
   - tap: Greet
   - waitFor: Hello
   - logs

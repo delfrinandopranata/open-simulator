@@ -45,6 +45,8 @@ const CUT_SHORT = /Input stopped\. Some input may have been sent/;
 // someone has looked at the screen and deleted this file. It says so too about the very command that caused it.
 const BLOCKED = /Device input is quarantined; nothing was sent\. Check the simulator, then delete (\/.+?\/axe-hid-\d+\/[^/]+\.quarantine\.json) to allow input again/;
 const BLOCKED_SETTLE_TIME = 20_000;
+/** Apps draw themselves again after a change between light and dark. */
+const REDRAW_TIME = 1_000;
 
 /** By name, because `simctl privacy grant all` reports success and grants the location only. */
 const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
@@ -118,6 +120,8 @@ export class IosDriver {
   backPatience = 30_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
   #app;
+  /** The appearance from before the flow changed it. */
+  #mode;
   /** The same, also after it crashed. */
   #last;
   /** The files with what the apps print to standard error. */
@@ -201,11 +205,13 @@ export class IosDriver {
 
   async stop() {
     this.#stopped = true;
+    // The simulator keeps it, also when it is off.
+    if (this.#mode) await this.simctl(['ui', this.udid, 'appearance', this.#mode], { check: false });
+    this.#mode = undefined;
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
     for (const file of this.#printed.splice(0)) await rm(file, { force: true });
   }
 
-  /** Returns the name to launch the app by. */
   /** With `grant`, the app does not have to ask for its permissions. Returns the name of the app. */
   async install(path, { grant = false } = {}) {
     if (!path.endsWith('.zip')) {
@@ -421,6 +427,12 @@ export class IosDriver {
       if (Date.now() - started > this.typingQuiet) return false;
       await sleep(500);
     }
+  }
+
+  async appearance(mode) {
+    this.#mode ??= (await this.simctl(['ui', this.udid, 'appearance'])).stdout.trim();
+    await this.simctl(['ui', this.udid, 'appearance', mode]);
+    await sleep(REDRAW_TIME);
   }
 
   async key(key) {

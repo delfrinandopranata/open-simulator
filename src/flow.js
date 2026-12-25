@@ -16,6 +16,7 @@ export const ACTIONS = {
   key: 'key',
   swipe: 'direction',
   rotate: 'orientation',
+  appearance: 'mode',
   scrollTo: 'text',
   dialog: 'answer',
   back: null,
@@ -44,6 +45,7 @@ const FIELDS = {
   key: ['key'],
   swipe: ['direction'],
   rotate: ['orientation'],
+  appearance: ['mode'],
   scrollTo: [...SELECTOR, 'direction'],
   dialog: ['answer'],
   back: [],
@@ -65,6 +67,7 @@ const MISSING = {
   browser: [[ANDROID_ONLY, 'android'], [APPS_ONLY, 'ios and android']],
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
+const MODES = ['light', 'dark'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
 const ANSWERS = ['accept', 'dismiss'];
@@ -155,6 +158,8 @@ export function normalizeStep(step, index = 0) {
     if (!DIRECTIONS.includes(params.direction)) fail(`swipe needs ${DIRECTIONS.join(', ')}`);
   } else if (action === 'rotate') {
     if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
+  } else if (action === 'appearance') {
+    if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'dialog') {
     if (!ANSWERS.includes(params.answer)) fail(`dialog needs ${ANSWERS.join(' or ')}`);
   } else if (action === 'type' && params.secret !== undefined) {

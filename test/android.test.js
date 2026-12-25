@@ -37,7 +37,10 @@ if (args[0] === '-s') {
     if (state.failOn === m[1] && m[2] === '0') { console.error('device went away'); process.exit(1); }
     device.settings[m[1]] = m[2].replace(/'/g, '');
   } else if ((m = command.match(/^settings delete global (\\S+)/))) delete device.settings[m[1]];
-  else if ((m = command.match(/^settings get system (\\S+)/))) console.log(device.settings[m[1]] ?? 'null');
+  else if ((m = command.match(/^cmd uimode night ?(.*)/))) {
+    if (m[1]) device.settings.night = m[1];
+    console.log('Night mode: ' + (device.settings.night ?? 'no'));
+  } else if ((m = command.match(/^settings get system (\\S+)/))) console.log(device.settings[m[1]] ?? 'null');
   else if ((m = command.match(/^settings put system (\\S+) (.*)/))) device.settings[m[1]] = m[2].replace(/'/g, '');
   else if ((m = command.match(/^settings delete system (\\S+)/))) delete device.settings[m[1]];
   else if (command.startsWith('logcat -b crash')) console.log(state.crashes ?? '');
@@ -241,4 +244,15 @@ test('turning a borrowed device puts its rotation back', async () => {
   assert.deepEqual([accelerometer_rotation, user_rotation], ['0', '1']);
   await driver.stop();
   assert.deepEqual(await settings('emulator-5580'), mine);
+});
+
+test('dark mode on a borrowed device goes back to what it was', async () => {
+  await setState({ devices: [{ serial: 'emulator-5580', state: 'device', emulator: true, settings: { night: 'auto' } }] });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  await driver.appearance('dark');
+  assert.equal((await settings('emulator-5580')).night, 'yes');
+  await driver.appearance('light');
+  assert.equal((await settings('emulator-5580')).night, 'no');
+  await driver.stop();
+  assert.equal((await settings('emulator-5580')).night, 'auto');
 });
