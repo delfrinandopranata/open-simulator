@@ -1,6 +1,6 @@
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, resolve } from 'node:path';
 import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
@@ -494,6 +494,11 @@ export class IosDriver {
       if (Date.now() - started > this.typingQuiet) return false;
       await sleep(500);
     }
+  }
+
+  /** Put a photo or a video into the Photos app, where the pickers of all apps find it. */
+  async addMedia(file) {
+    await this.simctl(['addmedia', this.udid, resolve(file)]);
   }
 
   /** Deliver a push notification, as Apple's servers would. iOS drops it silently if the app may not show any. */

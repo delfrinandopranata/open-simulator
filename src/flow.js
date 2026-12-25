@@ -16,6 +16,7 @@ export const ACTIONS = {
   clear: null,
   select: 'option',
   upload: 'file',
+  addMedia: 'file',
   key: 'key',
   swipe: 'direction',
   rotate: 'orientation',
@@ -52,6 +53,7 @@ const FIELDS = {
   clear: [],
   select: [...SELECTOR, 'option'],
   upload: [...SELECTOR, 'file'],
+  addMedia: ['file'],
   key: ['key'],
   swipe: ['direction', ...SELECTOR, 'x', 'y'],
   rotate: ['orientation'],
@@ -76,7 +78,7 @@ const FIELDS = {
 const ANDROID_ONLY = { rotate: [], open: ['app'] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [] };
-const APPS_ONLY = { logs: [], textSize: [], launch: ['fresh'], install: ['grant'] };
+const APPS_ONLY = { logs: [], addMedia: [], textSize: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [{ network: [] }, 'browser and android'], [BROWSER_ONLY, 'browser']],
@@ -88,6 +90,7 @@ const MODES = ['light', 'dark'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
+const MEDIA = /[^/\\]\.(png|jpe?g|gif|webp|heic|mp4|mov)$/i;
 const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
 const MAX_STEPS = 500;
@@ -166,6 +169,7 @@ export function normalizeStep(step, index = 0) {
   if (action === 'upload') {
     if (typeof params.file !== 'string' || !params.file.trim()) fail('upload needs file, and the text or id of the button');
   }
+  if (action === 'addMedia' && !MEDIA.test(params.file)) fail('addMedia needs a photo or video: a png, jpg, gif, webp, heic, mp4 or mov file');
   if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);
   // Without anything to swipe on, a swipe is for the whole screen.
   const wholeScreen = action === 'swipe' && Object.keys(params).length === 1;
