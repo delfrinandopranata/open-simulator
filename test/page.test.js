@@ -37,6 +37,12 @@ const pages = (port) => ({
   '/form': html(`<input id="name" value="Old name"><label for="country">Country</label><select id="country" onchange="out.textContent = 'Chose ' + this.value">
     <option value="">Pick one</option><option value="id">Indonesia</option><option value="xx" disabled>Atlantis</option></select><p id="out"></p>
     <iframe style="width:250px;height:60px" srcdoc="<select id=size><option>Small<option>Large</select>"></iframe>`),
+  '/hold': html(`<button id="photo">Photo</button><p id="out">Nothing yet</p><script>
+    let timer; let how;
+    const start = (kind) => () => { how = kind; timer = setTimeout(() => (out.textContent = 'Held by ' + how), 700); };
+    photo.addEventListener('touchstart', start('finger')); photo.addEventListener('mousedown', start('mouse'));
+    for (const end of ['touchend', 'touchcancel', 'mouseup']) photo.addEventListener(end, () => clearTimeout(timer));
+  </script>`),
   '/wrap': html('<p style="width:200px;font:20px/30px monospace">Please read <a href="#ok" onclick="this.textContent=\'Opened\'">our terms</a> <button style="font:inherit;border:0;padding:0">No</button></p>'),
   '/states': html(`<label><input type="checkbox" onchange="setTimeout(() => (send.disabled = !this.checked), 300)"> Agree</label><button id="send" disabled onclick="this.textContent = 'Sent'"><span>Send</span></button>
     <button disabled>Never</button><button aria-expanded="false" aria-pressed="true">More</button><button aria-disabled="true" onclick="this.textContent = 'Explained'">Why</button>
@@ -44,6 +50,8 @@ const pages = (port) => ({
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
   '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
     <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
+  '/files': html(`<button onclick="photo.click()">Choose photo</button><input type="file" id="photo" style="display:none" onchange="out.textContent = 'Got ' + this.files[0].name">
+    <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><p id="out"></p><button>Nothing</button>`),
   '/gone': html('Not here'),
   '/stuck': html('<p>Short page</p>'),
 });
@@ -155,7 +163,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Export' });
         await run({ tap: { id: 'photo' } });
         await run({ wait: 500 });
-        assert.deepEqual(driver.takeNotes().sort(), ['the page asked for a file, which a flow cannot choose', 'the page started the download "list.csv"']);
+        assert.deepEqual(driver.takeNotes().sort(), ['the page asked for a file; the upload step can pick one', 'the page started the download "list.csv"']);
+      });
+      await t.test('a long press', async () => {
+        await run({ open: `${base}/hold` });
+        await run({ tap: 'Photo' });
+        await run({ wait: 900 });
+        await see('Nothing yet');
+        assert.match((await run({ longPress: 'Photo' })).text, /^held \d+,\d+$/);
+        await see(device === 'Pixel 9' ? 'Held by finger' : 'Held by mouse');
       });
       await t.test('a link that wraps over two lines', async () => {
         await run({ open: `${base}/wrap` });
@@ -204,6 +220,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         } finally {
           await fresh.stop();
         }
+      });
+      await t.test('uploading a file', async () => {
+        await run({ open: `${base}/files` });
+        driver.takeNotes();
+        await run({ upload: { text: 'Choose photo', file: 'package.json' } });
+        await see('Got package.json');
+        await run({ upload: { id: 'plain', file: 'README.md' } });
+        await see('Plain README.md');
+        await assert.rejects(run({ upload: { id: 'plain', file: 'missing.png' } }), /no such file: missing.png/);
+        await assert.rejects(run({ upload: { text: 'Nothing', file: 'README.md' } }), /did not open a file picker/);
+        assert.deepEqual(driver.takeNotes(), []);
       });
       await t.test('a swipe that moves nothing says so', async () => {
         await run({ open: `${base}/stuck` });

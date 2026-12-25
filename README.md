@@ -150,13 +150,15 @@ steps:
 
 | Step | Example |
 |---|---|
-| `install` | `install: build/app.apk` (also `.app` or a zipped `.app`), `install: { path: build/app.apk, grant: false }` (Android: the app has to ask for its permissions) |
-| `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (Android: forget its data and permissions first) |
+| `install` | `install: build/app.apk` (also `.app` or a zipped `.app`), `install: { path: build/app.apk, grant: false }` (the app has to ask for its permissions; `true` grants them. Default: `true` on Android, `false` on iOS) |
+| `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (iOS and Android: forget its data and permissions first) |
 | `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
+| `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }` |
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
+| `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file) |
 | `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |
@@ -166,7 +168,7 @@ steps:
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
 | `dialog` | `dialog: accept` (browsers only: how to answer `alert`, `confirm` and `prompt` from here on; default `dismiss`) |
 | `screenshot`, `tree` | `screenshot: home` |
-| `logs` | `logs`, `logs: com.example.myapp` (Android: the last 100 lines that the app logged) |
+| `logs` | `logs`, `logs: com.example.myapp` (iOS and Android: the last 100 lines that the app logged; on iOS, only of the app launched last) |
 
 Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds.
 
@@ -208,6 +210,14 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows/*.yaml
 
 All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, and a flow that fails, or whose simulator does not start, does not stop the next. `validate` takes several flows too.
 
+## Test your own iOS app
+
+Build it for the simulator, for example with `xcodebuild -sdk iphonesimulator`, and pass the `.app` folder or a zip of it to `install`. A crash fails the step here too, with what the app said last, such as `Fatal error: no user`.
+
+An iOS app asks for its permissions, as on a user's iPhone. `install: { path: build/MyApp.app, grant: true }` gives it contacts, photos, location, the microphone and the others that Apple's simulator can grant. Notifications are not among them. `fresh: true` takes them back.
+
+iOS keeps what an app saved in the keychain, also after `fresh: true`.
+
 ## Keep passwords out of reports
 
 - What a flow types shows as `•••` in reports, logs, job summaries and MCP results. Add `reveal: true` to a step to show it. Screenshots still show whatever your app displays.
@@ -244,6 +254,7 @@ jobs:
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
 - `--runner` takes GitHub's free standard machines only, unless you pass `--allow-paid`.
 - Android types plain ASCII text only.
+- `longPress` holds a finger down on Android, iOS and phones in Chromium. Other browsers hold the mouse button, which a page that listens to touches only does not notice.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 
 ## If something fails

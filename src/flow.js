@@ -8,9 +8,11 @@ export const ACTIONS = {
   launch: 'app',
   open: 'url',
   tap: 'text',
+  longPress: 'text',
   type: 'text',
   clear: null,
   select: 'option',
+  upload: 'file',
   key: 'key',
   swipe: 'direction',
   rotate: 'orientation',
@@ -34,9 +36,11 @@ const FIELDS = {
   launch: ['app', 'fresh'],
   open: ['url', 'timeout', 'app'],
   tap: [...SELECTOR, 'x', 'y'],
+  longPress: [...SELECTOR, 'x', 'y'],
   type: ['text', 'secret', 'reveal'],
   clear: [],
   select: [...SELECTOR, 'option'],
+  upload: [...SELECTOR, 'file'],
   key: ['key'],
   swipe: ['direction'],
   rotate: ['orientation'],
@@ -52,8 +56,14 @@ const FIELDS = {
   tree: [],
   logs: ['app'],
 };
-/** Actions and fields that only Android has. */
-const ANDROID_ONLY = { rotate: [], logs: [], install: ['grant'], launch: ['fresh'], open: ['app'] };
+/** Actions, with an empty list, and fields that a target does not have, and which ones do. */
+const ANDROID_ONLY = { rotate: [], open: ['app'] };
+const APPS_ONLY = { logs: [], launch: ['fresh'], install: ['grant'] };
+const MISSING = {
+  android: [],
+  ios: [[ANDROID_ONLY, 'android']],
+  browser: [[ANDROID_ONLY, 'android'], [APPS_ONLY, 'ios and android']],
+};
 const ORIENTATIONS = ['portrait', 'landscape'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
@@ -119,6 +129,9 @@ export function normalizeStep(step, index = 0) {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
     params.option = String(params.option);
   }
+  if (action === 'upload') {
+    if (typeof params.file !== 'string' || !params.file.trim()) fail('upload needs file, and the text or id of the button');
+  }
   if (FIELDS[action].includes('exact')) {
     const byPoint = params.x !== undefined || params.y !== undefined;
     for (const name of ['text', 'id']) {
@@ -129,12 +142,12 @@ export function normalizeStep(step, index = 0) {
     }
     if (byPoint) {
       const valid = (v) => Number.isFinite(v) && v >= 0 && v <= MAX_COORDINATE;
-      if (!valid(params.x) || !valid(params.y)) fail('tap needs both x and y, as numbers from 0 up');
+      if (!valid(params.x) || !valid(params.y)) fail(`${action} needs both x and y, as numbers from 0 up`);
       if (params.text || params.id || params.exact !== undefined || params.timeout !== undefined) {
-        fail('tap takes either x and y, or text and id, not both');
+        fail(`${action} takes either x and y, or text and id, not both`);
       }
     } else if (!params.text && !params.id) {
-      fail(`${action} needs text or id${action === 'tap' ? ', or x and y' : ''}`);
+      fail(`${action} needs text or id${FIELDS[action].includes('x') ? ', or x and y' : ''}`);
     }
   } else if (action === 'wait') {
     if (params.ms === undefined) fail('wait needs milliseconds');
@@ -208,11 +221,12 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     if (step.action === 'select' && target !== 'browser') {
       throw new UsageError(`step ${i + 1}: select works in browsers only; on ${target}, tap the list and then the option`);
     }
-    const androidOnly = target !== 'android' && ANDROID_ONLY[step.action];
-    if (androidOnly) {
-      const field = androidOnly.find((name) => step[name] !== undefined);
-      if (field || !androidOnly.length) throw new UsageError(`step ${i + 1}: ${field ? `${field} in ${step.action}` : step.action} works on android only`);
+    for (const [missing, where] of MISSING[target]) {
+      const fields = missing[step.action];
+      const field = fields?.find((name) => step[name] !== undefined);
+      if (field || fields?.length === 0) throw new UsageError(`step ${i + 1}: ${field ? `${field} in ${step.action}` : step.action} works on ${where} only`);
     }
+    if (step.action === 'upload' && target !== 'browser') throw new UsageError(`step ${i + 1}: upload works in browsers only`);
     if (step.action === 'dialog' && target !== 'browser') {
       throw new UsageError(`step ${i + 1}: dialog works in browsers only; on ${target}, tap the button of the dialog`);
     }

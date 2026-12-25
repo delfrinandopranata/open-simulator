@@ -1,0 +1,17 @@
+# What only an app of our own can show. Typing is tested with the Settings app, in examples/ios-settings.yaml.
+target: ios
+steps:
+  - install: { path: Demo.app, grant: true }
+  - launch: com.example.demo
+  - waitFor: Start 1
+  - assertVisible: 'Allowed: contacts, photos, microphone, location'
+  - launch: com.example.demo
+  - waitFor: Start 2
+  - launch: { app: com.example.demo, fresh: true }
+  - waitFor: Start 1
+  - assertVisible: 'Allowed: nothing'
+  - tap: Greet
+  - waitFor: Hello
+  - logs
+  - screenshot: greeting
+  - tap: Crash

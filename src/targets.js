@@ -2,6 +2,9 @@
 export const TARGETS = ['android', 'browser', 'ios'];
 export const ENGINES = ['chromium', 'webkit', 'firefox'];
 
+/** How long a finger stays down in a long press. Phones take half a second for one, and slow simulators need more. */
+export const HOLD_TIME = 1_000;
+
 export const ANDROID_KEYS = { enter: 66, delete: 67, tab: 61, escape: 111, back: 4, home: 3 };
 // USB HID usage codes.
 export const IOS_KEYS = { enter: 40, escape: 41, delete: 42, tab: 43 };
