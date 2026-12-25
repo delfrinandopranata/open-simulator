@@ -203,6 +203,18 @@ export async function runStep(driver, step, { signal } = {}) {
       await driver.upload(x, y, step.file);
       return {};
     }
+    case 'download': {
+      const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+      const { x, y } = await approach(driver, step, found);
+      const { name, content } = await driver.download(x, y, { timeout: step.timeout });
+      if (!content.length) throw new Error(`the file "${name}" is empty`);
+      const text = `"${name}", ${content.length} bytes`;
+      // Spreadsheets often write two bytes for each letter.
+      if (step.contains && !['utf8', 'utf16le'].some((code) => content.includes(step.contains, 0, code))) {
+        throw new Error(`the file ${text}, does not hold "${step.contains}"`);
+      }
+      return { text: `downloaded ${text}` };
+    }
     case 'addMedia':
       if (!existsSync(step.file)) throw new Error(`no such file: ${step.file}`);
       await driver.addMedia(step.file);
