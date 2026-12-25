@@ -470,6 +470,68 @@ export function declineQuestions(mark) {
 }
 
 /**
+ * In the page: let the flow answer pages that open and save files themselves, as editors do in Chrome. No event of the
+ * browser tells of these pickers. What is saved becomes a download.
+ */
+export function pickHere(mark) {
+  const KEY = Symbol.for('open-simulator picker');
+  if (!globalThis.showOpenFilePicker || !navigator.storage?.getDirectory) return;
+  /** A handle that a page can read, write and keep, like one from a picker. Each has a folder of its own, for its own name. */
+  const keep = async (name) => {
+    const root = await navigator.storage.getDirectory();
+    const folder = await root.getDirectoryHandle(`open-simulator-${crypto.randomUUID()}`, { create: true });
+    return folder.getFileHandle(name, { create: true });
+  };
+  globalThis.showOpenFilePicker = async (options) => {
+    const files = await new Promise((resolve) => {
+      globalThis[KEY] = { answer: resolve, multiple: Boolean(options?.multiple) };
+      console.debug(`${mark}a file`);
+    });
+    if (!files) throw new DOMException('The user aborted a request.', 'AbortError');
+    return Promise.all(
+      files.map(async ({ name, content }) => {
+        const handle = await keep(name);
+        const writable = await handle.createWritable();
+        await writable.write(Uint8Array.from(atob(content), (sign) => sign.charCodeAt(0)));
+        await writable.close();
+        return handle;
+      }),
+    );
+  };
+  globalThis.showSaveFilePicker = async (options) => {
+    const handle = await keep(options?.suggestedName || 'Untitled');
+    const open = handle.createWritable.bind(handle);
+    handle.createWritable = async (...args) => {
+      const writable = await open(...args);
+      const close = writable.close.bind(writable);
+      writable.close = async () => {
+        await close();
+        const link = document.createElement('a');
+        link.href = URL.createObjectURL(await handle.getFile());
+        link.download = handle.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+      };
+      return writable;
+    };
+    return handle;
+  };
+}
+
+/** In the page: what its picker wants, or nothing if none is open. */
+export function openPicker() {
+  const { multiple } = globalThis[Symbol.for('open-simulator picker')] ?? {};
+  return multiple === undefined ? undefined : { multiple };
+}
+
+/** In the page: pick these files, or close the picker without any. */
+export function answerPicker(files) {
+  const KEY = Symbol.for('open-simulator picker');
+  globalThis[KEY]?.answer(files);
+  delete globalThis[KEY];
+}
+
+/**
  * In the page: answer requests for a camera with one that shows a picture, and for a microphone with one that hears a
  * sound, each once. Called again, it changes the picture, or plays the sound to the microphones that are open.
  * The browsers' own stand-ins are no help: Firefox and Safari's engine take no files, and Playwright's Chromium has none.

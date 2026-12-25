@@ -138,6 +138,23 @@ const pages = (port) => ({
     });
   </script>`),
   '/flick': html('<div style="height:120px;touch-action:none">Photo</div><button onclick="out.textContent = 1 + +out.textContent">Add</button><p>Count <b id="out">0</b></p>'),
+  // As in the drawing and text editors that run in a browser.
+  '/editor': html(`<button onclick="read({ multiple: false })">Open file</button><button onclick="read({ multiple: true })">Open several</button><button onclick="save()">Save as</button><p id="out">Empty</p><script>
+    const show = (text) => (out.textContent = text);
+    async function read(options) {
+      try {
+        const handles = await showOpenFilePicker(options);
+        const files = await Promise.all(handles.map((handle) => handle.getFile()));
+        show('Opened ' + files.map((file) => file.name).join() + ' ' + (await files[0].text()).includes('open-simulator') + ' ' + handles[0].kind);
+      } catch (err) { show('Closed: ' + err.name); }
+    }
+    async function save() {
+      const file = await (await showSaveFilePicker({ suggestedName: 'drawing.txt' })).createWritable();
+      await file.write('A circle');
+      await file.close();
+      show('Saved');
+    }
+  </script>`),
   '/rare': html(`<div role="tabpanel"><div role="grid"><div id="view" style="height:100px;overflow:auto"><div id="all" style="height:7500px;position:relative"></div></div></div></div>
     <div role="dialog"><b>Total</b> <i>12 USD</i></div><div contenteditable="true" data-placeholder="Write here" style="height:40px"><p><br></p></div><script>
     const draw = () => {
@@ -718,6 +735,24 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ upload: { text: 'Drop in here', file: 'package.json' } });
         await see('Inside package.json');
         assert.deepEqual(driver.takeNotes(), []);
+      });
+      await t.test('an editor that opens and saves files itself', async () => {
+        await run({ open: `${base}/editor` });
+        driver.takeNotes();
+        await run({ upload: { text: 'Open file', file: 'package.json' } });
+        await see('Opened package.json true file');
+        await run({ upload: { text: 'Open several', file: ['README.md', 'package.json'] } });
+        await see('Opened README.md,package.json true file');
+        await assert.rejects(run({ upload: { text: 'Open file', file: ['README.md', 'package.json'] } }), /this takes one file at a time/);
+        assert.deepEqual(driver.takeNotes(), []);
+        await run({ tap: 'Open file' });
+        await see('Closed: AbortError');
+        assert.deepEqual(driver.takeNotes(), ['the page asked for a file; the upload step can pick one']);
+        await run({ download: { text: 'Save as', contains: 'A circle' } });
+        await see('Saved');
+        // The next one with this name is a new file.
+        await run({ upload: { text: 'Open file', file: 'package.json' } });
+        await see('Opened package.json true file');
       });
       await t.test('dark mode, also in a new tab', async () => {
         await run({ open: `${base}/theme` });
