@@ -55,11 +55,12 @@ export function nextAction(report) {
 }
 
 export function toMarkdown(report) {
-  const cell = (s) => String(s ?? '').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+  // GitHub hides what looks like a tag, such as a page text with `<b>` in it.
+  const cell = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
   const next = nextAction(report);
   const spent = timeSpent(report);
   return [
-    `### open-simulator: ${report.ok ? '✅ passed' : '❌ failed'} on ${report.target} (${report.device})`,
+    `### open-simulator: ${report.ok ? '✅ passed' : report.state === 'cancelled' ? '❌ cancelled' : '❌ failed'} on ${report.target} (${report.device})`,
     '',
     '| | Step | Time | Detail |',
     '|---|---|---|---|',
