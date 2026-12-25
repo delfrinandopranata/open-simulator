@@ -173,6 +173,9 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'appearance':
       await driver.appearance(step.mode);
       return {};
+    case 'push':
+      await driver.push(step);
+      return {};
     case 'scrollTo': {
       const swipes = await scrollToElement(driver, step, { timeout: step.timeout ?? driver.scrollPatience ?? SCROLL_TIMEOUT, signal });
       return { text: swipes ? `found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}` : 'already on screen' };

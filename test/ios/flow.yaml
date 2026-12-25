@@ -18,6 +18,12 @@ steps:
   - waitFor: Hello
   - logs
   - screenshot: greeting
+  - tap: Get news
+  - tap: { text: Allow, exact: true }
+  - waitFor: News allowed
+  - push: { title: Order, body: On its way, data: { order: 7 } }
+  - waitFor: 'News: Order, On its way, order 7'
+  - screenshot: push
   - location: { latitude: -6.2, longitude: 106.82 }
   - tap: Find me
   - tap: Allow While Using App

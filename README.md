@@ -163,6 +163,7 @@ steps:
 | `swipe` | `swipe: up` (the direction the finger moves) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
+| `push` | `push: Your order is on its way`, `push: { title: Order, body: On its way, data: { order: 7 }, app: com.example.myapp }` (iOS: sends a push notification, by default to the app launched last) |
 | `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }` (swipes until it shows or the end) |
 | `location` | `location: { latitude: -6.2, longitude: 106.8 }` (where the phone or browser says it is. Pages may use it from then on; an app still needs its permission) |
 | `back`, `home` | `back` |
@@ -216,7 +217,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows
 
 Build it for the simulator, for example with `xcodebuild -sdk iphonesimulator`, and pass the `.app` folder or a zip of it to `install`. A crash fails the step here too, with what the app said last, such as `Fatal error: no user`.
 
-An iOS app asks for its permissions, as on a user's iPhone. `install: { path: build/MyApp.app, grant: true }` gives it contacts, photos, location, the microphone and the others that Apple's simulator can grant. Notifications are not among them. `fresh: true` takes them back.
+An iOS app asks for its permissions, as on a user's iPhone. `install: { path: build/MyApp.app, grant: true }` gives it contacts, photos, location, the microphone and the others that Apple's simulator can grant. Notifications are not among them: tap `Allow` when the app asks, before a `push` step. `fresh: true` takes them back.
 
 iOS keeps what an app saved in the keychain, also after `fresh: true`.
 
@@ -250,7 +251,7 @@ jobs:
 ## Limits
 
 - Cloud runs start fresh each time. In our tests a browser took under 2 minutes, Android about 3 and iOS 5 to 13. Every report says where the time went. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
-- On GitHub's machines the iPhone starts without services that apps rarely need, such as Siri, widgets, Spotlight and push notifications, because they keep its processors busy for minutes. To test with them, add `all-services: 'true'` to the inputs of the action in your workflow.
+- On GitHub's machines the iPhone starts without services that apps rarely need, such as Siri, widgets, Spotlight and push notifications, because they keep its processors busy for minutes. The `push` step works without them. To test with them, add `all-services: 'true'` to the inputs of the action in your workflow.
 - iOS apps must be built for the simulator. App Store files do not run there.
 - iOS cloud runs use an Intel Mac, because GitHub's free Apple silicon Macs often have a very long queue. An app built only for Apple silicon needs `--runner macos-latest`.
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.

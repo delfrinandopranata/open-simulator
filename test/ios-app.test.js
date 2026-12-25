@@ -28,6 +28,7 @@ if (process.argv[3] === 'launch') {
 }
 if (process.argv[3] === 'location') require('node:fs').writeFileSync(process.env.HOME + '/location', process.argv.slice(4).join(' '));
 if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
+if (process.argv[3] === 'push') require('node:fs').writeFileSync(process.env.HOME + '/push.json', require('node:fs').readFileSync(0));
 if (process.argv[3] === 'ui' && process.argv.length === 6) console.log('light');
 if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER);`);
   await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
@@ -138,4 +139,17 @@ test('an iPhone goes back to its own appearance at the end', async () => {
   await driver.stop();
   const calls = (await readFile(join(dir, 'calls.txt'), 'utf8')).trim().split('\n');
   assert.deepEqual(calls, ['ui FAKE appearance', 'ui FAKE appearance dark', 'ui FAKE appearance light']);
+});
+
+test('a push notification goes to the app launched last, with its data', async () => {
+  const driver = newDriver();
+  const sent = async () => JSON.parse(await readFile(join(dir, 'push.json'), 'utf8'));
+  await assert.rejects(driver.push({ body: 'Hi' }), /push needs app/);
+  await driver.push({ body: 'Hi', app: 'com.example.other' });
+  assert.deepEqual(await sent(), { aps: { alert: { body: 'Hi' }, sound: 'default' } });
+  await driver.launch('com.example.demo');
+  await driver.push({ title: 'Order', body: 'On its way', data: { order: 7 } });
+  assert.deepEqual(await sent(), { order: 7, aps: { alert: { title: 'Order', body: 'On its way' }, sound: 'default' } });
+  assert.match(await readFile(join(dir, 'calls.txt'), 'utf8'), /^push FAKE com.example.other -\n(.*\n)*push FAKE com.example.demo -\n$/);
+  await driver.stop();
 });

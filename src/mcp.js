@@ -20,6 +20,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"assertVisible":"Welcome"}, {"assertNotVisible":"Error"}, {"screenshot":"name"}, "tree", {"appearance":"dark"} (or "light").
 Typed text shows as ••• in results; {"type":{"text":"hello","reveal":true}} shows it. For passwords use {"type":{"secret":"name"}},
 which types the environment variable OPEN_SIMULATOR_SECRET_NAME. {"dialog":"accept"} before a tap accepts the browser dialogs it opens; otherwise they are dismissed. On iOS and Android: "logs" returns what the app logged, {"launch":{"app":"com.example.app","fresh":true}} forgets its data first, and a crash of the app fails the step.
+On iOS only: {"push":{"title":"Order","body":"On its way","data":{"order":7}}} sends the app a push notification; the app has to be allowed to show them first.
 On Android only: {"rotate":"landscape"} turns the phone,
 {"open":{"url":"https://example.com/a","app":"com.example.app"}} opens a link in the app, and {"install":{"path":"build/app.apk","grant":false}} lets it ask for permissions, which you then tap. iOS apps ask by default, unless you set "grant":true.
 Add "exact":true to a tap to refuse unclear matches.
