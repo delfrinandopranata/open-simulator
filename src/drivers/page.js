@@ -301,6 +301,85 @@ function scrollAround(el, { x, y }) {
   return moves(window, () => [scrollX, scrollY]) && drawn();
 }
 
+/**
+ * In the page: scroll the areas around an element, as fingers could, until it shows. `at` is the element, or the
+ * document to look for one with this text or id in. Returns whether one shows now.
+ */
+function reveal(at, wanted) {
+  const parentOf = (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host;
+  const page = document.scrollingElement;
+  const middle = (r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
+  const show = (el) => {
+    const moved = [];
+    const move = (area, x, y) => {
+      moved.push([area, area.scrollLeft, area.scrollTop]);
+      area.scrollBy({ left: x, top: y, behavior: 'instant' });
+    };
+    const reached = () => {
+      for (let e = parentOf(el); e && e !== document.body && e !== document.documentElement; e = parentOf(e)) {
+        const { overflowX, overflowY, display } = getComputedStyle(e);
+        if ((overflowX === 'visible' && overflowY === 'visible') || /^(inline|contents)$/.test(display)) continue;
+        const [from, r] = [middle(el.getBoundingClientRect()), e.getBoundingClientRect()];
+        const to = middle(r);
+        // Nobody can scroll what is only cut off, such as a menu that waits outside the screen.
+        move(e, /auto|scroll/.test(overflowX) ? from.x - to.x : 0, /auto|scroll/.test(overflowY) ? from.y - to.y : 0);
+        const { x, y } = middle(el.getBoundingClientRect());
+        if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
+      }
+      const locked = [document.documentElement, document.body].some((e) => /hidden|clip/.test(getComputedStyle(e).overflowY));
+      const { x, y } = middle(el.getBoundingClientRect());
+      if (!locked) move(page, x < 0 || x > innerWidth ? x - innerWidth / 2 : 0, y - innerHeight / 2);
+      const now = middle(el.getBoundingClientRect());
+      return now.x >= 0 && now.x <= innerWidth && now.y >= 0 && now.y <= innerHeight;
+    };
+    if (reached()) return true;
+    for (const [area, left, top] of moved.reverse()) area.scrollTo({ left, top, behavior: 'instant' });
+    return false;
+  };
+  if (!wanted) return show(at);
+
+  const look = (text) => (wanted.exact ? text.replace(/\s+/g, ' ').trim() : text.replace(/\s+/g, ' ').trim().toLowerCase());
+  const want = wanted.text && look(wanted.text);
+  const found = [];
+  const visit = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) visit(el.shadowRoot);
+      if (wanted.id && el.id !== wanted.id && el.dataset?.testid !== wanted.id) continue;
+      if (want) {
+        const shows = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) || el.matches('a,button,label,summary,[role]');
+        const texts = [el.getAttribute('aria-label'), el.getAttribute('placeholder'), shows && (el.innerText ?? el.textContent), el.matches('input[type=submit],input[type=button]') && el.value, el.getAttribute('alt')].filter(Boolean).map(look);
+        const whole = texts.includes(want);
+        if (!whole && (wanted.exact || !texts.some((text) => text.includes(want)))) continue;
+        found.push({ el, whole });
+      } else found.push({ el, whole: true });
+    }
+  };
+  visit(at);
+  const { width, height } = { width: innerWidth, height: innerHeight };
+  const size = ({ el }) => {
+    const r = el.getBoundingClientRect();
+    return Math.min(r.width * r.height, width * height);
+  };
+  return found
+    .filter(({ el }) => size({ el }) && el.checkVisibility({ visibilityProperty: true, opacityProperty: true }))
+    .sort((a, b) => b.whole - a.whole || size(a) - size(b))
+    .slice(0, 20)
+    .some(({ el }) => show(el));
+}
+
+/** Scroll to an element that no swipe over the middle of the screen reaches, also in a frame. */
+export async function revealIn(frame, wanted) {
+  const root = await frame.evaluateHandle(() => document);
+  if (await root.evaluate(reveal, wanted)) {
+    for (let inner = frame; inner.parentFrame(); inner = inner.parentFrame()) {
+      if (!(await (await inner.frameElement()).evaluate(reveal))) return false;
+    }
+    return true;
+  }
+  for (const child of frame.childFrames()) if (await within(() => revealIn(child, wanted), false)) return true;
+  return false;
+}
+
 /** In the page: the innermost element at a point. */
 function elementAt({ x, y }) {
   let hit = document.elementFromPoint(x, y) ?? document.documentElement;

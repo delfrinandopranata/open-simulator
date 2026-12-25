@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -104,6 +104,9 @@ export class BrowserDriver {
   #notes = [];
   #errors = [];
   #opening = false;
+  /** When the last `open` began, and whether a step has used the page since. */
+  #openedAt = 0;
+  #used = false;
   /** Tells the upload step that the page opened a picker of its own. */
   #uploading;
   /** Gets the next download, also one of a tab that opens for it. */
@@ -168,7 +171,7 @@ export class BrowserDriver {
     if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
-      this.#pages.push(page);
+      this.#receive(page).catch(() => {}); // it can be closed already
       if (this.#mode) page.emulateMedia({ colorScheme: this.#mode }).catch(() => {}); // it can be closed already
       if (this.#turned) page.setViewportSize(this.#settings.viewport).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
@@ -194,6 +197,27 @@ export class BrowserDriver {
     if (this.engine === 'chromium') await this.#allow('clipboard-write');
     if (this.#settings.geolocation) await this.#allow('geolocation');
     for (const permission of this.#allowed) await this.#grant(permission);
+  }
+
+  /**
+   * Put a new tab in front. One on a slow connection can arrive after the flow opened another page. It must not cover
+   * that page, so a tab goes behind it when it started to load before the `open`.
+   */
+  async #receive(tab) {
+    const front = this.#pages.at(-1);
+    const place = (behind) => {
+      const others = this.#pages.filter((p) => p !== tab);
+      const at = behind ? others.indexOf(front) : others.length;
+      this.#pages = at < 0 ? [...others, tab] : others.toSpliced(at, 0, tab);
+    };
+    if (!front || !this.#openedAt) return place(false);
+    // Until an input, only the page itself can have opened a new one, which can wait behind the page for the answer.
+    place(!this.#used);
+    const stop = new AbortController();
+    const unknown = sleep(1_000, stop.signal).then(() => Infinity);
+    const started = await Promise.race([tab.evaluate(() => performance.timeOrigin), unknown]).finally(() => stop.abort());
+    const early = started < this.#openedAt;
+    if (this.#pages.at(-1) === (early ? tab : front)) place(early);
   }
 
   /** A note on something that went wrong in the page, which `assertNoErrors` looks for as well. */
@@ -296,6 +320,8 @@ export class BrowserDriver {
     if (login) await this.context.setHTTPCredentials([{ ...login, origin: new URL(address).origin }, NOBODY]);
     const { page } = this;
     this.#opening = true;
+    this.#openedAt = Date.now();
+    this.#used = false;
     // A tab that an earlier tap opened can arrive only now. It must not cover the page that the flow asks for.
     const toFront = (frame) => {
       if (frame === page.mainFrame() && this.#pages.includes(page)) this.#pages = [...this.#pages.filter((p) => p !== page), page];
@@ -317,6 +343,7 @@ export class BrowserDriver {
   /** Send input to the page in front. Input that closes its own popup worked, although the browser reports the page as gone. */
   async #input(send, timeout = INPUT_TIMEOUT) {
     const page = this.page;
+    this.#used = true;
     const stop = new AbortController();
     const late = timeout && sleep(timeout, stop.signal).then(() => {
       throw new Error(`the browser took no input for ${timeout / 1000}s. A question of the browser itself, which no screenshot shows, can be the reason`);
@@ -658,6 +685,11 @@ export class BrowserDriver {
     if (!this.#zoomed) return whole;
     const look = () => ({ left: visualViewport.offsetLeft, top: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height, scale: visualViewport.scale });
     return page.evaluate(look).catch(() => whole); // another page can be on its way
+  }
+
+  /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */
+  async reveal({ text, id, exact }) {
+    return revealIn(this.page.mainFrame(), { text, id, exact }).catch(() => false); // the page can go away meanwhile
   }
 
   /** The list at a point, or null when only the page scrolls there. */

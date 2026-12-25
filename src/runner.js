@@ -100,6 +100,9 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     // One swipe that changes nothing can mean that more is still loading. Two mean the end.
     if (still === 2 || late) {
       if (found) return swipes;
+      // It can be in a list beside the middle of the screen, or above.
+      const anywhere = !late && !on && !selector.direction && !selector.near;
+      if (anywhere && (await driver.reveal?.(selector)) && matchElements(await driver.elements(), selector).length) return swipes;
       const where = late ? `in ${timeout / 1000}s` : 'at the end';
       throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}${on ? '' : '. To scroll a list that is not in the middle of the screen, name it with in'}${late ? '' : `. To look the other way, add direction: ${OTHER_WAY[selector.direction ?? 'up']}`}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
