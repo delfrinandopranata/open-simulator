@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { execFileSync, spawnSync } from 'node:child_process';
+import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -222,6 +222,30 @@ test('a cloud run without a GitHub repository is a wrong request that says what 
     git('remote', 'set-url', 'origin', address);
     assert.equal(ask().status, 4, address);
   }
+});
+
+test('a second run does not touch the report folder of one that is still going', async () => {
+  const cwd = newDir();
+  const run = (steps, ...more) => [bin, 'run', JSON.stringify(steps), ...more];
+  const first = spawn(process.execPath, run([{ open: 'data:text/html,<h1>First</h1>' }, { screenshot: 'one' }, { wait: 4000 }]), { cwd, stdio: 'ignore' });
+  const ended = new Promise((resolve) => first.on('close', resolve));
+  const picture = join(cwd, 'open-simulator-out', '02-one.png');
+  for (let i = 0; i < 150 && !existsSync(picture); i++) await sleep(100);
+  assert.ok(existsSync(picture));
+
+  const second = spawnSync(process.execPath, run([{ wait: 0 }]), { cwd, encoding: 'utf8' });
+  assert.equal(second.status, 2);
+  assert.match(second.stderr, /another run \(process \d+\) is writing its report to open-simulator-out. Pass --out <dir>/);
+  assert.equal(spawnSync(process.execPath, run([{ wait: 0 }], '--out', 'other'), { cwd }).status, 0);
+
+  assert.equal(await ended, 0);
+  assert.ok(existsSync(picture));
+  // The folder is free again, also after a run that was killed.
+  const killed = spawn(process.execPath, run([{ wait: 60_000 }]), { cwd, stdio: ['ignore', 'pipe', 'ignore'] });
+  await new Promise((resolve) => killed.stdout.once('data', resolve));
+  killed.kill('SIGKILL');
+  await new Promise((resolve) => killed.on('close', resolve));
+  assert.equal(spawnSync(process.execPath, run([{ wait: 0 }]), { cwd }).status, 0);
 });
 
 test('a folder stands for the flows in it', () => {

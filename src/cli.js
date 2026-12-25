@@ -7,6 +7,7 @@ import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
 import { checkRequest, parseFlow } from './flow.js';
+import { holdFolder } from './hold.js';
 import { checkSecrets } from './redact.js';
 import { timeSpent, writeOverview } from './report.js';
 import { clearReport, reportFailedStart, runFlow } from './runner.js';
@@ -170,6 +171,16 @@ async function command(argv) {
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
   const print = (result) => opt.json && console.log(JSON.stringify(result));
 
+  /** Work that writes a report, which no other run may do in the same folder meanwhile. */
+  const reporting = async (work) => {
+    const release = holdFolder(outDir);
+    try {
+      return await cancellable(work);
+    } finally {
+      release();
+    }
+  };
+
   /** The flow with the options from the command line, checked together. */
   const request = async (from = arg) => {
     const source = await readFlow(from);
@@ -273,7 +284,7 @@ async function command(argv) {
         }
         return { report, code: show(report, several ? ` ${label}` : '', dir) };
       };
-      return cancellable(async (signal) => {
+      return reporting(async (signal) => {
         const done = [];
         // What an earlier run of one flow left here must not pass for the result of these.
         if (several) await clearReport(outDir);
@@ -306,7 +317,7 @@ async function command(argv) {
     }
     case 'cloud': {
       const { source, chosen } = await request();
-      return cancellable(async (signal) => {
+      return (opt['no-wait'] ? cancellable : reporting)(async (signal) => {
         const run = await startCloudRun({
           ...opt,
           flow: source,
@@ -327,7 +338,7 @@ async function command(argv) {
     }
     case 'result': {
       if (!arg) throw new UsageError('pass the id that the cloud command printed');
-      return cancellable((signal) => collect({ id: arg, repo: opt.repo, signal, ...(opt['no-wait'] && { waitMs: 0 }) }));
+      return reporting((signal) => collect({ id: arg, repo: opt.repo, signal, ...(opt['no-wait'] && { waitMs: 0 }) }));
     }
     case 'init': {
       const { file, state } = await init(process.cwd(), { upgrade: opt.upgrade });
