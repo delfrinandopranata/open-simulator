@@ -64,6 +64,8 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
   }
 }
 
+const OTHER_WAY = { up: 'down', down: 'up', left: 'right', right: 'left' };
+
 /** Swipe until the element shows, or until the end. Returns the number of swipes. */
 async function scrollToElement(driver, selector, { timeout, signal }) {
   let on;
@@ -92,7 +94,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     if (still === 2 || late) {
       if (found) return swipes;
       const where = late ? `in ${timeout / 1000}s` : 'at the end';
-      throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}${on ? '' : '. To scroll a list that is not in the middle of the screen, name it with in'}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
+      throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}${on ? '' : '. To scroll a list that is not in the middle of the screen, name it with in'}${late ? '' : `. To look the other way, add direction: ${OTHER_WAY[selector.direction ?? 'up']}`}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
     if (still) await sleep(1_000, signal);
     if (signal?.aborted) throw new CancelledError('cancelled');
@@ -267,6 +269,9 @@ export async function runStep(driver, step, { signal } = {}) {
       return (await driver.rotate(step.orientation)) ? {} : { text: `turned the phone, but what is on screen does not turn to ${step.orientation}` };
     case 'network':
       await driver.network(step.state);
+      return {};
+    case 'mock':
+      await driver.mock(step);
       return {};
     case 'appearance':
       await driver.appearance(step.mode);
