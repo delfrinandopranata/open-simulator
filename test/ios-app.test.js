@@ -69,6 +69,20 @@ test('a crash of the iOS app is reported once, with the reason of that app only'
   assert.equal(await driver.takeCrash(), undefined);
 });
 
+test('an app that iOS ends in the background did not crash', async () => {
+  const closed = async (home) => {
+    const driver = Object.assign(newDriver(), { crashPatience: 0 });
+    await driver.launch('com.example.demo');
+    if (home) await driver.home();
+    return driver;
+  };
+  const [behind, inFront] = [await closed(true), await closed(false)];
+  app.kill('SIGKILL');
+  await new Promise((resolve) => app.once('exit', resolve));
+  assert.equal(await behind.takeCrash(), undefined);
+  assert.match((await inFront.takeCrash()).text, /left no crash report/);
+});
+
 test('launch fails when the iOS app closes right away', async () => {
   await crashReport(app.pid, 'Fatal error: no server');
   app.kill('SIGKILL');

@@ -13,8 +13,6 @@ const QUIET_BOOT_TIMEOUT = 7 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
 const COMMAND_TIMEOUT = 5 * 60_000;
 
-// macOS writes the report a few seconds after the app is gone, and later on a slow Mac.
-const CRASH_REPORT_TIMEOUT = 30_000;
 const LAUNCH_CHECK = 1_000;
 const LOG_LINES = 100;
 // What Swift and Objective-C print right before they end an app.
@@ -131,6 +129,8 @@ export class IosDriver {
   scrollPatience = 5 * 60_000;
   // For the same reason, a part of a text can arrive this much later than the rest.
   typingQuiet = 10_000;
+  /** macOS writes a crash report a few seconds after the app is gone, and later on a slow Mac. */
+  crashPatience = 30_000;
   /** What was on screen at the last look, if nothing was done since. */
   #seen;
   /** How long the screen may take to move after a touch, before the touch counts as lost. */
@@ -329,14 +329,15 @@ export class IosDriver {
     const app = this.#app;
     if (!app || isRunning(app.pid)) return undefined;
     this.#app = undefined;
-    const deadline = Date.now() + CRASH_REPORT_TIMEOUT;
+    const deadline = Date.now() + this.crashPatience;
     // Known at once, while the report can take a minute.
     const printed = (await readFile(app.errors, 'utf8').catch(() => '')).split('\n').filter((line) => LAST_WORDS.test(line));
     if (printed.length) return { app: app.name, text: printed.join('\n') };
     for (;;) {
       const reason = await this.#crashReason(app);
       if (reason) return { app: app.name, text: reason };
-      if (Date.now() >= deadline) return { app: app.name, text: 'it closed and left no crash report' };
+      // iOS ends apps in the background when it needs their memory. That is no crash.
+      if (Date.now() >= deadline) return app.behind ? undefined : { app: app.name, text: 'it closed and left no crash report' };
       await sleep(1_000);
     }
   }
@@ -510,6 +511,7 @@ export class IosDriver {
 
   async home() {
     await this.axe(['button', 'home']);
+    if (this.#app) this.#app.behind = true;
   }
 
   async screenSize() {
