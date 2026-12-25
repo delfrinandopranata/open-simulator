@@ -10,5 +10,10 @@ jobs:
         with: { persist-credentials: false }
       - run: npm ci && brew install cameroncooke/axe/axe
       - run: sh test/ios/build.sh Demo.app
+      - run: |
+          cp -R Demo.app Wide.app
+          plutil -replace CFBundleIdentifier -string com.example.wide Wide.app/Info.plist
+          plutil -replace UISupportedInterfaceOrientations -json '["UIInterfaceOrientationLandscapeLeft","UIInterfaceOrientationLandscapeRight"]' Wide.app/Info.plist
+          codesign --force --sign - Wide.app
       - run: node probe.mjs
         env: { OPEN_SIMULATOR_CLOUD: '1' }

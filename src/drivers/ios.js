@@ -1,6 +1,7 @@
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
@@ -16,6 +17,9 @@ const COMMAND_TIMEOUT = 5 * 60_000;
 const UTF8 = { LC_ALL: 'en_US.UTF-8' };
 const LAUNCH_CHECK = 1_000;
 const LOG_LINES = 100;
+const TURNER = fileURLToPath(new URL('./ios-rotate.m', import.meta.url));
+/** How iOS numbers the ways to hold a phone. For landscape its left side is down, as when Simulator.app turns it left. */
+const HELD = { portrait: 1, landscape: 3 };
 // What Swift and Objective-C print right before they end an app.
 const LAST_WORDS = /Fatal error|Precondition failed|Assertion failed|Terminating app due to/;
 
@@ -53,6 +57,11 @@ const TEXT_SIZES = { normal: 'large', large: 'extra-extra-extra-large', largest:
 
 /** By name, because `simctl privacy grant all` reports success and grants the location only. */
 const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
+
+const isWide = (elements) => {
+  const { width, height } = screenOf(elements);
+  return width > height;
+};
 
 const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
 
@@ -146,6 +155,10 @@ export class IosDriver {
   #last;
   /** The files with what the apps print to standard error. */
   #printed = [];
+
+  /** The folder with the program that turns the simulator, once a flow needed it. */
+  #turner;
+  #sideways = false;
 
   #stopped = false;
 
@@ -241,6 +254,8 @@ export class IosDriver {
     // The simulator keeps it, also when it is off.
     for (const [option, value] of Object.entries(this.#found)) await this.simctl(['ui', this.udid, option, value], { check: false });
     this.#found = {};
+    if (this.#sideways && !this.startedHere) await this.#hold('portrait').catch(() => {});
+    if (this.#turner) await rm(this.#turner, { recursive: true, force: true });
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
     for (const file of this.#printed.splice(0)) await rm(file, { force: true });
   }
@@ -555,6 +570,28 @@ export class IosDriver {
     return false;
   }
 
+  /** Turn the phone. Returns false when what is on screen does not turn with it. */
+  async rotate(orientation) {
+    await this.#hold(orientation);
+    const deadline = Date.now() + this.patienceToMove;
+    for (;;) {
+      if (isWide(await this.elements()) === (orientation === 'landscape')) return true;
+      if (Date.now() > deadline) return false;
+      await sleep(500);
+    }
+  }
+
+  async #hold(orientation) {
+    if (!this.#turner) {
+      const folder = await mkdtemp(join(tmpdir(), 'open-simulator-'));
+      await exec('xcrun', ['clang', '-fobjc-arc', '-framework', 'Foundation', TURNER, '-o', join(folder, 'turn')], { timeout: COMMAND_TIMEOUT });
+      this.#turner = folder;
+    }
+    this.#seen = undefined;
+    await exec(join(this.#turner, 'turn'), [this.udid, String(HELD[orientation])], { timeout: COMMAND_TIMEOUT });
+    this.#sideways = orientation === 'landscape';
+  }
+
   async setLocation(latitude, longitude) {
     await this.simctl(['location', this.udid, 'set', `${latitude},${longitude}`]);
   }
@@ -616,10 +653,13 @@ export class IosDriver {
   }
 
   async screenshot() {
+    const wide = isWide(this.#seen ?? (await this.elements().catch(() => [])));
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       const file = join(dir, 'screen.png');
       await this.simctl(['io', this.udid, 'screenshot', file]);
+      // simctl takes the picture as if the phone were upright, whatever is on screen.
+      if (wide) await exec('sips', ['--rotate', '270', file], { timeout: COMMAND_TIMEOUT });
       return await readFile(file);
     } finally {
       await rm(dir, { recursive: true, force: true });
