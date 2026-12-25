@@ -142,8 +142,10 @@ export class IosDriver {
   scrollPatience = 5 * 60_000;
   // For the same reason, a part of a text can arrive this much later than the rest.
   typingQuiet = 10_000;
-  /** How long the screen may take to move after a `back`, before the drag counts as lost. */
-  backPatience = 30_000;
+  /** What was on screen at the last look, if nothing was done since. */
+  #seen;
+  /** How long the screen may take to move after a touch, before the touch counts as lost. */
+  patienceToMove = 30_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
   #app;
   /** The same, also after it crashed. */
@@ -156,6 +158,7 @@ export class IosDriver {
   }
 
   simctl(args, options) {
+    this.#seen = undefined;
     return exec('xcrun', ['simctl', ...args], { timeout: COMMAND_TIMEOUT, ...options });
   }
 
@@ -171,6 +174,7 @@ export class IosDriver {
   }
 
   async #axeOnce(args, options) {
+    if (args[0] !== 'describe-ui') this.#seen = undefined;
     try {
       return await exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
     } catch (err) {
@@ -346,11 +350,22 @@ export class IosDriver {
   }
 
   async tap(x, y) {
-    await this.axe(['tap', '-x', String(x), '-y', String(y)]);
+    await this.#touch(['tap', '-x', String(x), '-y', String(y)]);
   }
 
   async longPress(x, y) {
-    await this.axe(['tap', '-x', String(x), '-y', String(y), '--hold', String(HOLD_TIME / 1000)]);
+    await this.#touch(['tap', '-x', String(x), '-y', String(y), '--hold', String(HOLD_TIME / 1000)]);
+  }
+
+  /** A touch that axe cut short counts when the screen changed. It is not repeated, because it can have arrived unseen. */
+  async #touch(args) {
+    const before = this.#seen;
+    try {
+      await this.axe(args);
+    } catch (err) {
+      if (!before || !(CUT_SHORT.test(err.message) || BLOCKED.test(err.message))) throw err;
+      if (!(await this.#changed(before, this.patienceToMove))) throw err;
+    }
   }
 
   async type(text) {
@@ -465,7 +480,7 @@ export class IosDriver {
     for (let attempt = 1; attempt <= 2; attempt++) {
       if (button) await this.tap(Math.round(button.x + button.width / 2), Math.round(button.y + button.height / 2));
       else if (await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before, isOtherPage)) return true;
-      if (await this.#changed(before, this.backPatience, isOtherPage)) return true;
+      if (await this.#changed(before, this.patienceToMove, isOtherPage)) return true;
     }
     return false;
   }
@@ -541,7 +556,7 @@ export class IosDriver {
   }
 
   async elements() {
-    return parseAxe(await this.#describe());
+    return (this.#seen = parseAxe(await this.#describe()));
   }
 
   async #describe() {

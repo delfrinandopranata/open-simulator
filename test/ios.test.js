@@ -6,11 +6,11 @@ import { test } from 'node:test';
 import { IosDriver, isOtherPage, parseAxe, typedLength } from '../src/drivers/ios.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0 } = {}) {
+async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -37,6 +37,7 @@ else {
     failure = error;
   }
   if (args[0] === 'tap' && state.button) state.page = 'General';
+  if (args[0] === 'tap' && state.tap) state.page = state.tap.page ?? state.page, (failure = state.tap.error);
   if (args[0] === 'swipe') {
     const { error, moves, blocks, movesAfter } = state.outcomes.shift();
     if (moves) state.page = 'General';
@@ -56,7 +57,7 @@ if (failure) { console.error('Error: ' + failure); process.exit(1); }
   const driver = new IosDriver();
   driver.udid = 'FAKE';
   driver.typingQuiet = 100;
-  driver.backPatience = 3000;
+  driver.patienceToMove = 3000;
   return { driver, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
 }
 const stopped = 'Input stopped. Some input may have been sent; it was not repeated. Read the screen before trying again.';
@@ -106,6 +107,19 @@ test('a page that went on loading is not another page', () => {
   assert.equal(isOtherPage(about, page('About', 'Songs', '0', 'Capacity', 'Name', '64 GB', 'Serial number')), false);
   assert.equal(isOtherPage(about, page('General', 'About', 'Songs', 'Capacity', 'Name')), true);
   assert.equal(isOtherPage(about, page('About', 'Copyright', 'Licence')), true);
+});
+
+test('a tap that axe cut short counts when the screen changed, and is never repeated', async (t) => {
+  const opened = await withAxe(t, [], { tap: { error: stopped, page: 'General' } });
+  await opened.driver.elements();
+  await opened.driver.tap(5, 5);
+  assert.equal((await opened.calls()).length, 1);
+  const nothing = await withAxe(t, [], { tap: { error: stopped } });
+  await nothing.driver.elements();
+  await assert.rejects(nothing.driver.tap(5, 5), /Input stopped/);
+  assert.equal((await nothing.calls()).length, 1);
+  const unseen = await withAxe(t, [], { tap: { error: stopped, page: 'General' } });
+  await assert.rejects(unseen.driver.tap(5, 5), /Input stopped/, 'without a look before, nobody can tell');
 });
 
 test('input that axe refused before sending any is sent again, but not for ever', async (t) => {
