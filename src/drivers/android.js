@@ -23,6 +23,12 @@ const LAUNCH_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
 /** Apps draw themselves again after a change between light and dark. */
 const REDRAW_TIME = 1_000;
+/** Android takes a fingerprint only with a PIN. Nobody has to know this one: the flow answers with the finger. */
+const PIN = '1234';
+const PIN_SET = 'PIN';
+const ENROLL_TIMEOUT = 4 * 60_000;
+const ASK_TIMEOUT = 30_000;
+const FINGERS = { match: 1, noMatch: 2 };
 const NIGHT = 'uimode night';
 /** The steps of Android's own font size setting. Before Android 14 it ends at 1.3, but apps get the larger one too. */
 const FONT_SCALES = { normal: '1.0', large: '1.3', largest: '2.0' };
@@ -340,6 +346,11 @@ export class AndroidDriver {
         await this.shell(`cmd connectivity airplane-mode ${value}`).catch((err) => problems.push(`airplane mode (was ${value}d): ${err.message}`));
         continue;
       }
+      if (name === PIN_SET) {
+        // This forgets the fingerprint too.
+        await this.shell(`locksettings clear --old ${value}`).catch((err) => problems.push(`no PIN (now ${value}): ${err.message}`));
+        continue;
+      }
       if (name === ZONE) {
         await this.shell(`cmd alarm set-timezone ${quote(value)}`).catch((err) => problems.push(`${name} (was ${value}): ${err.message}`));
         continue;
@@ -379,6 +390,47 @@ export class AndroidDriver {
   }
 
   /** Put a photo or a video where the gallery and the photo pickers of all apps find it. */
+  /** `enrolled` sets up a fingerprint. `match` and `noMatch` touch the sensor with that finger or another one. */
+  async biometrics(state) {
+    if (state === 'enrolled') return this.#enroll();
+    for (const deadline = Date.now() + ASK_TIMEOUT; !(await this.#asksForFinger()); await sleep(500)) {
+      if (Date.now() > deadline) throw new Error('no app is asking for a fingerprint. Set one up first with biometrics: enrolled, before the app checks for it');
+    }
+    await this.#touchSensor(FINGERS[state]);
+  }
+
+  async #asksForFinger() {
+    return /AuthenticationClient/.test((await this.shell('dumpsys fingerprint')).stdout.match(/^.*Current operation:.*$/m)?.[0] ?? '');
+  }
+
+  async #touchSensor(finger) {
+    const { code, stdout, stderr } = await this.adb(['emu', 'finger', 'touch', String(finger)], { check: false });
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not touch the fingerprint sensor, which works on emulators only: ${(stderr || stdout).trim()}`);
+    await sleep(400);
+    await this.adb(['emu', 'finger', 'remove'], { check: false });
+  }
+
+  /** Go through Android's own settings, because it takes a fingerprint in no other way. */
+  async #enroll() {
+    const enrolled = async () => /"count":[1-9]/.test((await this.shell('dumpsys fingerprint')).stdout);
+    if (await enrolled()) return;
+    const { stdout, stderr } = await this.shell(`locksettings set-pin ${PIN}`, { check: false });
+    if (!/Pin set/i.test(stdout)) throw new Error(`could not set a PIN, which Android needs for a fingerprint: ${(stdout || stderr).trim()}`);
+    if (this.#borrowed) this.#borrowed[PIN_SET] = PIN;
+    await this.shell('am start -W -a android.settings.FINGERPRINT_ENROLL');
+    for (const deadline = Date.now() + ENROLL_TIMEOUT; Date.now() < deadline; ) {
+      const elements = await this.elements();
+      const button = (names) => elements.find((e) => names.test(e.text) && e.width && e.height);
+      const next = button(/^done$/i) ?? button(/^(i agree|agree|more|next|start|continue)$/i);
+      if (elements.some((e) => /password_entry$/.test(e.id))) await this.shell(`input text ${PIN}; input keyevent 66`);
+      else if (next) await this.tap(Math.round(next.x + next.width / 2), Math.round(next.y + next.height / 2));
+      else if (elements.some((e) => /sensor|touch again/i.test(e.text))) await this.#touchSensor(FINGERS.match);
+      await sleep(500);
+      if (next && /^done$/i.test(next.text) && (await enrolled())) return;
+    }
+    throw new Error('Android did not finish setting up the fingerprint');
+  }
+
   async addMedia(file) {
     // A folder of its own, so that nobody's photo of the same name gets replaced.
     const path = `${MEDIA_FOLDER}/${basename(file).replace(/[^\w.-]/g, '_')}`;
