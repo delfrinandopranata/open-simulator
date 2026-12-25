@@ -185,6 +185,9 @@ const pages = (port) => ({
     addEventListener('offline', () => (net.textContent = 'No connection')); addEventListener('online', () => (net.textContent = 'Connected'));
   </script>`),
   '/gone': html('Not here'),
+  '/leaves': html('<a href="/late" target="_blank">Slow tab</a>'),
+  '/late': html('<p>Came late</p>'),
+  '/stays': html('<button onclick="window.open(`/late`)">Own tab</button>'),
   '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
     const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
   </script>`),
@@ -201,6 +204,7 @@ before(async () => {
   const files = { 'list.csv': 'Ada\nZoë\n', 'excel.csv': Buffer.from('Zoë', 'utf16le'), 'none.csv': '', 'half.csv': 'Ada' };
   http = createServer((req, res) => {
     const name = req.url.match(/^\/file\/(.*)/)?.[1];
+    if (req.url === '/late') return void setTimeout(answer, 400, req, res);
     if (!name) return void answer(req, res);
     const half = name === 'half.csv';
     res.writeHead(200, { 'content-disposition': `attachment; filename=${name}`, ...(half && { 'content-length': 100 }) });
@@ -778,6 +782,14 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('It is dark');
         await run({ appearance: 'light' });
         await see('It is light');
+      });
+      await t.test('a tab that comes after the flow opened another page', async () => {
+        await run({ open: `${base}/leaves` });
+        await run({ tap: 'Slow tab' });
+        await run({ open: `${base}/stays` });
+        await assert.rejects(run({ assertVisible: { text: 'Came late', timeout: 1_200 } }), /Visible: Own tab/);
+        await run({ tap: 'Own tab' });
+        await see('Came late');
       });
       await t.test('turning the phone, also in a new tab', async () => {
         await run({ open: `${base}/turn` });
