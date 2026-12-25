@@ -85,7 +85,8 @@ const pages = (port) => ({
   '/states': html(`<label><input type="checkbox" onchange="setTimeout(() => (send.disabled = !this.checked), 300)"> Agree</label><button id="send" disabled onclick="this.textContent = 'Sent'"><span>Send</span></button>
     <button disabled>Never</button><button aria-expanded="false" aria-pressed="true">More</button><button aria-disabled="true" onclick="this.textContent = 'Explained'">Why</button>
     <a href="/save" download="list.csv">Export</a><input type="file" id="photo">`),
-  '/exports': html(`<p>Title</p><a href="/file/list.csv">Export</a> <a href="/file/excel.csv">Excel</a> <a href="/file/list.csv" target="_blank">In a new tab</a> <a href="/file/none.csv">Nothing in it</a> <a href="/file/half.csv">Broken</a>`),
+  '/exports': html(`<p>Title</p><a href="/file/list.csv">Export</a> <a href="/file/excel.csv">Excel</a> <a href="/file/list.csv" target="_blank">In a new tab</a> <a href="/file/none.csv">Nothing in it</a> <a href="/file/half.csv">Broken</a>
+    <button onclick="window.open(''); list.click()">Leaves an empty tab</button> <button onclick="window.open('').document.write('Your file is coming'); list.click()">Says so in a tab</button><a id="list" href="/file/list.csv"></a>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
   '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
     <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
@@ -357,10 +358,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'In a new tab' });
         await run({ wait: 500 });
         await see('Title');
+        await run({ download: 'Leaves an empty tab' });
+        await see('Title');
+        await run({ tap: 'Leaves an empty tab' });
+        await run({ wait: 500 });
+        await see('Title');
         await assert.rejects(run({ download: { text: 'Export', contains: 'Bob' } }), /the file "list\.csv", 9 bytes, does not hold "Bob"/);
         await assert.rejects(run({ download: 'Nothing in it' }), /the file "none\.csv" is empty/);
         await assert.rejects(run({ download: { text: 'Broken', timeout: 5000 } }), /the download "half\.csv" failed/);
         await assert.rejects(run({ download: { text: 'Title', timeout: 300 } }), /no download started within 0\.3s/);
+        await run({ download: 'Says so in a tab' });
+        await see('Your file is coming');
         driver.takeNotes();
       });
       await t.test('a long press', async () => {

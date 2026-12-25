@@ -18,6 +18,8 @@ const ONE_PROCESS = ['--disable-site-isolation-trials'];
 const PICKER_TIMEOUT = 5_000;
 // A server can take a while to put an export together.
 const DOWNLOAD_TIMEOUT = 30_000;
+/** How long after a download started a new empty tab still counts as opened for it, in milliseconds. */
+const TAB_AFTER_DOWNLOAD = 2_000;
 const STOP_TIMEOUT = 5_000;
 const INPUT_TIMEOUT = 15_000;
 const DRAG_MOVES = 15;
@@ -65,6 +67,8 @@ export class BrowserDriver {
   #uploading = false;
   /** Gets the next download, also one of a tab that opens for it. */
   #downloading;
+  /** The last download and when it started, to know the empty tab that a link to a file can leave. */
+  #lastDownload;
   #mode;
   #turned = false;
   #settings;
@@ -113,11 +117,13 @@ export class BrowserDriver {
       if (this.#turned) page.setViewportSize(this.#settings.viewport).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#note(`error in the page: ${readable(String(err?.message ?? err))}`));
+      if (Date.now() - this.#lastDownload?.at < TAB_AFTER_DOWNLOAD) this.#closeEmptyTabs();
       page.on('download', (download) => {
+        this.#lastDownload = { download, at: Date.now() };
         if (this.#downloading) this.#downloading(download);
         else {
           this.#note(`the page started the download "${download.suggestedFilename()}"; the download step can check it`);
-          this.#closeEmptyTab(download);
+          this.#closeEmptyTabs();
         }
       });
       page.on('filechooser', () => this.#uploading || this.#note('the page asked for a file; the upload step can pick one'));
@@ -336,11 +342,17 @@ export class BrowserDriver {
     await Promise.all(frames.map((frame) => frame.evaluate(playCamera, this.#picture).catch(() => {})));
   }
 
-  /** A link to a file can open a tab that stays empty. Browsers close it, not always at once, and the flow goes on in the page before. */
-  async #closeEmptyTab(download) {
-    await download.path().catch(() => {});
-    const page = download.page();
-    if (this.#pages.length > 1 && /^(about:blank)?$/.test(page.url())) await page.close().catch(() => {});
+  /**
+   * A link to a file can open a tab that stays empty. Not every browser closes it, and the flow goes on in the page
+   * before. Playwright can report the download on that page, and the tab before or after it, so this looks at all tabs.
+   */
+  async #closeEmptyTabs() {
+    await this.#lastDownload.download.path().catch(() => {}); // closing the tab earlier could stop the download
+    for (const page of this.#pages.slice(1)) {
+      if (!/^(about:blank)?$/.test(page.url())) continue;
+      const empty = await page.evaluate(() => !document.body?.hasChildNodes()).catch(() => false);
+      if (empty) await page.close().catch(() => {});
+    }
   }
 
   /** Tap what starts a download, and wait for the whole file. */
@@ -355,7 +367,7 @@ export class BrowserDriver {
       const name = download.suggestedFilename();
       const path = await Promise.race([download.path().catch(() => undefined), late]);
       if (path === null) throw new Error(`the download "${name}" was not complete after ${timeout / 1000}s`);
-      await this.#closeEmptyTab(download);
+      await this.#closeEmptyTabs();
       if (!path) throw new Error(`the download "${name}" failed: ${readable((await download.failure()) ?? 'unknown reason')}`);
       return { name, content: await readFile(path) };
     } finally {
