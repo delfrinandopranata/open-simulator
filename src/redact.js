@@ -59,7 +59,18 @@ export class Privacy {
   }
 }
 
+/** The password in an address such as https://ada:password@example.com, as it is written and as it is meant. */
+export function passwordsIn(address) {
+  const [, written] = String(address).match(/^[a-z][a-z\d+.-]*:\/\/[^/?#:]*:([^/?#]+)@/i) ?? [];
+  if (!written) return [];
+  try {
+    return [written, decodeURIComponent(written), encodeURIComponent(decodeURIComponent(written))];
+  } catch {
+    return [written, encodeURIComponent(written)];
+  }
+}
+
 /** Fail before anything boots when a flow names a secret that is not set. */
 export function checkSecrets(steps) {
-  for (const step of steps) if (step.action === 'type' && step.secret) readSecret(step.secret);
+  for (const step of steps) if (step.secret) readSecret(step.secret);
 }

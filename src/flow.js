@@ -43,7 +43,7 @@ const SELECTOR = ['text', 'id', 'exact', 'timeout'];
 const FIELDS = {
   install: ['path', 'grant'],
   launch: ['app', 'fresh'],
-  open: ['url', 'timeout', 'app'],
+  open: ['url', 'timeout', 'app', 'user', 'secret'],
   tap: [...SELECTOR, 'x', 'y'],
   doubleTap: [...SELECTOR, 'x', 'y'],
   longPress: [...SELECTOR, 'x', 'y'],
@@ -77,7 +77,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { rotate: [], open: ['app'] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [] };
+const BROWSER_ONLY = { hover: [], open: ['user', 'secret'] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -208,15 +208,19 @@ export function normalizeStep(step, index = 0) {
     if (!within(params.longitude, 180)) fail('location needs latitude and longitude, and longitude is a number from -180 to 180');
   } else if (action === 'type' && params.secret !== undefined) {
     if (params.text !== undefined) fail('type takes either text or secret, not both');
-    if (typeof params.secret !== 'string' || !/^[a-z]\w{0,63}$/i.test(params.secret)) {
-      fail('secret must be a name made of letters, digits and _, such as login_password');
-    }
   } else if (main) {
     const v = params[main];
     if (v === undefined || v === '') {
       if (!['screenshot', 'logs'].includes(action)) fail(`${action} needs ${main}`);
     } else if (!isText(v)) fail(`${main} must be text`);
     else params[main] = String(v);
+  }
+  if (params.secret !== undefined && (typeof params.secret !== 'string' || !/^[a-z]\w{0,63}$/i.test(params.secret))) {
+    fail('secret must be a name made of letters, digits and _, such as login_password');
+  }
+  if (action === 'open' && (params.user !== undefined || params.secret !== undefined)) {
+    if (!isText(params.user) || !params.secret) fail('open needs both user and secret, for a page that the browser asks a password for');
+    params.user = String(params.user);
   }
   if (action === 'push') {
     if (params.title !== undefined && !isText(params.title)) fail('title must be text');
