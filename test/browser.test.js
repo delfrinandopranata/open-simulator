@@ -97,6 +97,27 @@ test('a page shows the language and time zone of the flow, and what was set befo
   assert.match(late.steps[0].error, /language has to come before the first open/);
 });
 
+test('a flow checks where a link leads, and the report leaves out what follows the question mark', async (t) => {
+  const site = createHttp((req, res) => {
+    if (req.url === '/pay') return void res.writeHead(302, { location: '/caf%C3%A9/thanks?token=synthetic#/order' }).end();
+    res.writeHead(200, { 'content-type': 'text/html' }).end('<button onclick="setTimeout(() => (location.href = \'/pay\'), 400)">Pay</button>');
+  });
+  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
+  const driver = await createDriver('browser');
+  t.after(async () => {
+    await driver.stop();
+    site.closeAllConnections();
+    site.close();
+  });
+  const outDir = await mkdtemp(join(tmpdir(), 'os-test-'));
+  const run = (...steps) => runFlow(driver, parseFlow(steps), { outDir });
+  const host = `127.0.0.1:${site.address().port}`;
+  const good = await run({ open: host }, { tap: 'Pay' }, { assertAddress: '/café/thanks' }, { assertAddress: '#/order' }, { assertAddress: 'token=' });
+  assert.ok(good.ok, good.steps.at(-1).error);
+  const wrong = await run({ assertAddress: { address: '/login', timeout: 0 } });
+  assert.equal(wrong.steps[0].error, `the address does not hold "/login" after 0s. It is http://${host}/café/thanks#/order`);
+});
+
 test('a page finds a camera that shows the picture of the flow, and the next one after it changes', async (t) => {
   // Its rules forbid pictures from data addresses, as many sites do.
   const site = createHttp((req, res) => {

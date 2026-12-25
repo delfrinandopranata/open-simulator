@@ -108,6 +108,19 @@ async function waitForGone(driver, selector, { timeout = 3_000, signal }) {
   }
 }
 
+/** Wait until the address of the page holds this text. A page can go on to the next one a moment after a tap. */
+async function waitForAddress(driver, { address, timeout = driver.patience ?? DEFAULT_TIMEOUT }, signal) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const now = driver.address();
+    if (now.whole.includes(address)) return;
+    if (Date.now() >= deadline) {
+      throw new Error(`the address does not hold "${address}" after ${timeout / 1000}s. ${privacyOf(driver).screenHidden ? `It is ${SCREEN_HIDDEN}` : `It is ${now.short}`}`);
+    }
+    await sleep(Math.min(200, Math.max(deadline - Date.now(), 0)), signal);
+  }
+}
+
 /** Where to tap `found`. A mouse on its way can close a menu that hung open, and the page then moves. */
 async function approach(driver, selector, found) {
   let at = center(found);
@@ -268,6 +281,9 @@ export async function runStep(driver, step, { signal } = {}) {
       return {};
     case 'assertNotVisible':
       await waitForGone(driver, step, { timeout: step.timeout ?? driver.patience, signal });
+      return {};
+    case 'assertAddress':
+      await waitForAddress(driver, step, signal);
       return {};
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
