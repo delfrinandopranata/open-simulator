@@ -246,6 +246,7 @@ test('a release is listed in the MCP Registry only as far as the owner allows, a
   const env = { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github.test/token?x=1', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request' };
   const list = (version) => register({ api, version, fetch, env, wait: 1 });
 
+  allow(undefined);
   const one = await ship(1);
   assert.equal((await list(one.version)).state, 'skipped', 'off unless the owner turns it on');
   assert.deepEqual(calls, []);
