@@ -12,7 +12,7 @@ const FRAME_TIMEOUT = 2_000;
 /** In the page: the elements a person can see, in the coordinates of this frame. `view` is the part of the frame that shows. */
 function readElements(view) {
   const editor = '[contenteditable]:not([contenteditable=false])';
-  const interactive = `a,button,input,select,textarea,summary,label,[role],[onclick],${editor}`;
+  const interactive = `a,button,input,select,textarea,summary,label,progress,meter,[role],[onclick],${editor}`;
   const shown = view ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const parentOf = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host;
   const inside = (el, outer) => {
@@ -80,6 +80,13 @@ function readElements(view) {
     const { clip, clipPath } = getComputedStyle(el);
     return width <= 1 || height <= 1 || clip !== 'auto' || /^inset\((50|100)%/.test(clipPath);
   };
+  /** Where a slider or a progress bar stands. */
+  const valueOf = (el) => {
+    const own = el.matches('input[type=range],progress[value],meter');
+    const [value, max] = own ? [el.value, el.max] : [el.getAttribute('aria-valuenow'), el.getAttribute('aria-valuemax')];
+    if (value === null || (!own && !el.matches('[role=slider],[role=progressbar],[role=meter]'))) return undefined;
+    return el.getAttribute('aria-valuetext') || (max ? `${value} of ${max}` : String(value));
+  };
   /** What a person sees from the look of a control rather than from its text. */
   const statesOf = (el) => {
     // A switch is often a label that is drawn instead of its box.
@@ -92,6 +99,7 @@ function readElements(view) {
       { true: 'pressed', false: 'not pressed', mixed: 'partly pressed' }[aria('pressed')],
       aria('selected') === 'true' && 'selected',
       { true: 'expanded', false: 'collapsed' }[aria('expanded')],
+      valueOf(el),
       (el.matches(':disabled') || aria('disabled') === 'true') && 'disabled',
     ].filter(Boolean);
   };
@@ -120,8 +128,8 @@ function readElements(view) {
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
     const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : ''; // a drawing has no innerText
-    // The value of a box, mostly "on", is for the server and not on screen.
-    const value = el.type === 'password' || isBox(el) ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
+    // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
+    const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];

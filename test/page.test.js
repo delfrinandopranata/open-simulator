@@ -52,6 +52,8 @@ const pages = (port) => ({
     <div contenteditable="true" data-placeholder="Write something"></div><div contenteditable="true" aria-label="Notes"></div>
     <input aria-label="City" value="Jakarta"><select aria-label="Size"><option>Small</select><input type="password" aria-label="Pin" value="hunter2">
     <svg width="100" height="30"><style>text { fill: red }</style><text x="5" y="20">March <tspan>42%</tspan></text></svg><p id="out"></p>`),
+  '/lists': html(`<div id="cities" style="height:90px;width:150px;overflow:auto">${Array.from({ length: 40 }, (_, i) => `<p>City ${i + 1}</p>`).join('')}</div>
+    <progress value="40" max="100"></progress><input type="range" aria-label="Volume" max="10" value="3"><p role="slider" aria-label="Zoom" aria-valuenow="5" aria-valuemax="9" style="height:9px"></p><button><i style="display:block;width:20px;height:20px"></i></button>`),
   '/gap': html('<header style="position:sticky;top:0">Shop</header><div style="height:5000px"></div><p>Contact</p>'),
   '/keys': html(`<p id="out"></p><script>onkeydown = (e) => { e.preventDefault(); if (!/Control|Shift/.test(e.key)) out.textContent = 'Heard ' + (e.ctrlKey ? 'Control ' : '') + e.key; }</script>`),
   '/like': html(`<div style="height:100px;width:150px;background:#ccc">Photo</div><p id="out"></p><script>
@@ -156,7 +158,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.match((await run({ scrollTo: { text: 'Post 1', exact: true, direction: 'down' } })).text, /found after/);
         assert.equal((await run({ scrollTo: 'Post 2' })).text, 'already on screen');
         await run({ open: `${base}/stuck` });
-        await assert.rejects(run({ scrollTo: 'Missing' }), /"Missing" not found after 2 swipes, at the end\. Visible: Short page/);
+        await assert.rejects(run({ scrollTo: 'Missing' }), /"Missing" not found after 2 swipes, at the end\..* Visible: Short page/);
       });
       await t.test('dialogs and errors that a screenshot does not show', async () => {
         const outDir = await mkdtemp(join(tmpdir(), 'os-page-'));
@@ -220,6 +222,14 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertNotVisible: 'hunter2' });
         assert.match((await run({ tap: { text: 'Dismiss', exact: true } })).text, /^tapped \d+,\d+$/);
         await see('Closed');
+      });
+      await t.test('a list beside the middle of the screen', async () => {
+        await run({ open: `${base}/lists` });
+        await assert.rejects(run({ scrollTo: 'City 30' }), /name it with in/);
+        assert.match((await run({ scrollTo: { text: 'City 30', in: { id: 'cities' } } })).text, /^found after \d+ swipes$/);
+        await run({ scrollTo: { text: 'City 1', exact: true, direction: 'down', in: 'City 30' } });
+        await assert.rejects(run({ scrollTo: { text: 'Nowhere', in: { id: 'cities' } } }), /"Nowhere" not found after \d+ swipes, at the end\. Visible/);
+        assert.match((await run('tree')).text, /^progress "" \(40 of 100\) @[^]*^input "Volume" \(3 of 10\) @[^]*^slider "Zoom" \(5 of 9\) @[^]*^button "" @/m);
       });
       await t.test('a long empty part of a page is not its end', async () => {
         await run({ open: `${base}/gap` });

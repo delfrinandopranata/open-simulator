@@ -59,7 +59,7 @@ const FIELDS = {
   textSize: ['size'],
   network: ['state'],
   push: ['body', 'title', 'app', 'data'],
-  scrollTo: [...SELECTOR, 'direction'],
+  scrollTo: [...SELECTOR, 'direction', 'in'],
   dialog: ['answer'],
   location: ['latitude', 'longitude'],
   back: [],
@@ -145,6 +145,12 @@ export function normalizeStep(step, index = 0) {
 
   if (action === 'scrollTo' && params.direction !== undefined && !DIRECTIONS.includes(params.direction)) {
     fail(`direction must be ${DIRECTIONS.join(', ')}`);
+  }
+  if (action === 'scrollTo' && params.in !== undefined) {
+    if (Array.isArray(params.in)) fail('in must be the text of something in the list, or {id: ...} or {x: ..., y: ...}');
+    if (isObject(params.in) && params.in.timeout !== undefined) fail('timeout belongs to the scrollTo, not inside in');
+    const { action: _, ...area } = normalizeStep({ tap: params.in }, index);
+    params.in = area;
   }
   if (action === 'select') {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
