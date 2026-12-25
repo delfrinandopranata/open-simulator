@@ -187,6 +187,19 @@ test('a machine that cannot run Android points to the cloud, not to a missing to
   assert.match(result.stderr, process.platform === 'linux' && !existsSync('/dev/kvm') ? /no \/dev\/kvm.* open-simulator cloud/ : /Android SDK is missing.* open-simulator cloud/);
 });
 
+test('a wrong path to an app or a photo is told before the phone starts', () => {
+  const cwd = newDir();
+  writeFileSync(join(cwd, 'here.apk'), '');
+  const run = (...args) => cli(['run', '--target', 'android', ...args], { cwd, env: { ...process.env, PATH: cwd, ANDROID_HOME: '', ANDROID_SDK_ROOT: '' } });
+  for (const args of [['[{"install":"gone.apk"}]'], ['--app', 'gone.apk', '[{"launch":"a.b"}]'], ['[{"addMedia":"gone.png"}]']]) {
+    const result = run(...args);
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /needs a file that is not there: gone\.(apk|png) \(looked in /);
+  }
+  assert.equal(run('[{"install":"here.apk"}]').status, 3, 'the file is there, only the emulator is not');
+  assert.equal(cli(['validate', '[{"install":"gone.apk"}]', '--target', 'android'], { cwd }).status, 0, 'the app may not be built yet');
+});
+
 test('several flows share one page, and the page of an earlier run does not stay', () => {
   const dir = newDir();
   writeFileSync(join(dir, 'good.yaml'), '- wait: 1');
