@@ -19,6 +19,8 @@ const TURN_TIMEOUT = 5_000;
 /** Apps draw themselves again after a change between light and dark. */
 const REDRAW_TIME = 1_000;
 const NIGHT = 'uimode night';
+/** The steps of Android's own font size setting. Before Android 14 it ends at 1.3, but apps get the larger one too. */
+const FONT_SCALES = { normal: '1.0', large: '1.3', largest: '2.0' };
 const AIRPLANE = 'airplane mode';
 const NETWORK_TIMEOUT = 60_000;
 const CRASH_LINES = 8;
@@ -488,6 +490,11 @@ export class AndroidDriver {
   async appearance(mode) {
     if (this.#borrowed && !Object.hasOwn(this.#borrowed, NIGHT)) this.#borrowed[NIGHT] = await this.#night();
     await this.#night(mode === 'dark' ? 'yes' : 'no');
+    await sleep(REDRAW_TIME);
+  }
+
+  async textSize(size) {
+    await this.#change('system font_scale', FONT_SCALES[size]);
     await sleep(REDRAW_TIME);
   }
 

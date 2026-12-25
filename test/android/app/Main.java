@@ -40,6 +40,7 @@ public class Main extends Activity {
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         text(wide ? "Screen: sideways" : "Screen: upright");
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        text("Text: " + getResources().getConfiguration().fontScale);
         text(dark ? "Theme: dark" : "Theme: light");
         ConnectivityManager connection = getSystemService(ConnectivityManager.class);
         TextView network = text("Network: " + (connection.getActiveNetwork() == null ? "offline" : "online"));

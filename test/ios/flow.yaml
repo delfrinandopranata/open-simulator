@@ -14,6 +14,12 @@ steps:
   - appearance: dark
   - assertVisible: 'Theme: dark'
   - screenshot: dark
+  - assertVisible: 'Text: normal'
+  - textSize: largest
+  - assertVisible: 'Text: largest'
+  - screenshot: large-text
+  - textSize: normal
+  - assertVisible: 'Text: normal'
   - tap: Greet
   - waitFor: Hello
   - logs
