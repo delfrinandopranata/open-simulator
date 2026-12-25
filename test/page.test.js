@@ -110,6 +110,8 @@ const pages = (port) => ({
     <button onclick="navigator.credentials.get({ publicKey: ask }).then(() => (out.textContent = 'Signed in'), (err) => (out.textContent = 'Sign in: ' + err.name))">Sign in</button>
     <button onclick="navigator.mediaDevices.getDisplayMedia().catch((err) => (out.textContent = 'Screen: ' + err.name))">Record</button>
     <script>const ask = { challenge: new Uint8Array(16) }</script>`),
+  '/drive': html(`<div id="file" style="height:60px;background:#ccc">report.pdf</div><p id="out"></p><script>
+    file.oncontextmenu = (e) => { e.preventDefault(); out.textContent = 'Menu at ' + Math.round(e.clientX) + ',' + Math.round(e.clientY); }</script>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -489,6 +491,19 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertCopied: 't0ken' });
         await assert.rejects(run({ assertCopied: { text: 'SAVE20', timeout: 0 } }), { message: '"SAVE20" was not copied after 0s: another text, 5 characters long, was' });
         await see('Code');
+      });
+      await t.test('the menu that a page has for a file', async () => {
+        await run({ open: `${base}/drive` });
+        if (device === 'Desktop Chrome') await run({ rightClick: 'report.pdf' });
+        else {
+          await assert.rejects(run({ rightClick: 'report.pdf' }), /no right mouse button. Use longPress/);
+          await run({ longPress: 'report.pdf' });
+        }
+        await see(`Menu at ${Math.round(driver.screenSize().width / 2)},30`);
+        // A full Chrome took this for the way back to the page before.
+        await run({ swipe: { direction: 'right', text: 'report.pdf' } });
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        assert.equal((await run('tree')).text.includes('report.pdf'), true);
       });
       await t.test('what a page has to ask for', async () => {
         await run({ open: `${base}/asks` });
