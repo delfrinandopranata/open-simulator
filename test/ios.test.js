@@ -135,6 +135,20 @@ test('a page that went on loading is not another page', () => {
   assert.equal(isOtherPage(about, page('About', 'Copyright', 'Licence')), true);
 });
 
+test('what lies under the bar at the bottom, or below the screen, is scrolled up before a tap', async (t) => {
+  const { driver, calls } = await withAxe(t, [{ moves: true }, { moves: true }]);
+  assert.equal(await driver.approach(200, 800), false);
+  assert.deepEqual(await calls(), []);
+  assert.equal(await driver.approach(200, 844), true);
+  assert.deepEqual(await calls(), ['swipe --start-x 200 --start-y 612 --end-x 200 --end-y 205']);
+});
+
+test('a screen that cannot scroll is tapped as it is', async (t) => {
+  const { driver, calls } = await withAxe(t, [{}]);
+  assert.equal(await driver.approach(200, 850), false);
+  assert.equal((await calls()).length, 1);
+});
+
 test('a tap that axe cut short counts when the screen changed, and is never repeated', async (t) => {
   const opened = await withAxe(t, [], { tap: { error: stopped, page: 'General' } });
   await opened.driver.elements();

@@ -54,6 +54,10 @@ const REFUSED = /No input was sent\./;
 const BLOCKED_SETTLE_TIME = 20_000;
 /** Apps draw themselves again after a change between light and dark. */
 const REDRAW_TIME = 1_000;
+/** How high the area is where a swipe goes home. Taps there get lost, although axe reports them as sent. */
+const HOME_BAR = 34;
+/** A screen that cannot scroll has to be told from one that moves late. */
+const MOVE_TIME = 10_000;
 /** iOS calls its default size large. */
 const TEXT_SIZES = { normal: 'large', large: 'extra-extra-extra-large', largest: 'accessibility-extra-extra-extra-large' };
 
@@ -408,6 +412,21 @@ export class IosDriver {
 
   async open(url) {
     await this.simctl(['openurl', this.udid, url]);
+  }
+
+  /**
+   * Scroll until a tap at this point can work. Returns whether the screen moved.
+   * iOS lists what lies below the screen, and keeps touches on its bar at the bottom to itself.
+   */
+  async approach(x, y) {
+    const before = this.#seen ?? (await this.elements());
+    const { width, height } = screenOf(before);
+    if (y < height - HOME_BAR) return false;
+    const from = Math.round(height * 0.7);
+    const to = Math.max(Math.round(from - (y - height / 2)), Math.round(height * 0.2));
+    const at = Math.min(Math.max(x, 1), width - 1);
+    if (await this.#drag({ x: at, y: from }, { x: at, y: to }, before)) return true;
+    return this.#changed(before, Math.min(MOVE_TIME, this.patienceToMove));
   }
 
   async tap(x, y) {
