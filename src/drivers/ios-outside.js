@@ -76,8 +76,12 @@ const COLUMNS = [0.1, 0.3, 0.5, 0.7, 0.9];
 const LINE = 15;
 const COLUMN = 36;
 const MOST_POINTS = 300;
+/** For how long a screen that was all the app's own is not asked again while its empty groups stay the same. */
+const TRUST_TIME = 5_000;
 
 const NOWHERE = { x: 0, y: 0 };
+/** They hold other things, or lie over them without hiding them. */
+const SHELLS = /^(Application|Group|ScrollArea|Slider)$/;
 const area = (f) => f.width * f.height;
 const holds = (f, { x, y }) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height;
 const moved = (f, by) => ({ ...f, x: f.x + by.x, y: f.y + by.y });
@@ -100,14 +104,25 @@ function emptyGroups(root) {
   return [...groups.values()].sort((a, b) => area(a) - area(b));
 }
 
-/** The tree with what other processes show in it. `ask` tells what is at a point. */
-export async function withOutside(tree, ask) {
+/**
+ * The tree with what other processes show in it. `ask` tells what is at a point.
+ * `memory` is an object that the caller keeps from look to look.
+ */
+export async function withOutside(tree, ask, memory = {}) {
   const [root, ...others] = [tree].flat();
   if (!root?.pid || !root.frame) return tree;
   const { width, height } = root.frame;
   // The home screen has many empty groups of its own. What iOS asks lies over the whole screen.
   const isSystem = !root.AXLabel?.trim();
   const groups = emptyGroups(root).filter((g) => !isSystem || area(g) > (width * height) / 2);
+  const layout = JSON.stringify([root.pid, groups.map(({ x, y, width: w, height: h }) => [x, y, w, h])]);
+  if (memory.layout === layout && Date.now() - memory.since < TRUST_TIME) return tree;
+  memory.layout = undefined;
+  const nodes = all(root);
+  const order = new Map(nodes.map((node, i) => [node, i]));
+  // What the app lists after a group lies in front of it, so the app itself would answer there.
+  const things = nodes.filter((n) => n.frame && !SHELLS.test(n.type) && (n.AXLabel || n.AXValue));
+  const isOwn = (group, point) => things.some((n) => order.get(n) > order.get(group.node) && holds(n.frame, point));
   const answers = new Map();
   const at = async (x, y) => {
     const point = { x: Math.round(x), y: Math.round(y) };
@@ -122,13 +137,16 @@ export async function withOutside(tree, ask) {
   for (const group of groups) {
     for (const [across, down] of [[0.5, 0.5], [0.25, 0.3]]) {
       const point = { x: group.x + group.width * across, y: group.y + group.height * down };
-      if (groupAt(point) !== group) continue;
+      if (groupAt(point) !== group || isOwn(group, point)) continue;
       const { node } = await at(point.x, point.y);
       if (node ? node.pid !== root.pid : !isSystem) open.add(group);
       if (open.has(group)) break;
     }
   }
-  if (!open.size) return tree;
+  if (!open.size) {
+    Object.assign(memory, { layout, since: Date.now() });
+    return tree;
+  }
 
   const found = new Map();
   /** Some processes count from the corner of their own part of the screen. */
@@ -180,7 +198,6 @@ export async function withOutside(tree, ask) {
 
   // What the app lists before the group lies behind it.
   const covering = [...new Set([...found.values()].map(({ group }) => group))];
-  const order = new Map(all(root).map((node, i) => [node, i]));
   const cover = (node) => {
     const f = node.frame;
     const middle = f && { x: f.x + f.width / 2, y: f.y + f.height / 2 };

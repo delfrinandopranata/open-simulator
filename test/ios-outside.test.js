@@ -69,6 +69,29 @@ test('a plain background costs two questions, and a screen without empty groups 
   assert.equal(full.count, 0);
 });
 
+test('nothing is asked where the app lists something in front, nor soon again on the same screen', async () => {
+  const own = node('Group', null, frame(0, 0, 402, 874));
+  const rows = [250, 420].map((y) => node('Button', 'Row', frame(16, y, 370, 52)));
+  const list = simulator([], own);
+  await withOutside(screen(own, ...rows), list);
+  assert.equal(list.count, 0);
+  // Behind the group, as under a sheet, the rows say nothing about it.
+  const sheet = simulator([part(node('Button', 'Pay', frame(0, 60, 402, 700), { pid: OTHER }))]);
+  assert.ok(findElement(await read(screen(...rows, own), sheet), { text: 'Pay' }));
+
+  const ask = simulator([], own);
+  const memory = {};
+  await withOutside(screen(own), ask, memory);
+  await withOutside(screen(own), ask, memory);
+  assert.equal(ask.count, 2);
+  await withOutside(screen(own, node('Group', null, frame(9, 498, 384, 367))), ask, memory);
+  assert.ok(ask.count > 2);
+  memory.since = undefined;
+  const before = ask.count;
+  await withOutside(screen(own, node('Group', null, frame(9, 498, 384, 367))), ask, memory);
+  assert.ok(ask.count > before);
+});
+
 test('a page that answers with the nearest thing needs few questions', async () => {
   const things = [
     node('Heading', 'Web title', frame(8, 71, 124, 36), { pid: OTHER }),

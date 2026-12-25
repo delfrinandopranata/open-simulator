@@ -173,6 +173,8 @@ export class IosDriver {
   /** Reads the screen without starting axe each time. */
   #server;
   #serverFailures = 0;
+  /** What `withOutside` remembers of the last look. */
+  #background = {};
   /** Whether to read the screen through the server. A simulator that still starts is too slow to answer it in time. */
   quick = false;
 
@@ -742,7 +744,7 @@ export class IosDriver {
   async #describe() {
     const tree = await this.#ownTree();
     try {
-      return await withOutside(tree, (point) => this.#reader().at(point));
+      return await withOutside(tree, (point) => this.#reader().at(point), this.#background);
     } catch {
       // The app closed that part meanwhile, or this axe is too old to be asked point by point.
       return tree;
