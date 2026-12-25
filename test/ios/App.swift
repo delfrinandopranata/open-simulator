@@ -48,12 +48,14 @@ func allowed() -> String {
 
 struct Greeting: View {
     @StateObject private var place = Place()
+    @Environment(\.colorScheme) private var scheme
     @State private var shown = "Nothing yet"
 
     var body: some View {
         VStack(spacing: 40) {
             Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
             Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
+            Text(scheme == .dark ? "Theme: dark" : "Theme: light")
             Button("Greet") {
                 shown = "Hello"
                 NSLog("the demo greeted")

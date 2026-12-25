@@ -27,6 +27,7 @@ test('mistakes are refused before anything starts', () => {
     ['- clear: name', /takes no value/],
     ['- longPress: {x: 1}', /longPress needs both x and y/],
     ['- longPress: {exact: true}', /longPress needs text or id, or x and y/],
+    ['- appearance: blue', /light or dark/],
     ['- rotate: sideways', /portrait or landscape/],
     ['- location: 5', /needs latitude and longitude/],
     ['- location: { latitude: 91, longitude: 0 }', /-90 to 90/],

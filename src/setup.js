@@ -2,7 +2,7 @@ import { createHash } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW } from './cloud.js';
 import { UsageError } from './errors.js';
@@ -36,12 +36,21 @@ const EARLIER_TEMPLATES = [
 ];
 const hash = (text) => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 
+/** The folder that holds the whole repository, or `cwd` when there is none. A worktree has a file named .git. */
+function repositoryRoot(cwd) {
+  for (let dir = resolve(cwd); ; dir = dirname(dir)) {
+    if (existsSync(join(dir, '.git'))) return dir;
+    if (dir === dirname(dir)) return cwd;
+  }
+}
+
 /**
- * Add the workflow to the repository in `cwd`. A file that is already there is
+ * Add the workflow to the repository that holds `cwd`, in its top folder, the
+ * only place where GitHub reads workflows. A file that is already there is
  * only replaced with `upgrade`, and only when the user never changed it.
  */
 export async function init(cwd, { upgrade = false } = {}) {
-  const file = join(cwd, '.github', 'workflows', WORKFLOW);
+  const file = join(repositoryRoot(cwd), '.github', 'workflows', WORKFLOW);
   const template = await readFile(fileURLToPath(new URL('../templates/open-simulator.yml', import.meta.url)), 'utf8');
   let state = 'created';
   if (existsSync(file)) {

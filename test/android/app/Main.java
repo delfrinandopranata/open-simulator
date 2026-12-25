@@ -36,6 +36,8 @@ public class Main extends Activity {
         text("Visits: " + visits);
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         text(wide ? "Screen: sideways" : "Screen: upright");
+        boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        text(dark ? "Theme: dark" : "Theme: light");
         link = text("");
         camera = text("Camera: " + (allowed() ? "allowed" : "not allowed"));
         EditText name = new EditText(this);

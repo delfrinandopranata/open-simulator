@@ -5,8 +5,11 @@ import { swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
+import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
+// Without the services that no app needs, a start takes about 3 minutes. A new iOS may miss one of them and hang.
+const QUIET_BOOT_TIMEOUT = 7 * 60_000;
 // The first simulator command on a fresh cloud Mac can take minutes, because macOS starts its services then.
 const COMMAND_TIMEOUT = 5 * 60_000;
 
@@ -35,22 +38,6 @@ export function parseCrash(ips) {
   return { pid, reason: [...said, kind].filter(Boolean).join('; ') };
 }
 
-const versionOf = (runtime) => runtime.match(/iOS-(\d+)-(\d+)/)?.slice(1).map(Number) ?? [0, 0];
-
-/** Pick the named device, or the iPhone on the newest iOS. A booted one wins. */
-export function pickSimulator(list, name) {
-  const all = Object.entries(list.devices)
-    .filter(([runtime]) => runtime.includes('.iOS-'))
-    .flatMap(([runtime, devices]) => devices.map((d) => ({ ...d, version: versionOf(runtime) })))
-    .filter((d) => d.isAvailable && (name ? d.name === name || d.udid === name : d.name.startsWith('iPhone')))
-    .sort(
-      (a, b) =>
-        (b.state === 'Booted') - (a.state === 'Booted') || b.version[0] - a.version[0] || b.version[1] - a.version[1],
-    );
-  if (!all.length) throw new Error(name ? `no iOS simulator named "${name}"` : 'no iPhone simulator is installed');
-  return all[0];
-}
-
 // What axe says when a slow simulator made it stop halfway, with every finger and key released.
 const CUT_SHORT = /Input stopped\. Some input may have been sent/;
 
@@ -60,6 +47,8 @@ const BLOCKED = /Device input is quarantined; nothing was sent\. Check the simul
 // What axe says when a busy simulator did not take the input at all, so it can simply be sent again.
 const REFUSED = /No input was sent\./;
 const BLOCKED_SETTLE_TIME = 20_000;
+/** Apps draw themselves again after a change between light and dark. */
+const REDRAW_TIME = 1_000;
 
 /** By name, because `simctl privacy grant all` reports success and grants the location only. */
 const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
@@ -148,13 +137,19 @@ export class IosDriver {
   patienceToMove = 30_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
   #app;
+  /** The appearance from before the flow changed it. */
+  #mode;
   /** The same, also after it crashed. */
   #last;
   /** The files with what the apps print to standard error. */
   #printed = [];
 
-  constructor({ device } = {}) {
+  #stopped = false;
+
+  constructor({ device, servicesFolder, quietTimeout = QUIET_BOOT_TIMEOUT } = {}) {
     this.wanted = device;
+    this.services = { folder: servicesFolder };
+    this.quietTimeout = quietTimeout;
   }
 
   simctl(args, options) {
@@ -207,14 +202,29 @@ export class IosDriver {
     const sim = pickSimulator(JSON.parse(stdout), this.wanted);
     this.udid = sim.udid;
     this.device = `${sim.name}, iOS ${sim.version.join('.')}`;
-    this.startedHere = sim.state !== 'Booted';
-    await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout: BOOT_TIMEOUT }));
-    await this.#timed('homeScreenMs', () => this.#waitForHome());
+    this.startedHere = sim.state !== 'Booted' || process.env.OPEN_SIMULATOR_STARTED === sim.udid;
+    if (!isOn(sim) && mayChangeSimulators()) await switchOffServices(sim.udid, this.services);
+    if (!(await servicesAreOff(this.udid, this.services))) return this.#boot(BOOT_TIMEOUT);
+    const started = Date.now();
+    try {
+      await this.#boot(this.quietTimeout);
+    } catch (err) {
+      if (this.#stopped) throw err;
+      this.timings.failedStartMs = Date.now() - started;
+      await this.simctl(['shutdown', this.udid], { check: false });
+      await switchOnServices(this.udid, this.services);
+      await this.#boot(BOOT_TIMEOUT);
+    }
+  }
+
+  async #boot(timeout) {
+    await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout }));
+    await this.#timed('homeScreenMs', () => this.#waitForHome(timeout));
   }
 
   /** iOS reports that it booted while it is still too busy to open apps. Its home screen shows when it is ready. */
-  async #waitForHome() {
-    const deadline = Date.now() + BOOT_TIMEOUT;
+  async #waitForHome(timeout) {
+    const deadline = Date.now() + timeout;
     for (;;) {
       const elements = await this.elements().catch(() => []);
       if (elements.filter((e) => e.text && e.width).length > 1) return;
@@ -224,11 +234,14 @@ export class IosDriver {
   }
 
   async stop() {
+    this.#stopped = true;
+    // The simulator keeps it, also when it is off.
+    if (this.#mode) await this.simctl(['ui', this.udid, 'appearance', this.#mode], { check: false });
+    this.#mode = undefined;
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
     for (const file of this.#printed.splice(0)) await rm(file, { force: true });
   }
 
-  /** Returns the name to launch the app by. */
   /** With `grant`, the app does not have to ask for its permissions. Returns the name of the app. */
   async install(path, { grant = false } = {}) {
     if (!path.endsWith('.zip')) {
@@ -455,6 +468,12 @@ export class IosDriver {
       if (Date.now() - started > this.typingQuiet) return false;
       await sleep(500);
     }
+  }
+
+  async appearance(mode) {
+    this.#mode ??= (await this.simctl(['ui', this.udid, 'appearance'])).stdout.trim();
+    await this.simctl(['ui', this.udid, 'appearance', mode]);
+    await sleep(REDRAW_TIME);
   }
 
   async key(key) {

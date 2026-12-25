@@ -28,6 +28,7 @@ if (process.argv[3] === 'launch') {
 }
 if (process.argv[3] === 'location') require('node:fs').writeFileSync(process.env.HOME + '/location', process.argv.slice(4).join(' '));
 if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
+if (process.argv[3] === 'ui' && process.argv.length === 6) console.log('light');
 if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER);`);
   await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
   await mkdir(join(dir, 'Library/Logs/DiagnosticReports'), { recursive: true });
@@ -115,4 +116,12 @@ test('an iOS app gets its permissions only when the flow asks for that', async (
   assert.match(await calls(), /grant contacts com.example.demo/);
   assert.match(await calls(), /install FAKE Demo.app\n(privacy FAKE grant (?!all)[a-z-]+ com.example.demo\n)+sqlite3 /);
   assert.match(await calls(), /Devices\/FAKE\/data\/Library\/TCC\/TCC.db UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = 'com.example.demo'\n$/);
+});
+
+test('an iPhone goes back to its own appearance at the end', async () => {
+  const driver = newDriver();
+  await driver.appearance('dark');
+  await driver.stop();
+  const calls = (await readFile(join(dir, 'calls.txt'), 'utf8')).trim().split('\n');
+  assert.deepEqual(calls, ['ui FAKE appearance', 'ui FAKE appearance dark', 'ui FAKE appearance light']);
 });

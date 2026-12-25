@@ -53,6 +53,7 @@ export class BrowserDriver {
   #notes = [];
   #opening = false;
   #uploading = false;
+  #mode;
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
     this.profile = playwright.devices[device];
@@ -78,6 +79,7 @@ export class BrowserDriver {
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
       this.#pages.push(page);
+      if (this.#mode) page.emulateMedia({ colorScheme: this.#mode }).catch(() => {}); // it can be closed already
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#note(`error in the page: ${readable(String(err?.message ?? err))}`));
       page.on('download', (download) => this.#note(`the page started the download "${download.suggestedFilename()}"`));
@@ -229,6 +231,12 @@ export class BrowserDriver {
     } finally {
       this.#uploading = false;
     }
+  }
+
+  /** `light` or `dark`, for the pages that are open and those that open later. */
+  async appearance(mode) {
+    this.#mode = mode;
+    await Promise.all(this.#pages.map((page) => page.emulateMedia({ colorScheme: mode })));
   }
 
   async key(key) {

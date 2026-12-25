@@ -7,6 +7,7 @@ import { test } from 'node:test';
 import { strToU8 } from 'fflate';
 import { collectCloudRun, runInCloud, startCloudRun } from '../src/cloud.js';
 import { exec } from '../src/exec.js';
+import { timeSpent } from '../src/report.js';
 import { fakeGitHub, goodReport, PNG, zipOf } from './helpers/fake-github.js';
 
 const newDir = () => mkdtemp(join(tmpdir(), 'os-out-'));
@@ -65,6 +66,16 @@ test('a report of a failed flow is kept', async (t) => {
   const result = await runInCloud({ ...home, outDir: await newDir() });
   assert.equal(result.ok, false);
   assert.equal(result.steps[0].error, 'x');
+});
+
+test('a simulator that did not start says why and after how long, and never counts as a pass', async (t) => {
+  const report = goodReport({ ok: false, steps: [], finalScreenshot: undefined, startError: 'the iOS home screen did not open in time', timings: { bootMs: 215_000 } });
+  const dir = await fakeGitHub(t, { artifact: zipOf(report, {}) });
+  const got = await runInCloud({ ...home, outDir: join(dir, 'out') });
+  assert.match(got.startError, /did not open in time/);
+  assert.match(timeSpent(got), /starting the phone 215\.0s/);
+  await fakeGitHub(t, { artifact: zipOf({ ...report, ok: true }, {}) });
+  await assert.rejects(runInCloud({ ...home, outDir: join(dir, 'other') }), /did not start, and also that it ran/);
 });
 
 test('a brief GitHub outage is waited out for reads', async (t) => {
