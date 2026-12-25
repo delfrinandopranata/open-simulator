@@ -163,6 +163,7 @@ steps:
 | `swipe` | `swipe: up` (the direction the finger moves) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
+| `push` | `push: Your order is on its way`, `push: { title: Order, body: On its way, data: { order: 7 }, app: com.example.myapp }` (iOS: sends a push notification, by default to the app launched last) |
 | `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }` (swipes until it shows or the end) |
 | `back`, `home` | `back` |
 | `wait` | `wait: 500` (milliseconds) |
@@ -215,7 +216,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows
 
 Build it for the simulator, for example with `xcodebuild -sdk iphonesimulator`, and pass the `.app` folder or a zip of it to `install`. A crash fails the step here too, with what the app said last, such as `Fatal error: no user`.
 
-An iOS app asks for its permissions, as on a user's iPhone. `install: { path: build/MyApp.app, grant: true }` gives it contacts, photos, location, the microphone and the others that Apple's simulator can grant. Notifications are not among them. `fresh: true` takes them back.
+An iOS app asks for its permissions, as on a user's iPhone. `install: { path: build/MyApp.app, grant: true }` gives it contacts, photos, location, the microphone and the others that Apple's simulator can grant. Notifications are not among them: tap `Allow` when the app asks, before a `push` step. `fresh: true` takes them back.
 
 iOS keeps what an app saved in the keychain, also after `fresh: true`.
 
