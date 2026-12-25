@@ -58,10 +58,8 @@ const TEXT_SIZES = { normal: 'large', large: 'extra-extra-extra-large', largest:
 /** By name, because `simctl privacy grant all` reports success and grants the location only. */
 const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
 
-const isWide = (elements) => {
-  const { width, height } = screenOf(elements);
-  return width > height;
-};
+/** Undefined when the screen could not be read. */
+const isWide = ([root]) => (root?.width ? root.width > root.height : undefined);
 
 const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
 

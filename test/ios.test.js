@@ -21,7 +21,7 @@ let failure;
 const record = ${JSON.stringify(join(dir, 'axe-hid-501', 'a-v3.sock.quarantine.json'))};
 const blocked = 'Device input is quarantined; nothing was sent. Check the simulator, then delete ' + record + ' to allow input again.';
 if (state.moveAt && Date.now() > state.moveAt) state.page = 'General';
-if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [...(state.button ? [{ type: 'Button', AXUniqueId: 'BackButton', AXLabel: 'Settings', frame: { x: 16, y: 62, width: 44, height: 44 } }] : []), { type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
+if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: state.wide ? { x: 0, y: 0, width: 874, height: 402 } : { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [...(state.button ? [{ type: 'Button', AXUniqueId: 'BackButton', AXLabel: 'Settings', frame: { x: 16, y: 62, width: 44, height: 44 } }] : []), { type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
 else if (fs.existsSync(record)) failure = blocked;
 else if (state.refusals-- > 0) failure = 'The input was refused. No input was sent.';
 else {
@@ -235,4 +235,38 @@ test('how much was typed comes from the one field that changed', () => {
 test('a filled field shows its name and its content', () => {
   const texts = parseAxe([{ type: 'TextField', AXLabel: 'Email', AXValue: 'ada@example.com' }, { type: 'TextField', AXLabel: 'Search', AXValue: 'Search' }, { type: 'Slider', AXLabel: 'Volume', AXValue: '50%' }]).map((e) => e.text);
   assert.deepEqual(texts, ['Email: ada@example.com', 'Search', 'Volume']);
+});
+
+test('rotate turns the phone, and the picture of a turned screen is turned too', async (t) => {
+  const { driver } = await withAxe(t, []);
+  const dir = process.env.PATH.split(':')[0];
+  const state = join(dir, 'state.json');
+  const program = async (name, code) => {
+    await writeFile(join(dir, name), `#!${process.execPath}\nconst fs = require('node:fs');\nconst args = process.argv.slice(2);\n${code}`);
+    await chmod(join(dir, name), 0o755);
+  };
+  const turn = `#!${process.execPath}
+const fs = require('node:fs');
+const state = JSON.parse(fs.readFileSync(${JSON.stringify(state)}));
+state.turns = [...(state.turns ?? []), process.argv.slice(2).join(' ')];
+if (!state.fixed) state.wide = process.argv[3] !== '1';
+fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
+`;
+  await program('xcrun', `if (args[0] === 'clang') fs.writeFileSync(args.at(-1), ${JSON.stringify(turn)}, { mode: 0o755 });\nif (args[3] === 'screenshot') fs.writeFileSync(args[4], 'picture');`);
+  await program('sips', "fs.appendFileSync(args[2], ' ' + args.slice(0, 2).join(' '));");
+  const now = async () => JSON.parse(await readFile(state, 'utf8'));
+
+  assert.equal(String(await driver.screenshot()), 'picture');
+  assert.equal(await driver.rotate('landscape'), true);
+  assert.equal(String(await driver.screenshot()), 'picture --rotate 270');
+  assert.equal(await driver.rotate('portrait'), true);
+  assert.equal(String(await driver.screenshot()), 'picture');
+
+  await writeFile(state, JSON.stringify({ ...(await now()), fixed: true }));
+  driver.patienceToMove = 100;
+  assert.equal(await driver.rotate('landscape'), false, 'an app that stays upright');
+  assert.equal(String(await driver.screenshot()), 'picture');
+
+  await driver.stop();
+  assert.deepEqual((await now()).turns, ['FAKE 3', 'FAKE 1', 'FAKE 3', 'FAKE 1'], 'a simulator that was already on is put back');
 });
