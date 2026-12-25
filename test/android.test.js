@@ -61,6 +61,9 @@ if (args[0] === '-s') {
   else if (command.includes('resolve-activity')) console.log('priority=0\\ncom.example/.Main');
   else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
+  else if (args[2] === 'push') state.pushed = args[4];
+  else if (command.startsWith('content call')) state.scanned = state.pushed;
+  else if (command.startsWith('content query')) console.log(state.scanned && command.includes("_data='" + state.scanned + "'") ? 'Row: 0 _id=31' : 'No result found.');
   else if (command.startsWith('dumpsys')) console.log('  topResumedActivity=ActivityRecord{1 u0 ' + state.front + ' t8}');
   else if (command.startsWith('uiautomator')) console.log('<hierarchy><node text="' + (state.field ?? '') + '" class="android.widget.EditText" bounds="[0,0][100,50]" /></hierarchy>');
   else if (command.includes('input keycombination')) state.field = state.selected ? '' : state.field;
@@ -359,4 +362,14 @@ test('a phone without a clipboard service says what it can type', async () => {
   await setState({ devices: phones() });
   running = await createDriver('android', { serial: 'PHONE1', allowPhysical: true });
   await assert.rejects(running.type('secret é'), (err) => /plain English letters/.test(err.message) && !err.message.includes('secret'));
+});
+
+test('a photo goes into a folder of its own, is made the newest, and is waited for', async () => {
+  await setState({ devices: phones() });
+  running = await createDriver('android', { serial: 'emulator-5580' });
+  await running.addMedia("my photos/a 'b'.png");
+  const path = '/storage/emulated/0/Pictures/open-simulator/a__b_.png';
+  const sent = (await calls()).map((args) => args.slice(2).join(' '));
+  assert.ok(sent.indexOf(`push my photos/a 'b'.png ${path}`) >= 0);
+  assert.ok(sent.indexOf(`shell touch ${path}`) > sent.indexOf(`push my photos/a 'b'.png ${path}`));
 });

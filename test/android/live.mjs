@@ -97,6 +97,12 @@ try {
   ]);
   const unselected = await passes('clear-nothing', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), 'clear']);
   assert.equal(unselected.steps.at(-1).output, 'no field was emptied');
+  await passes('photo', [
+    { addMedia: 'test/fixtures/photo.png' },
+    { tap: 'Choose photo' },
+    { tap: { text: 'Photo taken on', timeout: SLOW } },
+    see('Photo: 320 x 200'),
+  ]);
   await passes('location', [
     { install: apk },
     { launch: APP },

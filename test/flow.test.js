@@ -33,6 +33,8 @@ test('mistakes are refused before anything starts', () => {
     ['- push: {body: a, data: {aps: {}}}', /without aps/],
     ['- push: {body: a, app: 7}', /name of an app/],
     ['- textSize: 20', /normal, large, largest/],
+    ['- addMedia: notes.txt', /photo or video/],
+    ['- addMedia', /./],
     ['- appearance: blue', /light or dark/],
     ['- rotate: sideways', /portrait or landscape/],
     ['- location: 5', /needs latitude and longitude/],
@@ -71,6 +73,7 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow(['logs']).steps }), /logs works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ textSize: 'large' }]).steps }), /textSize works on ios and android only/);
+  assert.throws(check({ target: 'browser', steps: parseFlow([{ addMedia: 'photo.png' }]).steps }), /addMedia works on ios and android only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ push: 'a' }]).steps }), /push works on ios only/);
   for (const target of ['android', 'ios']) {
     assert.throws(check({ target, steps: parseFlow([{ hover: 'a' }]).steps }), /hover works on browser only/);

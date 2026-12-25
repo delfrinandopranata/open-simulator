@@ -30,6 +30,13 @@ steps:
   - waitFor: Tapped twice
   - drag: { text: Drag me, to: Find me }
   - waitFor: Dropped lower
+  - addMedia: test/fixtures/photo.png
+  - tap: Choose photo
+  - wait: 15000
+  - screenshot: picker
+  # Apple's picker runs outside the app, so its photos are not in the tree. The newest comes first.
+  - tap: { x: 70, y: 330 }
+  - waitFor: 'Photo: 320 x 200'
   - tap: Your name
   - type: { text: 'Zoë 中文 🎉', reveal: true }
   - waitFor: 'Name: Zoë 中文 🎉'
