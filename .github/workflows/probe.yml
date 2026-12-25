@@ -2,16 +2,6 @@ name: Probe
 on: { push: { branches: [feat/project-thread-wyt2ab] } }
 permissions: { contents: read }
 jobs:
-  ios:
-    runs-on: macos-26-intel
-    timeout-minutes: 40
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with: { persist-credentials: false }
-      - run: npm ci && brew install cameroncooke/axe/axe
-      - run: axe --version; axe gesture pinch --help; axe gesture --help | head -60
-      - run: sh test/ios/build.sh Demo.app
-      - run: node probe-ios.mjs
   android:
     runs-on: ubuntu-latest
     timeout-minutes: 30

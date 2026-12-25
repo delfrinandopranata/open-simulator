@@ -116,8 +116,8 @@ export function swipePoints({ width, height }, direction, on) {
   }[direction];
 }
 
-// How far the fingers of a pinch stay away from the edges, where phones go back or home, and from each other.
-const PINCH_EDGE = 0.06;
+// How far the fingers of a pinch stay away from the edges, where phones go back or home or open their messages, and from each other.
+const PINCH_EDGE = 0.1;
 const PINCH_SHORTEST = 60;
 
 /**
