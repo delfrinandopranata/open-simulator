@@ -135,6 +135,8 @@ export class IosDriver {
   timings = {};
   // Free cloud Macs draw the iPhone without a graphics card: a tap can take over 30 seconds to show its result.
   patience = 2 * 60_000;
+  /** One swipe there can take 40 seconds until the list rests, and a long list needs several. */
+  scrollPatience = 5 * 60_000;
   // For the same reason, a part of a text can arrive this much later than the rest.
   typingQuiet = 10_000;
   /** How long the screen may take to move after a `back`, before the drag counts as lost. */

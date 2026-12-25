@@ -171,7 +171,7 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'rotate':
       return (await driver.rotate(step.orientation)) ? {} : { text: `turned the phone, but what is on screen does not turn to ${step.orientation}` };
     case 'scrollTo': {
-      const swipes = await scrollToElement(driver, step, { timeout: step.timeout ?? Math.max(SCROLL_TIMEOUT, driver.patience ?? 0), signal });
+      const swipes = await scrollToElement(driver, step, { timeout: step.timeout ?? driver.scrollPatience ?? SCROLL_TIMEOUT, signal });
       return { text: swipes ? `found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}` : 'already on screen' };
     }
     case 'dialog':
