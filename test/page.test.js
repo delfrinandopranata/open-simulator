@@ -99,6 +99,10 @@ const pages = (port) => ({
     <span class="root" style="opacity:0"><input type="checkbox" aria-label="Nobody sees this"></span>
     <button aria-label="Delete it" style="width:200px;height:40px" onclick="out.textContent = 'Deleted'">✕</button><div role="tooltip" id="tip" hidden>Delete it</div>
     <span class="root" style="width:100px">Add photo<input type="file" id="photo" onchange="out.textContent = 'Got ' + this.files[0].name"></span><p id="out"></p>`),
+  '/calendar': html(`<style>.gone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0) } [role=gridcell] { width: 40px; height: 40px }</style>
+    ${[14, 15].map((day) => `<div role="gridcell" aria-label="Choose December ${day}th, 2026" onclick="out.textContent = 'Day ' + this.innerText">${day}</div>`).join('')}
+    <button aria-label="16" disabled>16</button><button aria-label="December 17th" disabled>17</button>
+    <p class="gone" aria-label="Help">Only for readers</p><p id="out"></p>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -435,6 +439,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Deleted');
         await run({ upload: { id: 'photo', file: 'package.json' } });
         await see('Got package.json');
+      });
+      await t.test('the text of a control that has another name for screen readers', async () => {
+        await run({ open: `${base}/calendar` });
+        await run({ tap: { text: '15', exact: true } });
+        await see('Day 15');
+        await run({ tap: 'Choose December 14th, 2026' });
+        await see('Day 14');
+        const tree = (await run('tree')).text;
+        assert.equal(tree.match(/"16"/g).length, 1); // the same text is not listed twice
+        assert.doesNotMatch(tree, /Only for readers/);
+        await assert.rejects(run({ tap: { text: '17', exact: true, timeout: 100 } }), /is disabled/);
       });
       await t.test('errors that nobody sees on the page', async () => {
         await run({ open: `${base}/cart` });
