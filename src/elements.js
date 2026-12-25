@@ -13,7 +13,7 @@ export const seen = (text) => text.normalize().replace(INVISIBLE, '').replace(/\
 export const plain = (text) => seen(text).toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[‐‑‒–—−]/g, '-');
 const label = (e) => plain(e.text);
 
-/** All elements that fit, best first: whole text before part of it, uncovered before covered, small before large. */
+/** All elements that fit, best first: whole text before part of it, uncovered before covered, a control before its tooltip, small before large. */
 export function matchElements(elements, { near, ...selector }) {
   if (near) {
     const [mark] = matchElements(elements, near);
@@ -23,7 +23,8 @@ export function matchElements(elements, { near, ...selector }) {
   const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!id || matchesId(e.id, id)));
   const uncoveredFirst = (a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy);
   if (!text) return candidates.sort(uncoveredFirst);
-  const order = (list) => list.sort((a, b) => uncoveredFirst(a, b) || area(a) - area(b));
+  const tooltipLast = (a, b) => Boolean(a.tooltip) - Boolean(b.tooltip);
+  const order = (list) => list.sort((a, b) => uncoveredFirst(a, b) || tooltipLast(a, b) || area(a) - area(b));
   if (exact) return order(candidates.filter((e) => seen(e.text) === seen(text)));
   const want = plain(text);
   const whole = order(candidates.filter((e) => label(e) === want));

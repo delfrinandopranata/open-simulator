@@ -93,6 +93,12 @@ const pages = (port) => ({
   '/switch': html(`<style>label{display:inline-block;width:44px;height:24px;background:#ccc}label input{opacity:0;width:0;height:0}</style>
     <label><input type="checkbox" id="dark" aria-label="Dark mode" onchange="out.textContent = 'Dark ' + this.checked"></label>
     <label><input type="checkbox" data-testid="news" onchange="out.textContent = 'News ' + this.checked"></label><p id="out">Neither</p>`),
+  // As Material UI draws them.
+  '/material': html(`<style>.root { position: relative; display: inline-block; width: 40px; height: 40px; background: #ccc } .root input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0 } [role=tooltip] { position: absolute; left: 90px; top: 60px }</style>
+    <span class="root"><input type="checkbox" aria-label="Terms" onchange="out.textContent = 'Terms ' + this.checked"></span>
+    <span class="root" style="opacity:0"><input type="checkbox" aria-label="Nobody sees this"></span>
+    <button aria-label="Delete it" style="width:200px;height:40px" onclick="out.textContent = 'Deleted'">✕</button><div role="tooltip" id="tip" hidden>Delete it</div>
+    <span class="root" style="width:100px">Add photo<input type="file" id="photo" onchange="out.textContent = 'Got ' + this.files[0].name"></span><p id="out"></p>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -415,6 +421,20 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Load' });
         await see('GET 500');
         driver.takeNotes();
+      });
+      await t.test('controls as Material UI draws them', async () => {
+        await run({ open: `${base}/material` });
+        const tree = (await run('tree')).text;
+        assert.match(tree, /^input "Terms" \(not checked\) @/m);
+        assert.doesNotMatch(tree, /Nobody/);
+        await run({ tap: 'Terms' });
+        await see('Terms true');
+        assert.match((await run('tree')).text, /^input "Terms" \(checked\) @/m);
+        await driver.page.evaluate(() => (document.querySelector('#tip').hidden = false));
+        await run({ tap: 'Delete it' });
+        await see('Deleted');
+        await run({ upload: { id: 'photo', file: 'package.json' } });
+        await see('Got package.json');
       });
       await t.test('errors that nobody sees on the page', async () => {
         await run({ open: `${base}/cart` });

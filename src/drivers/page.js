@@ -74,6 +74,11 @@ function readElements(view) {
   };
   const isBox = (el) => el.matches('input[type=checkbox],input[type=radio]');
   const isSeen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  /** A transparent box or file input that takes the taps for a picture of it. Behind a label, the label is listed instead. */
+  const isDrawnOver = (el, x, y) => {
+    const picture = el.matches('input[type=checkbox],input[type=radio],input[type=file]') && !el.closest('label') && el.checkVisibility({ visibilityProperty: true }) && parentOf(el);
+    return Boolean(picture) && isSeen(picture) && hitAt(x, y) === el;
+  };
   /** Text for screen readers only, cut down to a dot, as beside the × that closes something. */
   const isForReaders = (el) => {
     const { width, height } = el.getBoundingClientRect();
@@ -131,7 +136,7 @@ function readElements(view) {
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
     const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
     let { left: x, top: y, right, bottom } = visiblePart(place);
-    if (right <= x || bottom <= y || !isSeen(el)) return;
+    if (right <= x || bottom <= y || !(isSeen(el) || isDrawnOver(el, (x + right) / 2, (y + bottom) / 2))) return;
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
     const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : ''; // a drawing has no innerText
@@ -161,6 +166,7 @@ function readElements(view) {
       height,
       ...(states.length && { states }),
       ...(isDisabled(el) && { disabled: true }),
+      ...(el.closest('[role=tooltip]') && { tooltip: true }),
       ...(coveredBy && { coveredBy }),
     });
     // The name of a field is not on screen, but what is in the field is.
