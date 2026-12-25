@@ -1,17 +1,27 @@
 import { IosDriver } from './src/drivers/ios.js';
 import { AxeServer } from './src/drivers/ios-outside.js';
-import { runFlow } from './src/runner.js';
-import { parseFlow } from './src/flow.js';
-import { readFileSync } from 'node:fs';
-import { execFileSync } from 'node:child_process';
-const d = new IosDriver({}); const t0 = Date.now(); const now = () => ((Date.now() - t0) / 1000).toFixed(1); const log = (...a) => console.log(now(), ...a);
-const wrap = (o, n, show) => { const f = o[n]; o[n] = async function (...a) { const t = Date.now(); let e; try { return await f.apply(this, a); } catch (x) { e = x; throw x; } finally { const ms = Date.now() - t; if (ms > 400 || e) log('  ', n, ms, show(a), e ? 'ERR ' + e.message.slice(0, 160) : ''); } }; };
-wrap(IosDriver.prototype, 'axe', (a) => a[0].join(' ').slice(0, 100)); wrap(IosDriver.prototype, 'simctl', (a) => a[0].filter((x) => x !== d.udid).join(' ').slice(0, 100));
-for (const n of ['elements', 'approach', 'tap', 'takeCrash', 'screenshot', 'biometrics']) wrap(IosDriver.prototype, n, (a) => JSON.stringify(a).slice(0, 60));
-wrap(AxeServer.prototype, 'tree', () => ''); wrap(AxeServer.prototype, 'at', (a) => JSON.stringify(a));
-const flow = async (name, steps) => { log('FLOW', name); let last = Date.now(); const r = await runFlow(d, parseFlow(steps), { outDir: 'out-' + name, onStep: (e) => { log('STEP', e.action, e.ok, Date.now() - last, 'ms', (e.error ?? e.output ?? '').slice(0, 200)); last = Date.now(); } }); log('END', name, r.ok, Date.now() - last, 'ms after the last step', execFileSync('uptime').toString().trim()); };
-const APP = 'com.example.demo';
+const d = new IosDriver({}); const t0 = Date.now(); const log = (...a) => console.log(((Date.now() - t0) / 1000).toFixed(1), ...a);
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+const mid = (e) => [Math.round(e.x + e.width / 2), Math.round(e.y + e.height / 2)];
+const find = async (re) => (await d.elements()).find((e) => re.test(e.text ?? ''));
 try {
-  await d.start();
-  await flow('long', readFileSync('test/ios/flow.yaml', 'utf8'));
+  await d.start(); await d.install('Demo.app', { grant: true }); await d.launch('com.example.demo');
+  let web; while (!(web = await find(/^Web$/))) await wait(1000);
+  await d.tap(...mid(web)); let button; while (!(button = await find(/^Count/))) await wait(1000);
+  const field = await find(/Web field/); log('button', JSON.stringify(button), 'field', JSON.stringify(field));
+  const [x, y] = mid(button), [fx, fy] = mid(field); const server = new AxeServer(d.udid);
+  const count = async () => { const a = await server.at({ x, y }).catch((e) => ({ AXLabel: 'ERR ' + e.message })); return a?.AXLabel ?? ''; };
+  const variants = { plain: ['tap', '-x', x, '-y', y], hold: ['tap', '-x', x, '-y', y, '--hold', '0.1'], touch: ['touch', '-x', x, '-y', y, '--down', '--up', '--delay', '0.1'] };
+  const score = {};
+  for (const typing of [true, false]) for (let i = 0; i < 24; i++) for (const [name, args] of Object.entries(variants)) {
+    if (Date.now() - t0 > 30 * 60000) break;
+    if (typing) { await d.axe(['tap', '-x', String(fx), '-y', String(fy)]).catch((e) => log('field', e.message.slice(0, 100))); await d.axe(['type', 'a']).catch((e) => log('type', e.message.slice(0, 100))); }
+    const before = await count(); const t = Date.now(); let err = '';
+    await d.axe(args.map(String)).catch((e) => (err = e.message.slice(0, 120)));
+    let after; const until = Date.now() + 12000; do { await wait(300); after = await count(); } while (after === before && Date.now() < until);
+    const key = `${name}${typing ? '+typing' : ''}`; const s = (score[key] ??= { ok: 0, lost: 0, twice: 0 });
+    const n = Number(after.match(/\d+/)) - Number(before.match(/\d+/)); s[n === 0 ? 'lost' : n === 1 ? 'ok' : 'twice']++;
+    log(key, before, '->', after, Date.now() - t, err);
+  }
+  log('SCORE', JSON.stringify(score)); server.close();
 } catch (e) { log('FAILED', e.stack); process.exitCode = 1; } finally { await d.stop(); }
