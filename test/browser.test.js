@@ -286,7 +286,7 @@ test('a phone turned before the first page stays turned, also in another languag
   try {
     const size = async () => (await driver.page.evaluate(() => innerWidth > innerHeight)) && driver.screenSize();
     await driver.rotate('landscape');
-    await driver.language('id-ID');
+    await driver.setLanguage('id-ID');
     await driver.open(url);
     const wide = await size();
     assert.ok(wide.width > wide.height);
