@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { clearSpecial, dropAt, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, playCamera, readFrame, scrollAt, selectAt, textField } from './page.js';
+import { ASKED, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, playCamera, readFrame, scrollAt, selectAt, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -107,6 +107,7 @@ export class BrowserDriver {
   #cameraScript;
   /** Answers that the flow gives instead of the server, the newest first. */
   #mocks = [];
+  #allowed = new Set();
   /** The requests that got one. */
   #mocked = new WeakSet();
   /** The connection to Chrome itself, for what Playwright has no function for. */
@@ -147,6 +148,7 @@ export class BrowserDriver {
     if (this.engine === 'firefox') await this.context.grantPermissions(['geolocation']);
     // Chrome asks whether it may open the other app, and takes no input while it does. Nobody can answer here.
     await this.context.addInitScript(keepOutOfApps, OTHER_APP);
+    await this.context.addInitScript(declineQuestions, ASKED);
     if (this.#mocks.length) await this.#answerMocked();
     if (this.#picture) this.#cameraScript = await this.context.addInitScript(playCamera, this.#picture);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
@@ -176,6 +178,7 @@ export class BrowserDriver {
     // A person's Chrome lets a "Copy" button work without asking. Playwright's own browser refuses it.
     if (this.engine === 'chromium') await this.#allow('clipboard-write');
     if (this.#settings.geolocation) await this.#allow('geolocation');
+    for (const permission of this.#allowed) await this.#grant(permission);
   }
 
   /** A note on something that went wrong in the page, which `assertNoErrors` looks for as well. */
@@ -198,6 +201,11 @@ export class BrowserDriver {
   #logged(message) {
     if (message.text().startsWith(OTHER_APP)) {
       this.#note(`the page tried to open another app with a ${message.text().slice(OTHER_APP.length)} link, and no app is here`);
+      return;
+    }
+    if (message.text().startsWith(ASKED)) {
+      const what = message.text().slice(ASKED.length);
+      this.#note(`the page asked for ${what}, and nobody is here to allow it${what === 'a passkey' ? '; the step "allow: passkeys" does' : ''}`);
       return;
     }
     // The browser logs every failed request as well, without saying which. Those have notes of their own.
@@ -307,7 +315,12 @@ export class BrowserDriver {
   }
 
   async tap(x, y) {
-    await this.#input((page) => (this.profile.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)));
+    await this.#input(async (page) => {
+      if (!this.profile.hasTouch) return page.mouse.click(x, y);
+      // Safari's engine shows a page made for desktops smaller on a phone. It counts a touch on the glass, but the mouse on the page.
+      const { scale, left, top } = this.engine === 'webkit' ? await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })) : { scale: 1, left: 0, top: 0 };
+      await page.touchscreen.tap((x - left) * scale, (y - top) * scale);
+    });
   }
 
   async doubleTap(x, y) {
@@ -561,6 +574,18 @@ export class BrowserDriver {
     this.#settings.geolocation = { latitude, longitude };
     await this.context.setGeolocation({ latitude, longitude });
     await this.#allow('geolocation');
+  }
+
+  /** What a person would allow in the question of the browser, which nobody can answer here. */
+  async allow(permission) {
+    if (permission === 'clipboard' && this.engine === 'firefox') throw new Error('Firefox has no permission for the clipboard: it asks at every paste. Use chromium or webkit for this step');
+    this.#allowed.add(permission);
+    await this.#grant(permission);
+  }
+
+  async #grant(permission) {
+    if (permission === 'passkeys') await this.context.credentials.install();
+    else await this.#allow({ notifications: 'notifications', clipboard: 'clipboard-read' }[permission]);
   }
 
   /** Playwright's grantPermissions makes Chrome refuse everything that it does not name, also what needs no question. */

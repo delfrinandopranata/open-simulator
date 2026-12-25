@@ -15,6 +15,28 @@ steps:
   - tap: Order
   - assertVisible: 'Answer 503: Try later'
   - assertNoErrors
+  - allow: notifications
+  - tap: Remind me
+  - assertVisible: Reminders settled
   - tap: Copy code
   - assertCopied: SAVE20
   - download: { text: Export, contains: Ada }
+  # Passkeys belong to a web address, so this page pretends to have one. It is made for desktops, so an iPhone shows it smaller.
+  - allow: passkeys
+  - mock:
+      address: shop.example/login
+      body: |
+        <!doctype html><button onclick="signIn().then(() => (this.textContent = 'Signed in'), (err) => (this.textContent = err.message))">Use a passkey</button>
+        <script>
+          async function signIn() {
+            document.querySelector('button').textContent = 'Asking';
+            const challenge = new Uint8Array(16);
+            const user = { id: new Uint8Array(4), name: 'ada', displayName: 'Ada' };
+            const pubKeyCredParams = [{ type: 'public-key', alg: -7 }];
+            await navigator.credentials.create({ publicKey: { challenge, user, pubKeyCredParams, rp: { name: 'Shop' }, authenticatorSelection: { residentKey: 'required' } } });
+            await navigator.credentials.get({ publicKey: { challenge } });
+          }
+        </script>
+  - open: https://shop.example/login
+  - tap: Use a passkey
+  - assertVisible: Signed in

@@ -47,6 +47,7 @@ test('mistakes are refused before anything starts', () => {
     ['- tap: {x: 1, y: 2, near: a}', /not both/],
     ['- assertVisible: {text: a, near: b}', /has no field "near"/],
     ['- longPress: {exact: true}', /longPress needs text or id, or x and y/],
+    ['- allow: camera', /allow needs notifications, clipboard, passkeys\. .* the camera step/],
     ['- mock: /api/cart', /needs the answer: status, body or both/],
     ['- mock: {address: /, status: 500}', /a part of the address/],
     ['- mock: {address: /api, status: 99}', /from 200 to 599/],

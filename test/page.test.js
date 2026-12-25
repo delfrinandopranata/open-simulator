@@ -103,6 +103,13 @@ const pages = (port) => ({
     ${[14, 15].map((day) => `<div role="gridcell" aria-label="Choose December ${day}th, 2026" onclick="out.textContent = 'Day ' + this.innerText">${day}</div>`).join('')}
     <button aria-label="16" disabled>16</button><button aria-label="December 17th" disabled>17</button>
     <p class="gone" aria-label="Help">Only for readers</p><p id="out"></p>`),
+  '/asks': html(`<button onclick="navigator.clipboard.writeText('CODE9')">Copy</button><p id="out"></p>
+    <button onclick="navigator.clipboard.readText().then((text) => (out.textContent = 'Pasted ' + text), () => (out.textContent = 'No paste'))">Paste</button>
+    <button onclick="Notification.requestPermission().then((answer) => (out.textContent = 'Reminders ' + answer))">Remind me</button>
+    <button onclick="navigator.credentials.create({ publicKey: { ...ask, rp: { name: 'Shop' }, user: { id: new Uint8Array(4), name: 'ada', displayName: 'Ada' }, authenticatorSelection: { residentKey: 'required' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }] } }).then(() => (out.textContent = 'Passkey made'), (err) => (out.textContent = 'Create: ' + err.name))">New passkey</button>
+    <button onclick="navigator.credentials.get({ publicKey: ask }).then(() => (out.textContent = 'Signed in'), (err) => (out.textContent = 'Sign in: ' + err.name))">Sign in</button>
+    <button onclick="navigator.mediaDevices.getDisplayMedia().catch((err) => (out.textContent = 'Screen: ' + err.name))">Record</button>
+    <script>const ask = { challenge: new Uint8Array(16) }</script>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -482,6 +489,35 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertCopied: 't0ken' });
         await assert.rejects(run({ assertCopied: { text: 'SAVE20', timeout: 0 } }), { message: '"SAVE20" was not copied after 0s: another text, 5 characters long, was' });
         await see('Code');
+      });
+      await t.test('what a page has to ask for', async () => {
+        await run({ open: `${base}/asks` });
+        await run({ tap: 'Copy' });
+        await run({ tap: 'Paste' });
+        await see('No paste');
+        await run({ allow: 'clipboard' });
+        await run({ tap: 'Paste' });
+        await see('Pasted CODE9');
+        await run({ allow: 'notifications' });
+        await run({ tap: 'Remind me' });
+        await see('Reminders granted');
+        driver.takeNotes();
+        await run({ tap: 'Record' });
+        await see('Screen: NotAllowedError');
+        await run({ tap: 'New passkey' });
+        await see('Create: NotAllowedError');
+        await run({ tap: 'Sign in' });
+        await see('Sign in: NotAllowedError');
+        assert.deepEqual(driver.takeNotes(), ['the page asked for a recording of the screen, and nobody is here to allow it', 'the page asked for a passkey, and nobody is here to allow it; the step "allow: passkeys" does']);
+        await run({ allow: 'passkeys' });
+        await run({ tap: 'New passkey' });
+        await see('Passkey made');
+        await run({ open: `${base}/asks` });
+        await run({ tap: 'Sign in' });
+        await see('Signed in');
+        await run({ tap: 'Copy' }); // still allowed
+        await run({ assertCopied: 'CODE9' });
+        driver.takeErrors();
       });
       await t.test('a long press', async () => {
         await run({ open: `${base}/hold` });

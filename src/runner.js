@@ -277,6 +277,9 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'mock':
       await driver.mock(step);
       return {};
+    case 'allow':
+      await driver.allow(step.permission);
+      return {};
     case 'appearance':
       await driver.appearance(step.mode);
       return {};

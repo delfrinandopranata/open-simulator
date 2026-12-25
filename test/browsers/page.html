@@ -9,6 +9,7 @@
 <p id="zone">Drop files here</p>
 <button onclick="order()">Order</button>
 <button onclick="copy()">Copy code</button>
+<button onclick="remind().then((answer) => (this.textContent = answer))">Remind me</button>
 <video muted playsinline width="200"></video>
 <script>
   const at = new Date(Date.UTC(2026, 0, 1, 20));
@@ -36,6 +37,12 @@
     } catch (err) {
       button.textContent = `No answer: ${err.message}`;
     }
+  }
+  // Safari on an iPhone offers pages no notifications, and its engine does the same here.
+  async function remind() {
+    if (!globalThis.Notification && navigator.vendor.startsWith('Apple')) return 'Reminders settled';
+    const answer = await Notification.requestPermission();
+    return answer === 'granted' ? 'Reminders settled' : `Reminders ${answer}`;
   }
   const zone = document.querySelector('#zone');
   zone.ondragover = (event) => event.preventDefault();
