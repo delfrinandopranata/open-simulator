@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -202,6 +202,26 @@ test('several flows share one page, and the page of an earlier run does not stay
   const links = [...page().matchAll(/(?:href|src)="([^"]+)"/g)].map((m) => decodeURI(m[1]));
   assert.ok(links.length >= 4);
   for (const link of links) assert.ok(existsSync(join(out, link)), link);
+});
+
+test('a cloud run without a GitHub repository is a wrong request that says what to pass', () => {
+  const dir = newDir();
+  const git = (...args) => execFileSync('git', args, { cwd: dir, stdio: 'pipe' });
+  // An unreachable GitHub: a request that gets that far ends with 4 and never leaves this machine.
+  const env = { ...process.env, GITHUB_TOKEN: '', GH_TOKEN: '', PATH: join(dir, 'bin'), GIT_CEILING_DIRECTORIES: tmpdir() };
+  mkdirSync(env.PATH);
+  symlinkSync(execFileSync('which', ['git'], { encoding: 'utf8' }).trim(), join(env.PATH, 'git'));
+  const ask = () => cli(['cloud', '- home', '--target', 'android'], { cwd: dir, env });
+  for (const prepare of [() => {}, () => git('init', '-q'), () => git('remote', 'add', 'origin', 'https://gitlab.com/me/app.git'), () => git('remote', 'set-url', 'origin', 'git@gitlab.example.org:me/app.git')]) {
+    prepare();
+    const result = ask();
+    assert.equal(result.status, 2, result.stderr);
+    assert.match(result.stderr, /--repo owner\/name/);
+  }
+  for (const address of ['https://github.com/me/app.git', 'git@github.com:me/app.git', 'git@github-work:me/gitlab-tools', 'http://proxy@127.0.0.1:1234/git/me/gitlab.app', 'https://user:token@github.com/gitlab/app']) {
+    git('remote', 'set-url', 'origin', address);
+    assert.equal(ask().status, 4, address);
+  }
 });
 
 test('a folder stands for the flows in it', () => {
