@@ -32,9 +32,9 @@ jobs:
       - name: Build, install and crash an app of our own
         if: ${{ !cancelled() }} # it says something of its own, also when the Settings flow failed
         run: |
-          sh test/ios/build.sh "$RUNNER_TEMP/Demo.app"
+          sh test/ios/build.sh Demo.app
           # The last step crashes the app, so the run has to fail there, and with that reason.
-          node bin/open-simulator.js run test/ios/flow.yaml --app "$RUNNER_TEMP/Demo.app" --out "$RUNNER_TEMP/demo" && exit 1
+          node bin/open-simulator.js run test/ios/flow.yaml --out "$RUNNER_TEMP/demo" && exit 1
           jq -e '.failedStep == .planned and (.steps[-1].error | test("com.example.demo crashed:.*on purpose"; "p"))' "$RUNNER_TEMP/demo/report.json"
           jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
       - name: Show where the time went

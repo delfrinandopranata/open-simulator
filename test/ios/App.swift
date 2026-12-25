@@ -1,4 +1,7 @@
+import AVFoundation
+import Contacts
 import CoreLocation
+import Photos
 import SwiftUI
 
 @main
@@ -31,6 +34,18 @@ final class Place: NSObject, ObservableObject, CLLocationManagerDelegate {
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {}
 }
 
+/// What the app may use without asking.
+func allowed() -> String {
+    let location = CLLocationManager().authorizationStatus
+    let all = [
+        ("contacts", CNContactStore.authorizationStatus(for: .contacts) == .authorized),
+        ("photos", PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized),
+        ("microphone", AVCaptureDevice.authorizationStatus(for: .audio) == .authorized),
+        ("location", location == .authorizedWhenInUse || location == .authorizedAlways),
+    ]
+    return all.filter { $0.1 }.map { $0.0 }.joined(separator: ", ")
+}
+
 struct Greeting: View {
     @StateObject private var place = Place()
     @State private var shown = "Nothing yet"
@@ -38,6 +53,7 @@ struct Greeting: View {
     var body: some View {
         VStack(spacing: 40) {
             Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
+            Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
             Button("Greet") {
                 shown = "Hello"
                 NSLog("the demo greeted")

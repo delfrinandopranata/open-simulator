@@ -18,7 +18,10 @@ beforeEach(async () => {
     await writeFile(join(dir, name), `#!${process.execPath}\n${body}`);
     await chmod(join(dir, name), 0o755);
   };
-  await script('xcrun', `if (process.argv[3] === 'launch') {
+  await script('sqlite3', `require('node:fs').appendFileSync(process.env.HOME + '/calls.txt', 'sqlite3 ' + process.argv.slice(4).join(' ') + '\\n');`);
+  await script('plutil', `console.log('com.example.demo');`);
+  await script('xcrun', `require('node:fs').appendFileSync(process.env.HOME + '/calls.txt', process.argv.slice(3).join(' ') + '\\n');
+if (process.argv[3] === 'launch') {
   console.log('com.example.demo: ${app.pid}');
   const errors = process.argv.find((a) => a.startsWith('--stderr=')).slice(9);
   require('node:fs').writeFileSync(process.env.HOME + '/Library/Developer/CoreSimulator/Devices/FAKE/data' + errors, process.env.FAKE_ERRORS ?? '');
@@ -102,4 +105,14 @@ test('logs leaves out what the frameworks of Apple write', async () => {
   await driver.launch('com.example.demo');
   assert.deepEqual((await driver.logs()).split('\n').map((line) => line.split(' ').at(-1)), ['greeted', 'added']);
   await driver.stop();
+});
+
+test('an iOS app gets its permissions only when the flow asks for that', async () => {
+  const calls = () => readFile(join(dir, 'calls.txt'), 'utf8');
+  assert.equal(await newDriver().install('Demo.app'), 'com.example.demo');
+  assert.equal(await calls(), 'install FAKE Demo.app\n');
+  await newDriver().install('Demo.app', { grant: true });
+  assert.match(await calls(), /grant contacts com.example.demo/);
+  assert.match(await calls(), /install FAKE Demo.app\n(privacy FAKE grant (?!all)[a-z-]+ com.example.demo\n)+sqlite3 /);
+  assert.match(await calls(), /Devices\/FAKE\/data\/Library\/TCC\/TCC.db UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = 'com.example.demo'\n$/);
 });
