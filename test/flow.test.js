@@ -81,7 +81,6 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow([{ open: { url: 'a', app: 'b' } }]).steps }), /app in open works on android only/);
   check({ target: 'ios', steps: parseFlow([{ open: 'a://b' }, { launch: 'a' }]).steps })();
   check({ target: 'android', steps: parseFlow(['logs', { rotate: 'landscape' }, { launch: { app: 'a', fresh: true } }]).steps })();
-  assert.throws(check({ target: 'android', steps: parseFlow([{ type: 'é' }]).steps }), /plain ASCII/);
 });
 
 test('only free standard machines are accepted without allow-paid', () => {

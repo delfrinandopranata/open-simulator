@@ -30,6 +30,13 @@ steps:
   - waitFor: Tapped twice
   - drag: { text: Drag me, to: Find me }
   - waitFor: Dropped lower
+  - tap: Your name
+  - type: { text: 'Zoë 中文 🎉', reveal: true }
+  - waitFor: 'Name: Zoë 中文 🎉'
+  - type: { text: ' ok', reveal: true }
+  - waitFor: 'Name: Zoë 中文 🎉 ok'
+  - screenshot: typed
+  - key: enter
   - tap: Get news
   - tap: { text: Allow, exact: true }
   - waitFor: News allowed

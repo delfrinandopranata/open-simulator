@@ -25,10 +25,12 @@ export function pickSimulator(list, name) {
  * These belong to Siri, widgets, push notifications, fitness, mail, news and the like.
  * Measure before adding one: without biomed, dmd, sleepd or diagnosticd, for example, other parts of iOS
  * ask for them again and again, and then it never finishes starting.
+ * assistantd has to stay too: without it, an app freezes for good once its keyboard closes, because the
+ * keyboard asks for dictation without end.
  */
 export const UNNEEDED = `
   SafariBookmarksSyncAgent ScreenTimeAgent amsengagementd ap.adprivacyd ap.promotedcontentd apsd assistant_service
-  assistantd chronod corespeechd email.maild fitcore fitcore.session fitnessintelligenced homed icloudmailagent
+  chronod corespeechd email.maild fitcore fitcore.session fitnessintelligenced homed icloudmailagent
   intelligenceplatformd linkd mediaanalysisd nanotimekitcompaniond newsd photoanalysisd searchd siriactionsd
   siriinferenced siriknowledged spotlightknowledged.updater suggestd translationd triald voicebankingd
 `.trim().split(/\s+/).map((name) => `com.apple.${name}`);

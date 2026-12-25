@@ -27,6 +27,7 @@ else if (state.refusals-- > 0) failure = 'The input was refused. No input was se
 else {
   state.calls.push(args.slice(0, args.indexOf('--udid')).join(' '));
   if (state.lostKeys > 0 && args[0].startsWith('key')) state.lostKeys--;
+  else if (args.join(' ').startsWith('key-combo --modifiers 227 --key 25')) state.field = (state.field ?? '') + state.clipboard;
   else if (args[0] === 'key-combo') state.selected = true;
   else if (args.slice(0, 2).join(' ') === 'key 42') (state.field = state.selected ? '' : (state.field ?? '').slice(0, -1)), (state.selected = false);
   if (args[0] === 'type') {
@@ -51,6 +52,18 @@ if (failure) { console.error('Error: ' + failure); process.exit(1); }
 `,
   );
   await chmod(join(dir, 'axe'), 0o755);
+  await writeFile(
+    join(dir, 'xcrun'),
+    `#!${process.execPath}
+const fs = require('node:fs');
+const state = JSON.parse(fs.readFileSync(${JSON.stringify(state)}));
+const args = process.argv.slice(2).join(' ');
+if (args === 'simctl pbpaste FAKE') process.stdout.write(state.clipboard ?? 'mine');
+if (args === 'simctl pbcopy FAKE') state.clipboard = fs.readFileSync(0, process.env.LC_ALL === 'en_US.UTF-8' ? 'utf8' : 'latin1');
+fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
+`,
+  );
+  await chmod(join(dir, 'xcrun'), 0o755);
   const saved = process.env.PATH;
   process.env.PATH = `${dir}:${saved}`;
   t.after(() => (process.env.PATH = saved));
@@ -58,7 +71,7 @@ if (failure) { console.error('Error: ' + failure); process.exit(1); }
   driver.udid = 'FAKE';
   driver.typingQuiet = 100;
   driver.patienceToMove = 3000;
-  return { driver, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
+  return { driver, clipboard: async () => JSON.parse(await readFile(state, 'utf8')).clipboard, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
 }
 const stopped = 'Input stopped. Some input may have been sent; it was not repeated. Read the screen before trying again.';
 
@@ -182,6 +195,14 @@ test('typing goes on when a part got lost although axe reports success', async (
   const elsewhere = await withAxe(t, [{ keeps: 0, elsewhere: true }]);
   await elsewhere.driver.type('synthetic');
   assert.equal((await elsewhere.calls()).length, 1, 'something else than a field can take the text');
+});
+
+test('text that an English keyboard lacks is pasted, also when the first paste gets lost', async (t) => {
+  const { driver, field, clipboard, calls } = await withAxe(t, [], { lostKeys: 1 });
+  await driver.type('Zoë 中文 🎉');
+  assert.equal(await field(), 'Zoë 中文 🎉');
+  assert.equal((await calls()).length, 2);
+  assert.equal(await clipboard(), 'mine', 'the clipboard gets its content back');
 });
 
 test('typing that axe cut short counts when the page was still opening', async (t) => {
