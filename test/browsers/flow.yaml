@@ -9,3 +9,4 @@ steps:
   - assertVisible: id-ID, Januari, 2 at 3
   - tap: Film
   - waitFor: Camera 640 x 480, blue
+  - download: { text: Export, contains: Ada }

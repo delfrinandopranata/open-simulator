@@ -162,6 +162,7 @@ steps:
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list) |
 | `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file) |
+| `download` | `download: Export`, `download: { text: Export, contains: Ada }` (browsers only: taps the button, waits for the file and says its name and size. Fails if the file is empty, or does not hold the text. The file itself is not kept) |
 | `addMedia` | `addMedia: photo.png` (iOS and Android: puts a photo or video on the phone, where it stays. In the app, open the photo picker and tap it: on Android `tap: Photo taken on`, on iOS by position, such as `tap: { x: 70, y: 330 }`, because Apple's picker is missing from `tree`) |
 | `camera` | `camera: ticket-qr.png` (browsers only: pages on `https` or `localhost` find a camera that shows this picture, without asking, to test QR scanners and photo pages. Repeat it to show another picture) |
 | `key` | `key: enter`, `delete`, `tab` or `escape`; in a browser also `down`, `pageDown`, `f5`, a letter, or keys together such as `ctrl+k` |

@@ -16,6 +16,7 @@ export const ACTIONS = {
   clear: null,
   select: 'option',
   upload: 'file',
+  download: 'text',
   addMedia: 'file',
   camera: 'file',
   key: 'key',
@@ -59,6 +60,7 @@ const FIELDS = {
   clear: [],
   select: [...TARGET, 'option'],
   upload: [...TARGET, 'file'],
+  download: [...TARGET, 'contains'],
   addMedia: ['file'],
   camera: ['file'],
   key: ['key'],
@@ -87,7 +89,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], camera: [], assertAddress: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], camera: [], download: [], assertAddress: [], open: ['user', 'secret'] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -207,6 +209,10 @@ export function normalizeStep(step, index = 0) {
   }
   if (action === 'upload') {
     if (typeof params.file !== 'string' || !params.file.trim()) fail('upload needs file, and the text or id of the button');
+  }
+  if (action === 'download' && params.contains !== undefined) {
+    if (!isText(params.contains) || !String(params.contains)) fail('contains must be a text that the file holds');
+    params.contains = String(params.contains);
   }
   if (action === 'addMedia' && !MEDIA.test(params.file)) fail('addMedia needs a photo or video: a png, jpg, gif, webp, heic, mp4 or mov file');
   if (action === 'camera' && !PICTURE.test(params.file)) fail('camera needs the picture to show: a png, jpg, gif or webp file');

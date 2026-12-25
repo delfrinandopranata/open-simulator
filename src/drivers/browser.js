@@ -16,6 +16,8 @@ import { clearSpecial, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, play
 const ONE_PROCESS = ['--disable-site-isolation-trials'];
 
 const PICKER_TIMEOUT = 5_000;
+// A server can take a while to put an export together.
+const DOWNLOAD_TIMEOUT = 30_000;
 const STOP_TIMEOUT = 5_000;
 const INPUT_TIMEOUT = 15_000;
 const DRAG_MOVES = 15;
@@ -61,6 +63,8 @@ export class BrowserDriver {
   #notes = [];
   #opening = false;
   #uploading = false;
+  /** Gets the next download, also one of a tab that opens for it. */
+  #downloading;
   #mode;
   #turned = false;
   #settings;
@@ -109,7 +113,10 @@ export class BrowserDriver {
       if (this.#turned) page.setViewportSize(this.#settings.viewport).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#note(`error in the page: ${readable(String(err?.message ?? err))}`));
-      page.on('download', (download) => this.#note(`the page started the download "${download.suggestedFilename()}"`));
+      page.on('download', (download) => {
+        if (this.#downloading) this.#downloading(download);
+        else this.#note(`the page started the download "${download.suggestedFilename()}"; the download step can check it`);
+      });
       page.on('filechooser', () => this.#uploading || this.#note('the page asked for a file; the upload step can pick one'));
       page.on('close', () => (this.#pages = this.#pages.filter((p) => p !== page)));
     });
@@ -324,6 +331,26 @@ export class BrowserDriver {
     // A frame can go away meanwhile.
     const frames = this.#pages.flatMap((page) => page.frames());
     await Promise.all(frames.map((frame) => frame.evaluate(playCamera, this.#picture).catch(() => {})));
+  }
+
+  /** Tap what starts a download, and wait for the whole file. */
+  async download(x, y, { timeout = DOWNLOAD_TIMEOUT } = {}) {
+    const timer = new AbortController();
+    const late = sleep(timeout, timer.signal).then(() => null, () => null);
+    const started = new Promise((resolve) => (this.#downloading = resolve));
+    try {
+      await this.tap(x, y);
+      const download = await Promise.race([started, late]);
+      if (!download) throw new Error(`no download started within ${timeout / 1000}s after tapping this`);
+      const name = download.suggestedFilename();
+      const path = await Promise.race([download.path().catch(() => undefined), late]);
+      if (path === null) throw new Error(`the download "${name}" was not complete after ${timeout / 1000}s`);
+      if (!path) throw new Error(`the download "${name}" failed: ${readable((await download.failure()) ?? 'unknown reason')}`);
+      return { name, content: await readFile(path) };
+    } finally {
+      this.#downloading = undefined;
+      timer.abort();
+    }
   }
 
   async network(state) {
