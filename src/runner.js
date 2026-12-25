@@ -17,7 +17,7 @@ const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', h
 const SCROLL_TIMEOUT = 60_000;
 const MAX_NOTE = 300;
 
-const describe = ({ text, id }) => [text && `"${text}"`, id && `id=${id}`].filter(Boolean).join(' ');
+const describe = ({ text, id, near }) => [text && `"${text}"`, id && `id=${id}`, near && `near ${describe(near)}`].filter(Boolean).join(' ');
 const at = (e) => `${e.role || 'element'} at ${center(e).x},${center(e).y}`;
 
 const sessions = new WeakMap();
@@ -54,7 +54,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     if (late) {
       const limit = `after ${timeout / 1000}s`;
       if (ambiguous) {
-        throw new Error(`${describe(selector)} matches ${matches.length} elements ${limit}: ${matches.slice(0, 5).map(at).join('; ')}. Add an id, or tap by x and y`);
+        throw new Error(`${describe(selector)} matches ${matches.length} elements ${limit}: ${matches.slice(0, 5).map(at).join('; ')}. Add an id or near, or tap by x and y`);
       }
       if (disabled) throw new Error(`${describe(selector)} is disabled ${limit}`);
       if (covered) throw new Error(`${describe(selector)} is covered by ${found.coveredBy} ${limit}`);

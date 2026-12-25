@@ -14,7 +14,12 @@ export const plain = (text) => seen(text).toLowerCase().replace(/[‘’]/g, "'"
 const label = (e) => plain(e.text);
 
 /** All elements that fit, best first: whole text before part of it, uncovered before covered, small before large. */
-export function matchElements(elements, { text, id, exact }) {
+export function matchElements(elements, { near, ...selector }) {
+  if (near) {
+    const [mark] = matchElements(elements, near);
+    return mark ? besideOrBelow(mark, matchElements(elements, selector).filter((e) => e !== mark)).slice(0, 1) : [];
+  }
+  const { text, id, exact } = selector;
   const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!id || matchesId(e.id, id)));
   const uncoveredFirst = (a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy);
   if (!text) return candidates.sort(uncoveredFirst);
@@ -23,6 +28,14 @@ export function matchElements(elements, { text, id, exact }) {
   const want = plain(text);
   const whole = order(candidates.filter((e) => label(e) === want));
   return whole.length ? whole : order(candidates.filter((e) => label(e).includes(want)));
+}
+
+/** Those on the same line as `mark` first, then those below it, as in the row or the card that it names. Close before far. */
+function besideOrBelow(mark, matches) {
+  const from = center(mark);
+  const rank = (e) => (e.y < mark.y + mark.height && mark.y < e.y + e.height ? 0 : e.y >= mark.y ? 1 : 2);
+  const distance = (e) => Math.hypot(center(e).x - from.x, center(e).y - from.y);
+  return matches.sort((a, b) => rank(a) - rank(b) || distance(a) - distance(b));
 }
 
 export const findElement = (elements, selector) => matchElements(elements, selector)[0];

@@ -120,6 +120,14 @@ test('cancelling ends a wait at once and still captures the screen', async () =>
   assert.equal(report.finalScreenshot, 'final.png');
 });
 
+test('a tap near a text waits for its own button, and names both when it is missing', async () => {
+  const driver = fakeDriver({ elements: [box('Tea'), box('Remove', { x: 100 }), box('Milk', { y: 40 }), box('Remove', { x: 100, y: 40, disabled: true })] });
+  const run = async (step) => (await runFlow(driver, parseFlow([{ tap: { timeout: 0, ...step } }]), { outDir: await newDir() })).steps[0];
+  assert.equal((await run({ text: 'Remove', near: 'Tea' })).output, 'tapped 150,10');
+  assert.match((await run({ text: 'Remove', near: 'Milk' })).error, /"Remove" near "Milk" is disabled/);
+  assert.match((await run({ text: 'Remove', near: { id: 'rice' } })).error, /"Remove" near id=rice not on screen/);
+});
+
 test('exact refuses unclear matches, and plain text keeps choosing the smallest', async () => {
   const elements = [box('Save', { width: 50 }), box('Save', { y: 100 }), box('save', { y: 200, width: 5 })];
   const run = async (tap) => {
