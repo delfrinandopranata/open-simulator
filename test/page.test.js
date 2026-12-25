@@ -44,6 +44,8 @@ const pages = (port) => ({
     let start; rows.ontouchstart = (e) => (start = e.touches[0].clientX);
     rows.ontouchend = (e) => { if (e.changedTouches[0].clientX - start < -150) e.target.remove(); };
   </script>`),
+  '/apps': html(`<a href="tel:123">Call</a> <a href="#" onclick="location.href = 'myapp://cart?token=t0ken'; return false">Open app</a> <button onclick="this.textContent = 'Still works'">Then</button>`),
+  '/hover': html(`<style>nav ul { display: none; height: 60px; margin: 0 } nav:hover ul { display: block }</style><nav>Products<ul><li>Shoes</li></ul></nav><button onclick="this.textContent = 'Bought'">Buy</button>`),
   '/icons': html(`<style>button { width: 40px; height: 40px }</style><h1 id="head">Basket</h1><button title="Close" onclick="out.textContent = 'Closed'"></button>
     <button aria-labelledby="head"></button><button><svg width="20" height="20"><title>Search</title><circle cx="9" cy="9" r="8"/></svg></button><input aria-labelledby="head"><p id="price"></p><p id="out"></p>
     <script>price.textContent = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1250)</script>`),
@@ -161,6 +163,27 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ select: { id: 'country', option: 'Mars' } }), /no option "Mars". It has: Pick one \| Indonesia/);
         await assert.rejects(run({ select: { id: 'country', option: 'Atlantis' } }), /cannot be chosen/);
         await assert.rejects(run({ select: { id: 'name', option: 'x' } }), /not a list/);
+      });
+      await t.test('links to other apps', async () => {
+        for (const link of ['Call', 'Open app']) {
+          await run({ open: `${base}/apps` });
+          driver.takeNotes();
+          await run({ tap: link });
+          await run({ tap: 'Then' });
+          await see('Still works');
+          assert.match(driver.takeNotes().join(), link === 'Call' ? /another app with a tel: link/ : /another app with a myapp: link/);
+        }
+      });
+      // A phone has no mouse, and the finger opens and closes such a menu in its own way.
+      await t.test('a menu that closes under the mouse', { skip: device !== 'Desktop Chrome' }, async () => {
+        await run({ open: `${base}/hover` });
+        await run({ tap: 'Products' });
+        await run({ tap: 'Buy' });
+        await see('Bought');
+      });
+      await t.test('typing without a field says so', async () => {
+        await run({ open: `${base}/stuck` });
+        assert.match((await run({ type: 'Ada' })).text, /no text field was selected/);
       });
       await t.test('icons without text, and a price as pages format it', async () => {
         await run({ open: `${base}/icons` });

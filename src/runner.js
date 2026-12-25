@@ -94,6 +94,17 @@ async function waitForGone(driver, selector, { timeout = 3_000, signal }) {
   }
 }
 
+/** Where to tap `found`. A mouse on its way can close a menu that hung open, and the page then moves. */
+async function approach(driver, selector, found) {
+  let at = center(found);
+  for (let attempt = 1; attempt <= 3 && (await driver.approach?.(at.x, at.y)); attempt++) {
+    const places = matchElements(await driver.elements(), selector).filter((e) => e.text === found.text && e.id === found.id).map(center);
+    if (!places.length || places.some((p) => p.x === at.x && p.y === at.y)) break;
+    [at] = places;
+  }
+  return at;
+}
+
 /** A tap outside the screen does nothing, and no simulator says so. */
 async function checkOnScreen(driver, { x, y }) {
   const size = await driver.screenSize?.();
@@ -133,7 +144,7 @@ export async function runStep(driver, step, { signal } = {}) {
         return { text: `${done} ${step.x},${step.y}` };
       }
       const { found, matches } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
-      const { x, y } = center(found);
+      const { x, y } = await approach(driver, step, found);
       await driver[step.action](x, y);
       const notes = [
         matches.length > 1 && `the first of ${matches.length} matches`,
