@@ -36,6 +36,18 @@ test('run --json prints only the report, and a failed flow exits with 1', () => 
   assert.equal(JSON.parse(result.stdout).failedStep, 1);
 });
 
+test('a simulator that cannot start leaves a report that says so', { skip: process.platform === 'darwin' }, () => {
+  const out = newDir();
+  const summary = join(out, 'summary.md');
+  const result = cli(['run', '- home', '--target', 'ios', '--out', out], { env: { ...process.env, GITHUB_STEP_SUMMARY: summary } });
+  assert.equal(result.status, 3);
+  const report = JSON.parse(readFileSync(join(out, 'report.json')));
+  assert.equal(report.ok, false);
+  assert.match(report.startError, /macOS only/);
+  assert.match(readFileSync(summary, 'utf8'), /did not start: Apple ships/);
+  assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /The simulator did not start/);
+});
+
 test('a missing browser names a command that works without an installation', () => {
   // Firefox is never taken from the system, so an empty folder means it is missing.
   const env = { ...process.env, PLAYWRIGHT_BROWSERS_PATH: newDir(), OPEN_SIMULATOR_BROWSER_PATH: '' };
@@ -159,7 +171,10 @@ test('a simulator that does not start fails its flow, not the others, and leaves
   assert.match(result.stderr, /broken: Apple ships/);
   assert.match(result.stderr, /1 of 2 flows passed\. Not passed: broken/);
   assert.equal(result.status, 3);
-  assert.ok(!existsSync(join(folder, 'index.html')), 'the report of an earlier run is gone');
+  const page = readFileSync(join(folder, 'index.html'), 'utf8');
+  assert.notEqual(page, 'passed', 'the report of an earlier run is gone');
+  assert.match(page, /Apple ships/);
+  assert.equal(JSON.parse(readFileSync(join(folder, 'report.json'), 'utf8')).ok, false);
 });
 
 test('a folder stands for the flows in it', () => {

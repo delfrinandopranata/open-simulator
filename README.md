@@ -247,7 +247,8 @@ jobs:
 
 ## Limits
 
-- Cloud runs start fresh each time. In our tests a browser took under 2 minutes, Android about 3 and iOS 5 to 13. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
+- Cloud runs start fresh each time. In our tests a browser took under 2 minutes, Android about 3 and iOS 5 to 13. Every report says where the time went. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
+- On GitHub's machines the iPhone starts without services that apps rarely need, such as Siri, widgets, Spotlight and push notifications, because they keep its processors busy for minutes. To test with them, add `all-services: 'true'` to the inputs of the action in your workflow.
 - iOS apps must be built for the simulator. App Store files do not run there.
 - iOS cloud runs use an Intel Mac, because GitHub's free Apple silicon Macs often have a very long queue. An app built only for Apple silicon needs `--runner macos-latest`.
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
