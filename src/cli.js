@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { appendFile, readFile } from 'node:fs/promises';
+import { existsSync, statSync } from 'node:fs';
+import { appendFile, readdir, readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
@@ -10,6 +10,7 @@ import { checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
 import { clearReport, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
+import { ENGINES } from './targets.js';
 import { COMMAND, VERSION } from './version.js';
 
 const HELP = `open-simulator: free iOS, Android and browser simulators for coding agents
@@ -23,7 +24,7 @@ const HELP = `open-simulator: free iOS, Android and browser simulators for codin
   open-simulator setup [engine]   Install chromium, webkit or firefox, or the browser that a <flow> needs
   open-simulator doctor           Show what this machine can run
 
-<flow> is a YAML or JSON file, or the steps themselves.
+<flow> is a YAML or JSON file, or the steps themselves. run, validate and setup also take a folder of such files.
 
   --target ios|android|browser  Default: the flow's target, then browser
   --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or an Android profile such as pixel_7
@@ -57,8 +58,26 @@ const OPTIONS = {
 /** Steps instead of a file name. */
 const INLINE = /^\s*[-[{]|\n/;
 
+const isFolder = (path) => Boolean(path) && existsSync(path) && statSync(path).isDirectory();
+
+/** A folder stands for the flow files in it, by name. */
+async function flowsIn(args) {
+  const all = [];
+  for (const arg of args) {
+    if (!isFolder(arg)) {
+      all.push(arg);
+      continue;
+    }
+    const files = (await readdir(arg, { withFileTypes: true })).filter((f) => !f.isDirectory() && /\.(ya?ml|json)$/i.test(f.name));
+    if (!files.length) throw new UsageError(`the folder ${arg} has no .yaml, .yml or .json file`);
+    all.push(...files.map((f) => join(arg, f.name)).sort());
+  }
+  return all;
+}
+
 async function readFlow(arg) {
   if (!arg) throw new UsageError('pass a flow file or inline steps');
+  if (isFolder(arg)) throw new UsageError(`${arg} is a folder. Pass one flow file`);
   if (existsSync(arg)) return readFile(arg, 'utf8');
   if (INLINE.test(arg)) return arg;
   throw new UsageError(`no such flow file: ${arg}. Put quotes around inline steps`);
@@ -141,8 +160,10 @@ async function command(argv) {
     console.log(HELP);
     return EXIT.ok;
   }
-  const several = extra.length > 0;
-  if (several && !['run', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  if (extra.length && !['run', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  const flowArgs = ['run', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
+  // A folder keeps the same layout of reports when only one file is in it.
+  const several = flowArgs.length > 1 || isFolder(arg);
   const outDir = opt.out ?? 'open-simulator-out';
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
@@ -163,10 +184,9 @@ async function command(argv) {
 
   /** Every flow is checked before the first one starts, and a mistake names its file. */
   const requests = async () => {
-    const flows = [arg, ...extra];
-    const folders = foldersFor(flows.map(String));
+    const folders = foldersFor(flowArgs.map(String));
     const checked = [];
-    for (const [i, from] of flows.entries()) {
+    for (const [i, from] of flowArgs.entries()) {
       try {
         const each = await request(from);
         if (name === 'run') checkSecrets(each.flow.steps);
@@ -303,16 +323,21 @@ async function command(argv) {
       return EXIT.ok;
     }
     case 'setup': {
-      let engine = arg;
-      if (!arg) ({ engine } = new BrowserDriver(opt));
-      else if (existsSync(arg) || INLINE.test(arg)) {
-        const { chosen } = await request();
-        if (chosen.target !== 'browser') throw new UsageError(`this flow is for ${chosen.target}, which needs no browser`);
-        ({ engine } = new BrowserDriver(chosen));
+      let engines = [arg];
+      if (!arg) engines = [new BrowserDriver(opt).engine];
+      else if (!ENGINES.includes(arg) && (existsSync(arg) || INLINE.test(arg))) {
+        const chosen = (await requests()).map((r) => r.chosen);
+        const browsers = chosen.filter((c) => c.target === 'browser');
+        if (!browsers.length) throw new UsageError(`this flow is for ${chosen[0].target}, which needs no browser`);
+        engines = new Set(browsers.map((c) => new BrowserDriver(c).engine));
       }
-      log(`Installing ${engine}`);
-      await cancellable((signal) => setupBrowser(engine, { signal, onStatus: log }));
-      return EXIT.ok;
+      return cancellable(async (signal) => {
+        for (const engine of engines) {
+          log(`Installing ${engine}`);
+          await setupBrowser(engine, { signal, onStatus: log });
+        }
+        return EXIT.ok;
+      });
     }
     case 'doctor': {
       const result = await doctor();
