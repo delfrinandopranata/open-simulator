@@ -1,5 +1,5 @@
 import { createHash } from 'node:crypto';
-import { linkSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
+import { accessSync, constants, linkSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { UsageError } from './errors.js';
@@ -14,11 +14,18 @@ function isRunning(pid) {
 }
 
 /**
- * Keep a report folder for this process, because two runs in one folder delete each other's screenshots and
+ * Make a report folder and keep it for this process, because two runs in one folder delete each other's screenshots and
  * leave the report of only one. Returns a function that gives the folder back. The mark is not in the folder
  * itself, which people upload and commit.
  */
 export function holdFolder(dir) {
+  // Found out now, and not after a simulator took minutes to start.
+  try {
+    mkdirSync(dir, { recursive: true });
+    accessSync(dir, constants.W_OK);
+  } catch (err) {
+    throw new UsageError(`cannot write the report to ${dir}: ${err.message}. Pass --out <dir> to use another folder`, { cause: err });
+  }
   const mark = join(tmpdir(), `open-simulator-${createHash('sha256').update(resolve(dir)).digest('hex').slice(0, 16)}.pid`);
   const own = `${mark}.${process.pid}`;
   try {
