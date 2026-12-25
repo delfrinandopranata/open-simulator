@@ -165,7 +165,7 @@ steps:
 | `addMedia` | `addMedia: photo.png` (iOS and Android: puts a photo or video on the phone, where it stays. In the app, open the photo picker and tap it: on Android `tap: Photo taken on`, on iOS by position, such as `tap: { x: 70, y: 330 }`, because Apple's picker is missing from `tree`) |
 | `key` | `key: enter`, `delete`, `tab` or `escape`; in a browser also `down`, `pageDown`, `f5`, a letter, or keys together such as `ctrl+k` |
 | `swipe` | `swipe: up` (the direction the finger moves), `swipe: { direction: left, text: Milk }` (over this element, to delete a row or turn a card; also takes `id`, or `x` and `y`. In Firefox, Safari's engine and on a desktop, pages only scroll) |
-| `rotate` | `rotate: landscape`, `rotate: portrait` (iOS and Android) |
+| `rotate` | `rotate: landscape`, `rotate: portrait` (phones and tablets, also in a browser) |
 | `network` | `network: offline`, `network: online` (browsers and Android: from here on) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
 | `textSize` | `textSize: largest`, `textSize: large`, `textSize: normal` (iOS and Android: the text size a user sets for all apps, to find layouts that break) |

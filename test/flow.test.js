@@ -76,7 +76,6 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: 'a.apk' }]).steps }), /step 1: install works on/);
   assert.throws(check({ target: 'ios', steps: parseFlow([{ dialog: 'accept' }]).steps }), /browsers only/);
   assert.throws(check({ target: 'ios', steps: parseFlow(['back', { key: 'home' }]).steps }), /step 2: unknown key/);
-  assert.throws(check({ target: 'browser', steps: parseFlow([{ rotate: 'landscape' }]).steps }), /rotate works on ios and android only/);
   assert.throws(check({ target: 'ios', steps: parseFlow([{ network: 'offline' }]).steps }), /network works on browser and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow(['logs']).steps }), /logs works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
@@ -87,7 +86,7 @@ test('the target, its options and the steps must fit together', () => {
     assert.throws(check({ target, steps: parseFlow([{ open: { url: 'a.com', user: 'a', secret: 'b' } }]).steps }), /user in open works on browser only/);
     assert.throws(check({ target, steps: parseFlow([{ hover: 'a' }]).steps }), /hover works on browser only/);
   }
-  check({ target: 'ios', steps: parseFlow([{ rotate: 'landscape' }]).steps })();
+  for (const target of ['browser', 'ios']) check({ target, steps: parseFlow([{ rotate: 'landscape' }]).steps })();
   check({ target: 'ios', steps: parseFlow([{ push: 'a' }]).steps })();
   check({ target: 'ios', steps: parseFlow([{ install: { path: 'a.app', grant: true } }]).steps })();
   check({ target: 'ios', steps: parseFlow(['logs', { launch: { app: 'a', fresh: true } }]).steps })();
