@@ -1,5 +1,5 @@
 {
   "paused": false,
   "reason": "",
-  "registry": false
+  "registry": "once"
 }
