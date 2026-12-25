@@ -162,6 +162,29 @@ test('a simulator that does not start fails its flow, not the others, and leaves
   assert.ok(!existsSync(join(folder, 'index.html')), 'the report of an earlier run is gone');
 });
 
+test('a folder stands for the flows in it', () => {
+  const dir = newDir();
+  const flows = join(dir, 'flows');
+  mkdirSync(join(flows, 'more.yaml'), { recursive: true });
+  writeFileSync(join(flows, 'b.yml'), '- wait: 1');
+  const run = (...args) => cli([...args, '--json'], { cwd: dir });
+  assert.deepEqual(JSON.parse(run('validate', 'flows').stdout).flows.map((f) => f.flow), ['b'], 'one file gives the same answer as several');
+  writeFileSync(join(flows, 'a.json'), '[{"wait": 1}]');
+  writeFileSync(join(flows, 'notes.txt'), 'not a flow');
+
+  const result = run('run', 'flows');
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.flows.map((f) => [f.flow, f.ok]), [['a', true], ['b', true]]);
+  assert.ok(existsSync(join(dir, report.flows[1].folder, 'index.html')));
+
+  mkdirSync(join(dir, 'empty'));
+  const empty = run('run', 'empty');
+  assert.equal(empty.status, 2);
+  assert.match(JSON.parse(empty.stdout).error.message, /the folder empty has no/);
+  assert.match(JSON.parse(run('cloud', 'flows').stdout).error.message, /flows is a folder/);
+});
+
 test('init in a subfolder puts the workflow where GitHub reads it', () => {
   const dir = realpathSync(newDir());
   const inner = join(dir, 'apps', 'web');
