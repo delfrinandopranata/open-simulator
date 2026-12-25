@@ -13,6 +13,8 @@ const FRAME_TIMEOUT = 2_000;
 function readElements(view) {
   const editor = '[contenteditable]:not([contenteditable=false])';
   const interactive = `a,button,input,select,textarea,summary,label,progress,meter,[role],[onclick],${editor}`;
+  // These hold other things, and can be far longer than what shows of them.
+  const container = 'alertdialog,application,article,banner,complementary,contentinfo,dialog,document,feed,form,grid,group,list,listbox,main,menu,navigation,none,presentation,radiogroup,region,rowgroup,search,table,tabpanel,tree,treegrid'.replace(/[^,]+/g, '[role=$&]');
   const shown = view ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const parentOf = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host;
   const inside = (el, outer) => {
@@ -121,6 +123,14 @@ function readElements(view) {
     const { width, height } = field.getBoundingClientRect();
     return isSeen(field) && width && height ? undefined : field;
   };
+  /** Whether all that `el` holds is in sight. Its text would tell of rows that are not. */
+  const showsAll = (el, part) => {
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    if (part.left > left + 1 || part.top > top + 1 || part.right < right - 1 || part.bottom < bottom - 1) return false;
+    const inner = el.getElementsByTagName('*');
+    const isCut = (e) => e.clientHeight && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && styleOf(e).clips;
+    return inner.length < 200 && ![el, ...inner].some(isCut);
+  };
   /** Words that a style writes into an element that is empty otherwise, as in "Nothing here yet" or a badge. Not the signs of icon fonts. */
   const styledText = (el) => {
     if (el.firstElementChild || el.shadowRoot || el.textContent.trim() || el.matches('input,select,textarea,img,svg *,canvas,video,iframe,br')) return '';
@@ -149,11 +159,13 @@ function readElements(view) {
     if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
     const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
-    let { left: x, top: y, right, bottom } = visiblePart(place);
+    const part = visiblePart(place);
+    let { left: x, top: y, right, bottom } = part;
     if (right <= x || bottom <= y || !(isSeen(el) || isDrawnOver(el, (x + right) / 2, (y + bottom) / 2))) return;
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
-    const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : ''; // a drawing has no innerText
+    const holdsMore = !ownText && el.matches(container) && !el.matches('a,button,label,summary,[onclick]') && !showsAll(el, part);
+    const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').trim(); // a drawing has no innerText
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
     const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
@@ -161,10 +173,10 @@ function readElements(view) {
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
-      const part = lines
+      const line = lines
         .map((r) => ({ x: Math.max(r.left, x), y: Math.max(r.top, y), right: Math.min(r.right, right), bottom: Math.min(r.bottom, bottom) }))
         .find((p) => p.right > p.x && p.bottom > p.y && inside(hitAt((p.x + p.right) / 2, (p.y + p.bottom) / 2), place));
-      if (part) ({ x, y, right, bottom } = part);
+      if (line) ({ x, y, right, bottom } = line);
     }
     const coveredBy = cover(place, (x + right) / 2, (y + bottom) / 2);
     const width = right - x;
@@ -251,12 +263,18 @@ function scrollAround(el, { x, y }) {
     const [newLeft, newTop] = read();
     return newLeft !== left || newTop !== top;
   };
+  // Long lists draw their rows only once they are in sight. A tab in the background draws nothing.
+  const drawn = () =>
+    new Promise((resolve) => {
+      setTimeout(resolve, 200, true);
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+    });
   for (let e = el; e; e = parentOf(e)) {
     const style = getComputedStyle(e);
     if (!/auto|scroll/.test(x ? style.overflowX : style.overflowY)) continue;
-    if (moves(e, () => [e.scrollLeft, e.scrollTop])) return true;
+    if (moves(e, () => [e.scrollLeft, e.scrollTop])) return drawn();
   }
-  return moves(window, () => [scrollX, scrollY]);
+  return moves(window, () => [scrollX, scrollY]) && drawn();
 }
 
 /** In the page: the innermost element at a point. */
@@ -295,6 +313,32 @@ async function readChild(child, parentView) {
   }));
   const covers = await el.evaluate(coversOfFrame, elements.map((e) => [e.x + e.width / 2, e.y + e.height / 2]));
   return elements.map((e, i) => (covers[i] ? { ...e, coveredBy: covers[i] } : e));
+}
+
+/** In the page: the box of the innermost area around `el` that scrolls this way, if it is not the page itself. */
+function areaAround(el, sideways) {
+  for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
+    const { overflowX, overflowY } = getComputedStyle(e);
+    if (!/auto|scroll/.test(sideways ? overflowX : overflowY)) continue;
+    if (sideways ? e.scrollWidth <= e.clientWidth : e.scrollHeight <= e.clientHeight) continue;
+    const { left, top } = e.getBoundingClientRect();
+    return { x: left + e.clientLeft, y: top + e.clientTop, width: e.clientWidth, height: e.clientHeight };
+  }
+  return null;
+}
+
+/** The box of the list at `point`, so that a swipe is no longer than what shows of it. Null when only the page scrolls there. */
+export async function scrollAreaAt(frame, point, sideways) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    const child = await hit.contentFrame();
+    const box = child && (await hit.evaluate(frameBox));
+    const inner = box && (await within(() => scrollAreaAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, sideways), null));
+    if (inner) return { x: box.x + inner.x * box.scale, y: box.y + inner.y * box.scale, width: inner.width * box.scale, height: inner.height * box.scale };
+    return await hit.evaluate(areaAround, sideways);
+  } finally {
+    await hit.dispose().catch(() => {});
+  }
 }
 
 /** Scroll what is at `point`, from the inside out, as a finger does. Returns whether anything moved. */

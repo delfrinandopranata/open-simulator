@@ -115,6 +115,15 @@ const pages = (port) => ({
   '/styled': html(`<style>.empty:empty::before { content: "Nothing here \\"yet\\"" } .count::after { content: attr(data-count) " new" } .icon::before { content: "\\e901" } .add::before { content: "Add item" } .off::before { content: "Not shown"; }</style>
     <div class="empty"></div><span class="count" data-count="7"></span><b class="icon">Star</b><i class="icon"></i><p class="off" hidden></p>
     <button class="add" onclick="this.textContent = 'Added'; this.className = ''"></button>`),
+  // As big tables and editors do it: only the rows in sight exist, drawn a moment after scrolling, and one box around it all has a role.
+  '/rare': html(`<div role="tabpanel"><div role="grid"><div id="view" style="height:100px;overflow:auto"><div id="all" style="height:7500px;position:relative"></div></div></div></div>
+    <div role="dialog"><b>Total</b> <i>12 USD</i></div><div contenteditable="true" data-placeholder="Write here" style="height:40px"><p><br></p></div><script>
+    const draw = () => {
+      const first = Math.floor(view.scrollTop / 25);
+      all.innerHTML = Array.from({ length: 5 }, (_, i) => '<p style="position:absolute;margin:0;height:25px;top:' + (first + i) * 25 + 'px"><span>Line</span> ' + (first + i) + '</p>').join('');
+    };
+    draw();
+    view.onscroll = () => requestAnimationFrame(draw);</script>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -516,6 +525,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Added');
         const tree = (await run('tree')).text;
         assert.doesNotMatch(tree, /Not shown|\ue901|^i /m);
+      });
+      await t.test('a low list of many rows', async () => {
+        await run({ open: `${base}/rare` });
+        const tree = (await run('tree')).text;
+        assert.doesNotMatch(tree, /^(grid|tabpanel) "[^"]/m); // their text would tell of rows out of sight
+        await see('Total 12 USD');
+        await see('Write here');
+        await run({ scrollTo: { text: 'Line 60', in: 'Line 1' } });
+        await see('Line 60');
       });
       await t.test('what a page has to ask for', async () => {
         await run({ open: `${base}/asks` });

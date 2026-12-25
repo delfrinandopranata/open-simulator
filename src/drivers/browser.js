@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { ASKED, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, OTHER_APP, playCamera, readFrame, scrollAt, selectAt, stayOnPage, textField } from './page.js';
+import { ASKED, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, OTHER_APP, playCamera, readFrame, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -547,6 +547,11 @@ export class BrowserDriver {
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
     if (on && this.profile.hasTouch && this.engine === 'chromium') return this.#slide(from, to);
     return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
+  }
+
+  /** The list at a point, or null when only the page scrolls there. */
+  async scrollArea(point, direction) {
+    return scrollAreaAt(this.page.mainFrame(), point, direction === 'left' || direction === 'right');
   }
 
   /** Pick up what is at `from`, and drop it at `to`. */
