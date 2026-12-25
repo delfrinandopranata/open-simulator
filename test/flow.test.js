@@ -56,6 +56,8 @@ test('mistakes are refused before anything starts', () => {
     ['- biometrics: yes', /enrolled, match, noMatch/],
     ['- language: id_ID', /needs a code such as id-ID/],
     ['- language', /needs a code such as id-ID/],
+    ['- language: klingon', /needs a code such as id-ID/],
+    ['- language: english', /needs a code such as id-ID/],
     ['- timezone: Jakarta', /name of a zone, such as Asia\/Jakarta/],
     ['- timezone: "+07:00"', /name of a zone, such as Asia\/Jakarta/],
     ['- location: 5', /needs latitude and longitude/],
