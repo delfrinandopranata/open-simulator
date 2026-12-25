@@ -80,6 +80,9 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
       await checkOnScreen(driver, selector.in);
       on = { x, y, width: 0, height: 0 };
     }
+    // One row tells where the list is, but a swipe as long as for a whole screen would skip rows of a low list.
+    const area = await driver.scrollArea?.(center(on), selector.direction ?? 'up');
+    if (area) on = { ...area, inside: true };
   }
   const started = Date.now();
   let before;
