@@ -1,15 +1,16 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'yaml';
 import { FREE_RUNNERS } from '../src/targets.js';
 import { MAIN, REPO, STABLE_CHECKS } from '../automation/config.mjs';
-import { checkConsumer } from '../automation/consumer.mjs';
+import { checkBundle, checkConsumer } from '../automation/consumer.mjs';
 import { generate } from '../automation/generate.mjs';
 import { build, findRepair, isDue, isResting, merge, propose, readFindings, record } from '../automation/maintain.mjs';
 import { checkProblems, eligibility, mergeProblems } from '../automation/policy.mjs';
 import { fixForward, pack, plan, promote, publish } from '../automation/release.mjs';
+import { NAME, REGISTRY, register } from '../automation/registry.mjs';
 import { dependency, lockfileProblems, pickPatch, RULES } from '../automation/repairs.mjs';
 import { AREAS, areaOf, isWeekly, parseCoverage } from '../automation/review.mjs';
 import { commitLevel, nextVersion, releaseNotes } from '../automation/version.mjs';
@@ -144,8 +145,8 @@ test('nothing is written when paused, private or unclear', async (t) => {
 });
 
 test('a release that stops after any step is finished by the next run, once', async (t) => {
-  // Draft, three files and the publication are the writes of one release.
-  for (let stopAt = 1; stopAt <= 5; stopAt++) {
+  // Draft, four files and the publication are the writes of one release.
+  for (let stopAt = 1; stopAt <= 6; stopAt++) {
     const sandbox = fakeRepo(t);
     sandbox.land('fix: something', { 'src/index.js': `${sandbox.read('src/index.js')}// fixed\n` });
     await assert.rejects(release(sandbox, { stopAt }), /stopped/, `write ${stopAt}`);
@@ -153,7 +154,7 @@ test('a release that stops after any step is finished by the next run, once', as
     const { alias } = await release(sandbox);
     assert.equal(alias.state, 'promoted');
     assert.deepEqual(sandbox.state.releases.map((r) => [r.tag_name, r.draft]), [['v1.0.0', false], ['v1.0.1', false]]);
-    assert.deepEqual(sandbox.state.assets.map((a) => a.name).sort(), ['SHA256SUMS', 'open-simulator-1.0.1.tgz', 'release.json']);
+    assert.deepEqual(sandbox.state.assets.map((a) => a.name).sort(), ['SHA256SUMS', 'open-simulator-1.0.1.mcpb', 'open-simulator-1.0.1.tgz', 'release.json']);
     assert.equal((await release(sandbox)).planned.mode, 'none');
   }
 });
@@ -162,7 +163,7 @@ test('a stopped release with a tag is finished before newer changes, and a draft
   const sandbox = fakeRepo(t);
   const { land, read, state, refs, git } = sandbox;
   const first = land('fix: one', { 'src/index.js': `${read('src/index.js')}// one\n` });
-  await assert.rejects(release(sandbox, { stopAt: 5 }), /stopped/);
+  await assert.rejects(release(sandbox, { stopAt: 6 }), /stopped/);
   state.releases.at(-1).draft = true; // Stopped just before the publication: the tag is there.
   const second = land('feat: two', { 'src/index.js': `${read('src/index.js')}// two\n` });
   const one = await release(sandbox);
@@ -201,6 +202,82 @@ test('conflicting or late writers never change a published release', async (t) =
   other.land('fix: one', { 'src/index.js': `${other.read('src/index.js')}// one\n` });
   other.state.releases.push({ id: 50, tag_name: 'v1.0.1', draft: true, body: 'my own notes' });
   await assert.rejects(release(other), /somebody else started a draft/);
+});
+
+test('the bundle of a release is the same each time, starts in an MCP app, and must be what was tested', async (t) => {
+  const sandbox = fakeRepo(t);
+  const { dir, land, read, checkout, scratch } = sandbox;
+  land('fix: one', { 'src/index.js': `${read('src/index.js')}// one\n` });
+  const { version, source } = await plan({ api: sandbox.api, dir });
+  const build = async (name) => (checkout(source), pack({ dir, version, source, out: join(scratch, name) }));
+  const meta = await build('one');
+  assert.equal((await build('two')).bundleSha256, meta.bundleSha256);
+  const file = join(scratch, 'one', meta.bundle);
+  assert.equal(await checkBundle(file, { version }), version);
+  writeFileSync(file, 'other');
+  checkout(source);
+  await assert.rejects(publish({ api: sandbox.api, dir, folder: join(scratch, 'one') }), /does not match its checksum/);
+});
+
+test('a release is listed in the MCP Registry only as far as the owner allows, and only once', async (t) => {
+  const sandbox = fakeRepo(t);
+  const { api, land, read } = sandbox;
+  const allow = (registry) => land('ci: registry', { '.github/automation.json': JSON.stringify({ paused: false, registry }) });
+  const ship = async (n) => (land(`fix: ${n}`, { 'src/index.js': `${read('src/index.js')}// ${n}\n` }), (await release(sandbox)).meta);
+  const listed = {};
+  const calls = [];
+  let lose = false;
+  const fetch = async (url, { method = 'GET', headers, body } = {}) => {
+    calls.push(`${method} ${url}`);
+    const answer = (status, value) => ({ ok: status < 400, status, text: async () => JSON.stringify(value) });
+    if (url.startsWith('https://github.test/')) return answer(200, { value: headers.authorization === 'Bearer request' && new URL(url).searchParams.get('audience') === REGISTRY ? 'identity' : 'no' });
+    const path = url.slice(REGISTRY.length);
+    if (path === '/v0.1/auth/github-oidc') return JSON.parse(body).oidc_token === 'identity' ? answer(200, { registry_token: 'bearer' }) : answer(401, {});
+    if (path === '/v0.1/publish') {
+      if (headers.authorization !== 'Bearer bearer') return answer(401, {});
+      const server = JSON.parse(body);
+      listed[server.version] = server;
+      return lose ? answer(502, 'bad gateway') : answer(200, { server });
+    }
+    const which = path.match(/versions\/(.+)$/)[1];
+    const server = which === 'latest' ? Object.values(listed).at(-1) : listed[which];
+    return server ? answer(200, { server }) : answer(404, {});
+  };
+  const env = { ACTIONS_ID_TOKEN_REQUEST_URL: 'https://github.test/token?x=1', ACTIONS_ID_TOKEN_REQUEST_TOKEN: 'request' };
+  const list = (version) => register({ api, version, fetch, env, wait: 1 });
+
+  const one = await ship(1);
+  assert.equal((await list(one.version)).state, 'skipped', 'off unless the owner turns it on');
+  assert.deepEqual(calls, []);
+  allow('once');
+  assert.match((await list('1.0.0')).reason, /has no open-simulator-1.0.0.mcpb/);
+  assert.equal((await list(one.version)).state, 'listed');
+  assert.equal(listed[one.version].name, NAME);
+  assert.deepEqual(listed[one.version].packages.map((p) => [p.identifier, p.fileSha256]), [[`https://github.com/${REPO}/releases/download/v1.0.1/open-simulator-1.0.1.mcpb`, one.bundleSha256]]);
+  assert.ok(listed[one.version].description.length <= 100, 'the limit of the registry');
+  assert.equal((await list(one.version)).state, 'current');
+  const two = await ship(2);
+  assert.match((await list(two.version)).reason, /allows one version/);
+  allow('always');
+  lose = true;
+  assert.equal((await list(two.version)).state, 'listed', 'an answer that got lost');
+  assert.equal(calls.filter((c) => c.endsWith('/publish')).length, 2);
+  listed[two.version].packages[0].fileSha256 = 'f'.repeat(64);
+  await assert.rejects(list(two.version), /another file/);
+  const three = await ship(3);
+  land('ci: pause', { '.github/automation.json': JSON.stringify({ paused: true, registry: 'always' }) });
+  await assert.rejects(list(three.version), /paused/);
+  assert.equal(listed[three.version], undefined);
+  allow('yes');
+  await assert.rejects(list(three.version), /must be false/);
+
+  // A called workflow gets no more than its caller has, and GitHub refuses to start it otherwise.
+  const jobsOf = (name) => parse(readFileSync(join(root, '.github/workflows', name), 'utf8')).jobs;
+  assert.deepEqual(jobsOf('release.yml').registry.permissions, { contents: 'read', 'id-token': 'write' });
+  const granted = jobsOf('maintain.yml').release.permissions;
+  for (const [id, { permissions = {} }] of Object.entries(jobsOf('release.yml'))) {
+    for (const [scope, level] of Object.entries(permissions)) assert.ok([level, 'write'].includes(granted[scope]), `maintain.yml does not grant ${scope}: ${level} for ${id}`);
+  }
 });
 
 test('two releases that overlap never fight over a version, and the later change still ships', async (t) => {
@@ -474,7 +551,7 @@ test('workflows are free, pinned, read-only by default and never see pull reques
       assert.ok(job['timeout-minutes'], `${name} ${id} has no time limit`);
       if (name !== 'open-simulator.yml' || id !== 'run') assert.ok(free.has(job['runs-on']), `${name} ${id}`);
       for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/, `${name} ${id} puts an expression into a script`);
-      if (job.permissions?.contents === 'write') {
+      if (Object.values(job.permissions ?? {}).includes('write')) {
         assert.ok(!('pull_request' in workflow.on), `${name} ${id}`);
         assert.doesNotMatch(JSON.stringify(job.steps), /npm (ci|test|install)|uses":"\.\//, `${name} ${id} runs code with write access`);
       }
