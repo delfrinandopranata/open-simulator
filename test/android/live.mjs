@@ -49,6 +49,8 @@ try {
   // It has to be held first: the app counts no other finger that goes down there.
   await passes('drag', [{ drag: { text: 'Swiped right', to: 'Crash' } }, see('Dropped lower')]);
 
+  await passes('double-tap', [{ tap: 'Dropped lower' }, see('Dropped lower'), { doubleTap: 'Dropped lower' }, see('Tapped twice')]);
+
   await passes('links', [
     { open: 'sample://cart/7' },
     see('Link: sample://cart/7'),

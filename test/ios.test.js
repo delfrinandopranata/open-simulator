@@ -158,6 +158,12 @@ test('a long press holds the finger down', async (t) => {
   assert.deepEqual(await calls(), ['tap -x 5 -y 6 --hold 1']);
 });
 
+test('a double tap is one command, because a second one would start too late', async (t) => {
+  const { driver, calls } = await withAxe(t, []);
+  await driver.doubleTap(5, 6);
+  assert.deepEqual(await calls(), ['tap -x 5 -y 6 --count 2']);
+});
+
 test('typing that axe cut short goes on where it stopped', async (t) => {
   const { driver, field } = await withAxe(t, [{ error: stopped, keeps: 3 }, { error: stopped, keeps: 0 }, { error: stopped, keeps: 99 }]);
   await driver.type('synthetic');
