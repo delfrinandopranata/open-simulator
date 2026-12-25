@@ -466,6 +466,7 @@ test('two fingers go to the emulator itself, on the screen as it is built, and l
   const { touched } = await withClipboard(t, 'emulator-5580');
   const { width, height } = await running.screenSize();
   await running.zoom('in');
+  assert.ok((await calls()).some((args) => args.includes('settings put secure stylus_handwriting_enabled 0')), 'or the keyboard offers to try a stylus and takes all typing');
   const gap = ([a, b]) => Math.hypot(a.x - b.x, a.y - b.y);
   assert.deepEqual(touched[0].map((touch) => touch.finger), [0, 1]);
   assert.ok(gap(touched.at(-1)) > 1.9 * gap(touched[0]));

@@ -4,7 +4,7 @@ permissions: { contents: read }
 jobs:
   android:
     runs-on: ubuntu-latest
-    strategy: { fail-fast: false, matrix: { kind: [both, upright, sideways] } }
+    strategy: { fail-fast: false, matrix: { kind: [both, both2, both3, both4] } }
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1

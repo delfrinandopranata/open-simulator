@@ -719,6 +719,8 @@ export class AndroidDriver {
   async zoom(direction, on) {
     const emulator = await openEmulator(this.serial);
     if (!emulator) throw new Error('zoom needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
+    // After real touches, Android's keyboard can take the next typing for a pen, and covers the screen with "Try out your stylus".
+    await this.#change('secure stylus_handwriting_enabled', 0);
     const screen = await this.screenSize();
     const [from, to] = pinchPoints(screen, direction, on);
     const turn = Number((await this.shell('dumpsys window displays', { check: false })).stdout.match(/\bmCurrentRotation=(?:ROTATION_)?(\d+)/)?.[1] ?? 0);
