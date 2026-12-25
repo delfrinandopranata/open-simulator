@@ -167,6 +167,7 @@ steps:
 | `camera` | `camera: ticket-qr.png` (browsers only: pages on `https` or `localhost` find a camera that shows this picture, without asking, to test QR scanners and photo pages. Repeat it to show another picture) |
 | `key` | `key: enter`, `delete`, `tab` or `escape`; in a browser also `down`, `pageDown`, `f5`, a letter, or keys together such as `ctrl+k` |
 | `swipe` | `swipe: up` (the direction the finger moves), `swipe: { direction: left, text: Milk }` (over this element, to delete a row or turn a card; also takes `id`, or `x` and `y`. In Firefox, Safari's engine and on a desktop, pages only scroll) |
+| `zoom` | `zoom: in`, `zoom: out` (two fingers in the middle of the screen, which make it twice or half as large), `zoom: { direction: in, text: Map }` (over this element; also takes `id`, or `x` and `y`. On a desktop, and on phones in Firefox and Safari's engine, one turn of the mouse wheel with Ctrl held, which maps and drawing boards take for the same) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (phones and tablets, also in a browser) |
 | `mock` | `mock: { address: /api/cart, status: 500 }`, `mock: { address: /api/cart, body: { items: [] } }`, `mock: { address: /api/cart, off: true }` (browsers only: from here on, every request to an address that holds this text gets this answer instead of the server's, to test error messages and empty lists; `method: POST` limits it to one kind; `off` asks the server again) |
 | `allow` | `allow: notifications`, `allow: clipboard`, `allow: passkeys` (browsers only: what a person would allow when the page asks, from here on. `clipboard` is for "Paste" buttons, and Firefox does not have it. Safari's engine offers pages no notifications, like an iPhone. In Firefox, put the step before `open`, because a page with frames does not hear of it later. With `passkeys`, the browser makes a passkey when the page asks for one and signs in with it later, as after a fingerprint. Without this step, pages see the answer of someone who allowed nothing) |
@@ -275,6 +276,8 @@ jobs:
 - Letters that an English keyboard lacks, such as `é`, `中文` or emoji, are pasted into the field on Android and iOS. After a word, iOS puts a space in front of pasted text. A real Android phone cannot do that, and an emulator you started yourself needs `-grpc 8554 -grpc-use-token`.
 - On phones in Firefox and Safari's engine, `doubleTap` double-clicks with a mouse, which a page that listens to touches only does not notice.
 - On iOS, web pages inside apps, the share sheet, the photo picker and the Face ID question come from other processes. They are read point by point, which takes some seconds on a free cloud Mac and can miss a short line of text that stands alone.
+- `zoom` needs an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do it.
+- After `zoom: in`, a page in a browser is larger than the screen, and `tree` lists only what still shows. Use `swipe` to move over it, or `zoom: out` first.
 - `longPress` holds a finger down on Android, iOS and phones in Chromium. Other browsers hold the mouse button, which a page that listens to touches only does not notice.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 

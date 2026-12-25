@@ -269,6 +269,16 @@ export async function runStep(driver, step, { signal } = {}) {
       // Only a browser can tell. A swipe at the end of a page is not a mistake, but it is worth knowing.
       return (await driver.swipe(step.direction, on)) === false ? { text: 'nothing moved' } : {};
     }
+    case 'zoom': {
+      let on;
+      if (step.text || step.id) ({ found: on } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal }));
+      else if (step.x !== undefined) {
+        await checkOnScreen(driver, step);
+        on = { x: step.x, y: step.y, width: 0, height: 0 };
+      }
+      await driver.zoom(step.direction, on);
+      return {};
+    }
     case 'rotate':
       return (await driver.rotate(step.orientation)) ? {} : { text: `turned the phone, but what is on screen does not turn to ${step.orientation}` };
     case 'network':

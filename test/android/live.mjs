@@ -51,6 +51,8 @@ try {
 
   await passes('double-tap', [{ tap: 'Dropped lower' }, see('Dropped lower'), { doubleTap: 'Dropped lower' }, see('Tapped twice')]);
 
+  await passes('zoom', [{ zoom: { direction: 'in', x: 300, y: 900 } }, see('Zoom: in, left'), { zoom: { direction: 'out', x: 800, y: 900 } }, see('Zoom: out, right')]);
+
   await passes('links', [
     { open: 'sample://cart/7' },
     see('Link: sample://cart/7'),
@@ -60,7 +62,7 @@ try {
   const unknown = await flow('unknown-link', [{ open: 'nobody-has-this://a' }]);
   assert.match(unknown.steps[0].error, /no app here opens this link/);
 
-  const turned = await passes('turn', [{ rotate: 'landscape' }, see('Screen: sideways'), { swipe: 'up' }, { rotate: 'portrait' }, see('Screen: upright')]);
+  const turned = await passes('turn', [{ rotate: 'landscape' }, see('Screen: sideways'), { zoom: { direction: 'in', x: 600, y: 500 } }, see('Zoom: in, left'), { zoom: { direction: 'out', x: 1700, y: 500 } }, see('Zoom: out, right'), { swipe: 'up' }, { rotate: 'portrait' }, see('Screen: upright')]);
   assert.equal(turned.steps[0].output, undefined);
 
   await passes('network', [see('Network: online'), { network: 'offline' }, see('Network: offline'), { network: 'online' }, see('Network: online')]);
