@@ -10,7 +10,6 @@
 <button onclick="order()">Order</button>
 <button onclick="copy()">Copy code</button>
 <button onclick="remind().then((answer) => (this.textContent = answer))">Remind me</button>
-<button onclick="passkey().then(() => (this.textContent = 'Signed in'), (err) => (this.textContent = err.message))">Use a passkey</button>
 <video muted playsinline width="200"></video>
 <script>
   const at = new Date(Date.UTC(2026, 0, 1, 20));
@@ -44,12 +43,6 @@
     if (!globalThis.Notification && navigator.vendor.startsWith('Apple')) return 'Reminders settled';
     const answer = await Notification.requestPermission();
     return answer === 'granted' ? 'Reminders settled' : `Reminders ${answer}`;
-  }
-  async function passkey() {
-    const publicKey = { challenge: new Uint8Array(16) };
-    const user = { id: new Uint8Array(4), name: 'ada', displayName: 'Ada' };
-    await navigator.credentials.create({ publicKey: { ...publicKey, rp: { name: 'Shop' }, user, authenticatorSelection: { residentKey: 'required' }, pubKeyCredParams: [{ type: 'public-key', alg: -7 }] } });
-    await navigator.credentials.get({ publicKey });
   }
   const zone = document.querySelector('#zone');
   zone.ondragover = (event) => event.preventDefault();
