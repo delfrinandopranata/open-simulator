@@ -59,6 +59,9 @@ const CUT_SHORT = /Input stopped\. Some input may have been sent/;
 const BLOCKED = /Device input is quarantined; nothing was sent\. Check the simulator, then delete (\/.+?\/axe-hid-\d+\/[^/]+\.quarantine\.json) to allow input again/;
 const BLOCKED_SETTLE_TIME = 20_000;
 
+/** By name, because `simctl privacy grant all` reports success and grants the location only. */
+const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
+
 const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
 
 /**
@@ -202,7 +205,7 @@ export class IosDriver {
       const app = code === 0 ? stdout.trim() : undefined;
       if (grant) {
         if (!app) throw new Error(`${path} has no readable Info.plist, so its permissions cannot be granted`);
-        await this.simctl(['privacy', this.udid, 'grant', 'all', app]);
+        for (const service of PERMISSIONS) await this.simctl(['privacy', this.udid, 'grant', service, app]);
       }
       return app;
     }

@@ -1,0 +1,27 @@
+name: Probe
+on: { pull_request: { paths: [.github/workflows/probe.yml] } }
+permissions: { contents: read }
+jobs:
+  probe:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    runs-on: macos-26-intel
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: |
+          set +e
+          sh test/ios/build.sh Demo.app
+          id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" > /dev/null; date
+          db=~/Library/Developer/CoreSimulator/Devices/$id/data/Library/TCC/TCC.db
+          dump() { sleep 5; echo "== $1"; sqlite3 "$db" "select service, client, auth_value, auth_reason from access where client = 'com.example.demo'"; }
+          xcrun simctl help privacy
+          xcrun simctl install "$id" Demo.app
+          xcrun simctl privacy "$id" grant all com.example.demo; echo "exit $?"; dump all
+          for s in calendar contacts location photos media-library microphone motion reminders siri; do
+            xcrun simctl privacy "$id" grant $s com.example.demo; echo "$s exit $?"
+          done; dump each
+          xcrun simctl privacy "$id" reset all com.example.demo; dump reset
+          xcrun simctl privacy "$id" grant all com.example.demo; dump "all again"
+          date

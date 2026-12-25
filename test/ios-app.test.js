@@ -105,5 +105,6 @@ test('an iOS app gets its permissions only when the flow asks for that', async (
   assert.equal(await newDriver().install('Demo.app'), 'com.example.demo');
   assert.equal(await calls(), 'install FAKE Demo.app\n');
   await newDriver().install('Demo.app', { grant: true });
-  assert.match(await calls(), /install FAKE Demo.app\nprivacy FAKE grant all com.example.demo\n$/);
+  assert.match(await calls(), /grant contacts com.example.demo/);
+  assert.match(await calls(), /install FAKE Demo.app\n(privacy FAKE grant (?!all)[a-z-]+ com.example.demo\n)+$/);
 });
