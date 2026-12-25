@@ -145,8 +145,8 @@ export async function runStep(driver, step, { signal } = {}) {
       const text = step.secret ? readSecret(step.secret) : step.text;
       if (step.secret || !step.reveal) privacy.add(text);
       if (step.secret && !step.reveal) privacy.screenHidden = true;
-      await driver.type(text);
-      return {};
+      const missing = await driver.type(text);
+      return missing ? { text: missing } : {};
     }
     case 'clear':
       return (await driver.clear()) === false ? { text: 'no field was emptied' } : {};

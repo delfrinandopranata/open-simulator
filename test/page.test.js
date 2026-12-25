@@ -37,6 +37,9 @@ const pages = (port) => ({
   '/form': html(`<input id="name" value="Old name"><label for="country">Country</label><select id="country" onchange="out.textContent = 'Chose ' + this.value">
     <option value="">Pick one</option><option value="id">Indonesia</option><option value="xx" disabled>Atlantis</option></select><p id="out"></p>
     <iframe style="width:250px;height:60px" srcdoc="<select id=size><option>Small<option>Large</select>"></iframe>`),
+  '/when': html(`<style>input { display: block; width: 250px; height: 30px }</style><input type="date" id="day" aria-label="Day"><input type="time" id="hour"><input type="datetime-local" id="both"><input type="color" id="ink">
+    <input type="date" id="fixed" value="2020-01-01" readonly><p id="out"></p><iframe style="width:280px;height:60px" srcdoc="<input type=date id=inner style='width:200px;height:30px'>"></iframe>
+    <script>document.onchange = (e) => (out.textContent += e.target.id + ' ' + e.target.value + '; ')</script>`),
   '/hold': html(`<button id="photo">Photo</button><p id="out">Nothing yet</p><script>
     let timer; let how;
     const start = (kind) => () => { how = kind; timer = setTimeout(() => (out.textContent = 'Held by ' + how), 700); };
@@ -151,6 +154,28 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ select: { id: 'country', option: 'Mars' } }), /no option "Mars". It has: Pick one \| Indonesia/);
         await assert.rejects(run({ select: { id: 'country', option: 'Atlantis' } }), /cannot be chosen/);
         await assert.rejects(run({ select: { id: 'name', option: 'x' } }), /not a list/);
+      });
+      await t.test('dates, times and colors', async () => {
+        await run({ open: `${base}/when` });
+        const fill = async (id, text) => {
+          await run({ tap: { id } });
+          return run({ type: { text, reveal: true } });
+        };
+        assert.deepEqual(await fill('day', '2026-12-25'), {});
+        await fill('hour', '14:30');
+        await fill('both', '2026-12-25 14:30');
+        await fill('ink', '#ff0000');
+        await see('day 2026-12-25; hour 14:30; both 2026-12-25T14:30; ink #ff0000;');
+        await fill('inner', '2027-01-31');
+        assert.equal(await driver.page.frames()[1].evaluate(() => document.querySelector('input').value), '2027-01-31');
+        await fill('fixed', '2026-12-25');
+        const value = (id) => driver.page.evaluate((i) => document.getElementById(i).value, id);
+        assert.equal(await value('fixed'), '2020-01-01', 'a person cannot change it either');
+        await run({ tap: { id: 'day' } });
+        await run('clear');
+        assert.equal(await value('day'), '');
+        await assert.rejects(fill('day', '2026-13-45'), (err) => /this date field does not take that value\. Example: 2026-12-25/.test(err.message) && !err.message.includes('2026-13-45'));
+        assert.match((await fill('day', 'soon')).text, /the date field has no complete value yet/);
       });
       await t.test('controls that are checked or disabled', async () => {
         await run({ open: `${base}/states` });
