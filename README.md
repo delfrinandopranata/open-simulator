@@ -179,6 +179,7 @@ steps:
 | `back`, `home` | `back` |
 | `wait` | `wait: 500` (milliseconds) |
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
+| `assertAddress` | `assertAddress: /thanks` (browsers only: waits until the address of the page holds this text, to check where a sign-in or a payment leads) |
 | `dialog` | `dialog: accept` (browsers only: how to answer `alert`, `confirm` and `prompt` from here on; default `dismiss`) |
 | `screenshot`, `tree` | `screenshot: home` |
 | `logs` | `logs`, `logs: com.example.myapp` (iOS and Android: the last 100 lines that the app logged; on iOS, only of the app launched last) |

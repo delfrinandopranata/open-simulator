@@ -37,6 +37,7 @@ export const ACTIONS = {
   waitFor: 'text',
   assertVisible: 'text',
   assertNotVisible: 'text',
+  assertAddress: 'address',
   screenshot: 'name',
   tree: null,
   logs: 'app',
@@ -80,6 +81,7 @@ const FIELDS = {
   waitFor: SELECTOR,
   assertVisible: SELECTOR,
   assertNotVisible: SELECTOR,
+  assertAddress: ['address', 'timeout'],
   screenshot: ['name'],
   tree: [],
   logs: ['app'],
@@ -87,7 +89,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], camera: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], camera: [], assertAddress: [], open: ['user', 'secret'] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -269,6 +271,8 @@ export function normalizeStep(step, index = 0) {
     if (!isText(params.user) || !params.secret) fail('open needs both user and secret, for a page that the browser asks a password for');
     params.user = String(params.user);
   }
+  // Every address holds a slash, so that alone would check nothing.
+  if (action === 'assertAddress' && !/[\p{L}\p{N}]/u.test(params.address)) fail('assertAddress needs a part of the address, such as /thanks');
   if (action === 'push') {
     if (params.title !== undefined && !isText(params.title)) fail('title must be text');
     if (params.data !== undefined && (!isObject(params.data) || Object.hasOwn(params.data, 'aps'))) fail('data must be fields for the app, such as {order: 7}, without aps');
