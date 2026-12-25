@@ -85,6 +85,14 @@ async function readFlow(arg) {
   throw new UsageError(`no such flow file: ${arg}. Put quotes around inline steps`);
 }
 
+/** A phone takes minutes to start, too long to learn only then that a path is wrong. */
+function checkFiles(steps) {
+  for (const { action, path, file } of steps) {
+    const needed = { install: path, addMedia: file }[action];
+    if (needed && !existsSync(needed)) throw new UsageError(`${action} needs a file that is not there: ${needed} (looked in ${process.cwd()})`);
+  }
+}
+
 /** A report folder of its own for each flow, named after its file. */
 function foldersFor(flows) {
   const taken = new Set();
@@ -201,7 +209,10 @@ async function command(argv) {
     for (const [i, from] of flowArgs.entries()) {
       try {
         const each = await request(from);
-        if (name === 'run') checkSecrets(each.flow.steps);
+        if (name === 'run') {
+          checkSecrets(each.flow.steps);
+          checkFiles(each.flow.steps);
+        }
         checked.push({ ...each, name: folders[i] });
       } catch (err) {
         if (several && err instanceof UsageError) throw new UsageError(`${existsSync(from) ? from : folders[i]}: ${err.message}`, { cause: err });
