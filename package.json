@@ -22,6 +22,7 @@
     "test": "node --test test/*.test.js",
     "maintain": "node automation/maintain.mjs",
     "release": "node automation/release.mjs",
+    "release:list": "node automation/registry.mjs",
     "generate": "node automation/generate.mjs",
     "watchdog": "node automation/watchdog.mjs"
   },

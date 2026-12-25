@@ -54,7 +54,7 @@ jobs:
         run: |
           if [ -n "$PACKAGE" ]; then
             (cd package && sha256sum --check --strict SHA256SUMS)
-            node automation/consumer.mjs "package/open-simulator-$VERSION.tgz" --version "$VERSION"
+            node automation/consumer.mjs "package/open-simulator-$VERSION.tgz" --version "$VERSION" --bundle "package/open-simulator-$VERSION.mcpb"
           else
             node automation/consumer.mjs
           fi
