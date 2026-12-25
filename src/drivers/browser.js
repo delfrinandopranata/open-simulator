@@ -7,7 +7,7 @@ import { sleep } from '../exec.js';
 import { ENGINES, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
-import { clearSpecial, fillSpecial, isEditing, keepOutOfApps, OTHER_APP, missingValue, readFrame, scrollAt, selectAt } from './page.js';
+import { clearSpecial, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, readFrame, scrollAt, selectAt, textField } from './page.js';
 
 const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
 
@@ -228,7 +228,7 @@ export class BrowserDriver {
   /** Returns what is still missing, if anything. */
   async type(text) {
     if (await fillSpecial(this.page.mainFrame(), text)) return undefined;
-    const editing = await this.page.evaluate(isEditing);
+    const editing = await textField(this.page.mainFrame());
     await this.#input((page) => page.keyboard.type(text), null); // a long text takes its time
     // Not a mistake where the page itself listens to keys, as a game does.
     if (!editing) return 'no text field was selected, so only the page itself got the keys';
@@ -236,12 +236,17 @@ export class BrowserDriver {
     return missingValue(this.page.mainFrame()).catch(() => undefined);
   }
 
+  /** Returns false when the text is still there. */
   async clear() {
-    const editable = await this.page.evaluate(isEditing);
-    if (!editable) throw new Error('no text field is selected. Tap one first');
-    if (await clearSpecial(this.page.mainFrame())) return;
+    const before = await textField(this.page.mainFrame());
+    if (!before) throw new Error('no text field is selected. Tap one first');
+    if (before.fixed) throw new Error('this field cannot be changed');
+    if (await clearSpecial(this.page.mainFrame())) return true;
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.press('Backspace');
+    // Some pages put a text back, such as the 0 of an amount. Only one that is all there was not emptied.
+    const after = await textField(this.page.mainFrame());
+    return !before.text.trim() || after?.text !== before.text;
   }
 
   async select(x, y, option) {
