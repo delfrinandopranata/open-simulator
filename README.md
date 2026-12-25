@@ -166,7 +166,7 @@ steps:
 | `camera` | `camera: ticket-qr.png` (browsers only: pages on `https` or `localhost` find a camera that shows this picture, without asking, to test QR scanners and photo pages. Repeat it to show another picture) |
 | `key` | `key: enter`, `delete`, `tab` or `escape`; in a browser also `down`, `pageDown`, `f5`, a letter, or keys together such as `ctrl+k` |
 | `swipe` | `swipe: up` (the direction the finger moves), `swipe: { direction: left, text: Milk }` (over this element, to delete a row or turn a card; also takes `id`, or `x` and `y`. In Firefox, Safari's engine and on a desktop, pages only scroll) |
-| `rotate` | `rotate: landscape`, `rotate: portrait` (iOS and Android) |
+| `rotate` | `rotate: landscape`, `rotate: portrait` (phones and tablets, also in a browser) |
 | `network` | `network: offline`, `network: online` (browsers and Android: from here on) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
 | `textSize` | `textSize: largest`, `textSize: large`, `textSize: normal` (iOS and Android: the text size a user sets for all apps, to find layouts that break) |

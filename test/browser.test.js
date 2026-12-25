@@ -319,3 +319,19 @@ test('open says that a file is missing, and what to do', async () => {
   assert.match(report.steps[1].error, /^no such file: dist\/missing\.html/);
   assert.match(nextAction(report), /Fix the path/);
 });
+
+test('a phone turned before the first page stays turned, also in another language', async () => {
+  const driver = await createDriver('browser', { device: 'Pixel 9' });
+  try {
+    const size = async () => (await driver.page.evaluate(() => innerWidth > innerHeight)) && driver.screenSize();
+    await driver.rotate('landscape');
+    await driver.setLanguage('id-ID');
+    await driver.open(url);
+    const wide = await size();
+    assert.ok(wide.width > wide.height);
+    await driver.rotate('portrait');
+    assert.equal(await size(), false);
+  } finally {
+    await driver.stop();
+  }
+});

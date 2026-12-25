@@ -98,6 +98,9 @@ const pages = (port) => ({
   '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
     const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
   </script>`),
+  '/turn': html(`<a href="/turn" target="_blank">Another</a><p id="out"></p><script>
+    const wide = matchMedia('(orientation: landscape)'); const show = () => (out.textContent = wide.matches ? 'It is wide' : 'It is tall'); wide.onchange = show; show();
+  </script><button style="position:fixed;right:0;bottom:0" onclick="this.textContent = 'Reached'">Corner</button>`),
   '/stuck': html('<p>Short page</p>'),
 });
 
@@ -418,6 +421,20 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('It is dark');
         await run({ appearance: 'light' });
         await see('It is light');
+      });
+      await t.test('turning the phone, also in a new tab', async () => {
+        await run({ open: `${base}/turn` });
+        if (device === 'Desktop Chrome') return assert.rejects(run({ rotate: 'landscape' }), /needs a phone or a tablet/);
+        await see('It is tall');
+        await run({ rotate: 'landscape' });
+        await see('It is wide');
+        await run({ tap: 'Corner' });
+        await see('Reached');
+        await run({ tap: 'Another' });
+        await see('Corner');
+        await see('It is wide');
+        await run({ rotate: 'portrait' });
+        await see('It is tall');
       });
       await t.test('offline and back', async () => {
         await run({ open: `${base}/reach` });

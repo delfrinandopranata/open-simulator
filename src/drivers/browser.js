@@ -62,6 +62,7 @@ export class BrowserDriver {
   #opening = false;
   #uploading = false;
   #mode;
+  #turned = false;
   #settings;
   /** What the camera shows, and how to take back the script that says so in new pages. */
   #picture;
@@ -73,6 +74,7 @@ export class BrowserDriver {
     this.engine = engine || this.profile.defaultBrowserType;
     if (!ENGINES.includes(this.engine)) throw new UsageError(`unknown engine "${this.engine}". Use ${ENGINES.join(', ')}`);
     this.device = `${device}, ${this.engine}`;
+    this.name = device;
   }
 
   async start() {
@@ -104,6 +106,7 @@ export class BrowserDriver {
     this.context.on('page', (page) => {
       this.#pages.push(page);
       if (this.#mode) page.emulateMedia({ colorScheme: this.#mode }).catch(() => {}); // it can be closed already
+      if (this.#turned) page.setViewportSize(this.#settings.viewport).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#note(`error in the page: ${readable(String(err?.message ?? err))}`));
       page.on('download', (download) => this.#note(`the page started the download "${download.suggestedFilename()}"`));
@@ -348,6 +351,16 @@ export class BrowserDriver {
   async appearance(mode) {
     this.#mode = mode;
     await Promise.all(this.#pages.map((page) => page.emulateMedia({ colorScheme: mode })));
+  }
+
+  /** Turn the phone. The bars of its browser take another part of the screen then, so Playwright has a size for each way. */
+  async rotate(orientation) {
+    if (!this.profile.hasTouch) throw new UsageError(`rotate needs a phone or a tablet, such as the device "iPhone 17". ${this.name} does not turn`);
+    const upright = this.name.replace(/ landscape$/, '');
+    this.#turned = true;
+    this.#settings.viewport = playwright.devices[orientation === 'landscape' ? `${upright} landscape` : upright].viewport;
+    await Promise.all(this.#pages.map((page) => page.setViewportSize(this.#settings.viewport)));
+    return true;
   }
 
   async key(key) {
