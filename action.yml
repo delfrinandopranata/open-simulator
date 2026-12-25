@@ -45,8 +45,11 @@ runs:
     - name: Install the browser
       if: inputs.target == 'browser'
       shell: bash
-      env: { DEVICE: '${{ inputs.device }}', ENGINE: '${{ inputs.engine }}' }
-      run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" setup --device="$DEVICE" --engine="$ENGINE"
+      env:
+        FLOW: ${{ inputs.flow }}
+        DEVICE: ${{ inputs.device }}
+        ENGINE: ${{ inputs.engine }}
+      run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" setup --target=browser --device="$DEVICE" --engine="$ENGINE" -- "$FLOW"
     - name: Run the flow
       shell: bash
       env:

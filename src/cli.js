@@ -20,7 +20,7 @@ const HELP = `open-simulator: free iOS, Android and browser simulators for codin
   open-simulator validate <flow>  Check one or more flows without starting anything
   open-simulator init             Add the cloud workflow to this repository
   open-simulator mcp              Start the MCP server for an agent
-  open-simulator setup [engine]   Install chromium, webkit or firefox
+  open-simulator setup [engine]   Install chromium, webkit or firefox, or the browser that a <flow> needs
   open-simulator doctor           Show what this machine can run
 
 <flow> is a YAML or JSON file, or the steps themselves.
@@ -54,10 +54,13 @@ const OPTIONS = {
   help: { type: 'boolean', short: 'h' },
 };
 
+/** Steps instead of a file name. */
+const INLINE = /^\s*[-[{]|\n/;
+
 async function readFlow(arg) {
   if (!arg) throw new UsageError('pass a flow file or inline steps');
   if (existsSync(arg)) return readFile(arg, 'utf8');
-  if (/^\s*[-[{]|\n/.test(arg)) return arg;
+  if (INLINE.test(arg)) return arg;
   throw new UsageError(`no such flow file: ${arg}. Put quotes around inline steps`);
 }
 
@@ -299,9 +302,18 @@ async function command(argv) {
       console.log(messages[state]);
       return EXIT.ok;
     }
-    case 'setup':
-      await cancellable((signal) => setupBrowser(arg ?? new BrowserDriver(opt).engine, { signal, onStatus: log }));
+    case 'setup': {
+      let engine = arg;
+      if (!arg) ({ engine } = new BrowserDriver(opt));
+      else if (existsSync(arg) || INLINE.test(arg)) {
+        const { chosen } = await request();
+        if (chosen.target !== 'browser') throw new UsageError(`this flow is for ${chosen.target}, which needs no browser`);
+        ({ engine } = new BrowserDriver(chosen));
+      }
+      log(`Installing ${engine}`);
+      await cancellable((signal) => setupBrowser(engine, { signal, onStatus: log }));
       return EXIT.ok;
+    }
     case 'doctor': {
       const result = await doctor();
       for (const [target, problem] of Object.entries(result)) log(`${problem ? '❌' : '✅'} ${target}${problem ? `: ${problem}` : ''}`);
