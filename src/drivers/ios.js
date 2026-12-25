@@ -500,9 +500,9 @@ export class IosDriver {
     await this.axe(['key', String(code)]);
   }
 
-  async swipe(direction) {
+  async swipe(direction, on) {
     const before = await this.elements();
-    await this.#drag(...swipePoints(screenOf(before), direction), before);
+    await this.#drag(...swipePoints(screenOf(before), direction, on), before);
   }
 
   /** Returns whether another page came up. */

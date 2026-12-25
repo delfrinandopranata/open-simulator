@@ -40,6 +40,10 @@ const pages = (port) => ({
   '/when': html(`<style>input { display: block; width: 250px; height: 30px }</style><input type="date" id="day" aria-label="Day"><input type="time" id="hour"><input type="datetime-local" id="both"><input type="color" id="ink">
     <input type="date" id="fixed" value="2020-01-01" readonly><p id="out"></p><iframe style="width:280px;height:60px" srcdoc="<input type=date id=inner style='width:200px;height:30px'>"></iframe>
     <script>document.onchange = (e) => (out.textContent += e.target.id + ' ' + e.target.value + '; ')</script>`),
+  '/rows': html(`<ul id="rows" style="margin:0;padding:0"><li style="height:50px">Milk</li><li style="height:50px">Bread</li></ul><div id="cards" style="display:flex;overflow-x:auto;width:100%"><p style="flex:none;width:90%">Card one</p><p style="flex:none;width:90%">Card two</p></div><script>
+    let start; rows.ontouchstart = (e) => (start = e.touches[0].clientX);
+    rows.ontouchend = (e) => { if (e.changedTouches[0].clientX - start < -150) e.target.remove(); };
+  </script>`),
   '/icons': html(`<style>button { width: 40px; height: 40px }</style><h1 id="head">Basket</h1><button title="Close" onclick="out.textContent = 'Closed'"></button>
     <button aria-labelledby="head"></button><button><svg width="20" height="20"><title>Search</title><circle cx="9" cy="9" r="8"/></svg></button><input aria-labelledby="head"><p id="price"></p><p id="out"></p>
     <script>price.textContent = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1250)</script>`),
@@ -304,6 +308,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ network: 'online' });
         await see('Connected');
         driver.takeNotes();
+      });
+      await t.test('a swipe over one element', async () => {
+        await run({ open: `${base}/rows` });
+        const scrolled = () => driver.page.evaluate(() => document.querySelector('#cards').scrollLeft);
+        await run({ swipe: { direction: 'left', text: 'Card one' } });
+        for (let i = 0; i < 20 && !(await scrolled()); i++) await run({ wait: 50 });
+        assert.ok((await scrolled()) > 100, 'the cards moved');
+        await run({ swipe: { direction: 'left', text: 'Milk' } });
+        assert.equal((await texts()).includes('Milk'), device === 'Desktop Chrome', 'a finger removes the row, and a desktop has none');
+        await see('Bread');
+        await assert.rejects(run({ swipe: { direction: 'left', text: 'Butter', timeout: 100 } }), /"Butter" not on screen/);
+        await assert.rejects(run({ swipe: { direction: 'left', x: 5000, y: 10 } }), /outside the screen/);
       });
       await t.test('a swipe that moves nothing says so', async () => {
         await run({ open: `${base}/stuck` });

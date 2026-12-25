@@ -47,7 +47,7 @@ const FIELDS = {
   select: [...SELECTOR, 'option'],
   upload: [...SELECTOR, 'file'],
   key: ['key'],
-  swipe: ['direction'],
+  swipe: ['direction', ...SELECTOR, 'x', 'y'],
   rotate: ['orientation'],
   appearance: ['mode'],
   textSize: ['size'],
@@ -146,7 +146,10 @@ export function normalizeStep(step, index = 0) {
   if (action === 'upload') {
     if (typeof params.file !== 'string' || !params.file.trim()) fail('upload needs file, and the text or id of the button');
   }
-  if (FIELDS[action].includes('exact')) {
+  if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);
+  // Without anything to swipe on, a swipe is for the whole screen.
+  const wholeScreen = action === 'swipe' && Object.keys(params).length === 1;
+  if (FIELDS[action].includes('exact') && !wholeScreen) {
     const byPoint = params.x !== undefined || params.y !== undefined;
     for (const name of ['text', 'id']) {
       if (params[name] === undefined) continue;
@@ -165,8 +168,6 @@ export function normalizeStep(step, index = 0) {
     }
   } else if (action === 'wait') {
     if (params.ms === undefined) fail('wait needs milliseconds');
-  } else if (action === 'swipe') {
-    if (!DIRECTIONS.includes(params.direction)) fail(`swipe needs ${DIRECTIONS.join(', ')}`);
   } else if (action === 'rotate') {
     if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
   } else if (action === 'network') {

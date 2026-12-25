@@ -56,8 +56,25 @@ export function formatElements(elements) {
     .join('\n');
 }
 
-/** Start and end of a swipe that moves the finger in `direction`. */
-export function swipePoints({ width, height }, direction) {
+/** Along one axis: from inside the element, or from further away when the edge of the screen is too close. */
+function strokeFrom({ start, length }, screen, forward, share, edge) {
+  const [near, far] = [screen * edge, screen * (1 - edge)];
+  const clamp = (v) => Math.min(Math.max(v, near), far);
+  const from = clamp(start + length * (forward ? 0.15 : 0.85));
+  const to = clamp(from + (forward ? 1 : -1) * screen * share);
+  const enough = Math.abs(to - from) >= (screen * share) / 2;
+  return (enough ? [from, to] : forward ? [near, clamp(near + screen * share)] : [far, clamp(far - screen * share)]).map(Math.round);
+}
+
+/** Start and end of a swipe that moves the finger in `direction`, over the middle of the screen or over the element `on`. */
+export function swipePoints({ width, height }, direction, on) {
+  if (on) {
+    const { x, y } = center(on);
+    const forward = direction === 'right' || direction === 'down';
+    // Sideways, the finger stays clear of the edges, where Android and iOS go back.
+    if (direction === 'left' || direction === 'right') return strokeFrom({ start: on.x, length: on.width }, width, forward, 0.7, 0.1).map((at) => ({ x: at, y }));
+    return strokeFrom({ start: on.y, length: on.height }, height, forward, 0.5, 0.1).map((at) => ({ x, y: at }));
+  }
   const at = (fx, fy) => ({ x: Math.round(width * fx), y: Math.round(height * fy) });
   return {
     up: [at(0.5, 0.75), at(0.5, 0.25)],

@@ -44,6 +44,8 @@ try {
 
   await passes('long-press', [{ tap: 'Hold me' }, { assertVisible: 'Hold me' }, { longPress: 'Hold me' }, see('Held')]);
 
+  await passes('swipe', [{ swipe: { direction: 'left', text: 'Held' } }, see('Swiped left'), { swipe: { direction: 'right', text: 'Swiped left' } }, see('Swiped right')]);
+
   await passes('links', [
     { open: 'sample://cart/7' },
     see('Link: sample://cart/7'),

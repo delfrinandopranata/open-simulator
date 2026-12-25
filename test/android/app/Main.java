@@ -12,6 +12,7 @@ import android.net.Network;
 import android.os.Bundle;
 import android.util.Log;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.widget.Button;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -69,6 +70,13 @@ public class Main extends Activity {
         photo.setOnLongClickListener((v) -> {
             photo.setText("Held");
             return true;
+        });
+        float[] start = new float[1];
+        photo.setOnTouchListener((v, touch) -> {
+            if (touch.getAction() == MotionEvent.ACTION_DOWN) start[0] = touch.getX();
+            float moved = touch.getX() - start[0];
+            if (touch.getAction() == MotionEvent.ACTION_UP && Math.abs(moved) > v.getWidth() / 3f) photo.setText(moved < 0 ? "Swiped left" : "Swiped right");
+            return false;
         });
         TextView place = text("Place: unknown");
         button("Find me", () -> getSystemService(LocationManager.class).requestLocationUpdates(LocationManager.GPS_PROVIDER, 0, 0,

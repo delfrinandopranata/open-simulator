@@ -8,7 +8,7 @@ import { createDriver } from '../src/drivers/index.js';
 import { parseAxe } from '../src/drivers/ios.js';
 import { mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices, UNNEEDED } from '../src/drivers/ios-start.js';
 import { toAddress } from '../src/drivers/address.js';
-import { center, findElement } from '../src/elements.js';
+import { center, findElement, swipePoints } from '../src/elements.js';
 import { parseFlow } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
 
@@ -21,6 +21,19 @@ test('flow shorthand, objects and bare names normalize to the same shape', () =>
     { action: 'back' },
     { action: 'type', text: '5' },
   ]);
+});
+
+test('a swipe over an element starts on it, goes far enough and stays on the screen', () => {
+  const phone = { width: 400, height: 800 };
+  const row = { x: 0, y: 300, width: 400, height: 60 };
+  assert.deepEqual(swipePoints(phone, 'left', row), [{ x: 340, y: 330 }, { x: 60, y: 330 }]);
+  assert.deepEqual(swipePoints(phone, 'right', row), [{ x: 60, y: 330 }, { x: 340, y: 330 }]);
+  assert.deepEqual(swipePoints(phone, 'left', { x: 16, y: 300, width: 60, height: 20 }), [{ x: 360, y: 310 }, { x: 80, y: 310 }], 'a short label at the edge stands for its row');
+  assert.deepEqual(swipePoints(phone, 'down', { x: 100, y: 200, width: 100, height: 40 }), [{ x: 150, y: 206 }, { x: 150, y: 606 }]);
+  assert.deepEqual(swipePoints(phone, 'up', { x: 100, y: 0, width: 100, height: 40 }), [{ x: 150, y: 720 }, { x: 150, y: 320 }]);
+  assert.deepEqual(parseFlow('- swipe: {direction: left, text: Milk}').steps, [{ action: 'swipe', direction: 'left', text: 'Milk' }]);
+  assert.throws(() => parseFlow('- swipe: {text: Milk}'), /swipe needs direction/);
+  assert.throws(() => parseFlow('- swipe: {direction: left, exact: true}'), /swipe needs text or id, or x and y/);
 });
 
 test('text is found by how it looks, not by the marks in it', () => {
