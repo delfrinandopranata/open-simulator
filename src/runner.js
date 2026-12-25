@@ -64,6 +64,10 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
   }
 }
 
+/** How long `assertNoErrors` waits for errors that are on their way, in milliseconds, and how many it shows. */
+const ERRORS_SETTLE = 500;
+const MAX_ERRORS = 10;
+
 const OTHER_WAY = { up: 'down', down: 'up', left: 'right', right: 'left' };
 
 /** Swipe until the element shows, or until the end. Returns the number of swipes. */
@@ -322,6 +326,16 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'assertCopied':
       await waitForCopied(driver, step, signal);
       return {};
+    case 'assertNoErrors': {
+      // What the last step started can still go wrong.
+      await sleep(ERRORS_SETTLE, signal);
+      const errors = [...new Set(driver.takeErrors())].filter((line) => !step.except?.some((text) => line.includes(text)));
+      if (!errors.length) return {};
+      const count = errors.length === 1 ? 'an error' : `${errors.length} errors`;
+      if (privacy.screenHidden) throw new Error(`the page had ${count}. What they say is ${SCREEN_HIDDEN}`);
+      const lines = privacy.clean(errors).map((line) => line.slice(0, MAX_NOTE));
+      throw new Error(`the page had ${count}:\n${lines.slice(0, MAX_ERRORS).join('\n')}${lines.length > MAX_ERRORS ? '\n...' : ''}`);
+    }
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':

@@ -29,6 +29,8 @@ test('mistakes are refused before anything starts', () => {
     ['- assertAddress: /', /a part of the address, such as/],
     ['- assertAddress', /needs address/],
     ['- assertCopied: " "', /needs a text that was copied/],
+    ['- assertNoErrors: analytics', /takes no value/],
+    ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
     ['- assertCopied: [a]', /takes one value/],
     ['- download: { text: Export, contains: [1] }', /contains must be a text/],
     ['- download', /needs text or id/],

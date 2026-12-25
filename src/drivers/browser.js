@@ -32,6 +32,8 @@ const INPUT_TIMEOUT = 15_000;
 const DRAG_MOVES = 15;
 const DRAG_PAUSE = 16;
 const MAX_NOTES = 10;
+/** A page can log errors without end. */
+const MAX_ERRORS = 500;
 // A page with many broken images must leave room for the dialogs and errors of the same step.
 const MAX_LOADING_NOTES = 6;
 
@@ -90,6 +92,7 @@ export class BrowserDriver {
   answerPatience = 60_000;
   #pages = [];
   #notes = [];
+  #errors = [];
   #opening = false;
   #uploading = false;
   /** Gets the next download, also one of a tab that opens for it. */
@@ -152,7 +155,7 @@ export class BrowserDriver {
       if (this.#mode) page.emulateMedia({ colorScheme: this.#mode }).catch(() => {}); // it can be closed already
       if (this.#turned) page.setViewportSize(this.#settings.viewport).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
-      page.on('pageerror', (err) => this.#note(`error in the page: ${readable(String(err?.message ?? err))}`));
+      page.on('pageerror', (err) => this.#wrong(`error in the page: ${readable(String(err?.message ?? err))}`));
       if (Date.now() - this.#lastDownload?.at < TAB_AFTER_DOWNLOAD) this.#closeEmptyTabs();
       page.on('download', (download) => {
         this.#lastDownload = { download, at: Date.now() };
@@ -175,6 +178,17 @@ export class BrowserDriver {
     if (this.#settings.geolocation) await this.#allow('geolocation');
   }
 
+  /** A note on something that went wrong in the page, which `assertNoErrors` looks for as well. */
+  #wrong(text, limit) {
+    this.#note(text, limit);
+    if (this.#errors.length < MAX_ERRORS) this.#errors.push(text.replace(/\s+/g, ' '));
+  }
+
+  /** What went wrong in the page since the start or the last call. */
+  takeErrors() {
+    return this.#errors.splice(0);
+  }
+
   #note(text, limit = MAX_NOTES) {
     // Whoever shows it cuts it, after typed text is hidden. Half of a typed text would not be recognized.
     const line = text.replace(/\s+/g, ' ');
@@ -188,22 +202,22 @@ export class BrowserDriver {
     }
     // The browser logs every failed request as well, without saying which. Those have notes of their own.
     if (message.type() !== 'error' || /^Failed to load resource/.test(message.text())) return;
-    this.#note(`the page logged an error: ${readable(message.text())}`, MAX_LOADING_NOTES);
+    this.#wrong(`the page logged an error: ${readable(message.text())}`, MAX_LOADING_NOTES);
   }
 
   #answered(response) {
     const request = response.request();
     if (response.status() < 400 || this.#mocked.has(request)) return;
     const answer = `answered ${response.status()} ${response.statusText()}`.trim();
-    if (opensPage(request)) this.#note(`the server ${answer}`);
-    else this.#note(`${request.method()} ${readable(request.url())} ${answer}`, MAX_LOADING_NOTES);
+    if (opensPage(request)) this.#wrong(`the server ${answer}`);
+    else this.#wrong(`${request.method()} ${readable(request.url())} ${answer}`, MAX_LOADING_NOTES);
   }
 
   #unanswered(request) {
     const reason = request.failure()?.errorText ?? '';
     // Leaving a page stops what it was loading. An `open` that fails says so itself; a link that leads nowhere does not.
     if (/abort|cancel/i.test(reason) || (this.#opening && opensPage(request))) return;
-    this.#note(`${request.method()} ${readable(request.url())} failed: ${reason}`, MAX_LOADING_NOTES);
+    this.#wrong(`${request.method()} ${readable(request.url())} failed: ${reason}`, MAX_LOADING_NOTES);
   }
 
   /** What the page did since the last call that a screenshot does not show. */
