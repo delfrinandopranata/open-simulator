@@ -29,6 +29,7 @@ steps:
         <!doctype html><button onclick="signIn().then(() => (this.textContent = 'Signed in'), (err) => (this.textContent = err.message))">Use a passkey</button>
         <script>
           async function signIn() {
+            document.querySelector('button').textContent = 'Asking';
             const challenge = new Uint8Array(16);
             const user = { id: new Uint8Array(4), name: 'ada', displayName: 'Ada' };
             const pubKeyCredParams = [{ type: 'public-key', alg: -7 }];
