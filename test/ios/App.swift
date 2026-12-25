@@ -4,8 +4,10 @@ import CoreLocation
 import LocalAuthentication
 import Photos
 import PhotosUI
+import SafariServices
 import SwiftUI
 import UserNotifications
+import WebKit
 
 @main
 struct Demo: App {
@@ -69,7 +71,24 @@ func allowed() -> String {
     return all.filter { $0.1 }.map { $0.0 }.joined(separator: ", ")
 }
 
+struct Inside: UIViewRepresentable {
+    func makeUIView(context: Context) -> WKWebView {
+        let view = WKWebView()
+        view.loadHTMLString("<meta name=viewport content='width=device-width'><h1>Web title</h1><p>Web words</p><input placeholder='Web field'><button onclick=\"this.textContent='Web tapped'\">Web button</button>", baseURL: nil)
+        return view
+    }
+    func updateUIView(_ view: WKWebView, context: Context) {}
+}
+
+struct Browser: UIViewControllerRepresentable {
+    func makeUIViewController(context: Context) -> SFSafariViewController { SFSafariViewController(url: URL(string: "https://example.com")!) }
+    func updateUIViewController(_ view: SFSafariViewController, context: Context) {}
+}
+
 struct Greeting: View {
+    @State private var web = false
+    @State private var safari = false
+
     @StateObject private var place = Place()
     @Environment(\.colorScheme) private var scheme
     @StateObject private var inbox = Inbox()
@@ -94,6 +113,8 @@ struct Greeting: View {
                 Text(scheme == .dark ? "Theme: dark" : "Theme: light")
                 Text("\(Locale.preferredLanguages.first ?? "none"), \(Locale.current.region?.identifier ?? "none"), \(TimeZone.current.identifier)")
                 Text(height == .compact ? "Screen: sideways" : "Screen: upright")
+                HStack { Button("Web") { web = true }; Button("Safari") { safari = true }; ShareLink("Share", item: "Shared words") }
+                    .sheet(isPresented: $web) { Inside() }.sheet(isPresented: $safari) { Browser() }
                 Button("Greet") {
                     shown = "Hello"
                     NSLog("the demo greeted")
