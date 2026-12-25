@@ -364,7 +364,8 @@ async function command(argv) {
       return cancellable(async (signal) => {
         for (const engine of engines) {
           log(`Installing ${engine}`);
-          await setupBrowser(engine, { signal, onStatus: log });
+          const other = await setupBrowser(engine, { signal, onStatus: log });
+          if (other) log(`✅ Nothing could be installed, but ${other} is here and works`);
         }
         return EXIT.ok;
       });

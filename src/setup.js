@@ -5,14 +5,44 @@ import { createRequire } from 'node:module';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { WORKFLOW } from './cloud.js';
+import { findBrowser } from './drivers/installed.js';
 import { UsageError } from './errors.js';
 import { exec } from './exec.js';
 import { ENGINES } from './targets.js';
 
 const PLAYWRIGHT = join(dirname(createRequire(import.meta.url).resolve('playwright-core/package.json')), 'cli.js');
 
-/** Install a browser. A download that stops moving is started again, because the next one mostly works. */
-export async function setupBrowser(engine, { signal, onStatus = () => {}, idle = 2 * 60_000, attempts = 3, cli = PLAYWRIGHT } = {}) {
+/**
+ * Make a browser ready. Where nothing can be downloaded, as in many containers of coding agents, one that is
+ * there already does as well. Returns its path in that case.
+ */
+export async function setupBrowser(engine, options = {}) {
+  try {
+    await installBrowser(engine, options);
+  } catch (err) {
+    if (err instanceof UsageError || options.signal?.aborted) throw err;
+    const found = findBrowser(engine);
+    if (!found || (await startProblem(engine))) throw err;
+    return found;
+  }
+}
+
+/** Why a browser does not start, or null. */
+async function startProblem(engine) {
+  const { BrowserDriver } = await import('./drivers/browser.js');
+  const driver = new BrowserDriver({ engine });
+  try {
+    await driver.start();
+    return null;
+  } catch (err) {
+    return err.message.split('\n')[0];
+  } finally {
+    await driver.stop();
+  }
+}
+
+/** A download that stops moving is started again, because the next one mostly works. */
+async function installBrowser(engine, { signal, onStatus = () => {}, idle = 2 * 60_000, attempts = 3, cli = PLAYWRIGHT } = {}) {
   if (!ENGINES.includes(engine)) throw new UsageError(`unknown engine "${engine}". Use ${ENGINES.join(', ')}`);
   // System libraries need root, which CI machines and most agent containers have.
   const withDeps = process.platform === 'linux' && (process.env.CI || process.getuid() === 0);
@@ -70,22 +100,10 @@ export async function doctor() {
   const has = (cmd, args) => exec(cmd, args).then(() => true, () => false);
   const mac = process.platform === 'darwin';
   const sdk = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
-  const { BrowserDriver } = await import('./drivers/browser.js');
-  const browser = async (engine) => {
-    const driver = new BrowserDriver({ engine });
-    try {
-      await driver.start();
-      return null;
-    } catch (err) {
-      return err.message.split('\n')[0];
-    } finally {
-      await driver.stop();
-    }
-  };
   return {
-    chromium: await browser('chromium'),
-    webkit: await browser('webkit'),
-    firefox: await browser('firefox'),
+    chromium: await startProblem('chromium'),
+    webkit: await startProblem('webkit'),
+    firefox: await startProblem('firefox'),
     android: !sdk ? 'ANDROID_HOME is not set' : mac || existsSync('/dev/kvm') ? null : 'no /dev/kvm on this machine',
     ios: !mac
       ? 'needs macOS'
