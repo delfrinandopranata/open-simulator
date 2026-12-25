@@ -9,6 +9,7 @@ inputs:
   app: { description: 'Path of an .apk, .app or zipped .app to install first', default: '' }
   artifact: { description: 'Name of the uploaded report; must start with open-simulator to work with the cloud command', default: 'open-simulator' }
   retention-days: { description: 'Days GitHub keeps the report; empty uses the setting of the repository', default: '' }
+  all-services: { description: 'Set to true to start an iPhone with all its services, such as Siri, widgets and push notifications; slower', default: 'false' }
   allow-paid: { description: 'Set to true to run in a private repository, which GitHub charges for', default: 'false' }
 runs:
   using: composite
@@ -19,6 +20,11 @@ runs:
       run: |
         echo "::error::This repository is private, so GitHub charges for this run. Make it public, or set allow-paid to true."
         exit 1
+    - name: Start the iPhone
+      if: inputs.target == 'ios'
+      shell: bash
+      env: { DEVICE: '${{ inputs.device }}', OPEN_SIMULATOR_ALL_SERVICES: '${{ inputs.all-services }}' }
+      run: node "$GITHUB_ACTION_PATH/src/drivers/ios-start.js" "$DEVICE"
     - name: Install open-simulator
       shell: bash
       run: npm ci --omit=dev --no-fund --no-audit --prefix "$GITHUB_ACTION_PATH"
@@ -41,12 +47,16 @@ runs:
     - name: Install AXe
       if: inputs.target == 'ios'
       shell: bash
-      run: brew install cameroncooke/axe/axe
+      # Homebrew sometimes fails on a busy Mac, and the second try then works.
+      run: brew install cameroncooke/axe/axe || brew install cameroncooke/axe/axe
     - name: Install the browser
       if: inputs.target == 'browser'
       shell: bash
-      env: { DEVICE: '${{ inputs.device }}', ENGINE: '${{ inputs.engine }}' }
-      run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" setup --device="$DEVICE" --engine="$ENGINE"
+      env:
+        FLOW: ${{ inputs.flow }}
+        DEVICE: ${{ inputs.device }}
+        ENGINE: ${{ inputs.engine }}
+      run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" setup --target=browser --device="$DEVICE" --engine="$ENGINE" -- "$FLOW"
     - name: Run the flow
       shell: bash
       env:
@@ -55,6 +65,7 @@ runs:
         DEVICE: ${{ inputs.device }}
         ENGINE: ${{ inputs.engine }}
         APP: ${{ inputs.app }}
+        OPEN_SIMULATOR_ALL_SERVICES: ${{ inputs.all-services }}
         OPEN_SIMULATOR_ANNOTATE: '1'
       run: >-
         node "$GITHUB_ACTION_PATH/bin/open-simulator.js" run --target="$TARGET" --device="$DEVICE" --engine="$ENGINE"

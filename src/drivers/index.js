@@ -20,7 +20,10 @@ export async function createDriver(target, options = {}, { signal } = {}) {
     if (signal?.aborted) throw new CancelledError('cancelled');
   } catch (err) {
     await driver.stop().catch(() => {});
-    throw signal?.aborted ? new CancelledError('cancelled') : err;
+    if (signal?.aborted) throw new CancelledError('cancelled');
+    // Says how far the start got.
+    if (driver.timings) err.timings = driver.timings;
+    throw err;
   } finally {
     signal?.removeEventListener('abort', cancel);
   }

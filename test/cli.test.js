@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawnSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -34,6 +34,18 @@ test('run --json prints only the report, and a failed flow exits with 1', () => 
   const result = cli(['run', '- assertVisible: {text: Nothing, timeout: 0}', '--json', '--out', newDir()]);
   assert.equal(result.status, 1);
   assert.equal(JSON.parse(result.stdout).failedStep, 1);
+});
+
+test('a simulator that cannot start leaves a report that says so', { skip: process.platform === 'darwin' }, () => {
+  const out = newDir();
+  const summary = join(out, 'summary.md');
+  const result = cli(['run', '- home', '--target', 'ios', '--out', out], { env: { ...process.env, GITHUB_STEP_SUMMARY: summary } });
+  assert.equal(result.status, 3);
+  const report = JSON.parse(readFileSync(join(out, 'report.json')));
+  assert.equal(report.ok, false);
+  assert.match(report.startError, /macOS only/);
+  assert.match(readFileSync(summary, 'utf8'), /did not start: Apple ships/);
+  assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /The simulator did not start/);
 });
 
 test('a missing browser names a command that works without an installation', () => {
@@ -159,7 +171,68 @@ test('a simulator that does not start fails its flow, not the others, and leaves
   assert.match(result.stderr, /broken: Apple ships/);
   assert.match(result.stderr, /1 of 2 flows passed\. Not passed: broken/);
   assert.equal(result.status, 3);
-  assert.ok(!existsSync(join(folder, 'index.html')), 'the report of an earlier run is gone');
+  const page = readFileSync(join(folder, 'index.html'), 'utf8');
+  assert.notEqual(page, 'passed', 'the report of an earlier run is gone');
+  assert.match(page, /Apple ships/);
+  assert.equal(JSON.parse(readFileSync(join(folder, 'report.json'), 'utf8')).ok, false);
+});
+
+test('a folder stands for the flows in it', () => {
+  const dir = newDir();
+  const flows = join(dir, 'flows');
+  mkdirSync(join(flows, 'more.yaml'), { recursive: true });
+  writeFileSync(join(flows, 'b.yml'), '- wait: 1');
+  const run = (...args) => cli([...args, '--json'], { cwd: dir });
+  assert.deepEqual(JSON.parse(run('validate', 'flows').stdout).flows.map((f) => f.flow), ['b'], 'one file gives the same answer as several');
+  writeFileSync(join(flows, 'a.json'), '[{"wait": 1}]');
+  writeFileSync(join(flows, 'notes.txt'), 'not a flow');
+
+  const result = run('run', 'flows');
+  assert.equal(result.status, 0, result.stderr);
+  const report = JSON.parse(result.stdout);
+  assert.deepEqual(report.flows.map((f) => [f.flow, f.ok]), [['a', true], ['b', true]]);
+  assert.ok(existsSync(join(dir, report.flows[1].folder, 'index.html')));
+
+  mkdirSync(join(dir, 'empty'));
+  const empty = run('run', 'empty');
+  assert.equal(empty.status, 2);
+  assert.match(JSON.parse(empty.stdout).error.message, /the folder empty has no/);
+  assert.match(JSON.parse(run('cloud', 'flows').stdout).error.message, /flows is a folder/);
+});
+
+test('init in a subfolder puts the workflow where GitHub reads it', () => {
+  const dir = realpathSync(newDir());
+  const inner = join(dir, 'apps', 'web');
+  mkdirSync(inner, { recursive: true });
+  const workflow = join('.github', 'workflows', 'open-simulator.yml');
+  assert.equal(cli(['init'], { cwd: inner }).status, 0);
+  assert.ok(existsSync(join(inner, workflow)), 'without a repository it stays in this folder');
+  rmSync(join(inner, '.github'), { recursive: true });
+
+  mkdirSync(join(dir, '.git'));
+  const result = cli(['init'], { cwd: inner });
+  assert.ok(existsSync(join(dir, workflow)), result.stderr);
+  assert.ok(!existsSync(join(inner, '.github')));
+  assert.ok(result.stdout.includes(join(dir, workflow)), 'it says where the file is');
+});
+
+test('setup installs the browser that the flow needs, and so does the action', () => {
+  const dir = newDir();
+  writeFileSync(join(dir, 'engine.yaml'), 'engine: firefox\nsteps:\n  - wait: 1');
+  writeFileSync(join(dir, 'device.yaml'), 'device: iPhone 15\nsteps:\n  - wait: 1');
+  // Without a package manager or a download server it stops right after it chose.
+  const env = { ...process.env, PATH: dir, PLAYWRIGHT_DOWNLOAD_HOST: 'http://127.0.0.1:1', PLAYWRIGHT_BROWSERS_PATH: join(dir, 'browsers') };
+  const chosen = (...args) => /^Installing (\w+)/m.exec(cli(['setup', ...args], { cwd: dir, env }).stdout)?.[1];
+  assert.equal(chosen('engine.yaml'), 'firefox');
+  assert.equal(chosen('device.yaml'), 'webkit');
+  assert.equal(chosen('--device=', '--engine=', '--', '[{"wait": 1}]'), 'chromium');
+  assert.equal(chosen('--engine=webkit', '--', 'engine.yaml'), 'webkit', 'an option wins over the flow');
+  assert.equal(cli(['setup', '--target=ios', '--', '- wait: 1']).status, 2);
+  assert.match(cli(['setup', 'chrom']).stderr, /unknown engine "chrom"/);
+
+  const install = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Install the browser');
+  assert.match(install.run, / setup .*-- "\$FLOW"$/);
+  assert.equal(install.env.FLOW, '${{ inputs.flow }}');
 });
 
 test('a browser download that gets stuck is stopped with all it started, and tried again', async () => {

@@ -1,5 +1,5 @@
-import { existsSync } from 'node:fs';
-import { appendFile, readFile } from 'node:fs/promises';
+import { existsSync, statSync } from 'node:fs';
+import { appendFile, readdir, readFile } from 'node:fs/promises';
 import { basename, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
@@ -8,8 +8,10 @@ import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
 import { checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
-import { clearReport, runFlow } from './runner.js';
+import { timeSpent } from './report.js';
+import { clearReport, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
+import { ENGINES } from './targets.js';
 import { COMMAND, VERSION } from './version.js';
 
 const HELP = `open-simulator: free iOS, Android and browser simulators for coding agents
@@ -20,10 +22,10 @@ const HELP = `open-simulator: free iOS, Android and browser simulators for codin
   open-simulator validate <flow>  Check one or more flows without starting anything
   open-simulator init             Add the cloud workflow to this repository
   open-simulator mcp              Start the MCP server for an agent
-  open-simulator setup [engine]   Install chromium, webkit or firefox
+  open-simulator setup [engine]   Install chromium, webkit or firefox, or the browser that a <flow> needs
   open-simulator doctor           Show what this machine can run
 
-<flow> is a YAML or JSON file, or the steps themselves.
+<flow> is a YAML or JSON file, or the steps themselves. run, validate and setup also take a folder of such files.
 
   --target ios|android|browser  Default: the flow's target, then browser
   --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or an Android profile such as pixel_7
@@ -54,10 +56,31 @@ const OPTIONS = {
   help: { type: 'boolean', short: 'h' },
 };
 
+/** Steps instead of a file name. */
+const INLINE = /^\s*[-[{]|\n/;
+
+const isFolder = (path) => Boolean(path) && existsSync(path) && statSync(path).isDirectory();
+
+/** A folder stands for the flow files in it, by name. */
+async function flowsIn(args) {
+  const all = [];
+  for (const arg of args) {
+    if (!isFolder(arg)) {
+      all.push(arg);
+      continue;
+    }
+    const files = (await readdir(arg, { withFileTypes: true })).filter((f) => !f.isDirectory() && /\.(ya?ml|json)$/i.test(f.name));
+    if (!files.length) throw new UsageError(`the folder ${arg} has no .yaml, .yml or .json file`);
+    all.push(...files.map((f) => join(arg, f.name)).sort());
+  }
+  return all;
+}
+
 async function readFlow(arg) {
   if (!arg) throw new UsageError('pass a flow file or inline steps');
+  if (isFolder(arg)) throw new UsageError(`${arg} is a folder. Pass one flow file`);
   if (existsSync(arg)) return readFile(arg, 'utf8');
-  if (/^\s*[-[{]|\n/.test(arg)) return arg;
+  if (INLINE.test(arg)) return arg;
   throw new UsageError(`no such flow file: ${arg}. Put quotes around inline steps`);
 }
 
@@ -138,8 +161,10 @@ async function command(argv) {
     console.log(HELP);
     return EXIT.ok;
   }
-  const several = extra.length > 0;
-  if (several && !['run', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  if (extra.length && !['run', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  const flowArgs = ['run', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
+  // A folder keeps the same layout of reports when only one file is in it.
+  const several = flowArgs.length > 1 || isFolder(arg);
   const outDir = opt.out ?? 'open-simulator-out';
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
@@ -160,10 +185,9 @@ async function command(argv) {
 
   /** Every flow is checked before the first one starts, and a mistake names its file. */
   const requests = async () => {
-    const flows = [arg, ...extra];
-    const folders = foldersFor(flows.map(String));
+    const folders = foldersFor(flowArgs.map(String));
     const checked = [];
-    for (const [i, from] of flows.entries()) {
+    for (const [i, from] of flowArgs.entries()) {
       try {
         const each = await request(from);
         if (name === 'run') checkSecrets(each.flow.steps);
@@ -178,6 +202,8 @@ async function command(argv) {
 
   const show = (report, where = '', dir = outDir) => {
     if (!report.ok && report.failedStep !== undefined) log(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
+    if (report.startError) log(`The simulator did not start: ${report.startError}`);
+    if (timeSpent(report)) log(`Time: ${timeSpent(report)}`);
     log(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(dir, 'index.html')}`);
     return report.ok ? EXIT.ok : report.state === 'cancelled' ? EXIT.cancelled : EXIT.failed;
   };
@@ -220,16 +246,28 @@ async function command(argv) {
       const runOne = async ({ flow, chosen, name: label }, signal) => {
         const dir = several ? join(outDir, label) : outDir;
         const options = { ...chosen, serial: opt.serial, allowPhysical: opt['allow-physical'] };
+        const summarize = async () => {
+          if (process.env.GITHUB_STEP_SUMMARY) {
+            await appendFile(process.env.GITHUB_STEP_SUMMARY, `${several ? `**${label}**\n\n` : ''}${await readFile(join(dir, 'report.md'), 'utf8')}`);
+          }
+        };
         // If the simulator does not start, the report of an earlier run must not pass for this one.
         await clearReport(dir);
-        const driver = await createDriver(chosen.target, options, { signal });
+        let driver;
+        try {
+          driver = await createDriver(chosen.target, options, { signal });
+        } catch (err) {
+          if (!signal.aborted) {
+            await reportFailedStart(err, { ...chosen, flow, outDir: dir });
+            await summarize();
+          }
+          throw err;
+        }
         let report;
         try {
           log(`Ready: ${driver.device}`);
           report = await runFlow(driver, flow, { outDir: dir, signal, onStep: (entry) => log(say(entry)) });
-          if (process.env.GITHUB_STEP_SUMMARY) {
-            await appendFile(process.env.GITHUB_STEP_SUMMARY, `${several ? `**${label}**\n\n` : ''}${await readFile(join(dir, 'report.md'), 'utf8')}`);
-          }
+          await summarize();
         } finally {
           await driver.stop();
         }
@@ -299,9 +337,23 @@ async function command(argv) {
       console.log(messages[state]);
       return EXIT.ok;
     }
-    case 'setup':
-      await cancellable((signal) => setupBrowser(arg ?? new BrowserDriver(opt).engine, { signal, onStatus: log }));
-      return EXIT.ok;
+    case 'setup': {
+      let engines = [arg];
+      if (!arg) engines = [new BrowserDriver(opt).engine];
+      else if (!ENGINES.includes(arg) && (existsSync(arg) || INLINE.test(arg))) {
+        const chosen = (await requests()).map((r) => r.chosen);
+        const browsers = chosen.filter((c) => c.target === 'browser');
+        if (!browsers.length) throw new UsageError(`this flow is for ${chosen[0].target}, which needs no browser`);
+        engines = new Set(browsers.map((c) => new BrowserDriver(c).engine));
+      }
+      return cancellable(async (signal) => {
+        for (const engine of engines) {
+          log(`Installing ${engine}`);
+          await setupBrowser(engine, { signal, onStatus: log });
+        }
+        return EXIT.ok;
+      });
+    }
     case 'doctor': {
       const result = await doctor();
       for (const [target, problem] of Object.entries(result)) log(`${problem ? '❌' : '✅'} ${target}${problem ? `: ${problem}` : ''}`);
