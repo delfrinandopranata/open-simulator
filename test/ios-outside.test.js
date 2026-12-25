@@ -113,7 +113,7 @@ async function withAxe(t, tree, serve) {
     `#!${process.execPath}
 const fs = require('node:fs');
 const say = (data) => console.log(JSON.stringify(data));
-if (process.argv[2] === 'describe-ui') say(${JSON.stringify(tree)});
+if (process.argv[2] === 'describe-ui') fs.appendFileSync(${JSON.stringify(join(dir, 'looks'))}, 'x'), say(${JSON.stringify(tree)});
 else { fs.appendFileSync(${JSON.stringify(join(dir, 'starts'))}, 'x'); ${serve} }
 `,
   );
@@ -126,7 +126,8 @@ else { fs.appendFileSync(${JSON.stringify(join(dir, 'starts'))}, 'x'); ${serve} 
     process.env.PATH = saved;
     await driver.stop();
   });
-  return { driver, starts: async () => (await readFile(join(dir, 'starts'), 'utf8')).length };
+  const count = (name) => async () => (await readFile(join(dir, name), 'utf8').catch(() => '')).length;
+  return { driver, starts: count('starts'), looks: count('looks') };
 }
 
 const web = screen(node('Group', null, frame(0, 60, 402, 200)));
@@ -141,6 +142,25 @@ test('the driver asks one axe for all points', async (t) => {
   );
   for (let i = 0; i < 2; i++) assert.equal(findElement(await driver.elements(), { text: 'Pay' }).y, 60);
   assert.equal(await starts(), 1);
+});
+
+test('after the start, one axe reads the screen again and again', async (t) => {
+  const { driver, starts, looks } = await withAxe(
+    t,
+    screen(node('Button', 'Old', frame(0, 60, 100, 40))),
+    `say({ data: { result: { ready: true } } });
+     require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => say(line === 'describe-ui' ? { data: { result: ${JSON.stringify(screen(node('Button', 'New', frame(0, 60, 100, 40))))} } } : { didError: true }));`,
+  );
+  driver.quick = true;
+  for (let i = 0; i < 3; i++) assert.deepEqual((await driver.elements()).map((e) => e.text), ['Demo', 'New']);
+  assert.deepEqual([await starts(), await looks()], [1, 0]);
+});
+
+test('when the server fails, axe is started for each look, and soon only that', async (t) => {
+  const { driver, starts, looks } = await withAxe(t, screen(), 'process.exit(64)');
+  driver.quick = true;
+  for (let i = 0; i < 5; i++) assert.deepEqual((await driver.elements()).map((e) => e.text), ['Demo']);
+  assert.deepEqual([await starts(), await looks()], [3, 5]);
 });
 
 test('an axe that cannot be asked point by point still gives the tree', async (t) => {

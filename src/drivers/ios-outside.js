@@ -29,11 +29,22 @@ export class AxeServer {
 
   /** What is at a point, or undefined when nothing is. */
   async at({ x, y }) {
+    const { data, didError } = await this.#ask(`describe-ui --point ${x},${y}`);
+    return didError ? undefined : [data.result].flat()[0];
+  }
+
+  /** The tree of the app in front. */
+  async tree() {
+    const { data, didError, error } = await this.#ask('describe-ui');
+    if (didError || !data?.result) throw new Error(error?.message ?? 'axe serve read no screen');
+    return data.result;
+  }
+
+  async #ask(command) {
     await this.#ready;
     const answer = this.#next(ANSWER_TIMEOUT);
-    this.#child.stdin.write(`describe-ui --point ${x},${y}\n`);
-    const { data, didError } = JSON.parse(await answer);
-    return didError ? undefined : [data.result].flat()[0];
+    this.#child.stdin.write(`${command}\n`);
+    return JSON.parse(await answer);
   }
 
   #next(timeout) {

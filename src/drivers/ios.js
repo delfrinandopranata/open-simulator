@@ -170,8 +170,11 @@ export class IosDriver {
   #enrolledBefore;
 
   #stopped = false;
-  /** Answers what is at a point of the screen, once a screen needed it. */
+  /** Reads the screen without starting axe each time. */
   #server;
+  #serverFailures = 0;
+  /** Whether to read the screen through the server. A simulator that still starts is too slow to answer it in time. */
+  quick = false;
 
   constructor({ device, servicesFolder, quietTimeout = QUIET_BOOT_TIMEOUT } = {}) {
     this.wanted = device;
@@ -247,6 +250,7 @@ export class IosDriver {
   async #boot(timeout) {
     await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout }));
     await this.#timed('homeScreenMs', () => this.#waitForHome(timeout));
+    this.quick = true;
   }
 
   /** iOS reports that it booted while it is still too busy to open apps. Its home screen shows when it is ready. */
@@ -716,17 +720,29 @@ export class IosDriver {
     return parseAxe(await this.#ownTree());
   }
 
+  #reader() {
+    if (!this.#server || this.#server.closed) this.#server = new AxeServer(this.udid);
+    return this.#server;
+  }
+
   async #ownTree() {
+    if (this.quick) {
+      try {
+        const tree = await this.#reader().tree();
+        this.#serverFailures = 0;
+        return tree;
+      } catch {
+        // An older axe has no server. Otherwise a new start of axe reads the screen, or says why it cannot.
+        if (++this.#serverFailures === 3) this.quick = false;
+      }
+    }
     return JSON.parse((await this.axe(['describe-ui'])).stdout);
   }
 
   async #describe() {
     const tree = await this.#ownTree();
     try {
-      return await withOutside(tree, (point) => {
-        if (!this.#server || this.#server.closed) this.#server = new AxeServer(this.udid);
-        return this.#server.at(point);
-      });
+      return await withOutside(tree, (point) => this.#reader().at(point));
     } catch {
       // The app closed that part meanwhile, or this axe is too old to be asked point by point.
       return tree;
