@@ -109,6 +109,13 @@ function readElements(view) {
     const named = ids.map((id) => el.getRootNode().getElementById(id)?.textContent.trim()).filter(Boolean).join(' ');
     return named || el.getAttribute('title') || el.querySelector('svg > title')?.textContent;
   };
+  /** The field that a label stands for on screen, because the field itself does not show: a drawn switch, or a hidden file input. */
+  const drawnFor = (el) => {
+    const field = el.matches('label') && el.control;
+    if (!field) return undefined;
+    const { width, height } = field.getBoundingClientRect();
+    return isSeen(field) && width && height ? undefined : field;
+  };
   /** The hint in an empty text editor, which the common ones draw from one of these. */
   const placeholderOf = (el) => el.getAttribute('aria-placeholder') || (el.dataset.placeholder ?? el.querySelector('[data-placeholder]')?.dataset.placeholder);
   const out = [];
@@ -130,7 +137,8 @@ function readElements(view) {
     const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : ''; // a drawing has no innerText
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
     const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
-    const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || '';
+    const field = drawnFor(el);
+    const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
@@ -145,7 +153,7 @@ function readElements(view) {
     const states = statesOf(el);
     out.push({
       text: String(text).trim().slice(0, 5000),
-      id: el.id || el.dataset?.testid || '',
+      id: el.id || el.dataset?.testid || field?.id || field?.dataset.testid || '',
       role: el.getAttribute('role') || el.tagName.toLowerCase(),
       x,
       y,
@@ -279,6 +287,36 @@ export async function scrollAt(frame, point, by) {
       if (inner && (await within(() => scrollAt(child, inner, by), false))) return true;
     }
     return await hit.evaluate(scrollAround, by);
+  } finally {
+    await hit.dispose().catch(() => {});
+  }
+}
+
+/** In the page: drop files on `el`, as from a folder beside the browser. Returns whether it takes any. */
+function drop(el, files) {
+  const dataTransfer = new DataTransfer();
+  for (const { name, type, content } of files) {
+    dataTransfer.items.add(new File([Uint8Array.from(atob(content), (sign) => sign.charCodeAt(0))], name, { type }));
+  }
+  const send = (kind) => !el.dispatchEvent(new DragEvent(kind, { dataTransfer, bubbles: true, cancelable: true, composed: true }));
+  send('dragenter');
+  // A place that takes files says so here, by stopping what the browser would do.
+  if (!send('dragover')) {
+    send('dragleave');
+    return false;
+  }
+  send('drop');
+  return true;
+}
+
+/** Drop files, as `{ name, type, content }` with the content in base64, on what is at `point`, also in a frame. */
+export async function dropAt(frame, point, files) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    const child = await hit.contentFrame();
+    const box = child && (await hit.evaluate(frameBox));
+    if (box) return await dropAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, files);
+    return await hit.evaluate(drop, files);
   } finally {
     await hit.dispose().catch(() => {});
   }

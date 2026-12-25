@@ -6,6 +6,7 @@
 <p id="seen">No camera</p>
 <button onclick="film().catch((err) => (seen.textContent = 'No camera: ' + err.message))">Film</button>
 <button onclick="save()">Export</button>
+<p id="zone">Drop files here</p>
 <button onclick="copy()">Copy code</button>
 <video muted playsinline width="200"></video>
 <script>
@@ -25,6 +26,12 @@
     document.execCommand('copy');
     field.remove();
   }
+  const zone = document.querySelector('#zone');
+  zone.ondragover = (event) => event.preventDefault();
+  zone.ondrop = (event) => {
+    event.preventDefault();
+    zone.textContent = `Dropped ${event.dataTransfer.files[0].name}`;
+  };
   const seen = document.querySelector('#seen');
   async function film() {
     const video = document.querySelector('video');

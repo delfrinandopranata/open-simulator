@@ -1,6 +1,6 @@
 import { existsSync } from 'node:fs';
 import { readFile } from 'node:fs/promises';
-import { resolve } from 'node:path';
+import { basename, extname, resolve } from 'node:path';
 import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
@@ -9,13 +9,20 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { clearSpecial, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, playCamera, readFrame, scrollAt, selectAt, textField } from './page.js';
+import { clearSpecial, dropAt, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, playCamera, readFrame, scrollAt, selectAt, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
 const ONE_PROCESS = ['--disable-site-isolation-trials'];
 
 const PICKER_TIMEOUT = 5_000;
+/** What pages ask about a dropped file most. A picker finds the type itself. */
+const FILE_TYPES = {
+  png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', heic: 'image/heic',
+  pdf: 'application/pdf', json: 'application/json', zip: 'application/zip', csv: 'text/csv', txt: 'text/plain', md: 'text/markdown', html: 'text/html',
+  mp4: 'video/mp4', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav',
+  docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+};
 // A server can take a while to put an export together.
 const DOWNLOAD_TIMEOUT = 30_000;
 /** How long after a download started a new empty tab still counts as opened for it, in milliseconds. */
@@ -325,15 +332,27 @@ export class BrowserDriver {
   }
 
   /** Tap what opens the file picker, and pick `file`. */
+  /** Pick one file, or a list of them. Where no picker opens, drop them there, as on a "Drop files here" area. */
   async upload(x, y, file) {
-    if (!existsSync(file)) throw new Error(`no such file: ${file}`);
+    const files = [file].flat();
+    const missing = files.find((name) => !existsSync(name));
+    if (missing) throw new Error(`no such file: ${missing}`);
     this.#uploading = true;
     try {
       const picker = this.page.waitForEvent('filechooser', { timeout: PICKER_TIMEOUT }).catch(() => null);
       await this.tap(x, y);
       const chooser = await picker;
-      if (!chooser) throw new Error('tapping this did not open a file picker');
-      await chooser.setFiles(resolve(file));
+      if (!chooser) {
+        const dropped = files.map(async (name) => ({
+          name: basename(name),
+          type: FILE_TYPES[extname(name).slice(1).toLowerCase()] ?? '',
+          content: (await readFile(name)).toString('base64'),
+        }));
+        if (await dropAt(this.page.mainFrame(), { x, y }, await Promise.all(dropped))) return;
+        throw new Error('tapping this did not open a file picker, and it takes no dropped files');
+      }
+      if (files.length > 1 && !chooser.isMultiple()) throw new Error('this takes one file at a time');
+      await chooser.setFiles(files.map((name) => resolve(name)));
     } finally {
       this.#uploading = false;
     }

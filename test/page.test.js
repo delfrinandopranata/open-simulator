@@ -87,13 +87,20 @@ const pages = (port) => ({
     <a href="/save" download="list.csv">Export</a><input type="file" id="photo">`),
   '/exports': html(`<p>Title</p><a href="/file/list.csv">Export</a> <a href="/file/excel.csv">Excel</a> <a href="/file/list.csv" target="_blank">In a new tab</a> <a href="/file/none.csv">Nothing in it</a> <a href="/file/half.csv">Broken</a>
     <button onclick="window.open(''); list.click()">Leaves an empty tab</button> <button onclick="window.open('').document.write('Your file is coming'); list.click()">Says so in a tab</button><a id="list" href="/file/list.csv"></a>`),
+  '/switch': html(`<style>label{display:inline-block;width:44px;height:24px;background:#ccc}label input{opacity:0;width:0;height:0}</style>
+    <label><input type="checkbox" id="dark" aria-label="Dark mode" onchange="out.textContent = 'Dark ' + this.checked"></label>
+    <label><input type="checkbox" data-testid="news" onchange="out.textContent = 'News ' + this.checked"></label><p id="out">Neither</p>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
   '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
     <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
   '/files': html(`<button onclick="photo.click()">Choose photo</button><input type="file" id="photo" style="display:none" onchange="out.textContent = 'Got ' + this.files[0].name">
-    <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><p id="out"></p><button>Nothing</button>`),
+    <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><input type="file" id="many" multiple onchange="out.textContent = 'Many ' + [...this.files].map((f) => f.name)"><p id="out"></p><button>Nothing</button><div id="zone" style="height:40px">Drop files here</div>
+    <iframe style="width:250px;height:60px" srcdoc="<p id=zone2>Drop in here</p><script>ondragover = (e) => e.preventDefault(); ondrop = (e) => (zone2.textContent = 'Inside ' + e.dataTransfer.files[0].name)</script>"></iframe><script>
+    zone.ondragover = (e) => e.preventDefault();
+    zone.ondrop = async (e) => { e.preventDefault(); const [file] = e.dataTransfer.files; out.textContent = 'Dropped ' + e.dataTransfer.files.length + ' ' + file.type + ' ' + (await file.text()).includes('open-simulator'); };
+  </script>`),
   '/map': html(`<p id="out">Nowhere</p><button onclick="navigator.geolocation.watchPosition((p) => (out.textContent = 'At ' + p.coords.latitude + ' ' + p.coords.longitude), (e) => (out.textContent = 'Refused'))">Find me</button>`),
   '/reach': html(`<p id="net"></p><p id="out"></p><button onclick="out.textContent = ''; fetch('/stuck').then(() => (out.textContent = 'Loaded'), () => (out.textContent = 'Not loaded'))">Load</button><script>
     addEventListener('offline', () => (net.textContent = 'No connection')); addEventListener('online', () => (net.textContent = 'Connected'));
@@ -373,6 +380,16 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Your file is coming');
         driver.takeNotes();
       });
+      await t.test('switches that a page draws itself', async () => {
+        await run({ open: `${base}/switch` });
+        assert.match((await run('tree')).text, /^label "Dark mode" id=dark \(not checked\) @/m);
+        await run({ tap: 'Dark mode' });
+        await see('Dark true');
+        await run({ tap: { id: 'dark' } });
+        await see('Dark false');
+        await run({ tap: { id: 'news' } });
+        await see('News true');
+      });
       await t.test('checking what was copied', async () => {
         await run({ open: `${base}/copy` });
         await assert.rejects(run({ assertCopied: { text: 'SAVE20', timeout: 0 } }), { message: '"SAVE20" was not copied after 0s: no text was' });
@@ -459,8 +476,16 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Got package.json');
         await run({ upload: { id: 'plain', file: 'README.md' } });
         await see('Plain README.md');
+        await run({ upload: { id: 'many', file: ['package.json', 'README.md'] } });
+        await see('Many package.json,README.md');
+        await assert.rejects(run({ upload: { id: 'plain', file: ['package.json', 'README.md'] } }), /this takes one file at a time/);
+        await assert.rejects(run({ upload: { id: 'many', file: ['README.md', 'missing.png'] } }), /no such file: missing.png/);
         await assert.rejects(run({ upload: { id: 'plain', file: 'missing.png' } }), /no such file: missing.png/);
-        await assert.rejects(run({ upload: { text: 'Nothing', file: 'README.md' } }), /did not open a file picker/);
+        await assert.rejects(run({ upload: { text: 'Nothing', file: 'README.md' } }), /did not open a file picker, and it takes no dropped files/);
+        await run({ upload: { text: 'Drop files here', file: ['package.json', 'README.md'] } });
+        await see('Dropped 2 application/json true');
+        await run({ upload: { text: 'Drop in here', file: 'package.json' } });
+        await see('Inside package.json');
         assert.deepEqual(driver.takeNotes(), []);
       });
       await t.test('dark mode, also in a new tab', async () => {
