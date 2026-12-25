@@ -151,6 +151,34 @@ test('push starts a run from a commit that holds only the request', async (t) =>
   assert.equal(await git('diff', '--cached', '--name-only'), 'other.txt');
 });
 
+test('commits that GitHub does not have yet are named, because the run does not test them', async (t) => {
+  await fakeGitHub(t);
+  const work = await mkdtemp(join(tmpdir(), 'os-work-'));
+  const git = (...args) => exec('git', ['-C', work, '-c', 'user.name=a', '-c', 'user.email=a@example.com', '-c', 'commit.gpgsign=false', ...args]);
+  const commit = () => git('commit', '-q', '--allow-empty', '-m', 'x');
+  await git('init', '-q', '-b', 'feature');
+  await git('remote', 'add', 'origin', 'https://github.com/me/app.git');
+  await commit();
+  const before = process.cwd();
+  process.chdir(work);
+  try {
+    const warnings = async (ref) => (await startCloudRun({ target: 'ios', flow: '- home', ref })).warnings;
+    assert.deepEqual(await warnings('feature'), [], 'nothing to compare with');
+    // What a push does to the copy of the remote branch.
+    await git('update-ref', 'refs/remotes/origin/feature', 'HEAD');
+    assert.deepEqual(await warnings('feature'), []);
+    await commit();
+    assert.deepEqual(await warnings('feature'), ['this run does not have the last commit of your branch feature. Push first to test it']);
+    await commit();
+    assert.match((await warnings('feature')).join(), /the last 2 commits of your branch feature. Push first to test them/);
+    const other = await warnings();
+    assert.equal(other.length, 1, 'one note is enough for another branch');
+    assert.match(other[0], /^this run tests main, not your branch feature/);
+  } finally {
+    process.chdir(before);
+  }
+});
+
 test('a private repository is refused before anything starts', async (t) => {
   const dir = await fakeGitHub(t, { isPrivate: true });
   await assert.rejects(runInCloud({ ...home, outDir: dir }), /private.*charge/);

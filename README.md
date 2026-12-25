@@ -132,7 +132,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 result 676b1f2a9c01d3e4-5
 
 Over MCP, `simulator_cloud_run` answers within 50 seconds and `simulator_cloud_result` gets the rest. If your client allows longer calls, pass `wait: 600` to get the result in one call. You can start several runs at once, such as one for each simulator.
 
-A cloud run tests what is on GitHub, not your uncommitted changes. The result says which branch and commit it tested.
+A cloud run tests what is on GitHub, not your uncommitted changes or commits that you did not push. It warns you about both. The result says which branch and commit it tested.
 
 ## Write a flow
 
