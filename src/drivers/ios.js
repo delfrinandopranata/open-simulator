@@ -99,6 +99,8 @@ export class IosDriver {
   patience = 2 * 60_000;
   // For the same reason, a part of a text can arrive this much later than the rest.
   typingQuiet = 10_000;
+  /** How long the screen may take to move after a `back`, before the drag counts as lost. */
+  backPatience = 30_000;
 
   constructor({ device } = {}) {
     this.wanted = device;
@@ -290,12 +292,19 @@ export class IosDriver {
     await this.#drag(...swipePoints(screenOf(before), direction), before);
   }
 
+  /** Returns whether the screen changed. */
   async back() {
     // iOS has no back button; a drag from the left edge does the same.
     const before = await this.elements();
     const { width, height } = screenOf(before);
     const y = Math.round(height / 2);
-    await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before);
+    // On a busy Mac, axe can report success for a drag that never arrived, or that moves the screen much later. Without
+    // a look, the next `back` would take the late change for its own.
+    for (let attempt = 1; attempt <= 2; attempt++) {
+      if (await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before)) return true;
+      if (await this.#changed(before, this.backPatience)) return true;
+    }
+    return false;
   }
 
   async home() {
@@ -308,6 +317,18 @@ export class IosDriver {
   }
 
   /** Move a finger over the screen that showed `before`. */
+  /** Whether the screen comes to rest at something else than before, within that time. */
+  async #changed(before, patience) {
+    const deadline = Date.now() + patience;
+    let late;
+    do {
+      late = Date.now() >= deadline;
+      if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return true;
+    } while (!late);
+    return false;
+  }
+
+  /** Returns true when it already saw the screen move. */
   async #drag(from, to, before) {
     const args = [
       'swipe',
@@ -316,16 +337,14 @@ export class IosDriver {
     ];
     for (let attempt = 1; ; attempt++) {
       try {
-        return void (await this.axe(args));
+        await this.axe(args);
+        return false;
       } catch (err) {
         // On a busy Mac, axe lifts the finger halfway. That can be far enough, so the screen has to tell.
         const blocked = BLOCKED.test(err.message);
         if (!blocked && !CUT_SHORT.test(err.message)) throw err;
         // A finger that is released late moves the screen late.
-        const deadline = Date.now() + (blocked ? BLOCKED_SETTLE_TIME : 0);
-        do {
-          if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return;
-        } while (Date.now() < deadline);
+        if (await this.#changed(before, blocked ? BLOCKED_SETTLE_TIME : 0)) return true;
         if (blocked || attempt === 3) throw err;
       }
     }

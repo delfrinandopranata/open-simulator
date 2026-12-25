@@ -54,6 +54,7 @@ if (failure) { console.error('Error: ' + failure); process.exit(1); }
   const driver = new IosDriver();
   driver.udid = 'FAKE';
   driver.typingQuiet = 100;
+  driver.backPatience = 3000;
   return { driver, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
 }
 const stopped = 'Input stopped. Some input may have been sent; it was not repeated. Read the screen before trying again.';
@@ -78,6 +79,17 @@ test('a swipe after which axe blocks all input counts when the screen moves late
   await driver.back();
   await driver.tap(5, 5);
   assert.deepEqual((await calls()).map((c) => c.split(' ')[0]), ['swipe', 'tap']);
+});
+
+test('going back is repeated when the drag got lost although axe reports success', async (t) => {
+  const lost = await withAxe(t, [{}, { moves: true }]);
+  assert.equal(await lost.driver.back(), true);
+  assert.equal((await lost.calls()).length, 2);
+  const late = await withAxe(t, [{ movesAfter: 2000 }]);
+  assert.equal(await late.driver.back(), true);
+  assert.equal((await late.calls()).length, 1, 'going back twice would leave the wrong page');
+  const first = await withAxe(t, [{}, {}]);
+  assert.equal(await first.driver.back(), false);
 });
 
 test('other swipe errors are not repeated', async (t) => {

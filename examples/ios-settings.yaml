@@ -9,7 +9,7 @@ steps:
   - screenshot: about
   - back
   - back
-  - waitFor: General
+  - waitFor: Accessibility
   - scrollTo: Developer
   - screenshot: end
   - launch: com.apple.Preferences
