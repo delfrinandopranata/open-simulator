@@ -4,6 +4,7 @@
  *
  * The functions marked "in the page" are sent to the browser, so they cannot use anything outside themselves.
  */
+import { plain, seen } from '../elements.js';
 
 // A frame that is still loading must not hold up the rest of the screen.
 const FRAME_TIMEOUT = 2_000;
@@ -269,14 +270,6 @@ export function keepOutOfApps(mark) {
   });
 }
 
-/** In the page: whether what is typed now would go into a text field. */
-export function isEditing() {
-  let el = document.activeElement;
-  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
-  // What happens inside a frame is for the frame to know.
-  return Boolean(el) && (el.isContentEditable || el.matches('input,textarea,iframe'));
-}
-
 /** How a page keeps the value of these fields. What a person types there depends on the language, and each part has its own place. */
 const VALUES = {
   date: { form: /^\d{4}-\d\d-\d\d$/, example: '2026-12-25' },
@@ -288,8 +281,8 @@ const VALUES = {
   color: { form: /^/, example: '#ff0000' },
 };
 
-/** The field that has the focus, also inside a frame, when it is one of `VALUES` and can be changed. */
-async function specialField(frame) {
+/** What has the focus, also inside a frame. */
+async function focused(frame) {
   const handle = await frame.evaluateHandle(() => {
     let el = document.activeElement;
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
@@ -298,8 +291,29 @@ async function specialField(frame) {
   const child = await handle.asElement()?.contentFrame();
   if (child) {
     await handle.dispose().catch(() => {});
-    return specialField(child);
+    return focused(child);
   }
+  return handle;
+}
+
+/** The text field that has the focus: what it holds, and whether a person can change it. Null when none has. */
+export async function textField(frame) {
+  const handle = await focused(frame);
+  try {
+    return await handle.evaluate((el) => {
+      const noText = 'button,checkbox,radio,submit,reset,image,file,range'.split(',');
+      if (el?.isContentEditable) return { text: el.innerText, fixed: false };
+      if (!el?.matches('input,textarea') || noText.includes(el.type)) return null;
+      return { text: el.value, fixed: el.readOnly || el.disabled };
+    });
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
+}
+
+/** What has the focus, when it is one of `VALUES` and can be changed. */
+async function specialField(frame) {
+  const handle = await focused(frame);
   const type = await handle.evaluate((el) => (el?.localName === 'input' && !el.readOnly && !el.disabled ? el.type : ''));
   if (Object.hasOwn(VALUES, type)) return { field: handle, type };
   await handle.dispose().catch(() => {});
@@ -361,9 +375,9 @@ export async function selectAt(frame, point, option) {
     if (box) return await selectAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, option);
     const el = list.asElement();
     if (!el) throw new Error('this is not a list of options. If the page draws its own list, tap it and then tap the option');
-    const options = await el.evaluate((e) => [...e.options].map((o) => ({ label: o.label.trim(), value: o.value, off: o.disabled || Boolean(o.parentElement.disabled) })));
-    const index = [(o) => o.label === option, (o) => o.label.toLowerCase() === option.toLowerCase(), (o) => o.value === option].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
-    if (index === undefined) throw new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => o.label).join(' | ')}`);
+    const options = await el.evaluate((e) => [...e.options].map((o) => ({ label: o.label, value: o.value, off: o.disabled || Boolean(o.parentElement.disabled) })));
+    const index = [(o) => seen(o.label) === seen(option), (o) => plain(o.label) === plain(option), (o) => o.value === option].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
+    if (index === undefined) throw new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
     if (options[index].off || (await el.isDisabled())) throw new Error(`the option "${options[index].label}" cannot be chosen`);
     await el.selectOption({ index });
   } finally {

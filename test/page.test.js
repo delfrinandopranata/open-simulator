@@ -46,6 +46,8 @@ const pages = (port) => ({
   </script>`),
   '/apps': html(`<a href="tel:123">Call</a> <a href="#" onclick="location.href = 'myapp://cart?token=t0ken'; return false">Open app</a> <button onclick="this.textContent = 'Still works'">Then</button>`),
   '/hover': html(`<style>nav ul { display: none; height: 60px; margin: 0 } nav:hover ul { display: block }</style><nav>Products<ul><li>Shoes</li></ul></nav><button onclick="this.textContent = 'Bought'">Buy</button>`),
+  '/clear': html(`<input id="code" value="A1" readonly><input type="checkbox" id="box"><textarea id="note">Old</textarea><iframe style="width:250px;height:60px" srcdoc="<input id=inner value=Old><button>Inside</button>"></iframe>
+    <input id="stuck" value="Kept" onkeydown="event.preventDefault()"><select id="price"><option>Free<option>Rp&nbsp;50.000</select>`),
   '/icons': html(`<style>button { width: 40px; height: 40px }</style><h1 id="head">Basket</h1><button title="Close" onclick="out.textContent = 'Closed'"></button>
     <button aria-labelledby="head"></button><button><svg width="20" height="20"><title>Search</title><circle cx="9" cy="9" r="8"/></svg></button><input aria-labelledby="head"><p id="price"></p><p id="out"></p>
     <script>price.textContent = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1250)</script>`),
@@ -184,6 +186,23 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
       await t.test('typing without a field says so', async () => {
         await run({ open: `${base}/stuck` });
         assert.match((await run({ type: 'Ada' })).text, /no text field was selected/);
+      });
+      await t.test('emptying a field, or saying why not', async () => {
+        await run({ open: `${base}/clear` });
+        const clear = async (selector) => (await run({ tap: selector }), run('clear'));
+        const inner = () => driver.page.frames()[1].evaluate(() => document.querySelector('input').value);
+        assert.deepEqual(await clear({ id: 'note' }), {});
+        assert.equal(await driver.page.evaluate(() => document.querySelector('#note').value), '');
+        assert.deepEqual(await clear({ id: 'inner' }), {});
+        assert.equal(await inner(), '');
+        await assert.rejects(clear({ id: 'code' }), /cannot be changed/);
+        await assert.rejects(clear({ id: 'box' }), /no text field is selected/);
+        await assert.rejects(clear('Inside'), /no text field is selected/);
+        assert.deepEqual(await clear({ id: 'stuck' }), { text: 'no field was emptied' });
+      });
+      await t.test('an option with a special space', async () => {
+        await run({ select: { id: 'price', option: 'Rp 50.000' } });
+        assert.equal(await driver.page.evaluate(() => document.querySelector('#price').selectedIndex), 1);
       });
       await t.test('icons without text, and a price as pages format it', async () => {
         await run({ open: `${base}/icons` });

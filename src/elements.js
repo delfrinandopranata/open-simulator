@@ -8,9 +8,9 @@ const area = (e) => e.width * e.height;
 // Marks that nobody sees: where a word may break, and which way text runs. iPhones put them around names.
 const INVISIBLE = /[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 /** Text as it looks. Prices and dates often hold a space that does not break, and a line break looks like a space too. */
-const seen = (text) => text.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
+export const seen = (text) => text.replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
 // Android writes "Don’t allow" with a curly apostrophe, and nobody types it that way.
-const plain = (text) => seen(text).toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
+export const plain = (text) => seen(text).toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"');
 const label = (e) => plain(e.text);
 
 /** All elements that fit, best first: whole text before part of it, uncovered before covered, small before large. */

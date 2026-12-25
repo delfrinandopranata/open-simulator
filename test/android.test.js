@@ -61,6 +61,8 @@ if (args[0] === '-s') {
   else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
   else if (command.startsWith('dumpsys')) console.log('  topResumedActivity=ActivityRecord{1 u0 ' + state.front + ' t8}');
+  else if (command.startsWith('uiautomator')) console.log('<hierarchy><node text="' + (state.field ?? '') + '" class="android.widget.EditText" bounds="[0,0][100,50]" /></hierarchy>');
+  else if (command.includes('input keycombination')) state.field = state.selected ? '' : state.field;
   else if (command.startsWith('input text')) { console.error('failed near ' + command); process.exit(1); }
   fs.writeFileSync(file, JSON.stringify(state));
 }
@@ -150,6 +152,15 @@ test('a failed text input does not repeat the text', async () => {
   const driver = await createDriver('android', { serial: 'emulator-5580' });
   await assert.rejects(driver.type('synthetic value'), (e) => !/synthetic/.test(e.message));
   await driver.stop();
+});
+
+test('emptying a field tells when nothing was emptied', async () => {
+  for (const selected of [true, false]) {
+    await setState({ devices: phones(), field: 'Ada', selected });
+    const driver = await createDriver('android', { serial: 'emulator-5580' });
+    assert.equal(await driver.clear(), selected);
+    await driver.stop();
+  }
 });
 
 test('swipes stay on a screen that is turned sideways', async () => {

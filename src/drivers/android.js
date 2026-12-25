@@ -528,10 +528,17 @@ export class AndroidDriver {
     await this.shell(`input text ${quote(text.replace(/ /g, '%s'))}`, { sensitive: true });
   }
 
+  /** Returns false when nothing on screen changed, as when no field is selected or it was empty before. */
   async clear() {
+    // A screen that never rests cannot be read. The keys are sent all the same.
+    const look = () => this.elements().then(JSON.stringify, () => undefined);
+    const before = await look();
     // Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there.
     const oneByOne = `input keyevent ${KEYCODE_MOVE_END} ${Array(200).fill(KEYS.delete).join(' ')}`;
     await this.shell(`if input keycombination 113 29 >/dev/null 2>&1; then input keyevent ${KEYS.delete}; else ${oneByOne}; fi`);
+    if (before === undefined || (await look()) !== before) return true;
+    await sleep(500); // a slow emulator can still be drawing
+    return (await look()) !== before;
   }
 
   async key(key) {
