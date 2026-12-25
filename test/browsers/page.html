@@ -6,6 +6,7 @@
 <p id="seen">No camera</p>
 <button onclick="film().catch((err) => (seen.textContent = 'No camera: ' + err.message))">Film</button>
 <button onclick="save()">Export</button>
+<button onclick="copy()">Copy code</button>
 <video muted playsinline width="200"></video>
 <script>
   const at = new Date(Date.UTC(2026, 0, 1, 20));
@@ -15,6 +16,14 @@
     link.href = URL.createObjectURL(new Blob(['Name\nAda\n'], { type: 'text/csv' }));
     link.download = 'list.csv';
     link.click();
+  }
+  // Pages may use the clipboard's own functions on https only, so many still copy like this.
+  function copy() {
+    const field = document.body.appendChild(document.createElement('textarea'));
+    field.value = 'SAVE20';
+    field.select();
+    document.execCommand('copy');
+    field.remove();
   }
   const seen = document.querySelector('#seen');
   async function film() {

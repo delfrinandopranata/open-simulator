@@ -87,6 +87,8 @@ const pages = (port) => ({
     <a href="/save" download="list.csv">Export</a><input type="file" id="photo">`),
   '/exports': html(`<p>Title</p><a href="/file/list.csv">Export</a> <a href="/file/excel.csv">Excel</a> <a href="/file/list.csv" target="_blank">In a new tab</a> <a href="/file/none.csv">Nothing in it</a> <a href="/file/half.csv">Broken</a>
     <button onclick="window.open(''); list.click()">Leaves an empty tab</button> <button onclick="window.open('').document.write('Your file is coming'); list.click()">Says so in a tab</button><a id="list" href="/file/list.csv"></a>`),
+  '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
+    <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
   '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
     <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
@@ -371,6 +373,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Your file is coming');
         driver.takeNotes();
       });
+      await t.test('checking what was copied', async () => {
+        await run({ open: `${base}/copy` });
+        await assert.rejects(run({ assertCopied: { text: 'SAVE20', timeout: 0 } }), { message: '"SAVE20" was not copied after 0s: no text was' });
+        await run({ tap: 'Copy code' });
+        await run({ assertCopied: 'SAVE20 for Zoë' });
+        await run({ assertCopied: 'until May' });
+        await run({ tap: 'Copy key' });
+        await run({ assertCopied: 't0ken' });
+        await assert.rejects(run({ assertCopied: { text: 'SAVE20', timeout: 0 } }), { message: '"SAVE20" was not copied after 0s: another text, 5 characters long, was' });
+        await see('Code');
+      });
       await t.test('a long press', async () => {
         await run({ open: `${base}/hold` });
         await run({ tap: 'Photo' });
@@ -434,6 +447,10 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('At -6.2 106.8');
         await run({ location: { latitude: 52.37, longitude: 4.9 } });
         await see('At 52.37 4.9');
+        // Chrome must not refuse other things now, such as copying.
+        await run({ open: `${base}/copy` });
+        await run({ tap: 'Copy code' });
+        await run({ assertCopied: 'SAVE20' });
       });
       await t.test('uploading a file', async () => {
         await run({ open: `${base}/files` });
