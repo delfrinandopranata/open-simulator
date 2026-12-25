@@ -121,6 +121,19 @@ function readElements(view) {
     const { width, height } = field.getBoundingClientRect();
     return isSeen(field) && width && height ? undefined : field;
   };
+  /** Words that a style writes into an element that is empty otherwise, as in "Nothing here yet" or a badge. Not the signs of icon fonts. */
+  const styledText = (el) => {
+    if (el.firstElementChild || el.shadowRoot || el.textContent.trim() || el.matches('input,select,textarea,img,svg *,canvas,video,iframe,br')) return '';
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    if (right <= left || right <= shown.left || left >= shown.right || bottom <= shown.top || top >= shown.bottom) return ''; // styles take time to read
+    const words = ['::before', '::after'].map((part) => {
+      const [content] = getComputedStyle(el, part).content.split(/ \/ (?=")/); // what follows is for screen readers
+      const strings = content.replace(/attr\(([\w-]+)\)/g, (_, name) => JSON.stringify(el.getAttribute(name) ?? '')).match(/"(\\.|[^"\\])*"/g) ?? [];
+      return strings.map((quoted) => quoted.slice(1, -1).replace(/\\(.)/g, '$1')).join('');
+    });
+    const text = words.join(' ').replace(/[\ue000-\uf8ff]/g, '').trim();
+    return /[\p{L}\p{N}]/u.test(text) ? text : '';
+  };
   /** The hint in an empty text editor, which the common ones draw from one of these. */
   const placeholderOf = (el) => el.getAttribute('aria-placeholder') || (el.dataset.placeholder ?? el.querySelector('[data-placeholder]')?.dataset.placeholder);
   const out = [];
@@ -132,7 +145,8 @@ function readElements(view) {
   };
   const read = (el) => {
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) && !el.shadowRoot;
-    if (!ownText && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
+    const styled = styledText(el);
+    if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
     const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
     let { left: x, top: y, right, bottom } = visiblePart(place);
@@ -143,7 +157,7 @@ function readElements(view) {
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
     const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
-    const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
+    const text = el.getAttribute('aria-label') || visibleText || styled || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
