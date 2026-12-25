@@ -57,6 +57,8 @@ const CUT_SHORT = /Input stopped\. Some input may have been sent/;
 // What axe says when it is not sure that a finger or key was released. It refuses all input to the simulator until
 // someone has looked at the screen and deleted this file. It says so too about the very command that caused it.
 const BLOCKED = /Device input is quarantined; nothing was sent\. Check the simulator, then delete (\/.+?\/axe-hid-\d+\/[^/]+\.quarantine\.json) to allow input again/;
+// What axe says when a busy simulator did not take the input at all, so it can simply be sent again.
+const REFUSED = /No input was sent\./;
 const BLOCKED_SETTLE_TIME = 20_000;
 
 const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
@@ -90,6 +92,17 @@ function textOf(node) {
   const value = String(node.AXValue || '');
   if (isField(node) && name && value && name !== value) return `${name}: ${value}`;
   return name || value || String(node.title || '');
+}
+
+const isDifferent = (before, after) => JSON.stringify(before) !== JSON.stringify(after);
+
+/** Whether these are two pages, and not one page that went on loading. */
+export function isOtherPage(before, after) {
+  const title = (elements) => ['Application', 'Heading'].map((role) => elements.find((e) => e.role === role)?.text).join('\n');
+  if (title(before) !== title(after)) return true;
+  const now = new Set(after.map((e) => e.text));
+  const texts = before.filter((e) => e.text);
+  return texts.filter((e) => now.has(e.text)).length < texts.length / 2;
 }
 
 export function parseAxe(json) {
@@ -142,6 +155,17 @@ export class IosDriver {
   }
 
   async axe(args, options) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        return await this.#axeOnce(args, options);
+      } catch (err) {
+        if (!REFUSED.test(err.message) || attempt === 3) throw err;
+        await sleep(2000);
+      }
+    }
+  }
+
+  async #axeOnce(args, options) {
     try {
       return await exec('axe', [...args, '--udid', this.udid], { timeout: COMMAND_TIMEOUT, ...options });
     } catch (err) {
@@ -316,7 +340,7 @@ export class IosDriver {
     for (let attempt = 1; ; attempt++) {
       let failure;
       try {
-        await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}`) });
+        await this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe: new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`) });
       } catch (err) {
         if (!BLOCKED.test(err.message) && !CUT_SHORT.test(err.message)) throw err;
         failure = err;
@@ -327,7 +351,7 @@ export class IosDriver {
       if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
       // Text that changed something else than a field went there, and must not go there twice.
       if (!failure && (typed === undefined || (!typed && screen !== before.screen))) return;
-      if (attempt === 5) throw failure ?? new Error(`only ${typed} of ${text.length} characters arrived in the text field`);
+      if (attempt === 5) throw failure ?? new Error(typed ? `only ${typed} of ${text.length} characters arrived in the text field` : 'the text arrived in no field. Tap the field first, and wait for what the tap opens');
       rest = text.slice(typed);
     }
   }
@@ -410,17 +434,19 @@ export class IosDriver {
     await this.#drag(...swipePoints(screenOf(before), direction), before);
   }
 
-  /** Returns whether the screen changed. */
+  /** Returns whether another page came up. */
   async back() {
-    // iOS has no back button; a drag from the left edge does the same.
     const before = await this.elements();
+    // The button in the bar at the top, which iOS names itself. Without one, a drag from the left edge does the same.
+    const button = before.find((e) => e.id === 'BackButton' && e.width && e.height);
     const { width, height } = screenOf(before);
     const y = Math.round(height / 2);
-    // On a busy Mac, axe can report success for a drag that never arrived, or that moves the screen much later. Without
+    // On a busy Mac, axe can report success for input that never arrived, or that moves the screen much later. Without
     // a look, the next `back` would take the late change for its own.
     for (let attempt = 1; attempt <= 2; attempt++) {
-      if (await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before)) return true;
-      if (await this.#changed(before, this.backPatience)) return true;
+      if (button) await this.tap(Math.round(button.x + button.width / 2), Math.round(button.y + button.height / 2));
+      else if (await this.#drag({ x: 1, y }, { x: Math.round(width * 0.8), y }, before, isOtherPage)) return true;
+      if (await this.#changed(before, this.backPatience, isOtherPage)) return true;
     }
     return false;
   }
@@ -440,18 +466,18 @@ export class IosDriver {
 
   /** Move a finger over the screen that showed `before`. */
   /** Whether the screen comes to rest at something else than before, within that time. */
-  async #changed(before, patience) {
+  async #changed(before, patience, differs = isDifferent) {
     const deadline = Date.now() + patience;
     let late;
     do {
       late = Date.now() >= deadline;
-      if (JSON.stringify(await this.#settled()) !== JSON.stringify(before)) return true;
+      if (differs(before, await this.#settled())) return true;
     } while (!late);
     return false;
   }
 
   /** Returns true when it already saw the screen move. */
-  async #drag(from, to, before) {
+  async #drag(from, to, before, differs) {
     const args = [
       'swipe',
       ...['--start-x', String(from.x), '--start-y', String(from.y)],
@@ -466,7 +492,7 @@ export class IosDriver {
         const blocked = BLOCKED.test(err.message);
         if (!blocked && !CUT_SHORT.test(err.message)) throw err;
         // A finger that is released late moves the screen late.
-        if (await this.#changed(before, blocked ? BLOCKED_SETTLE_TIME : 0)) return true;
+        if (await this.#changed(before, blocked ? BLOCKED_SETTLE_TIME : 0, differs)) return true;
         if (blocked || attempt === 3) throw err;
       }
     }

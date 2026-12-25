@@ -3,14 +3,14 @@ import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { IosDriver, parseAxe, typedLength } from '../src/drivers/ios.js';
+import { IosDriver, isOtherPage, parseAxe, typedLength } from '../src/drivers/ios.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0 } = {}) {
+async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0 } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -21,8 +21,9 @@ let failure;
 const record = ${JSON.stringify(join(dir, 'axe-hid-501', 'a-v3.sock.quarantine.json'))};
 const blocked = 'Device input is quarantined; nothing was sent. Check the simulator, then delete ' + record + ' to allow input again.';
 if (state.moveAt && Date.now() > state.moveAt) state.page = 'General';
-if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [{ type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
+if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [...(state.button ? [{ type: 'Button', AXUniqueId: 'BackButton', AXLabel: 'Settings', frame: { x: 16, y: 62, width: 44, height: 44 } }] : []), { type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '' }] }]));
 else if (fs.existsSync(record)) failure = blocked;
+else if (state.refusals-- > 0) failure = 'The input was refused. No input was sent.';
 else {
   state.calls.push(args.slice(0, args.indexOf('--udid')).join(' '));
   if (state.lostKeys > 0 && args[0].startsWith('key')) state.lostKeys--;
@@ -35,6 +36,7 @@ else {
     state.field = (state.field ?? '') + text.slice(0, keeps);
     failure = error;
   }
+  if (args[0] === 'tap' && state.button) state.page = 'General';
   if (args[0] === 'swipe') {
     const { error, moves, blocks, movesAfter } = state.outcomes.shift();
     if (moves) state.page = 'General';
@@ -90,6 +92,28 @@ test('going back is repeated when the drag got lost although axe reports success
   assert.equal((await late.calls()).length, 1, 'going back twice would leave the wrong page');
   const first = await withAxe(t, [{}, {}]);
   assert.equal(await first.driver.back(), false);
+});
+
+test('going back taps the back button when there is one', async (t) => {
+  const { driver, calls } = await withAxe(t, [], { button: true });
+  assert.equal(await driver.back(), true);
+  assert.deepEqual(await calls(), ['tap -x 38 -y 84']);
+});
+
+test('a page that went on loading is not another page', () => {
+  const page = (title, ...texts) => [{ role: 'Application', text: 'Settings' }, { role: 'Heading', text: title }, ...texts.map((text) => ({ role: 'StaticText', text }))];
+  const about = page('About', 'Songs', '0', 'Capacity', 'Name');
+  assert.equal(isOtherPage(about, page('About', 'Songs', '0', 'Capacity', 'Name', '64 GB', 'Serial number')), false);
+  assert.equal(isOtherPage(about, page('General', 'About', 'Songs', 'Capacity', 'Name')), true);
+  assert.equal(isOtherPage(about, page('About', 'Copyright', 'Licence')), true);
+});
+
+test('input that axe refused before sending any is sent again, but not for ever', async (t) => {
+  const some = await withAxe(t, [], { refusals: 2 });
+  await some.driver.tap(5, 5);
+  assert.equal((await some.calls()).length, 1);
+  const all = await withAxe(t, [], { refusals: 9 });
+  await assert.rejects(all.driver.tap(5, 5), /The input was refused/);
 });
 
 test('other swipe errors are not repeated', async (t) => {
