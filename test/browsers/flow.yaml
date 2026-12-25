@@ -5,6 +5,7 @@ steps:
   - timezone: Asia/Jakarta
   - camera: test/fixtures/photo.png
   - open: test/browsers/page.html
+  - assertAddress: browsers/page.html
   - assertVisible: id-ID, Januari, 2 at 3
   - tap: Film
   - waitFor: Camera 640 x 480, blue

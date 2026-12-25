@@ -416,6 +416,18 @@ export class BrowserDriver {
     await this.context.grantPermissions(['geolocation']);
   }
 
+  /** The address of the page as a person reads it, and without what reports leave out. A `#/cart` names a page, so it stays. */
+  address() {
+    const url = new URL(this.page.url());
+    url.username = url.password = '';
+    let whole = url.href;
+    try {
+      whole = decodeURI(whole);
+    } catch {} // a stray % sign
+    const [route] = url.hash.startsWith('#/') ? url.hash.split('?') : [''];
+    return { whole, short: readable(url.href) + route };
+  }
+
   /** Returns whether there was a page to go back to. */
   async back() {
     const { page } = this;
