@@ -1,4 +1,4 @@
-import { CloudError } from './errors.js';
+import { CancelledError, CloudError, UsageError } from './errors.js';
 import { exec, sleep } from './exec.js';
 
 const API = 'https://api.github.com';
@@ -64,9 +64,19 @@ async function viaFetch(method, path, { input, binary, signal }) {
   return binary ? Buffer.from(await res.arrayBuffer()) : res.text();
 }
 
+const OTHER_HOSTS = /^(?:[a-z+]+:\/\/)?(?:[^@/]*@)?([\w.-]*(?:gitlab|bitbucket|codeberg|dev\.azure|visualstudio)[\w.-]*)[:/]/i;
+
+/** The repository of this folder. Other addresses than github.com can be right too, such as a proxy or an SSH alias. */
 export async function currentRepo() {
-  const { stdout } = await exec('git', ['remote', 'get-url', 'origin']);
-  const match = stdout.trim().match(/[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/);
-  if (!match) throw new CloudError('could not tell the GitHub repository; pass --repo owner/name');
+  const { stdout } = await exec('git', ['remote', 'get-url', 'origin']).catch((err) => {
+    if (err instanceof CancelledError) throw err;
+    throw new UsageError('this folder has no git remote named origin, so the GitHub repository is not known. Pass --repo owner/name (repo over MCP)');
+  });
+  const address = stdout.trim();
+  // The same name on GitHub can belong to somebody else.
+  const [, other] = OTHER_HOSTS.exec(address) ?? [];
+  if (other) throw new UsageError(`origin is on ${other}, but cloud runs need a repository on GitHub. Pass --repo owner/name (repo over MCP)`);
+  const match = address.match(/[/:]([\w.-]+\/[\w.-]+?)(?:\.git)?$/);
+  if (!match) throw new UsageError('could not tell the GitHub repository. Pass --repo owner/name (repo over MCP)');
   return match[1];
 }
