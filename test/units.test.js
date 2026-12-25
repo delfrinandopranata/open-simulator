@@ -166,6 +166,20 @@ test('signs that no keyboard has are found with the ones it has', () => {
   }
 });
 
+test('near picks the button in the row or on the card of a text', () => {
+  const box = (text, x, y, width = 60, height = 20) => ({ text, id: '', x, y, width, height });
+  const pick = (elements, near) => findElement(elements, { text: 'Remove', near });
+  const wide = [box('Tea', 10, 100), box('Remove', 1200, 95, 60, 30), box('Milk', 10, 140), box('Remove', 1200, 135, 60, 30)];
+  assert.equal(pick(wide, { text: 'Milk' }), wide[3]);
+  assert.equal(pick(wide, { text: 'Tea' }), wide[1]);
+  // The button of the card above is closer to the title than the card's own.
+  const cards = [box('Tea', 10, 0), box('Remove', 10, 180), box('Milk', 10, 210), box('Remove', 10, 390), box('Rice', 210, 210), box('Remove', 210, 390)];
+  assert.equal(pick(cards, { text: 'Milk' }), cards[3]);
+  assert.equal(pick(cards, { text: 'Rice' }), cards[5]);
+  assert.equal(pick(cards.slice(0, 3), { text: 'Milk' }), cards[1], 'with none below, the closest above');
+  assert.equal(pick(wide, { text: 'Bread' }), undefined);
+});
+
 test('a label with a curly apostrophe is found with a plain one', () => {
   const deny = { text: 'Don’t allow', id: '', x: 0, y: 0, width: 9, height: 9 };
   assert.equal(findElement([deny], { text: "don't allow" }), deny);
