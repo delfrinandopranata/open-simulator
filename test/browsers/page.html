@@ -5,10 +5,17 @@
 <p id="when"></p>
 <p id="seen">No camera</p>
 <button onclick="film().catch((err) => (seen.textContent = 'No camera: ' + err.message))">Film</button>
+<button onclick="save()">Export</button>
 <video muted playsinline width="200"></video>
 <script>
   const at = new Date(Date.UTC(2026, 0, 1, 20));
   document.querySelector('#when').textContent = `${navigator.language}, ${at.toLocaleString(undefined, { month: 'long' })}, ${at.getDate()} at ${at.getHours()}`;
+  function save() {
+    const link = document.createElement('a');
+    link.href = URL.createObjectURL(new Blob(['Name\nAda\n'], { type: 'text/csv' }));
+    link.download = 'list.csv';
+    link.click();
+  }
   const seen = document.querySelector('#seen');
   async function film() {
     const video = document.querySelector('video');
