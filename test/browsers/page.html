@@ -1,0 +1,25 @@
+<!doctype html>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width">
+<title>What depends on the browser</title>
+<p id="when"></p>
+<p id="seen">No camera</p>
+<button onclick="film().catch((err) => (seen.textContent = 'No camera: ' + err.message))">Film</button>
+<video muted playsinline width="200"></video>
+<script>
+  const at = new Date(Date.UTC(2026, 0, 1, 20));
+  document.querySelector('#when').textContent = `${navigator.language}, ${at.toLocaleString(undefined, { month: 'long' })}, ${at.getDate()} at ${at.getHours()}`;
+  const seen = document.querySelector('#seen');
+  async function film() {
+    const video = document.querySelector('video');
+    video.srcObject = await navigator.mediaDevices.getUserMedia({ video: { width: 640, height: 480 } });
+    await video.play();
+    const canvas = document.createElement('canvas');
+    const paint = canvas.getContext('2d', { willReadFrequently: true });
+    setInterval(() => {
+      paint.drawImage(video, 0, 0, canvas.width, canvas.height);
+      const [red, green, blue] = paint.getImageData(canvas.width / 2, canvas.height / 2, 1, 1).data;
+      seen.textContent = `Camera ${video.videoWidth} x ${video.videoHeight}, ${blue > red + 40 ? 'blue' : `color ${red} ${green} ${blue}`}`;
+    }, 200);
+  }
+</script>

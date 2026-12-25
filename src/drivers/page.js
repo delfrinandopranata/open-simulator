@@ -296,6 +296,60 @@ export function keepOutOfApps(mark) {
   });
 }
 
+/**
+ * In the page: answer requests for a camera with one that shows a picture. Called again, it only changes the picture.
+ * The browsers' own stand-ins are no help: Firefox and Safari's engine take no picture, and Playwright's Chromium has none.
+ */
+export function playCamera(picture) {
+  const KEY = Symbol.for('open-simulator camera');
+  // Not through an address, which the page's own rules can forbid.
+  const image = createImageBitmap(new Blob([Uint8Array.from(atob(picture), (sign) => sign.charCodeAt(0))]));
+  image.catch(() => {});
+  if (globalThis[KEY]) {
+    globalThis[KEY].image = image;
+    return;
+  }
+  const camera = { image };
+  Object.defineProperty(globalThis, KEY, { value: camera });
+  const { mediaDevices, permissions } = navigator;
+  if (!mediaDevices) return; // Browsers give a camera to https and localhost only.
+  const own = { ask: mediaDevices.getUserMedia.bind(mediaDevices), list: mediaDevices.enumerateDevices.bind(mediaDevices), query: permissions?.query.bind(permissions) };
+  const wanted = (size, usual) => Math.round((typeof size === 'number' ? size : (size?.exact ?? size?.ideal ?? size?.max)) || usual);
+
+  mediaDevices.getUserMedia = async (want) => {
+    if (!want?.video) return own.ask(want);
+    const canvas = document.createElement('canvas');
+    canvas.width = wanted(want.video.width, 1280);
+    canvas.height = wanted(want.video.height, 720);
+    const paint = canvas.getContext('2d');
+    const draw = async () => {
+      const shown = await camera.image;
+      const scale = Math.min(canvas.width / shown.width, canvas.height / shown.height);
+      const [width, height] = [shown.width * scale, shown.height * scale];
+      // White, because a scanner needs a light edge around a code.
+      paint.fillStyle = '#fff';
+      paint.fillRect(0, 0, canvas.width, canvas.height);
+      paint.drawImage(shown, (canvas.width - width) / 2, (canvas.height - height) / 2, width, height);
+    };
+    await draw();
+    const stream = canvas.captureStream(30);
+    const [video] = stream.getVideoTracks();
+    const timer = setInterval(() => (video.readyState === 'ended' ? clearInterval(timer) : draw().catch(() => {})), 100);
+    if (want.audio) {
+      // Silence, so that a page which records sound as well gets what it asked for.
+      const sound = new AudioContext().createMediaStreamDestination();
+      stream.addTrack(sound.stream.getAudioTracks()[0]);
+    }
+    return stream;
+  };
+  mediaDevices.enumerateDevices = async () => {
+    const others = (await own.list()).filter((device) => device.kind !== 'videoinput');
+    const device = { deviceId: 'open-simulator', groupId: 'open-simulator', kind: 'videoinput', label: 'Camera' };
+    return [...others, { ...device, toJSON: () => device }];
+  };
+  if (own.query) permissions.query = async (what) => (what?.name === 'camera' ? Object.assign(new EventTarget(), { name: 'camera', state: 'granted', onchange: null }) : own.query(what));
+}
+
 /** How a page keeps the value of these fields. What a person types there depends on the language, and each part has its own place. */
 const VALUES = {
   date: { form: /^\d{4}-\d\d-\d\d$/, example: '2026-12-25' },

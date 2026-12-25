@@ -1,4 +1,5 @@
 import { existsSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { resolve } from 'node:path';
 import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
@@ -8,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { clearSpecial, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, readFrame, scrollAt, selectAt, textField } from './page.js';
+import { clearSpecial, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, playCamera, readFrame, scrollAt, selectAt, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -63,6 +64,9 @@ export class BrowserDriver {
   #mode;
   #turned = false;
   #settings;
+  /** What the camera shows, and how to take back the script that says so in new pages. */
+  #picture;
+  #cameraScript;
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
     this.profile = playwright.devices[device];
@@ -97,6 +101,7 @@ export class BrowserDriver {
     if (this.engine === 'firefox') await this.context.grantPermissions(['geolocation']);
     // Chrome asks whether it may open the other app, and takes no input while it does. Nobody can answer here.
     await this.context.addInitScript(keepOutOfApps, OTHER_APP);
+    if (this.#picture) this.#cameraScript = await this.context.addInitScript(playCamera, this.#picture);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
       this.#pages.push(page);
@@ -309,6 +314,16 @@ export class BrowserDriver {
     } finally {
       this.#uploading = false;
     }
+  }
+
+  /** Every page finds a camera that shows this picture, and no page has to ask for it. */
+  async camera(file) {
+    this.#picture = (await readFile(file)).toString('base64');
+    await this.#cameraScript?.dispose();
+    this.#cameraScript = await this.context.addInitScript(playCamera, this.#picture);
+    // A frame can go away meanwhile.
+    const frames = this.#pages.flatMap((page) => page.frames());
+    await Promise.all(frames.map((frame) => frame.evaluate(playCamera, this.#picture).catch(() => {})));
   }
 
   async network(state) {
