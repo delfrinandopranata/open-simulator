@@ -169,9 +169,10 @@ function readElements(view) {
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
       ...(coveredBy && { coveredBy }),
     });
-    // The name of a field is not on screen, but what is in the field is.
-    const content = el.getAttribute('aria-label') && (el.matches('input,textarea,select') || (ownText && el.matches(editor))) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value));
-    if (content) out.push({ text: content.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(coveredBy && { coveredBy }) });
+    // A name for screen readers is not on screen, but the text in a field is, or the 15 of "Tuesday, December 15th" in a calendar.
+    const differs = ownText && !isForReaders(el) && visibleText.trim() !== el.getAttribute('aria-label')?.trim();
+    const content = el.getAttribute('aria-label') && (el.matches('input,textarea,select') || differs) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value));
+    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
   const readBareText = () => {
