@@ -115,6 +115,15 @@ try {
     { location: { latitude: 52.37, longitude: 4.9 } },
     see('Place: 52.37, 4.90'),
   ]);
+  await passes('biometrics', [
+    { biometrics: 'enrolled' },
+    { launch: APP },
+    { tap: 'Unlock' },
+    { biometrics: 'noMatch' },
+    { assertVisible: 'Use password' },
+    { biometrics: 'match' },
+    see('Unlocked'),
+  ]);
   console.log('\nAll as expected');
 } finally {
   await driver.stop();

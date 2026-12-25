@@ -170,6 +170,7 @@ steps:
 | `network` | `network: offline`, `network: online` (browsers and Android: from here on) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
 | `textSize` | `textSize: largest`, `textSize: large`, `textSize: normal` (iOS and Android: the text size a user sets for all apps, to find layouts that break) |
+| `biometrics` | `biometrics: enrolled`, then after the tap that signs in `biometrics: match` or `biometrics: noMatch` (Face ID or Touch ID on iOS, a fingerprint on an Android emulator. Set it up before the app checks for it; on Android that takes about half a minute and sets the PIN 1234. After `noMatch`, iOS asks whether to try again. That question is missing from `tree`, so tap it by position) |
 | `language` | `language: id-ID` (apps from the next `launch` on; Android needs version 13. In a browser before the first `open`) |
 | `timezone` | `timezone: Asia/Jakarta` (the same way. On Android for the whole phone) |
 | `push` | `push: Your order is on its way`, `push: { title: Order, body: On its way, data: { order: 7 }, app: com.example.myapp }` (iOS: sends a push notification, by default to the app launched last) |

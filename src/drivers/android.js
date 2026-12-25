@@ -404,16 +404,21 @@ export class AndroidDriver {
   }
 
   async #touchSensor(finger) {
-    const { code, stdout, stderr } = await this.adb(['emu', 'finger', 'touch', String(finger)], { check: false });
-    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not touch the fingerprint sensor, which works on emulators only: ${(stderr || stdout).trim()}`);
+    await this.#finger('touch', String(finger));
     await sleep(400);
-    await this.adb(['emu', 'finger', 'remove'], { check: false });
+    await this.#finger('remove');
+  }
+
+  async #finger(...what) {
+    const { code, stdout, stderr } = await this.adb(['emu', 'finger', ...what], { check: false });
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not use the fingerprint sensor, which works on emulators only: ${(stderr || stdout).trim()}`);
   }
 
   /** Go through Android's own settings, because it takes a fingerprint in no other way. */
   async #enroll() {
     const enrolled = async () => /"count":[1-9]/.test((await this.shell('dumpsys fingerprint')).stdout);
     if (await enrolled()) return;
+    await this.#finger('remove'); // a real phone refuses this, before anything on it is changed
     const { stdout, stderr } = await this.shell(`locksettings set-pin ${PIN}`, { check: false });
     if (!/Pin set/i.test(stdout)) throw new Error(`could not set a PIN, which Android needs for a fingerprint: ${(stdout || stderr).trim()}`);
     if (this.#borrowed) this.#borrowed[PIN_SET] = PIN;
