@@ -156,6 +156,7 @@ steps:
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { text: Remove, near: Milk }` (of several, the one on the same line as this text, or else the first below it), `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `doubleTap` | `doubleTap: Photo`, and everything that `tap` takes (to zoom in, or to like a photo; a double click on a desktop) |
 | `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
+| `rightClick` | `rightClick: report.pdf`, and everything that `tap` takes (desktop browsers only: opens the menu that the page has for this. On a phone, `longPress` does) |
 | `hover` | `hover: Products`, and everything that `tap` takes (desktop browsers only: points the mouse without clicking, to open a menu or see what a button says) |
 | `type` | `type: hello`, `type: { text: hello, reveal: true }`, `type: { secret: login_password }`. In a browser, write a date as `2026-12-25`, a time as `14:30` and a color as `#ff0000` |
 | `drag` | `drag: { text: Milk, to: Done }`, `drag: { id: card, to: { x: 100, y: 200 } }` (holds the first element and drops it on the second; both have to be on screen) |

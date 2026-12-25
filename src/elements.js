@@ -24,7 +24,12 @@ export function matchElements(elements, { near, ...selector }) {
   const uncoveredFirst = (a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy);
   if (!text) return candidates.sort(uncoveredFirst);
   const tooltipLast = (a, b) => Boolean(a.tooltip) - Boolean(b.tooltip);
-  const order = (list) => list.sort((a, b) => uncoveredFirst(a, b) || tooltipLast(a, b) || area(a) - area(b));
+  // A tap on the label of a list only moves the focus there. A tap on the list opens it.
+  const opens = (e) => Boolean(e.states?.some((state) => state === 'collapsed' || state === 'expanded'));
+  const order = (list) => {
+    const labelLast = (a, b) => (list.some(opens) ? (a.role === 'label') - (b.role === 'label') : 0);
+    return list.sort((a, b) => uncoveredFirst(a, b) || tooltipLast(a, b) || labelLast(a, b) || area(a) - area(b));
+  };
   if (exact) return order(candidates.filter((e) => seen(e.text) === seen(text)));
   const want = plain(text);
   const whole = order(candidates.filter((e) => label(e) === want));

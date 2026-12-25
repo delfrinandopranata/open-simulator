@@ -11,6 +11,7 @@ export const ACTIONS = {
   doubleTap: 'text',
   longPress: 'text',
   hover: 'text',
+  rightClick: 'text',
   drag: 'text',
   type: 'text',
   clear: null,
@@ -61,6 +62,7 @@ const FIELDS = {
   doubleTap: [...TARGET, 'x', 'y'],
   longPress: [...TARGET, 'x', 'y'],
   hover: [...TARGET, 'x', 'y'],
+  rightClick: [...TARGET, 'x', 'y'],
   drag: [...TARGET, 'x', 'y', 'to'],
   type: ['text', 'secret', 'reveal'],
   clear: [],
@@ -101,7 +103,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], camera: [], mock: [], allow: [], download: [], assertAddress: [], assertCopied: [], assertNoErrors: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], mock: [], allow: [], download: [], assertAddress: [], assertCopied: [], assertNoErrors: [], open: ['user', 'secret'] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],

@@ -13,7 +13,7 @@ const DEFAULT_TIMEOUT = 15_000;
 const COVERED_TIMEOUT = 3_000;
 const SCREEN_HIDDEN = 'hidden, because a secret was typed. Add reveal: true to that step to keep screenshots';
 
-const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', hover: 'pointed at' };
+const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', hover: 'pointed at', rightClick: 'right-clicked' };
 const SCROLL_TIMEOUT = 60_000;
 const MAX_NOTE = 300;
 
@@ -80,6 +80,9 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
       await checkOnScreen(driver, selector.in);
       on = { x, y, width: 0, height: 0 };
     }
+    // One row tells where the list is, but a swipe as long as for a whole screen would skip rows of a low list.
+    const area = await driver.scrollArea?.(center(on), selector.direction ?? 'up');
+    if (area) on = { ...area, inside: true };
   }
   const started = Date.now();
   let before;
@@ -186,7 +189,8 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'tap':
     case 'doubleTap':
     case 'longPress':
-    case 'hover': {
+    case 'hover':
+    case 'rightClick': {
       const done = DONE[step.action];
       if (!step.text && !step.id) {
         await checkOnScreen(driver, step);

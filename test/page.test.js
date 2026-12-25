@@ -118,6 +118,34 @@ const pages = (port) => ({
     <button onclick="navigator.credentials.get({ publicKey: ask }).then(() => (out.textContent = 'Signed in'), (err) => (out.textContent = 'Sign in: ' + err.name))">Sign in</button>
     <button onclick="navigator.mediaDevices.getDisplayMedia().catch((err) => (out.textContent = 'Screen: ' + err.name))">Record</button>
     <script>const ask = { challenge: new Uint8Array(16) }</script>`),
+  '/drive': html(`<div id="file" style="height:60px;background:#ccc">report.pdf</div><p id="out"></p><script>
+    file.oncontextmenu = (e) => { e.preventDefault(); out.textContent = 'Menu at ' + Math.round(e.clientX) + ',' + Math.round(e.clientY); }</script>`),
+  '/styled': html(`<style>.empty:empty::before { content: "Nothing here \\"yet\\"" } .count::after { content: attr(data-count) " new" } .icon::before { content: "\\e901" } .add::before { content: "Add item" } .off::before { content: "Not shown"; }</style>
+    <div class="empty"></div><span class="count" data-count="7"></span><b class="icon">Star</b><i class="icon"></i><p class="off" hidden></p>
+    <button class="add" onclick="this.textContent = 'Added'; this.className = ''"></button>`),
+  // As big tables and editors do it: only the rows in sight exist, drawn a moment after scrolling, and one box around it all has a role.
+  // As in the component libraries: the words stand in the page, and what shows them stands in the component.
+  '/parts': html(`<style>w-box { display: contents }</style><w-button id="buy">Buy now</w-button><w-box>Are you sure?<b>Think</b></w-box><w-box hidden style="display:none">Closed</w-box><w-none>Never shown</w-none>
+    <w-list></w-list><p id="out"></p><script>
+    const define = (name, inner, ready = () => {}) => customElements.define(name, class extends HTMLElement {
+      connectedCallback() { this.value = 'inner-7'; this.attachShadow({ mode: 'open' }).innerHTML = inner; ready(this.shadowRoot); }
+    });
+    define('w-button', '<button><slot></slot></button>', (root) => (root.querySelector('button').onclick = () => (out.textContent = 'Bought')));
+    define('w-box', '<div style="padding:9px"><slot></slot><p><slot name="more">Usual words</slot></p></div>');
+    define('w-none', '<p>Own words</p>');
+    define('w-list', '<label id="l">Size</label><div style="margin-top:9px;height:30px" role="combobox" aria-expanded="false" aria-labelledby="l" tabindex="0"></div>', (root) => {
+      root.querySelector('div').onclick = () => (out.textContent = 'List open');
+    });
+  </script>`),
+  '/flick': html('<div style="height:120px;touch-action:none">Photo</div><button onclick="out.textContent = 1 + +out.textContent">Add</button><p>Count <b id="out">0</b></p>'),
+  '/rare': html(`<div role="tabpanel"><div role="grid"><div id="view" style="height:100px;overflow:auto"><div id="all" style="height:7500px;position:relative"></div></div></div></div>
+    <div role="dialog"><b>Total</b> <i>12 USD</i></div><div contenteditable="true" data-placeholder="Write here" style="height:40px"><p><br></p></div><script>
+    const draw = () => {
+      const first = Math.floor(view.scrollTop / 25);
+      all.innerHTML = Array.from({ length: 5 }, (_, i) => '<p style="position:absolute;margin:0;height:25px;top:' + (first + i) * 25 + 'px"><span>Line</span> ' + (first + i) + '</p>').join('');
+    };
+    draw();
+    view.onscroll = () => requestAnimationFrame(draw);</script>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -521,6 +549,59 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertCopied: 't0ken' });
         await assert.rejects(run({ assertCopied: { text: 'SAVE20', timeout: 0 } }), { message: '"SAVE20" was not copied after 0s: another text, 5 characters long, was' });
         await see('Code');
+      });
+      await t.test('the menu that a page has for a file', async () => {
+        await run({ open: `${base}/drive` });
+        if (device === 'Desktop Chrome') await run({ rightClick: 'report.pdf' });
+        else {
+          await assert.rejects(run({ rightClick: 'report.pdf' }), /no right mouse button. Use longPress/);
+          await run({ longPress: 'report.pdf' });
+        }
+        await see(`Menu at ${Math.round(driver.screenSize().width / 2)},30`);
+        // A full Chrome took this for the way back to the page before.
+        await run({ swipe: { direction: 'right', text: 'report.pdf' } });
+        await new Promise((resolve) => setTimeout(resolve, 800));
+        assert.equal((await run('tree')).text.includes('report.pdf'), true);
+      });
+      await t.test('words that a style writes', async () => {
+        await run({ open: `${base}/styled` });
+        await see('Nothing here "yet"');
+        await see('7 new');
+        await run({ tap: 'Add item' });
+        await see('Added');
+        const tree = (await run('tree')).text;
+        assert.doesNotMatch(tree, /Not shown|\ue901|^i /m);
+      });
+      await t.test('a low list of many rows', async () => {
+        await run({ open: `${base}/rare` });
+        const tree = (await run('tree')).text;
+        assert.doesNotMatch(tree, /^(grid|tabpanel) "[^"]/m); // their text would tell of rows out of sight
+        await see('Total 12 USD');
+        await see('Write here');
+        await run({ scrollTo: { text: 'Line 60', in: 'Line 1' } });
+        await see('Line 60');
+      });
+      await t.test('words that a page puts into web components', async () => {
+        await run({ open: `${base}/parts` });
+        const tree = (await run('tree')).text;
+        assert.match(tree, /^button "Buy now"/m);
+        assert.match(tree, /^w-button "Buy now" id=buy/m);
+        assert.doesNotMatch(tree, /inner-7|Never shown|Closed/);
+        await see('Own words');
+        assert.equal(tree.match(/Are you sure\?/g).length, 1, tree);
+        await see('Usual words');
+        await run({ tap: 'Buy now' });
+        await see('Bought');
+        await run({ tap: 'Size' }); // the list and not its label, which only moves the focus
+        await see('List open');
+      });
+      await t.test('a tap right after a swipe', async () => {
+        await run({ open: `${base}/flick` });
+        for (let i = 0; i < 3; i++) {
+          await run({ swipe: { direction: 'left', text: 'Photo' } });
+          await run({ tap: 'Add' });
+        }
+        await run({ assertVisible: { id: 'out', text: '3' } });
       });
       await t.test('what a page has to ask for', async () => {
         await run({ open: `${base}/asks` });

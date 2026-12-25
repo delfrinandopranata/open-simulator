@@ -13,6 +13,8 @@ const FRAME_TIMEOUT = 2_000;
 function readElements(view) {
   const editor = '[contenteditable]:not([contenteditable=false])';
   const interactive = `a,button,input,select,textarea,summary,label,progress,meter,[role],[onclick],${editor}`;
+  // These hold other things, and can be far longer than what shows of them.
+  const container = 'alertdialog,application,article,banner,complementary,contentinfo,dialog,document,feed,form,grid,group,list,listbox,main,menu,navigation,none,presentation,radiogroup,region,rowgroup,search,table,tabpanel,tree,treegrid'.replace(/[^,]+/g, '[role=$&]');
   const shown = view ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const parentOf = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host;
   const inside = (el, outer) => {
@@ -28,8 +30,7 @@ function readElements(view) {
     return styles.get(el);
   };
   /** The part of `el` that no scrolling area cuts off. */
-  const visiblePart = (el) => {
-    const { left, top, right, bottom } = el.getBoundingClientRect();
+  const visiblePart = (el, { left, top, right, bottom } = el.getBoundingClientRect()) => {
     const box = { left: Math.max(left, shown.left), top: Math.max(top, shown.top), right: Math.min(right, shown.right), bottom: Math.min(bottom, shown.bottom) };
     let { position } = styleOf(el);
     for (let e = parentOf(el); e && e !== document.body && e !== document.documentElement; e = parentOf(e)) {
@@ -121,9 +122,52 @@ function readElements(view) {
     const { width, height } = field.getBoundingClientRect();
     return isSeen(field) && width && height ? undefined : field;
   };
+  /** What the page put into the slots of a control inside a web component, as in the button of `<x-button>Buy</x-button>`. */
+  const slottedText = (el) => {
+    if (!(el.getRootNode() instanceof ShadowRoot) || !el.matches(interactive) || el.matches(container)) return '';
+    const nodes = [...el.querySelectorAll('slot')].flatMap((slot) => slot.assignedNodes({ flatten: true }));
+    return nodes.map((n) => (n.nodeType === Node.TEXT_NODE ? n.data : (n.innerText ?? ''))).join(' ').replace(/\s+/g, ' ').trim();
+  };
+  /** Whether all that `el` holds is in sight. Its text would tell of rows that are not. */
+  const showsAll = (el, part) => {
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    if (part.left > left + 1 || part.top > top + 1 || part.right < right - 1 || part.bottom < bottom - 1) return false;
+    const inner = el.getElementsByTagName('*');
+    const isCut = (e) => e.clientHeight && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && styleOf(e).clips;
+    return inner.length < 200 && ![el, ...inner].some(isCut);
+  };
+  /** Words that a style writes into an element that is empty otherwise, as in "Nothing here yet" or a badge. Not the signs of icon fonts. */
+  const styledText = (el) => {
+    if (el.firstElementChild || el.shadowRoot || el.textContent.trim() || el.matches('input,select,textarea,img,svg *,canvas,video,iframe,br')) return '';
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    if (right <= left || right <= shown.left || left >= shown.right || bottom <= shown.top || top >= shown.bottom) return ''; // styles take time to read
+    const words = ['::before', '::after'].map((part) => {
+      const [content] = getComputedStyle(el, part).content.split(/ \/ (?=")/); // what follows is for screen readers
+      const strings = content.replace(/attr\(([\w-]+)\)/g, (_, name) => JSON.stringify(el.getAttribute(name) ?? '')).match(/"(\\.|[^"\\])*"/g) ?? [];
+      return strings.map((quoted) => quoted.slice(1, -1).replace(/\\(.)/g, '$1')).join('');
+    });
+    const text = words.join(' ').replace(/[\ue000-\uf8ff]/g, '').trim();
+    return /[\p{L}\p{N}]/u.test(text) ? text : '';
+  };
   /** The hint in an empty text editor, which the common ones draw from one of these. */
   const placeholderOf = (el) => el.getAttribute('aria-placeholder') || (el.dataset.placeholder ?? el.querySelector('[data-placeholder]')?.dataset.placeholder);
   const out = [];
+  /** Text of an element that has no box of its own (`display: contents`), as in many dialogs that are web components. */
+  const readBoxless = (el) => {
+    for (const node of el.childNodes) {
+      if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
+      let around = node.assignedSlot ?? (el.shadowRoot ? null : el);
+      while (around && getComputedStyle(around).display === 'contents') around = parentOf(around);
+      const holder = around?.closest(interactive); // a button or a label has these words already
+      if (!around || !isSeen(around) || (holder && !holder.matches(container))) continue;
+      const range = document.createRange();
+      range.selectNodeContents(node);
+      const { left: x, top: y, right, bottom } = visiblePart(around, range.getBoundingClientRect());
+      if (right <= x || bottom <= y) continue;
+      const coveredBy = cover(around, (x + right) / 2, (y + bottom) / 2);
+      out.push({ text: node.data.trim().replace(/\s+/g, ' ').slice(0, 5000), id: '', role: 'text', x, y, width: right - x, height: bottom - y, ...(coveredBy && { coveredBy }) });
+    }
+  };
   const visit = (root) => {
     for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
       read(el);
@@ -131,26 +175,32 @@ function readElements(view) {
     }
   };
   const read = (el) => {
-    const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) && !el.shadowRoot;
-    if (!ownText && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
+    // A web component shows its own text only where it has a slot for it.
+    const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
+    if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);
+    const styled = styledText(el);
+    if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
     const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
-    let { left: x, top: y, right, bottom } = visiblePart(place);
+    const part = visiblePart(place);
+    let { left: x, top: y, right, bottom } = part;
     if (right <= x || bottom <= y || !(isSeen(el) || isDrawnOver(el, (x + right) / 2, (y + bottom) / 2))) return;
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
-    const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : ''; // a drawing has no innerText
+    const holdsMore = !ownText && el.matches(container) && !el.matches('a,button,label,summary,[onclick]') && !showsAll(el, part);
+    const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').trim(); // a drawing has no innerText
+    // Web components name their value for scripts, and show it in a field of their own.
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
-    const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
+    const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') || el.localName.includes('-') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
-    const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
+    const text = el.getAttribute('aria-label') || visibleText || slottedText(el) || styled || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
-      const part = lines
+      const line = lines
         .map((r) => ({ x: Math.max(r.left, x), y: Math.max(r.top, y), right: Math.min(r.right, right), bottom: Math.min(r.bottom, bottom) }))
         .find((p) => p.right > p.x && p.bottom > p.y && inside(hitAt((p.x + p.right) / 2, (p.y + p.bottom) / 2), place));
-      if (part) ({ x, y, right, bottom } = part);
+      if (line) ({ x, y, right, bottom } = line);
     }
     const coveredBy = cover(place, (x + right) / 2, (y + bottom) / 2);
     const width = right - x;
@@ -237,12 +287,18 @@ function scrollAround(el, { x, y }) {
     const [newLeft, newTop] = read();
     return newLeft !== left || newTop !== top;
   };
+  // Long lists draw their rows only once they are in sight. A tab in the background draws nothing.
+  const drawn = () =>
+    new Promise((resolve) => {
+      setTimeout(resolve, 200, true);
+      requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+    });
   for (let e = el; e; e = parentOf(e)) {
     const style = getComputedStyle(e);
     if (!/auto|scroll/.test(x ? style.overflowX : style.overflowY)) continue;
-    if (moves(e, () => [e.scrollLeft, e.scrollTop])) return true;
+    if (moves(e, () => [e.scrollLeft, e.scrollTop])) return drawn();
   }
-  return moves(window, () => [scrollX, scrollY]);
+  return moves(window, () => [scrollX, scrollY]) && drawn();
 }
 
 /** In the page: the innermost element at a point. */
@@ -283,6 +339,32 @@ async function readChild(child, parentView) {
   return elements.map((e, i) => (covers[i] ? { ...e, coveredBy: covers[i] } : e));
 }
 
+/** In the page: the box of the innermost area around `el` that scrolls this way, if it is not the page itself. */
+function areaAround(el, sideways) {
+  for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
+    const { overflowX, overflowY } = getComputedStyle(e);
+    if (!/auto|scroll/.test(sideways ? overflowX : overflowY)) continue;
+    if (sideways ? e.scrollWidth <= e.clientWidth : e.scrollHeight <= e.clientHeight) continue;
+    const { left, top } = e.getBoundingClientRect();
+    return { x: left + e.clientLeft, y: top + e.clientTop, width: e.clientWidth, height: e.clientHeight };
+  }
+  return null;
+}
+
+/** The box of the list at `point`, so that a swipe is no longer than what shows of it. Null when only the page scrolls there. */
+export async function scrollAreaAt(frame, point, sideways) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    const child = await hit.contentFrame();
+    const box = child && (await hit.evaluate(frameBox));
+    const inner = box && (await within(() => scrollAreaAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, sideways), null));
+    if (inner) return { x: box.x + inner.x * box.scale, y: box.y + inner.y * box.scale, width: inner.width * box.scale, height: inner.height * box.scale };
+    return await hit.evaluate(areaAround, sideways);
+  } finally {
+    await hit.dispose().catch(() => {});
+  }
+}
+
 /** Scroll what is at `point`, from the inside out, as a finger does. Returns whether anything moved. */
 export async function scrollAt(frame, point, by) {
   const hit = await frame.evaluateHandle(elementAt, point);
@@ -316,14 +398,19 @@ function drop(el, files) {
   return true;
 }
 
-/** Drop files, as `{ name, type, content }` with the content in base64, on what is at `point`, also in a frame. */
-export async function dropAt(frame, point, files) {
+/** In the page: tell `el` what a right click or a long press tells it. A menu of the browser itself does not show here. */
+function openMenu(el, { x, y }) {
+  el.dispatchEvent(new PointerEvent('contextmenu', { bubbles: true, cancelable: true, composed: true, clientX: x, clientY: y, pointerType: 'touch' }));
+}
+
+/** Run `act` in the page on what is at `point`, also in a frame. It gets `value`, or else the point as that frame counts it. */
+async function actAt(frame, point, act, value) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
     const child = await hit.contentFrame();
     const box = child && (await hit.evaluate(frameBox));
-    if (box) return await dropAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, files);
-    return await hit.evaluate(drop, files);
+    if (box) return await actAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, act, value);
+    return await hit.evaluate(act, value ?? point);
   } finally {
     await hit.dispose().catch(() => {});
   }
@@ -341,7 +428,18 @@ export function keepOutOfApps(mark) {
   });
 }
 
+/** Drop files, as `{ name, type, content }` with the content in base64. */
+export const dropAt = (frame, point, files) => actAt(frame, point, drop, files);
+export const openMenuAt = (frame, point) => actAt(frame, point, openMenu);
+
 export const ASKED = 'open-simulator: the page asked for ';
+
+/** In the page: keep a full Chrome from going back a page when a finger moves right over something that does not scroll. */
+export function stayOnPage() {
+  const sheet = new CSSStyleSheet();
+  sheet.replaceSync(':root { overscroll-behavior-x: none }');
+  document.adoptedStyleSheets.push(sheet);
+}
 
 /**
  * In the page: say no, as a person would who closes the question, when the page wants a passkey or to record the screen.
