@@ -60,7 +60,7 @@ const BLOCKED = /Device input is quarantined; nothing was sent\. Check the simul
 const BLOCKED_SETTLE_TIME = 20_000;
 
 /** By name, because `simctl privacy grant all` reports success and grants the location only. */
-const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
+const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
 
 const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
 
@@ -207,7 +207,7 @@ export class IosDriver {
       const app = code === 0 ? stdout.trim() : undefined;
       if (grant) {
         if (!app) throw new Error(`${path} has no readable Info.plist, so its permissions cannot be granted`);
-        for (const service of PERMISSIONS) await this.simctl(['privacy', this.udid, 'grant', service, app]);
+        await this.#grantAll(app);
       }
       return app;
     }
@@ -220,6 +220,14 @@ export class IosDriver {
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  async #grantAll(app) {
+    for (const service of PERMISSIONS) await this.simctl(['privacy', this.udid, 'grant', service, app]);
+    // simctl notes the photos in the form from before iOS 14. Apps do not see that, and ask again.
+    const notes = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', 'Library', 'TCC', 'TCC.db');
+    const client = app.replaceAll("'", "''");
+    await exec('sqlite3', ['-cmd', '.timeout 10000', notes, `UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = '${client}'`]);
   }
 
   /** With `fresh`, the app starts as if it was just installed: without its files, settings and permissions. */

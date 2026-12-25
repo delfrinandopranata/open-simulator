@@ -18,6 +18,7 @@ beforeEach(async () => {
     await writeFile(join(dir, name), `#!${process.execPath}\n${body}`);
     await chmod(join(dir, name), 0o755);
   };
+  await script('sqlite3', `require('node:fs').appendFileSync(process.env.HOME + '/calls.txt', 'sqlite3 ' + process.argv.slice(4).join(' ') + '\\n');`);
   await script('plutil', `console.log('com.example.demo');`);
   await script('xcrun', `require('node:fs').appendFileSync(process.env.HOME + '/calls.txt', process.argv.slice(3).join(' ') + '\\n');
 if (process.argv[3] === 'launch') {
@@ -106,5 +107,6 @@ test('an iOS app gets its permissions only when the flow asks for that', async (
   assert.equal(await calls(), 'install FAKE Demo.app\n');
   await newDriver().install('Demo.app', { grant: true });
   assert.match(await calls(), /grant contacts com.example.demo/);
-  assert.match(await calls(), /install FAKE Demo.app\n(privacy FAKE grant (?!all)[a-z-]+ com.example.demo\n)+$/);
+  assert.match(await calls(), /install FAKE Demo.app\n(privacy FAKE grant (?!all)[a-z-]+ com.example.demo\n)+sqlite3 /);
+  assert.match(await calls(), /Devices\/FAKE\/data\/Library\/TCC\/TCC.db UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = 'com.example.demo'\n$/);
 });
