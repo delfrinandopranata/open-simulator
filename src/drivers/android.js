@@ -9,10 +9,13 @@ import { swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { ANDROID_KEYS as KEYS, HOLD_TIME } from '../targets.js';
+import { openClipboard } from './android-clipboard.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const KEYCODE_MOVE_END = 123;
+const KEYCODE_PASTE = 279;
+const CLIPBOARD_TIME = 1_000;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
@@ -109,10 +112,13 @@ const canListen = (port) =>
     server.listen(port, '127.0.0.1', () => server.close(() => resolve(true)));
   });
 
+/** Where the emulator answers calls about its clipboard, as Android's own tools expect. */
+const callsPort = (port) => port + 3000;
+
 /** An even port the emulator can use, with the odd one after it free for adb. */
 async function freePort(taken) {
   for (let port = 5554; port <= 5682; port += 2) {
-    if (taken.has(port) || !(await canListen(port)) || !(await canListen(port + 1))) continue;
+    if (taken.has(port) || !(await canListen(port)) || !(await canListen(port + 1)) || !(await canListen(callsPort(port)))) continue;
     return port;
   }
   throw new UnavailableError('no free port for another Android emulator');
@@ -250,6 +256,8 @@ export class AndroidDriver {
   async #runEmulator(name, port, deadline) {
     const serial = `emulator-${port}`;
     const flags = ['-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-gpu', 'swiftshader_indirect'];
+    // For the clipboard. With a token, only programs of this user can call, and only from this machine.
+    flags.push('-grpc', String(callsPort(port)), '-grpc-use-token');
     const emulator = spawn(this.emulatorPath(), ['-avd', name, '-port', String(port), ...flags], {
       stdio: ['ignore', 'pipe', 'pipe'],
       env: { ...process.env, ...AVD_ENV },
@@ -524,8 +532,24 @@ export class AndroidDriver {
   }
 
   async type(text) {
-    if (!/^[\x20-\x7e]*$/.test(text)) throw new Error('Android can type plain ASCII text only');
+    if (!/^[\x20-\x7e]*$/.test(text)) return this.#paste(text);
     await this.shell(`input text ${quote(text.replace(/ /g, '%s'))}`, { sensitive: true });
+  }
+
+  /** Android's `input` knows the keys of an English keyboard only. */
+  async #paste(text) {
+    const clipboard = await openClipboard(this.serial);
+    if (!clipboard) throw new Error('only plain English letters, digits and signs can be typed here. Other text needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
+    const before = await clipboard.read();
+    await clipboard.write(text);
+    // The emulator hands it to Android a moment later, and an app may read it a moment after the key.
+    await sleep(CLIPBOARD_TIME);
+    try {
+      await this.shell(`input keyevent ${KEYCODE_PASTE}`);
+      await sleep(CLIPBOARD_TIME);
+    } finally {
+      await clipboard.write(before);
+    }
   }
 
   /** Returns false when nothing on screen changed, as when no field is selected or it was empty before. */

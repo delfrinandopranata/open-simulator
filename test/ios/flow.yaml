@@ -26,6 +26,13 @@ steps:
   - screenshot: greeting
   - swipe: { direction: left, text: Swipe me }
   - waitFor: Swiped left
+  - tap: Your name
+  - type: { text: 'Zoë 中文 🎉', reveal: true }
+  - waitFor: 'Name: Zoë 中文 🎉'
+  - type: { text: ' ok', reveal: true }
+  - waitFor: 'Name: Zoë 中文 🎉 ok'
+  - screenshot: typed
+  - key: enter
   - tap: Get news
   - tap: { text: Allow, exact: true }
   - waitFor: News allowed
