@@ -105,7 +105,7 @@ function readElements(view) {
     // A closed list shows the chosen option only.
     const visibleText = el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? el.innerText : '';
     // The value of a box, mostly "on", is for the server and not on screen.
-    const value = el.type === 'password' || isBox(el) ? '' : el.value;
+    const value = el.type === 'password' || isBox(el) ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const text = el.getAttribute('aria-label') || visibleText || value || el.placeholder || el.alt || (el.matches(interactive) && hiddenName(el)) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...el.getClientRects()];
@@ -255,6 +255,18 @@ export async function scrollAt(frame, point, by) {
   } finally {
     await hit.dispose().catch(() => {});
   }
+}
+
+export const OTHER_APP = 'open-simulator: link to another app: ';
+
+/** In the page: stop links that belong to another app, such as `tel:` or `myapp://`, and tell which kind it was. */
+export function keepOutOfApps(mark) {
+  window.navigation?.addEventListener('navigate', (event) => {
+    const { protocol } = new URL(event.destination.url);
+    if (!event.cancelable || /^(https?|file|about|data|blob|javascript|view-source|chrome.*):$/.test(protocol)) return;
+    event.preventDefault();
+    console.debug(mark + protocol);
+  });
 }
 
 /** In the page: whether what is typed now would go into a text field. */

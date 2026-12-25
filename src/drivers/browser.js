@@ -7,7 +7,7 @@ import { sleep } from '../exec.js';
 import { ENGINES, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
-import { clearSpecial, fillSpecial, isEditing, missingValue, readFrame, scrollAt, selectAt } from './page.js';
+import { clearSpecial, fillSpecial, isEditing, keepOutOfApps, OTHER_APP, missingValue, readFrame, scrollAt, selectAt } from './page.js';
 
 const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin/chromium-browser'];
 
@@ -16,6 +16,7 @@ const SYSTEM_CHROMES = ['/usr/bin/google-chrome', '/usr/bin/chromium', '/usr/bin
 const ONE_PROCESS = ['--disable-site-isolation-trials'];
 
 const PICKER_TIMEOUT = 5_000;
+const INPUT_TIMEOUT = 15_000;
 const DRAG_MOVES = 15;
 const DRAG_PAUSE = 16;
 const MAX_NOTES = 10;
@@ -78,6 +79,8 @@ export class BrowserDriver {
     // Playwright gives Firefox a permission for the address that loaded last, which can be a frame of the page. Given
     // before anything loads, it counts for every address. A page still learns no location before the flow sets one.
     if (this.engine === 'firefox') await this.context.grantPermissions(['geolocation']);
+    // Chrome asks whether it may open the other app, and takes no input while it does. Nobody can answer here.
+    await this.context.addInitScript(keepOutOfApps, OTHER_APP);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
       this.#pages.push(page);
@@ -102,6 +105,10 @@ export class BrowserDriver {
   }
 
   #logged(message) {
+    if (message.text().startsWith(OTHER_APP)) {
+      this.#note(`the page tried to open another app with a ${message.text().slice(OTHER_APP.length)} link, and no app is here`);
+      return;
+    }
     // The browser logs every failed request as well, without saying which. Those have notes of their own.
     if (message.type() !== 'error' || /^Failed to load resource/.test(message.text())) return;
     this.#note(`the page logged an error: ${readable(message.text())}`, MAX_LOADING_NOTES);
@@ -175,13 +182,26 @@ export class BrowserDriver {
   }
 
   /** Send input to the page in front. Input that closes its own popup worked, although the browser reports the page as gone. */
-  async #input(send) {
+  async #input(send, timeout = INPUT_TIMEOUT) {
     const page = this.page;
+    const stop = new AbortController();
+    const late = timeout && sleep(timeout, stop.signal).then(() => {
+      throw new Error(`the browser took no input for ${timeout / 1000}s. A question of the browser itself, which no screenshot shows, can be the reason`);
+    });
     try {
-      await send(page);
+      await (late ? Promise.race([send(page), late]) : send(page));
     } catch (err) {
       if (!page.isClosed() || !this.#pages.some((p) => p !== page)) throw err;
+    } finally {
+      stop.abort();
     }
+  }
+
+  /** Bring the mouse there, as the first half of a click. Returns false on a phone, which has none. */
+  async approach(x, y) {
+    if (this.profile.hasTouch) return false;
+    await this.#input((page) => page.mouse.move(x, y));
+    return true;
   }
 
   async tap(x, y) {
@@ -208,7 +228,10 @@ export class BrowserDriver {
   /** Returns what is still missing, if anything. */
   async type(text) {
     if (await fillSpecial(this.page.mainFrame(), text)) return undefined;
-    await this.#input((page) => page.keyboard.type(text));
+    const editing = await this.page.evaluate(isEditing);
+    await this.#input((page) => page.keyboard.type(text), null); // a long text takes its time
+    // Not a mistake where the page itself listens to keys, as a game does.
+    if (!editing) return 'no text field was selected, so only the page itself got the keys';
     // Typing can also open another page.
     return missingValue(this.page.mainFrame()).catch(() => undefined);
   }
