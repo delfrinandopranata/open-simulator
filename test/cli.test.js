@@ -6,6 +6,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
+import { sleep } from '../src/exec.js';
 import { setupBrowser } from '../src/setup.js';
 import { FREE_RUNNERS } from '../src/targets.js';
 import { fakeGitHub } from './helpers/fake-github.js';
@@ -177,6 +178,13 @@ test('a simulator that does not start fails its flow, not the others, and leaves
   assert.equal(JSON.parse(readFileSync(join(folder, 'report.json'), 'utf8')).ok, false);
 });
 
+test('a machine that cannot run Android points to the cloud, not to a missing tool', () => {
+  const env = { ...process.env, PATH: newDir(), ANDROID_HOME: '', ANDROID_SDK_ROOT: '' };
+  const result = cli(['run', '- home', '--target', 'android', '--out', newDir()], { env });
+  assert.equal(result.status, 3);
+  assert.match(result.stderr, process.platform === 'linux' && !existsSync('/dev/kvm') ? /no \/dev\/kvm.* open-simulator cloud/ : /Android SDK is missing.* open-simulator cloud/);
+});
+
 test('a folder stands for the flows in it', () => {
   const dir = newDir();
   const flows = join(dir, 'flows');
@@ -260,12 +268,14 @@ test('a browser download that gets stuck is stopped with all it started, and tri
     delete process.env.STUCK_TIMES;
   }
   assert.ok(Date.now() - started < 15_000, 'nothing waits for the hanging program');
-  const alive = readFileSync(log, 'utf8').trim().split('\n').filter((pid) => {
+  const running = () => readFileSync(log, 'utf8').trim().split('\n').filter((pid) => {
     try {
       return !/^State:\s+Z/m.test(readFileSync(`/proc/${pid}/status`, 'utf8'));
     } catch {
       return false;
     }
   });
-  assert.deepEqual(alive, []);
+  // A killed program closes its output a moment before the system counts it as gone.
+  for (let i = 0; i < 20 && running().length; i++) await sleep(100);
+  assert.deepEqual(running(), []);
 });

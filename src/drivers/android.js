@@ -158,7 +158,14 @@ export class AndroidDriver {
 
   async start() {
     const started = Date.now();
-    await exec(this.adbPath, ['start-server']);
+    // Before any missing tool is named: installing the SDK would not help on such a machine.
+    if (!this.wanted && process.platform === 'linux' && !existsSync('/dev/kvm')) {
+      throw new UnavailableError('this machine has no /dev/kvm, so the Android emulator cannot run here. Use: open-simulator cloud');
+    }
+    await exec(this.adbPath, ['start-server']).catch((err) => {
+      if (err instanceof UnavailableError) throw new UnavailableError('the Android SDK is missing. Install it and set ANDROID_HOME, or use: open-simulator cloud');
+      throw err;
+    });
     if (this.wanted) await this.#useDevice(this.wanted);
     else await this.#bootEmulator();
     const model = await this.shell('getprop ro.product.model');
@@ -205,9 +212,6 @@ export class AndroidDriver {
   }
 
   async #bootEmulator() {
-    if (process.platform === 'linux' && !existsSync('/dev/kvm')) {
-      throw new UnavailableError('this machine has no /dev/kvm, so the Android emulator cannot run here. Use: open-simulator cloud');
-    }
     const { signal } = this.#booting;
     const abi = process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64';
     const image = `system-images;android-${this.api};google_apis;${abi}`;
