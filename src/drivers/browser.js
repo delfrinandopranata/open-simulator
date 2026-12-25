@@ -31,6 +31,8 @@ const STOP_TIMEOUT = 5_000;
 const INPUT_TIMEOUT = 15_000;
 const DRAG_MOVES = 15;
 const DRAG_PAUSE = 16;
+// Chromium keeps moving after a finger that left at speed, and takes a tap in that time only as the sign to stop.
+const GLIDE_TIME = 400;
 const MAX_NOTES = 10;
 /** A page can log errors without end. */
 const MAX_ERRORS = 500;
@@ -579,6 +581,7 @@ export class BrowserDriver {
       await sleep(rest / 2);
       await (finger ? touch('touchEnd') : page.mouse.up());
       if (finger) await finger.detach();
+      if (finger && !rest) await sleep(GLIDE_TIME);
     });
   }
 

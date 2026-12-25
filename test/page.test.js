@@ -129,6 +129,7 @@ const pages = (port) => ({
       root.querySelector('div').onclick = () => (out.textContent = 'List open');
     });
   </script>`),
+  '/flick': html('<div style="height:120px;touch-action:none">Photo</div><button onclick="out.textContent = 1 + +out.textContent">Add</button><p>Count <b id="out">0</b></p>'),
   '/rare': html(`<div role="tabpanel"><div role="grid"><div id="view" style="height:100px;overflow:auto"><div id="all" style="height:7500px;position:relative"></div></div></div></div>
     <div role="dialog"><b>Total</b> <i>12 USD</i></div><div contenteditable="true" data-placeholder="Write here" style="height:40px"><p><br></p></div><script>
     const draw = () => {
@@ -561,6 +562,14 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Bought');
         await run({ tap: 'Size' }); // the list and not its label, which only moves the focus
         await see('List open');
+      });
+      await t.test('a tap right after a swipe', async () => {
+        await run({ open: `${base}/flick` });
+        for (let i = 0; i < 3; i++) {
+          await run({ swipe: { direction: 'left', text: 'Photo' } });
+          await run({ tap: 'Add' });
+        }
+        await run({ assertVisible: { id: 'out', text: '3' } });
       });
       await t.test('what a page has to ask for', async () => {
         await run({ open: `${base}/asks` });
