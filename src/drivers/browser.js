@@ -307,6 +307,13 @@ export class BrowserDriver {
     }
   }
 
+  /** Where input has to go for a point of the page. Safari's engine shows a page made for desktops smaller on a phone, and counts input on the glass. */
+  async #onGlass(page, ...points) {
+    if (this.engine !== 'webkit' || !this.profile.isMobile) return points;
+    const { scale, left, top } = await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop }));
+    return points.map(({ x, y }) => ({ x: (x - left) * scale, y: (y - top) * scale }));
+  }
+
   /** Bring the mouse there, as the first half of a click. Returns false on a phone, which has none. */
   async approach(x, y) {
     if (this.profile.hasTouch) return false;
@@ -315,13 +322,20 @@ export class BrowserDriver {
   }
 
   async tap(x, y) {
-    await this.#input((page) => (this.profile.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)));
+    await this.#input(async (page) => {
+      if (!this.profile.hasTouch) return page.mouse.click(x, y);
+      const [at] = await this.#onGlass(page, { x, y });
+      await page.touchscreen.tap(at.x, at.y);
+    });
   }
 
   async doubleTap(x, y) {
     await this.#input(async (page) => {
       // In the other engines two touches are no double click, which is what most pages listen to.
-      if (!this.profile.hasTouch || this.engine !== 'chromium') return page.mouse.dblclick(x, y);
+      if (!this.profile.hasTouch || this.engine !== 'chromium') {
+        const [at] = await this.#onGlass(page, { x, y });
+        return page.mouse.dblclick(at.x, at.y);
+      }
       await page.touchscreen.tap(x, y);
       await sleep(DOUBLE_TAP_GAP);
       await page.touchscreen.tap(x, y);
@@ -343,7 +357,8 @@ export class BrowserDriver {
         return session.detach();
       }
       // Playwright holds no finger down in the other engines. Pages that listen to pointers hear the mouse too.
-      await page.mouse.move(x, y);
+      const [at] = await this.#onGlass(page, { x, y });
+      await page.mouse.move(at.x, at.y);
       await page.mouse.down();
       await sleep(HOLD_TIME);
       await page.mouse.up();
@@ -542,8 +557,9 @@ export class BrowserDriver {
   }
 
   /** Move a finger, or the mouse where Playwright has no finger that moves. It rests at both ends for `rest` milliseconds. */
-  async #slide(from, to, rest = 0) {
+  async #slide(start, end, rest = 0) {
     await this.#input(async (page) => {
+      const [from, to] = await this.#onGlass(page, start, end);
       const finger = this.profile.hasTouch && this.engine === 'chromium' && (await this.context.newCDPSession(page));
       const touch = (type, ...touchPoints) => finger.send('Input.dispatchTouchEvent', { type, touchPoints });
       if (finger) await touch('touchStart', from);

@@ -3,32 +3,24 @@ steps:
   - mock:
       address: shop.example/plain
       body: |
-        <!doctype html><button onclick="this.textContent = 'Hit'">Use</button><p id="log">none</p><p style="margin-top:300px"><button onclick="this.textContent = 'Deep'">Lower</button></p><script>
-          const say = () => (log.textContent = innerWidth + ' ' + visualViewport.scale + ' ' + visualViewport.width + ' ' + screen.width + (globalThis.ev ?? ''));
-          say(); setTimeout(say, 300);
-          for (const t of ['touchstart', 'pointerdown', 'mousedown', 'click']) addEventListener(t, (e) => { globalThis.ev = (globalThis.ev ?? '') + ' ' + t + Math.round((e.touches?.[0] ?? e).clientX) + ',' + Math.round((e.touches?.[0] ?? e).clientY); say(); }, true);
+        <!doctype html><button id="b" style="margin:200px">Use</button><p id="log" style="height:300px">none</p><div id="two" style="margin-left:500px;width:200px;height:200px;background:#ccc">Place</div><script>
+          let out = '';
+          for (const t of ['pointerdown', 'pointerup', 'click', 'dblclick']) addEventListener(t, (e) => { out += ' ' + t + Math.round(e.clientX) + ',' + Math.round(e.clientY) + e.target.tagName; log.textContent = out; }, true);
         </script>
   - open: https://shop.example/plain
   - wait: 500
   - tap: Use
-  - wait: 500
+  - wait: 300
   - tree
-  - tap: Lower
-  - wait: 500
+  - doubleTap: Use
+  - wait: 300
   - tree
-  - mock:
-      address: shop.example/viewport
-      body: |
-        <!doctype html><meta name="viewport" content="width=device-width"><button onclick="this.textContent = 'Hit'">Use</button><p id="log">none</p><p style="margin-top:300px"><button onclick="this.textContent = 'Deep'">Lower</button></p><script>
-          const say = () => (log.textContent = innerWidth + ' ' + visualViewport.scale + ' ' + visualViewport.width + ' ' + screen.width + (globalThis.ev ?? ''));
-          say(); setTimeout(say, 300);
-          for (const t of ['touchstart', 'pointerdown', 'mousedown', 'click']) addEventListener(t, (e) => { globalThis.ev = (globalThis.ev ?? '') + ' ' + t + Math.round((e.touches?.[0] ?? e).clientX) + ',' + Math.round((e.touches?.[0] ?? e).clientY); say(); }, true);
-        </script>
-  - open: https://shop.example/viewport
-  - wait: 500
-  - tap: Use
-  - wait: 500
+  - longPress: Use
+  - wait: 300
   - tree
-  - tap: Lower
-  - wait: 500
+  - drag: { text: Use, to: Place }
+  - wait: 300
+  - tree
+  - tap: Place
+  - wait: 300
   - tree
