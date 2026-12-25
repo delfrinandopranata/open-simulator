@@ -37,6 +37,7 @@ public class Main extends Activity {
         boolean wide = getResources().getConfiguration().orientation == Configuration.ORIENTATION_LANDSCAPE;
         text(wide ? "Screen: sideways" : "Screen: upright");
         boolean dark = (getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK) == Configuration.UI_MODE_NIGHT_YES;
+        text("Text: " + getResources().getConfiguration().fontScale);
         text(dark ? "Theme: dark" : "Theme: light");
         link = text("");
         camera = text("Camera: " + (allowed() ? "allowed" : "not allowed"));

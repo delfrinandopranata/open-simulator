@@ -31,6 +31,7 @@ test('mistakes are refused before anything starts', () => {
     ['- push: {body: a, data: 7}', /data must be fields/],
     ['- push: {body: a, data: {aps: {}}}', /without aps/],
     ['- push: {body: a, app: 7}', /name of an app/],
+    ['- textSize: 20', /normal, large, largest/],
     ['- appearance: blue', /light or dark/],
     ['- rotate: sideways', /portrait or landscape/],
     ['- location: 5', /needs latitude and longitude/],
@@ -67,6 +68,7 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'ios', steps: parseFlow([{ rotate: 'landscape' }]).steps }), /rotate works on android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow(['logs']).steps }), /logs works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
+  assert.throws(check({ target: 'browser', steps: parseFlow([{ textSize: 'large' }]).steps }), /textSize works on ios and android only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ push: 'a' }]).steps }), /push works on ios only/);
   check({ target: 'ios', steps: parseFlow([{ push: 'a' }]).steps })();
   check({ target: 'ios', steps: parseFlow([{ install: { path: 'a.app', grant: true } }]).steps })();

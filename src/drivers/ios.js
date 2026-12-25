@@ -47,6 +47,8 @@ const REFUSED = /No input was sent\./;
 const BLOCKED_SETTLE_TIME = 20_000;
 /** Apps draw themselves again after a change between light and dark. */
 const REDRAW_TIME = 1_000;
+/** iOS calls its default size large. */
+const TEXT_SIZES = { normal: 'large', large: 'extra-extra-extra-large', largest: 'accessibility-extra-extra-extra-large' };
 
 /** By name, because `simctl privacy grant all` reports success and grants the location only. */
 const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
@@ -137,8 +139,8 @@ export class IosDriver {
   patienceToMove = 30_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
   #app;
-  /** The appearance from before the flow changed it. */
-  #mode;
+  /** What `simctl ui` had from before the flow changed it. */
+  #found = {};
   /** The same, also after it crashed. */
   #last;
   /** The files with what the apps print to standard error. */
@@ -236,8 +238,8 @@ export class IosDriver {
   async stop() {
     this.#stopped = true;
     // The simulator keeps it, also when it is off.
-    if (this.#mode) await this.simctl(['ui', this.udid, 'appearance', this.#mode], { check: false });
-    this.#mode = undefined;
+    for (const [option, value] of Object.entries(this.#found)) await this.simctl(['ui', this.udid, option, value], { check: false });
+    this.#found = {};
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
     for (const file of this.#printed.splice(0)) await rm(file, { force: true });
   }
@@ -479,8 +481,16 @@ export class IosDriver {
   }
 
   async appearance(mode) {
-    this.#mode ??= (await this.simctl(['ui', this.udid, 'appearance'])).stdout.trim();
-    await this.simctl(['ui', this.udid, 'appearance', mode]);
+    await this.#change('appearance', mode);
+  }
+
+  async textSize(size) {
+    await this.#change('content_size', TEXT_SIZES[size]);
+  }
+
+  async #change(option, value) {
+    this.#found[option] ??= (await this.simctl(['ui', this.udid, option])).stdout.trim();
+    await this.simctl(['ui', this.udid, option, value]);
     await sleep(REDRAW_TIME);
   }
 

@@ -17,6 +17,7 @@ export const ACTIONS = {
   swipe: 'direction',
   rotate: 'orientation',
   appearance: 'mode',
+  textSize: 'size',
   push: 'body',
   scrollTo: 'text',
   dialog: 'answer',
@@ -48,6 +49,7 @@ const FIELDS = {
   swipe: ['direction'],
   rotate: ['orientation'],
   appearance: ['mode'],
+  textSize: ['size'],
   push: ['body', 'title', 'app', 'data'],
   scrollTo: [...SELECTOR, 'direction'],
   dialog: ['answer'],
@@ -65,7 +67,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { rotate: [], open: ['app'] };
 const IOS_ONLY = { push: [] };
-const APPS_ONLY = { logs: [], launch: ['fresh'], install: ['grant'] };
+const APPS_ONLY = { logs: [], textSize: [], launch: ['fresh'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios']],
   ios: [[ANDROID_ONLY, 'android']],
@@ -73,6 +75,7 @@ const MISSING = {
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
 const MODES = ['light', 'dark'];
+const TEXT_SIZES = ['normal', 'large', 'largest'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
 const ANSWERS = ['accept', 'dismiss'];
@@ -165,6 +168,8 @@ export function normalizeStep(step, index = 0) {
     if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
   } else if (action === 'appearance') {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
+  } else if (action === 'textSize') {
+    if (!TEXT_SIZES.includes(params.size)) fail(`textSize needs ${TEXT_SIZES.join(', ')}`);
   } else if (action === 'dialog') {
     if (!ANSWERS.includes(params.answer)) fail(`dialog needs ${ANSWERS.join(' or ')}`);
   } else if (action === 'location') {
