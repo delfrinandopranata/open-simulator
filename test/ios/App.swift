@@ -73,6 +73,7 @@ struct Greeting: View {
     @Environment(\.colorScheme) private var scheme
     @StateObject private var inbox = Inbox()
     @Environment(\.dynamicTypeSize) private var size
+    @Environment(\.verticalSizeClass) private var height
     @State private var shown = "Nothing yet"
     @State private var row = "Swipe me"
     @State private var card = "Drag me"
@@ -88,6 +89,7 @@ struct Greeting: View {
                 Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
                 Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
                 Text(scheme == .dark ? "Theme: dark" : "Theme: light")
+                Text(height == .compact ? "Screen: sideways" : "Screen: upright")
                 Button("Greet") {
                     shown = "Hello"
                     NSLog("the demo greeted")

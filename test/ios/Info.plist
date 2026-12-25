@@ -14,5 +14,6 @@
   <key>NSPhotoLibraryUsageDescription</key><string>Shows whether it was allowed.</string>
   <key>NSMicrophoneUsageDescription</key><string>Shows whether it was allowed.</string>
   <key>NSLocationWhenInUseUsageDescription</key><string>Shows whether it was allowed.</string>
+  <key>UISupportedInterfaceOrientations</key><array><string>UIInterfaceOrientationPortrait</string><string>UIInterfaceOrientationLandscapeLeft</string><string>UIInterfaceOrientationLandscapeRight</string></array>
   <key>UILaunchScreen</key><dict/>
 </dict></plist>
