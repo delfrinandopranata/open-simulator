@@ -162,6 +162,7 @@ steps:
 | `key` | `key: enter` |
 | `swipe` | `swipe: up` (the direction the finger moves) |
 | `rotate` | `rotate: landscape`, `rotate: portrait` (Android) |
+| `network` | `network: offline`, `network: online` (browsers and Android: from here on) |
 | `appearance` | `appearance: dark`, `appearance: light` (dark mode, for every app or page from here on) |
 | `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }` (swipes until it shows or the end) |
 | `location` | `location: { latitude: -6.2, longitude: 106.8 }` (where the phone or browser says it is. Pages may use it from then on; an app still needs its permission) |

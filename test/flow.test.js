@@ -27,6 +27,7 @@ test('mistakes are refused before anything starts', () => {
     ['- clear: name', /takes no value/],
     ['- longPress: {x: 1}', /longPress needs both x and y/],
     ['- longPress: {exact: true}', /longPress needs text or id, or x and y/],
+    ['- network: slow', /online or offline/],
     ['- appearance: blue', /light or dark/],
     ['- rotate: sideways', /portrait or landscape/],
     ['- location: 5', /needs latitude and longitude/],
@@ -61,6 +62,7 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'ios', steps: parseFlow([{ dialog: 'accept' }]).steps }), /browsers only/);
   assert.throws(check({ target: 'ios', steps: parseFlow(['back', { key: 'home' }]).steps }), /step 2: unknown key/);
   assert.throws(check({ target: 'ios', steps: parseFlow([{ rotate: 'landscape' }]).steps }), /rotate works on android only/);
+  assert.throws(check({ target: 'ios', steps: parseFlow([{ network: 'offline' }]).steps }), /network works on browser and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow(['logs']).steps }), /logs works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
   check({ target: 'ios', steps: parseFlow([{ install: { path: 'a.app', grant: true } }]).steps })();

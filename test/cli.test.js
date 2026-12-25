@@ -21,7 +21,7 @@ test('version, validate and errors have stable exit codes and one JSON answer', 
   assert.equal(cli(['--version']).stdout.trim(), version);
   const good = cli(['validate', 'examples/browser.yaml', '--json']);
   assert.equal(good.status, 0);
-  assert.deepEqual(JSON.parse(good.stdout), { ok: true, version, target: 'browser', steps: 15 });
+  assert.deepEqual(JSON.parse(good.stdout), { ok: true, version, target: 'browser', steps: 19 });
   const bad = cli(['validate', '- fly: up', '--json']);
   assert.equal(bad.status, 2);
   assert.equal(JSON.parse(bad.stdout).error.code, 'usage');

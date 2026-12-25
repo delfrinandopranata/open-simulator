@@ -234,6 +234,10 @@ export class BrowserDriver {
   }
 
   /** `light` or `dark`, for the pages that are open and those that open later. */
+  async network(state) {
+    await this.context.setOffline(state === 'offline');
+  }
+
   async appearance(mode) {
     this.#mode = mode;
     await Promise.all(this.#pages.map((page) => page.emulateMedia({ colorScheme: mode })));
