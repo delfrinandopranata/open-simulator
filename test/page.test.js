@@ -416,6 +416,27 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('GET 500');
         driver.takeNotes();
       });
+      await t.test('errors that nobody sees on the page', async () => {
+        await run({ open: `${base}/cart` });
+        driver.takeErrors();
+        await run('assertNoErrors');
+        await run({ tap: 'Load' });
+        await driver.page.evaluate(() => void setTimeout(() => lost()));
+        await assert.rejects(run('assertNoErrors'), (err) => {
+          assert.match(err.message, /^the page had 2 errors:\n/);
+          assert.match(err.message, /^GET http:\S+\/api\/••• answered 500/m); // an earlier step typed Ada
+          assert.match(err.message, /error in the page: lost is not defined/);
+          return true;
+        });
+        await run('assertNoErrors'); // each error counts once
+        await run({ tap: 'Load' });
+        await run({ assertNoErrors: { except: ['analytics', '/api/Ada'] } });
+        await run({ mock: { address: '/api/Ada', status: 500 } });
+        await run({ tap: 'Load' });
+        await run('assertNoErrors');
+        await run({ mock: { address: '/api/Ada', off: true } });
+        driver.takeNotes();
+      });
       await t.test('checking what was copied', async () => {
         await run({ open: `${base}/copy` });
         await assert.rejects(run({ assertCopied: { text: 'SAVE20', timeout: 0 } }), { message: '"SAVE20" was not copied after 0s: no text was' });
