@@ -16,9 +16,7 @@
     <button>Greet</button>
   </form>
   <p role="status"></p>
-  <p id="network"></p>
-  <button id="find">Find me</button>
-  <p id="place"></p>
+  <button id="find">Find me</button> <span id="place"></span>
   <iframe title="Shop" srcdoc="<button onclick=&quot;this.textContent = 'Bought'&quot;>Buy</button>"></iframe>
   <ul></ul>
   <script>
@@ -27,7 +25,7 @@
       event.preventDefault();
       document.querySelector('[role=status]').textContent = `Hello ${document.querySelector('#name').value}`;
     });
-    for (const state of ['online', 'offline']) addEventListener(state, () => (document.querySelector('#network').textContent = `You are ${state}`));
+    for (const state of ['online', 'offline']) addEventListener(state, () => (document.querySelector('[role=status]').textContent = `You are ${state}`));
     document.querySelector('#find').addEventListener('click', () => {
       const show = (text) => (document.querySelector('#place').textContent = text);
       navigator.geolocation.getCurrentPosition(({ coords }) => show(`Near ${coords.latitude}, ${coords.longitude}`), (error) => show(error.message));
