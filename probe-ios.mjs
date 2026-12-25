@@ -12,19 +12,25 @@ const thumb = async (name) => {
   run('sips', ['-Z', '437', '-s', 'format', 'jpeg', '-s', 'formatOptions', '40', 's.png', '--out', 's.jpg']);
   readFileSync('s.jpg').toString('base64').match(/.{1,900}/g).forEach((l) => console.log(`IMG ${name} ${l}`));
 };
+
+const strip = (n) => JSON.stringify(n, (k, v) => (k === 'children' ? undefined : v)).slice(0, 1500);
 const look = async (name, points) => {
-  await wait(8000); await thumb(name);
-  let [s, ms] = await axe('describe-ui'); log(name, 'TREE', ms, names(s));
-  for (const p of points) { [s, ms] = await axe('describe-ui', '--point', p); log(name, 'POINT', p, ms, names(s)); }
-  [s, ms] = await axe('snapshot-ui'); log(name, 'SNAP', ms, s.slice(0, 1500));
+  await wait(7000);
+  let [s, ms] = await axe('describe-ui');
+  try { JSON.parse(s).forEach((n, i) => i && log(name, 'ROOT', i, strip(n))); } catch (e) { log('?', e.message); }
+  for (const p of points) { [s, ms] = await axe('describe-ui', '--point', p); let f = ''; try { const n = JSON.parse(s); f = strip(Array.isArray(n) ? n[0] : n); } catch {} log(name, 'POINT', p, ms, f, names(s).slice(0, 900)); }
+  [s, ms] = await axe('describe-ui', '--agent'); log(name, 'AGENT', ms, s.slice(0, 2800));
+  [s, ms] = await axe('describe-ui', '--agent', '--web', '--view', 'full'); log(name, 'WEB', ms, s.slice(0, 2800));
 };
+const { spawn } = await import('node:child_process');
+const serve = async (lines) => { const p = spawn('axe', ['serve', '--udid', d.udid]); let out = ''; p.stdout.on('data', (c) => { out += c; log('serve <', c.length, String(c).slice(0, 160).replace(/\s+/g, ' ')); }); p.stderr.on('data', (c) => log('serve err', String(c).slice(0, 500))); for (const l of lines) { p.stdin.write(l + '\n'); log('serve >', l); await wait(1500); } for (const l of lines.concat(lines, lines)) p.stdin.write(l + '\n'); await wait(6000); p.stdin.end(); await wait(1000); p.kill(); };
 try {
-  for (const a of [['--help'], ['describe-ui', '--help'], ['snapshot', '--help'], ['snapshot-ui', '--help'], ['web', '--help'], ['displays', '--help']]) { try { console.log('HELP', a.join(' '), run('axe', a).toString()); } catch (e) { console.log('HELP none', a.join(' ')); } }
+  for (const a of [['serve', '--help'], ['rotate', '--help'], ['batch', '--help']]) console.log('HELP', a.join(' '), run('axe', a).toString());
   await d.start(); await d.install('Demo.app', { grant: true }); await d.addMedia('test/fixtures/photo.png');
   const fresh = async () => { await d.launch('com.example.demo'); await wait(4000); };
-  await fresh(); await tap(/^Web$/); await look('1web', ['60,110', '60,160', '200,200']);
-  await fresh(); await tap(/^Safari$/); await look('2safari', ['100,150', '200,250', '40,80']);
-  await fresh(); await tap(/^Share/); await look('3share', ['200,600', '100,700']);
+  await fresh(); await tap(/^Web$/); await look('1web', ['200,110', '200,500', '200,700', '60,200']); await serve(['describe-ui --point 200,500', 'describe-ui --point 60,110', 'describe-ui']);
+  await fresh(); await tap(/^Safari$/); await look('2safari', ['200,600', '200,80', '360,820', '200,820']);
+  await fresh(); await tap(/^Share/); await look('3share', ['200,480', '390,600', '200,300', '200,860']);
   await fresh(); await tap(/^Choose photo/); await look('4photos', ['70,330', '200,330', '360,80', '40,80', '200,150']);
-  await fresh(); await d.biometrics('enrolled'); await tap(/^Unlock/); await wait(3000); await d.biometrics('noMatch'); await look('5face', ['201,458', '201,515', '150,380']);
+  await fresh(); await d.biometrics('enrolled'); await tap(/^Unlock/); await wait(3000); await d.biometrics('noMatch'); await look('5face', ['100,300', '100,440']);
 } catch (e) { log('FAILED', e.stack); process.exitCode = 1; } finally { await d.stop(); }
