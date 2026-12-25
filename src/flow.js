@@ -108,7 +108,7 @@ const MISSING = {
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
 const NETWORK = ['online', 'offline'];
-export const PERMISSIONS = ['notifications', 'clipboard'];
+export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 const MODES = ['light', 'dark'];
 const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
@@ -269,7 +269,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'network') {
     if (!NETWORK.includes(params.state)) fail(`network needs ${NETWORK.join(' or ')}`);
   } else if (action === 'allow') {
-    if (!PERMISSIONS.includes(params.permission)) fail(`allow needs ${PERMISSIONS.join(' or ')}. For a place use the location step, and for a camera the camera step`);
+    if (!PERMISSIONS.includes(params.permission)) fail(`allow needs ${PERMISSIONS.join(', ')}. For a place use the location step, and for a camera the camera step`);
   } else if (action === 'appearance') {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'biometrics') {

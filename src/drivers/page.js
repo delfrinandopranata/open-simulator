@@ -341,6 +341,29 @@ export function keepOutOfApps(mark) {
   });
 }
 
+export const ASKED = 'open-simulator: the page asked for ';
+
+/**
+ * In the page: say no, as a person would who closes the question, when the page wants a passkey or to record the screen.
+ * A full Chrome waits for a person here, and takes no input meanwhile. Nobody can answer.
+ */
+export function declineQuestions(mark) {
+  const decline = (owner, name, what, asks = () => true) => {
+    const own = owner?.prototype[name];
+    if (!own) return;
+    owner.prototype[name] = function (...args) {
+      if (!asks(...args)) return own.apply(this, args);
+      console.debug(mark + what);
+      return Promise.reject(new DOMException('The question was closed.', 'NotAllowedError'));
+    };
+  };
+  // With "conditional", passkeys only wait in the list below a field.
+  const wantsPasskey = (options) => Boolean(options?.publicKey) && options.mediation !== 'conditional';
+  decline(globalThis.CredentialsContainer, 'create', 'a passkey', wantsPasskey);
+  decline(globalThis.CredentialsContainer, 'get', 'a passkey', wantsPasskey);
+  decline(globalThis.MediaDevices, 'getDisplayMedia', 'a recording of the screen');
+}
+
 /**
  * In the page: answer requests for a camera with one that shows a picture. Called again, it only changes the picture.
  * The browsers' own stand-ins are no help: Firefox and Safari's engine take no picture, and Playwright's Chromium has none.

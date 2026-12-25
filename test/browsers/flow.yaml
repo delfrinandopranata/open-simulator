@@ -17,7 +17,13 @@ steps:
   - assertNoErrors
   - allow: notifications
   - tap: Remind me
-  - assertVisible: Reminders granted
+  - assertVisible: Reminders settled
+  - tap: Use a passkey
+  - assertVisible: The question was closed.
+  - allow: passkeys
+  - open: test/browsers/page.html
+  - tap: Use a passkey
+  - assertVisible: Signed in
   - tap: Copy code
   - assertCopied: SAVE20
   - download: { text: Export, contains: Ada }
