@@ -5,23 +5,35 @@ jobs:
   probe:
     if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
     runs-on: macos-26-intel
-    timeout-minutes: 30
+    timeout-minutes: 40
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
       - run: |
           set +e
-          sh test/ios/build.sh Demo.app
+          sh test/ios/probe/build.sh Demo.app
           id=$(xcrun simctl list devices available -j | jq -r '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
           xcrun simctl boot "$id"; xcrun simctl bootstatus "$id" > /dev/null; date
-          db=~/Library/Developer/CoreSimulator/Devices/$id/data/Library/TCC/TCC.db
-          dump() { sleep 5; echo "== $1"; sqlite3 "$db" "select service, client, auth_value, auth_reason from access where client = 'com.example.demo'"; }
-          xcrun simctl help privacy
+          data=~/Library/Developer/CoreSimulator/Devices/$id/data
+          app=com.example.demo
+          sqlite3 "$data/Library/TCC/TCC.db" .schema | grep -A25 'TABLE access'
+          look() {
+            echo "== $1"
+            sqlite3 "$data/Library/TCC/TCC.db" "select service, auth_value, auth_reason, auth_version, flags from access where client = '$app'"
+            rm -f "$data/tmp/probe.txt"
+            xcrun simctl launch --terminate-running-process --stderr=/tmp/probe.txt "$id" $app
+            sleep 40; grep PROBE "$data/tmp/probe.txt"
+            xcrun simctl terminate "$id" $app
+          }
           xcrun simctl install "$id" Demo.app
-          xcrun simctl privacy "$id" grant all com.example.demo; echo "exit $?"; dump all
-          for s in calendar contacts location photos media-library microphone motion reminders siri; do
-            xcrun simctl privacy "$id" grant $s com.example.demo; echo "$s exit $?"
-          done; dump each
-          xcrun simctl privacy "$id" reset all com.example.demo; dump reset
-          xcrun simctl privacy "$id" grant all com.example.demo; dump "all again"
+          look nothing
+          xcrun simctl privacy "$id" reset all $app
+          xcrun simctl privacy "$id" grant photos $app; look photos
+          xcrun simctl privacy "$id" grant photos-add $app; look "photos, then photos-add"
+          xcrun simctl privacy "$id" reset all $app
+          xcrun simctl privacy "$id" grant photos-add $app; xcrun simctl privacy "$id" grant photos $app; look "photos-add, then photos"
+          for v in "auth_value = 2, auth_version = 2" "auth_value = 2, auth_version = 2, auth_reason = 2" "auth_value = 3, auth_version = 2"; do
+            sqlite3 "$data/Library/TCC/TCC.db" "update access set $v where client = '$app' and service = 'kTCCServicePhotos'"
+            look "$v"
+          done
           date
