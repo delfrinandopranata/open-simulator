@@ -4,7 +4,7 @@ import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
-import { DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
+import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
@@ -304,8 +304,13 @@ export class BrowserDriver {
   }
 
   async key(key) {
-    const name = key[0].toUpperCase() + key.slice(1);
-    await this.#input((page) => page.keyboard.press(name === 'Delete' ? 'Backspace' : name));
+    // A single letter stays as it is: Playwright holds Shift for a capital one.
+    const nameOf = (part) => BROWSER_KEYS[part.toLowerCase()] ?? (part.length > 1 ? part[0].toUpperCase() + part.slice(1) : part);
+    const names = key.split(/(?<=.)\+/).map(nameOf).join('+');
+    await this.#input((page) => page.keyboard.press(names)).catch((err) => {
+      if (!/Unknown key/.test(err.message)) throw err;
+      throw new Error(`unknown key "${key}". Use a name such as enter, tab, escape, down, pageDown, f5 or ctrl+k`, { cause: err });
+    });
   }
 
   /** Scrolls what is under the finger. Returns whether anything moved, where that is known. */

@@ -36,6 +36,15 @@ test('a swipe over an element starts on it, goes far enough and stays on the scr
   assert.throws(() => parseFlow('- swipe: {direction: left, exact: true}'), /swipe needs text or id, or x and y/);
 });
 
+test('scrolling a part of the screen keeps the finger inside it', () => {
+  const phone = { width: 400, height: 800 };
+  const list = { x: 0, y: 600, width: 200, height: 100, inside: true };
+  assert.deepEqual(swipePoints(phone, 'up', list), [{ x: 100, y: 685 }, { x: 100, y: 615 }]);
+  assert.deepEqual(swipePoints(phone, 'down', list), [{ x: 100, y: 615 }, { x: 100, y: 685 }]);
+  assert.deepEqual(swipePoints(phone, 'left', list), [{ x: 170, y: 650 }, { x: 40, y: 650 }]);
+  assert.deepEqual(swipePoints(phone, 'up', { ...list, height: 20 }), [{ x: 100, y: 617 }, { x: 100, y: 217 }], 'one row is too low to scroll in');
+});
+
 test('a drag names both ends', () => {
   const { steps } = parseFlow('- drag: {text: Milk, to: Done}\n- drag: {x: 1, y: 2, to: {id: bin}}');
   assert.deepEqual(steps, [{ action: 'drag', text: 'Milk', to: { text: 'Done' } }, { action: 'drag', x: 1, y: 2, to: { id: 'bin' } }]);

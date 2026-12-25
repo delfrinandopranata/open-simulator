@@ -66,26 +66,37 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
 
 /** Swipe until the element shows, or until the end. Returns the number of swipes. */
 async function scrollToElement(driver, selector, { timeout, signal }) {
+  let on;
+  if (selector.in) {
+    const { text, id, x, y } = selector.in;
+    if (text || id) on = { ...(await waitForElement(driver, selector.in, { timeout: Math.min(timeout, driver.patience ?? DEFAULT_TIMEOUT), signal })).found, inside: true };
+    else {
+      await checkOnScreen(driver, selector.in);
+      on = { x, y, width: 0, height: 0 };
+    }
+  }
   const started = Date.now();
   let before;
   let still = 0;
+  let moved;
   for (let swipes = 0; ; swipes++) {
     const elements = await driver.elements();
     const [found] = matchElements(elements, selector);
     if (found && !found.coveredBy) return swipes;
     const now = JSON.stringify(elements);
-    still = now === before ? still + 1 : 0;
+    // A long empty part or a picture looks the same all the way, so what the browser says about moving counts more.
+    still = now === before && !moved ? still + 1 : 0;
     before = now;
     const late = Date.now() - started >= timeout;
     // One swipe that changes nothing can mean that more is still loading. Two mean the end.
     if (still === 2 || late) {
       if (found) return swipes;
       const where = late ? `in ${timeout / 1000}s` : 'at the end';
-      throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
+      throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}${on ? '' : '. To scroll a list that is not in the middle of the screen, name it with in'}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
     if (still) await sleep(1_000, signal);
     if (signal?.aborted) throw new CancelledError('cancelled');
-    await driver.swipe(selector.direction ?? 'up');
+    moved = await driver.swipe(selector.direction ?? 'up', on);
   }
 }
 

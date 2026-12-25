@@ -20,6 +20,8 @@ test('mistakes are refused before anything starts', () => {
     ['- tap: {text: a, exact: yes please}', /true or false/],
     ['- scrollTo: {text: a, direction: north}', /direction must be/],
     ['- scrollTo: {direction: up}', /needs text or id/],
+    ['- scrollTo: {text: a, in: {x: 1}}', /needs both x and y/],
+    ['- scrollTo: {text: a, in: {id: b, timeout: 5}}', /timeout belongs to the scrollTo/],
     ['- select: Indonesia', /select needs text or id/],
     ['- select: {id: country}', /select needs option/],
     ['- upload: {id: photo}', /upload needs file/],
