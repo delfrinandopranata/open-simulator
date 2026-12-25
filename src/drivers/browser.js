@@ -4,7 +4,7 @@ import playwright from 'playwright-core';
 import { swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
-import { ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
+import { DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { clearSpecial, fillSpecial, keepOutOfApps, missingValue, OTHER_APP, readFrame, scrollAt, selectAt, textField } from './page.js';
@@ -218,6 +218,16 @@ export class BrowserDriver {
 
   async tap(x, y) {
     await this.#input((page) => (this.profile.hasTouch ? page.touchscreen.tap(x, y) : page.mouse.click(x, y)));
+  }
+
+  async doubleTap(x, y) {
+    await this.#input(async (page) => {
+      // In the other engines two touches are no double click, which is what most pages listen to.
+      if (!this.profile.hasTouch || this.engine !== 'chromium') return page.mouse.dblclick(x, y);
+      await page.touchscreen.tap(x, y);
+      await sleep(DOUBLE_TAP_GAP);
+      await page.touchscreen.tap(x, y);
+    });
   }
 
   /** Point at something without clicking, which opens the menus of many desktop pages. */

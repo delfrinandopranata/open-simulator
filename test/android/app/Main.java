@@ -11,6 +11,7 @@ import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Bundle;
 import android.util.Log;
+import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.widget.Button;
@@ -71,8 +72,16 @@ public class Main extends Activity {
             photo.setText("Held");
             return true;
         });
+        GestureDetector taps = new GestureDetector(this, new GestureDetector.SimpleOnGestureListener() {
+            @Override
+            public boolean onDoubleTap(MotionEvent second) {
+                photo.setText("Tapped twice");
+                return true;
+            }
+        });
         float[] start = new float[2];
         photo.setOnTouchListener((v, touch) -> {
+            taps.onTouchEvent(touch);
             if (touch.getAction() == MotionEvent.ACTION_DOWN) {
                 start[0] = touch.getX();
                 start[1] = touch.getY();

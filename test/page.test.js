@@ -46,6 +46,10 @@ const pages = (port) => ({
   </script>`),
   '/apps': html(`<a href="tel:123">Call</a> <a href="#" onclick="location.href = 'myapp://cart?token=t0ken'; return false">Open app</a> <button onclick="this.textContent = 'Still works'">Then</button>`),
   '/hover': html(`<style>nav ul { display: none; height: 60px; margin: 0 } nav:hover ul { display: block }</style><nav>Products<ul><li>Shoes</li></ul></nav><button onclick="this.textContent = 'Bought'">Buy</button>`),
+  '/like': html(`<div style="height:100px;width:150px;background:#ccc">Photo</div><p id="out"></p><script>
+    let clicks = 0, doubles = 0; const show = () => (out.textContent = clicks + (clicks === 1 ? ' click, ' : ' clicks, ') + doubles + ' double');
+    onclick = () => { clicks++; show(); }; ondblclick = () => { doubles++; show(); };
+  </script>`),
   // A click on "Products" leaves the page, so only pointing at it can open its menu.
   '/menu': html(`<style>ul { display: none; margin: 0; padding: 0; width: 150px } nav, li { width: 150px } nav:hover > ul, li:hover > ul, button:hover + p { display: block } button + p { display: none }</style>
     <nav><a href="/hidden">Products</a><ul><li>Shoes<ul><li onclick="out.textContent = 'Chose Boots'">Boots</li></ul></li></ul></nav><div style="height:120px"></div><button disabled>Pay</button><p>Add an address first</p><p id="out"></p>`),
@@ -192,6 +196,14 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Products' });
         await run({ tap: 'Buy' });
         await see('Bought');
+      });
+      await t.test('a double tap', async () => {
+        await run({ open: `${base}/like` });
+        await run({ tap: 'Photo' });
+        await run({ wait: 700 });
+        await see('1 click, 0 double');
+        assert.match((await run({ doubleTap: 'Photo' })).text, /^tapped twice on \d+,\d+$/);
+        await see('3 clicks, 1 double');
       });
       await t.test('pointing without clicking', async () => {
         await run({ open: `${base}/menu` });
