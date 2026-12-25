@@ -56,8 +56,14 @@ const FIELDS = {
   tree: [],
   logs: ['app'],
 };
-/** Actions and fields that only Android has. */
-const ANDROID_ONLY = { rotate: [], logs: [], install: ['grant'], launch: ['fresh'], open: ['app'] };
+/** Actions, with an empty list, and fields that a target does not have, and which ones do. */
+const ANDROID_ONLY = { rotate: [], install: ['grant'], open: ['app'] };
+const APPS_ONLY = { logs: [], launch: ['fresh'] };
+const MISSING = {
+  android: [],
+  ios: [[ANDROID_ONLY, 'android']],
+  browser: [[ANDROID_ONLY, 'android'], [APPS_ONLY, 'ios and android']],
+};
 const ORIENTATIONS = ['portrait', 'landscape'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
@@ -215,10 +221,10 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     if (step.action === 'select' && target !== 'browser') {
       throw new UsageError(`step ${i + 1}: select works in browsers only; on ${target}, tap the list and then the option`);
     }
-    const androidOnly = target !== 'android' && ANDROID_ONLY[step.action];
-    if (androidOnly) {
-      const field = androidOnly.find((name) => step[name] !== undefined);
-      if (field || !androidOnly.length) throw new UsageError(`step ${i + 1}: ${field ? `${field} in ${step.action}` : step.action} works on android only`);
+    for (const [missing, where] of MISSING[target]) {
+      const fields = missing[step.action];
+      const field = fields?.find((name) => step[name] !== undefined);
+      if (field || fields?.length === 0) throw new UsageError(`step ${i + 1}: ${field ? `${field} in ${step.action}` : step.action} works on ${where} only`);
     }
     if (step.action === 'upload' && target !== 'browser') throw new UsageError(`step ${i + 1}: upload works in browsers only`);
     if (step.action === 'dialog' && target !== 'browser') {

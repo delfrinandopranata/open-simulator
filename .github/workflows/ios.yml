@@ -6,7 +6,7 @@ on:
     - cron: '47 3 * * 6'
   workflow_dispatch:
   pull_request:
-    paths: [src/drivers/ios.js, examples/ios-settings.yaml, .github/workflows/ios.yml]
+    paths: [src/drivers/ios.js, examples/ios-settings.yaml, 'test/ios/**', .github/workflows/ios.yml]
 
 permissions:
   contents: read
@@ -19,7 +19,7 @@ jobs:
   ios:
     if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
     runs-on: macos-26-intel
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -29,6 +29,14 @@ jobs:
           flow: examples/ios-settings.yaml
           artifact: open-simulator-ios
           retention-days: 7
+      - name: Build, install and crash an app of our own
+        if: ${{ !cancelled() }} # it says something of its own, also when the Settings flow failed
+        run: |
+          sh test/ios/build.sh "$RUNNER_TEMP/Demo.app"
+          # The last step crashes the app, so the run has to fail there, and with that reason.
+          node bin/open-simulator.js run test/ios/flow.yaml --app "$RUNNER_TEMP/Demo.app" --out "$RUNNER_TEMP/demo" && exit 1
+          jq -e '.failedStep == .planned and (.steps[-1].error | test("com.example.demo crashed:.*on purpose"; "p"))' "$RUNNER_TEMP/demo/report.json"
+          jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
       - name: Show where the time went
         if: always()
         run: |
