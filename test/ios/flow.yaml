@@ -69,4 +69,15 @@ steps:
   - waitFor: Place -6.20, 106.82
   - location: { latitude: 52.37, longitude: 4.9 }
   - waitFor: Place 52.37, 4.90
+  - biometrics: enrolled
+  - tap: Unlock
+  - biometrics: noMatch
+  - wait: 5000
+  - screenshot: other-face
+  # Cancel. The question of iOS runs outside the app, so its buttons are not in the tree.
+  - tap: { x: 201, y: 515 }
+  - waitFor: Locked, reason -2
+  - tap: Locked, reason -2
+  - biometrics: match
+  - waitFor: Unlocked
   - tap: Crash

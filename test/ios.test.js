@@ -58,6 +58,7 @@ if (failure) { console.error('Error: ' + failure); process.exit(1); }
 const fs = require('node:fs');
 const state = JSON.parse(fs.readFileSync(${JSON.stringify(state)}));
 const args = process.argv.slice(2).join(' ');
+if (args.includes('notifyutil')) (state.notes = [...(state.notes ?? []), args.split('notifyutil ')[1]]), args.includes('-g') && console.log('com.apple.BiometricKit.enrollmentChanged 0');
 if (args === 'simctl pbpaste FAKE') process.stdout.write(state.clipboard ?? 'mine');
 if (args.startsWith('simctl launch')) state.launched = [args.split(' FAKE ')[1], process.env.SIMCTL_CHILD_TZ];
 if (args === 'simctl pbcopy FAKE') state.clipboard = fs.readFileSync(0, process.env.LC_ALL === 'en_US.UTF-8' ? 'utf8' : 'latin1');
@@ -281,4 +282,23 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
 
   await driver.stop();
   assert.deepEqual((await now()).turns, ['FAKE 3', 'FAKE 1', 'FAKE 3', 'FAKE 1'], 'a simulator that was already on is put back');
+});
+
+test('Face ID answers only once iOS asks, and is switched off again', async (t) => {
+  const { driver } = await withAxe(t, []);
+  const state = join(process.env.PATH.split(':')[0], 'state.json');
+  const now = async () => JSON.parse(await readFile(state, 'utf8'));
+  driver.patienceToMove = 100;
+  await driver.biometrics('enrolled');
+  await assert.rejects(driver.biometrics('match'), /no app is asking for Face ID/);
+  await writeFile(state, JSON.stringify({ ...(await now()), page: ' ' }));
+  await driver.biometrics('noMatch');
+  await driver.stop();
+  const name = 'com.apple.BiometricKit';
+  assert.deepEqual((await now()).notes, [
+    `-g ${name}.enrollmentChanged`,
+    `-s ${name}.enrollmentChanged 1 -p ${name}.enrollmentChanged`,
+    `-p ${name}_Sim.pearl.nomatch -p ${name}_Sim.fingerTouch.nomatch`,
+    `-s ${name}.enrollmentChanged 0 -p ${name}.enrollmentChanged`,
+  ]);
 });

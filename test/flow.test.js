@@ -49,6 +49,7 @@ test('mistakes are refused before anything starts', () => {
     ['- addMedia', /./],
     ['- appearance: blue', /light or dark/],
     ['- rotate: sideways', /portrait or landscape/],
+    ['- biometrics: yes', /enrolled, match, noMatch/],
     ['- language: id_ID', /needs a code such as id-ID/],
     ['- language', /needs a code such as id-ID/],
     ['- timezone: Jakarta', /name of a zone, such as Asia\/Jakarta/],
@@ -88,6 +89,7 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow(['logs']).steps }), /logs works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ textSize: 'large' }]).steps }), /textSize works on ios and android only/);
+  assert.throws(check({ target: 'browser', steps: parseFlow([{ biometrics: 'match' }]).steps }), /biometrics works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ addMedia: 'photo.png' }]).steps }), /addMedia works on ios and android only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ push: 'a' }]).steps }), /push works on ios only/);
   for (const target of ['android', 'ios']) {
