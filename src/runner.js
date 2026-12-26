@@ -87,7 +87,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
       // One that only says that it is off may still answer, for example with the reason. It gets a moment to wake up too.
       const early = toTap && waited < Math.min(timeout, OFF_TIMEOUT);
       const off = early && selector.action !== 'hover' && saysOff(found, selector.action);
-      if (early && found.moving) {
+      if (early && !covered && (found.moving || (!off && (await driver.isMoving?.(found))))) {
         await sleep(30, signal);
         continue;
       }

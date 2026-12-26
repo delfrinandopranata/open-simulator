@@ -2,14 +2,14 @@ import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import playwright from 'playwright-core';
-import { center, pinchPoints, swipePoints } from '../elements.js';
+import { aimAt, center, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, SHARED, shareHere, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, isMovingIn, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, SHARED, shareHere, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -972,6 +972,11 @@ export class BrowserDriver {
   /** Whether the page still waits for an answer, such as more rows for a list without end. */
   loading() {
     return this.#asked.size > 0;
+  }
+
+  /** Whether an element is still on its way to its place, so that a tap would miss it. */
+  async isMoving(element) {
+    return isMovingIn(this.page.mainFrame(), aimAt(element), { width: element.width, height: element.height }).catch(() => false); // the page can go away meanwhile
   }
 
   /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */

@@ -517,6 +517,38 @@ function elementAt({ x, y }) {
   return hit;
 }
 
+/** Whether a script or a scroll moves this element, last seen at `point`, right now. Something that never comes to rest, such as a floating button, does not count. */
+export async function isMovingIn(frame, point, size) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    return await hit.evaluate(async (hit, { x, y, width, height }) => {
+      const middle = (el) => {
+        const { left, top, right, bottom } = el.getBoundingClientRect();
+        return { x: (left + right) / 2, y: (top + bottom) / 2 };
+      };
+      // It can have left the point already. So watch what has its size close by, too.
+      const isAlike = (el) => {
+        if (Math.abs(el.offsetWidth - width) >= 2 || Math.abs(el.offsetHeight - height) >= 2) return false;
+        const at = middle(el);
+        return Math.hypot(at.x - x, at.y - y) < 200;
+      };
+      const watched = [hit, ...[...document.querySelectorAll('body *')].slice(0, 5000).filter(isAlike)];
+      const before = watched.map(middle);
+      // A page in the background draws nothing.
+      await Promise.race([new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))), new Promise((resolve) => setTimeout(resolve, 100))]);
+      const moving = watched.filter((el, i) => {
+        const at = middle(el);
+        return Math.hypot(at.x - before[i].x, at.y - before[i].y) >= 0.5;
+      });
+      if (!moving.length) return false;
+      const endless = document.getAnimations().filter(({ effect, playState }) => playState === 'running' && effect?.target && effect.getComputedTiming().endTime === Infinity);
+      return moving.some((el) => !endless.some(({ effect }) => effect.target.contains(el)));
+    }, { ...point, ...size });
+  } finally {
+    await hit.dispose().catch(() => {});
+  }
+}
+
 const within = (work, fallback) => {
   let timer;
   const late = new Promise((resolve) => (timer = setTimeout(resolve, FRAME_TIMEOUT, fallback)));
