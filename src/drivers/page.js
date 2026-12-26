@@ -483,6 +483,22 @@ function areaAround(el, sideways) {
   return null;
 }
 
+/** Whether the browser itself drags what is at `point`, as HTML's `draggable` asks for. */
+export async function isDraggableAt(frame, point) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    const child = await hit.contentFrame();
+    const box = child && (await hit.evaluate(frameBox));
+    if (box) return await within(() => isDraggableAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }), false);
+    return await hit.evaluate((el) => {
+      for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (e.getAttribute('draggable') === 'true') return true;
+      return false;
+    });
+  } finally {
+    await hit.dispose().catch(() => {});
+  }
+}
+
 /** The box of the list at `point`, so that a swipe is no longer than what shows of it. Null when only the page scrolls there. */
 export async function scrollAreaAt(frame, point, sideways) {
   const hit = await frame.evaluateHandle(elementAt, point);

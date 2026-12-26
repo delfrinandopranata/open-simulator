@@ -1082,7 +1082,6 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ drag: { id: 'card', to: { id: 'todo' } } });
         await see('Dropped on todo');
         await assert.rejects(run({ drag: { text: 'Card', to: 'Nowhere', timeout: 100 } }), /"Nowhere" not on screen/);
-        if (device !== 'Desktop Chrome') return; // the browser's own dragging needs a mouse
         await run({ open: `${base}/native-board` });
         await run({ drag: { text: 'Card', to: 'Done' } });
         await see('Got it');
