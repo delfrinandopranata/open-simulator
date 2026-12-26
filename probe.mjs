@@ -9,9 +9,9 @@ try {
   const show = async () => (await d.elements()).filter((e) => e.role === 'Slider').map((e) => `${e.text} @${e.x}+${e.width}`).join(' | ');
   console.log('START', await show());
   for (const name of ['Tiny', 'Short', 'Wide', 'Steps', 'Stars', 'Right']) for (const value of ['100%', '0%', '37%', '75%', '50%', '99%', '3%']) {
-    said = []; let result = 'ok';
+    said = []; const began = Date.now(); let result = 'ok';
     await runStep(d, { action: 'type', text: value, into: { text: name } }).catch((e) => { result = e.message.slice(0, 200); });
-    await wait(500); const now = (await d.elements()).find((e) => e.text.startsWith(name + ':'))?.text;
-    console.log('SET', name, value, '=>', now, '|', result, '|', said.join(' ; '));
+    const took = Date.now() - began; await wait(500); const now = (await d.elements()).find((e) => e.text.startsWith(name + ':'))?.text;
+    console.log('SET', took, name, value, '=>', now, '|', result, '|', said.join(' ; '));
   }
 } finally { await d.stop(); }

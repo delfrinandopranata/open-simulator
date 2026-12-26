@@ -85,6 +85,8 @@ function ownFields(tree) {
 
 /** How wide the knob of a slider is on iOS 26, in points. */
 const KNOB_WIDTH = 38;
+/** How far a finger moves before iOS counts it as a drag, in points. The knob does not follow that part. */
+const DRAG_START = 5;
 
 /** The slider at a point, without scroll bars and wheels. */
 function sliderAt(tree, point) {
@@ -549,7 +551,7 @@ export class IosDriver {
 
   /** axe presses the keys of an English keyboard. Other text is pasted, with Command+V. */
   async type(text) {
-    if (this.#tapped?.slider) return this.#slide(this.#tapped.slider, text);
+    if (this.#tapped?.slider) return this.#slide(text);
     if (/^[\x20-\x7e]*$/.test(text)) {
       const safe = new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`);
       return this.#enter(text, (rest) => this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe }));
@@ -565,29 +567,37 @@ export class IosDriver {
     }
   }
 
-  async #slide({ AXUniqueId, AXLabel }, text) {
+  /** Drag the knob of the slider that was tapped, and look where it got to. `axe slider` drags once, and stops up to 10% too early on a short one. */
+  async #slide(text) {
     const percent = Number(text.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*$/)?.[1] ?? NaN);
     if (!(percent <= 100)) throw new Error('a slider on iOS takes how far along it is, from 0% to 100%');
     const { x, y } = this.#tapped;
-    try {
-      return void (await this.axe(['slider', ...(AXUniqueId ? ['--id', AXUniqueId] : ['--label', AXLabel]), '--value', String(percent)]));
-    } catch (err) {
-      if (!/did not reach requested value/.test(err.message)) throw err;
-    }
-    // axe drags once, and stops too early on a short slider. From there the knob is dragged on by what is missing.
+    let lost = DRAG_START;
+    let last;
     for (let attempt = 1; ; attempt++) {
       await this.elements();
       const slider = sliderAt(this.#tree, { x, y });
       if (!slider) throw new Error('the slider went away while it was set');
       const { frame, AXValue: at } = slider;
-      if (Math.abs(at * 100 - percent) < 1) return;
-      if (attempt === 4) throw new Error(`the slider stops at ${Math.round(at * 100)}%, not at ${percent}%. One with steps stops at its steps only`);
       const way = frame.width - KNOB_WIDTH;
+      const missing = (percent / 100 - at) * way;
+      if (Math.abs(at * 100 - percent) < 1) return;
+      if (attempt === 6) {
+        if (Math.abs(missing) <= 1) return; // a finger cannot be more exact
+        throw new Error(`the slider stops at ${Math.round(at * 100)}%, not at ${percent}%. One with steps stops at its steps only`);
+      }
+      if (last && at !== last.at) lost = Math.min(10, Math.max(0, Math.abs(last.moved) - Math.abs(at - last.at) * way));
       const from = frame.x + KNOB_WIDTH / 2 + at * way;
       // Past the end does no harm, and gets there for sure.
-      const to = percent === 0 ? frame.x - KNOB_WIDTH : percent === 100 ? frame.x + frame.width + KNOB_WIDTH : from + (percent / 100 - at) * way;
-      const round = (n) => Math.round(Math.max(1, n));
-      await this.axe(['drag', '--hold', '0.2', '--start-x', String(round(from)), '--start-y', String(y), '--end-x', String(round(to)), '--end-y', String(y)]);
+      const more = percent === 0 || percent === 100 ? KNOB_WIDTH : lost;
+      const to = Math.max(1, from + missing + Math.sign(missing) * more);
+      last = { at, moved: to - from };
+      try {
+        await this.axe(['drag', '--hold', '0.2', '--start-x', from.toFixed(1), '--start-y', String(y), '--end-x', to.toFixed(1), '--end-y', String(y)]);
+      } catch (err) {
+        if (!CUT_SHORT.test(err.message)) throw err;
+        last = undefined;
+      }
     }
   }
 
