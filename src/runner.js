@@ -169,6 +169,9 @@ const COMPARE_TIMEOUT = 10_000;
 
 const OTHER_WAY = { up: 'down', down: 'up', left: 'right', right: 'left' };
 
+/** After how many swipes `scrollTo` asks the page where the text is. */
+const SWIPES_BEFORE_JUMP = 10;
+
 /** Swipe until the element shows, or until the end. Returns the number of swipes. */
 async function scrollToElement(driver, selector, { timeout, signal }) {
   let on;
@@ -183,6 +186,8 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     const area = await driver.scrollArea?.(center(on), selector.direction ?? 'up');
     if (area) on = { ...area, inside: true };
   }
+  const anywhere = !on && !/^(up|down)$/.test(selector.direction) && !PLACES.some((place) => selector[place]);
+  const canReveal = anywhere && !selector.matches && !selector.idMatches;
   const started = Date.now();
   let before;
   let still = 0;
@@ -204,16 +209,17 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
         return swipes;
       }
       // It can be in a list beside the middle of the screen, or above. One that moves sideways is seldom in the middle.
-      const anywhere = !late && !on && !/^(up|down)$/.test(selector.direction) && !PLACES.some((place) => selector[place]);
       const shows = async () => matchElements(await driver.elements(), selector).some((e) => !e.coveredBy);
-      if (anywhere && !selector.matches && !selector.idMatches && (await driver.reveal?.(selector)) && matchElements(await driver.elements(), selector).length) return swipes;
+      if (!late && canReveal && (await driver.reveal?.(selector)) && matchElements(await driver.elements(), selector).length) return swipes;
       // Long lists hold only the rows in sight, so the others show up only on the way.
-      if (anywhere && !selector.direction && (await driver.searchLists?.(shows, { until: started + timeout, signal }))) return swipes;
+      if (!late && anywhere && !selector.direction && (await driver.searchLists?.(shows, { until: started + timeout, signal }))) return swipes;
       const where = late ? `in ${timeout / 1000}s` : 'at the end';
       throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}${on ? '' : '. To scroll a list that is not in the middle of the screen, name it with in'}${late ? '' : `. To look the other way, add direction: ${OTHER_WAY[selector.direction ?? 'up']}`}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
     if (still) await sleep(1_000, signal);
     if (signal?.aborted) throw new CancelledError('cancelled');
+    // A very long page would take minutes. A part of the text can stand in many places, so only the whole text is worth a jump.
+    if (swipes && swipes % SWIPES_BEFORE_JUMP === 0 && canReveal && !selector.direction && (await driver.reveal?.({ ...selector, exact: true }))) continue;
     moved = await driver.swipe(selector.direction ?? 'up', on, { toScroll: true });
   }
 }
