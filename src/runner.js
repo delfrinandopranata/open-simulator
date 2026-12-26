@@ -374,9 +374,10 @@ export async function runStep(driver, given, { signal } = {}) {
       if (step.secret || !step.reveal) privacy.add(text);
       if (step.secret && !step.reveal) privacy.screenHidden = true;
       if (step.into) {
-        await runStep(driver, { action: 'tap', field: 'text', ...step.into, ...(step.timeout !== undefined && { timeout: step.timeout }) }, { signal });
+        const tapped = await runStep(driver, { action: 'tap', field: 'text', ...step.into, ...(step.timeout !== undefined && { timeout: step.timeout }) }, { signal });
         await driver.clear({ toType: true }).catch((err) => {
-          throw /^no text field is selected/.test(err.message) ? new Error(`${describe(step.into)} is no text field`, { cause: err }) : err;
+          const cover = tapped.text.match(/covered by .+(?=\)$)/)?.[0];
+          throw /^no text field is selected/.test(err.message) ? new Error(`${describe(step.into)} is ${cover ?? 'no text field'}`, { cause: err }) : err;
         });
       }
       const missing = await driver.type(text);

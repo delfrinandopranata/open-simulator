@@ -5,7 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseFlow } from '../src/flow.js';
-import { runFlow } from '../src/runner.js';
+import { runFlow, runStep } from '../src/runner.js';
 import { box, fakeDriver } from './helpers/fake-driver.js';
 
 const newDir = () => mkdtemp(join(tmpdir(), 'os-run-'));
@@ -422,4 +422,13 @@ test('typing into a field taps it, empties it and never shows the text', async (
   assert.deepEqual(driver.calls, [['tap', 50, 10], ['clear'], ['type', 'a@b.example']]);
   assert.deepEqual(report.steps[0].into, { text: 'Email' });
   assert.doesNotMatch(await readFile(join(outDir, 'report.json'), 'utf8'), /a@b/);
+});
+
+test('typing into a field that something covers says what is in the way', async () => {
+  const clear = async () => {
+    throw new Error('no text field is selected. Tap one first');
+  };
+  const into = (more) => runStep(fakeDriver({ elements: [{ ...box('Zip'), ...more }], clear }), parseFlow([{ type: 'x', into: 'Zip', timeout: 0 }]).steps[0]);
+  await assert.rejects(into({}), /^Error: "Zip" is no text field$/);
+  await assert.rejects(into({ coveredBy: 'div "Bar (new)"' }), /^Error: "Zip" is covered by div "Bar \(new\)"( after 0s)?$/);
 });

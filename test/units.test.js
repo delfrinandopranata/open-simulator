@@ -200,6 +200,8 @@ test('a place to type is a field, and not a button or a title with the same word
   const far = at('EditText', '', 0, 300);
   assert.equal(find([far, city, below], { text: 'City' }), below);
   assert.equal(find([city, below, right], { text: 'City' }), right);
+  const hebrew = { ...city, text: 'עיר', x: 220 };
+  assert.equal(find([hebrew, right, { ...right, x: 330 }], { text: 'עיר' }), right, 'from right to left');
   assert.equal(find([city, far], { text: 'City' }), city);
   assert.equal(find([city, { ...below, text: 'Zip', labelled: true }], { text: 'City' }), city, 'that field has a name');
   const wide = { ...city, width: 900 };

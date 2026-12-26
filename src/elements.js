@@ -94,20 +94,24 @@ function fieldsOf(matches, elements, what) {
   return fields.length ? fields : undefined;
 }
 
-/** The field that words without any tie to it seem to name: to the right of them on the same line, or right below them. A box around both counts too. */
+// Hebrew, Arabic and their relatives.
+const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
+
+/** The field that words without any tie to it seem to name: after them on the same line, or right below them. A box around both counts too. */
 function fieldBeside(words, elements, what) {
   // One box around the words and their field.
   const within = elements.filter((e) => takes(e, what) && !e.labelled && holds(words, center(e)));
   if (within.length === 1) return within[0];
+  const leftwards = RIGHT_TO_LEFT.test(words.text);
   let best;
   for (const e of elements) {
     if (!takes(e, what) || e.role === 'label' || e.labelled) continue;
     const { y } = center(words);
     const sameLine = y >= e.y && y <= e.y + e.height;
-    const gap = sameLine ? e.x - words.x - words.width : e.y - words.y - words.height;
+    const gap = sameLine ? (leftwards ? words.x - e.x - e.width : e.x - words.x - words.width) : e.y - words.y - words.height;
     const isClose = sameLine ? gap <= 3 * e.height : gap <= e.height && e.x < words.x + words.width && words.x < e.x + e.width;
     // The words can be as wide as the page, so the row counts first, and then where both begin.
-    const rank = [sameLine ? 0 : 1, Math.round(gap), Math.abs(e.x - words.x)];
+    const rank = [sameLine ? 0 : 1, Math.round(gap), Math.abs(leftwards ? e.x + e.width - words.x - words.width : e.x - words.x)];
     const difference = best && rank.map((r, i) => r - best.rank[i]).find(Boolean);
     if (gap >= 0 && isClose && (!best || difference < 0)) best = { e, rank };
   }
