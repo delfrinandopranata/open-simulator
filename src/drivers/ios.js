@@ -318,9 +318,13 @@ export class IosDriver {
     await exec('sqlite3', ['-cmd', '.timeout 10000', notes, `UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = '${client}'`]);
   }
 
-  /** With `fresh`, the app starts as if it was just installed: without its files, settings and permissions. */
-  async launch(app, { fresh = false } = {}) {
+  /**
+   * With `fresh`, the app starts as if it was just installed: without its files, settings and permissions.
+   * Without `restart`, an app that still runs comes back as it was left.
+   */
+  async launch(app, { fresh = false, restart = true } = {}) {
     if (fresh) await this.#forget(app);
+    const before = this.#app;
     this.#app = undefined;
     const since = Date.now();
     // simctl puts this file inside the data folder of the simulator, whatever the path.
@@ -328,11 +332,12 @@ export class IosDriver {
     const errors = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', name);
     this.#printed.push(errors);
     const { stdout } = await this.#timed('lastLaunchMs', () =>
-      this.simctl(['launch', '--terminate-running-process', `--stderr=${name}`, this.udid, app, ...this.#language], { env: this.#zone }),
+      this.simctl(['launch', ...(restart ? ['--terminate-running-process'] : []), `--stderr=${name}`, this.udid, app, ...this.#language], { env: this.#zone }),
     );
     const pid = Number(stdout.match(/:\s*(\d+)\s*$/)?.[1]);
     if (!pid) return;
-    this.#app = this.#last = { name: app, pid, since, errors };
+    // An app that came back still writes to the file of its start.
+    this.#app = this.#last = before?.pid === pid ? { ...before, behind: false } : { name: app, pid, since, errors };
     await sleep(LAUNCH_CHECK);
     const crash = await this.takeCrash();
     if (crash) throw new Error(`${app} closed right after it opened: ${crash.text}`);

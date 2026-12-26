@@ -53,6 +53,9 @@ try {
 
   await passes('zoom', [{ zoom: { direction: 'in', x: 300, y: 900 } }, see('Zoom: in, left'), { zoom: { direction: 'out', x: 800, y: 900 } }, see('Zoom: out, right')]);
 
+  await passes('come-back', ['home', { assertNotVisible: 'Zoom: out, right' }, { launch: { app: APP, restart: false } }, see('Zoom: out, right')]);
+  await passes('start-again', [{ launch: { app: APP, restart: true } }, see('Zoom: none')]);
+
   await passes('links', [
     { open: 'sample://cart/7' },
     see('Link: sample://cart/7'),
