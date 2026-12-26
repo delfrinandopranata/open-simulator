@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { wholeText } from './elements.js';
+import { isNamed, PLACES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { fromMaestro } from './maestro.js';
 import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, TARGETS } from './targets.js';
@@ -60,7 +60,7 @@ export const ACTIONS = {
 };
 
 /** Every field an action accepts. Anything else is a mistake worth reporting. */
-const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'nth'];
+const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'idMatches', 'nth', ...PLACES];
 /** For steps about one element, where several can look the same. */
 const TARGET = [...SELECTOR, 'near'];
 const FIELDS = {
@@ -246,7 +246,7 @@ export function normalizeStep(step, index = 0) {
     }
   }
 
-  if (params.nth !== undefined && !(Number.isInteger(params.nth) && params.nth >= 1)) fail('nth must be a whole number, and 1 is the first from the top');
+  if (params.nth !== undefined && !(Number.isInteger(params.nth) && params.nth !== 0)) fail('nth must be a whole number: 1 is the first from the top, and -1 the last');
   if (action === 'scrollTo' && params.direction !== undefined && !DIRECTIONS.includes(params.direction)) {
     fail(`direction must be ${DIRECTIONS.join(', ')}`);
   }
@@ -256,11 +256,18 @@ export function normalizeStep(step, index = 0) {
     const { action: _, ...area } = normalizeStep({ tap: params.in }, index);
     params.in = area;
   }
+  for (const place of PLACES) {
+    if (params[place] === undefined) continue;
+    const isMark = isText(params[place]) || (isObject(params[place]) && !['x', 'y', 'timeout', 'optional'].some((name) => name in params[place]));
+    if (!isMark) fail(`${place} must be the text of something on screen, or {id: ...}`);
+    const { action: _, ...mark } = normalizeStep({ tap: params[place] }, index);
+    params[place] = mark;
+  }
   if (params.near !== undefined) {
     if (params.nth !== undefined) fail('near already picks one of several, so leave out nth');
     const { near } = params;
     const text = isText(near) ? { text: near } : near;
-    if (!isObject(text) || Object.keys(text).some((name) => !['text', 'id', 'exact', 'matches'].includes(name))) fail('near must be the text of something beside or above the element, or {id: ...}');
+    if (!isObject(text) || Object.keys(text).some((name) => !['text', 'id', 'exact', 'matches', 'idMatches'].includes(name))) fail('near must be the text of something beside or above the element, or {id: ...}');
     const { action: _, ...mark } = normalizeStep({ tap: text }, index);
     params.near = mark;
   }
@@ -300,28 +307,30 @@ export function normalizeStep(step, index = 0) {
   const wholeScreen = ['swipe', 'zoom'].includes(action) && Object.keys(params).length === 1;
   if (FIELDS[action].includes('exact') && !wholeScreen) {
     const byPoint = params.x !== undefined || params.y !== undefined;
-    for (const name of ['text', 'id', 'matches']) {
+    for (const name of ['text', 'id', 'matches', 'idMatches']) {
       if (params[name] === undefined) continue;
       if (!isText(params[name])) fail(`${name} must be text`);
       params[name] = String(params[name]);
       if (!params[name].trim()) delete params[name];
     }
-    if (params.matches) {
-      if (params.text || params.exact !== undefined) fail('matches stands instead of text and exact');
+    if (params.matches && (params.text || params.exact !== undefined)) fail('matches stands instead of text and exact');
+    if (params.idMatches && params.id) fail('idMatches stands instead of id');
+    for (const [name, example] of [['matches', 'Order #\\d+'], ['idMatches', 'row-\\d+']]) {
+      if (!params[name]) continue;
       try {
-        wholeText(params.matches);
+        wholeText(params[name]);
       } catch {
-        fail('matches must be a regular expression for the whole text, such as "Order #\\d+"');
+        fail(`${name} must be a regular expression for the whole ${name === 'matches' ? 'text' : 'id'}, such as "${example}"`);
       }
     }
     if (byPoint) {
       const valid = (v) => (Number.isFinite(v) && v >= 0 && v <= MAX_COORDINATE) || (typeof v === 'string' && /^\d{1,3}(\.\d+)?%$/.test(v) && parseFloat(v) <= 100);
       if (!valid(params.x) || !valid(params.y)) fail(`${action} needs both x and y, as numbers from 0 up or as parts of the screen, such as 50%`);
       if (params.optional !== undefined) fail('optional needs text or id, because a position is always there');
-      if (params.text || params.id || params.matches || params.exact !== undefined || params.timeout !== undefined || params.near !== undefined || params.nth !== undefined) {
+      if (TARGET.some((name) => params[name] !== undefined)) {
         fail(`${action} takes either x and y, or text and id, not both`);
       }
-    } else if (!params.text && !params.id && !params.matches) {
+    } else if (!isNamed(params)) {
       fail(`${action} needs text or id${FIELDS[action].includes('x') ? ', or x and y' : ''}`);
     }
   } else if (action === 'wait') {

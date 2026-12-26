@@ -103,6 +103,11 @@ const pages = (port) => ({
   '/switch': html(`<style>label{display:inline-block;width:44px;height:24px;background:#ccc}label input{opacity:0;width:0;height:0}</style>
     <label><input type="checkbox" id="dark" aria-label="Dark mode" onchange="out.textContent = 'Dark ' + this.checked"></label>
     <label><input type="checkbox" data-testid="news" onchange="out.textContent = 'News ' + this.checked"></label><p id="out">Neither</p>`),
+  '/signup': html(`<label><input type="checkbox" onchange="out.textContent = 'Agreed ' + this.checked"> I agree to the <a href="#" onclick="out.textContent = 'Terms opened'; return false">Terms of service and everything in them</a></label>
+    <div onclick="out.textContent = 'Card opened'" style="width:300px;line-height:3;text-align:center">Tea<br><button onclick="out.textContent = 'Liked'; event.stopPropagation()">Like</button><br>From Java</div><p id="out"></p>`),
+  '/pull': html(`<div id="feed" style="height:80vh">Feed</div><p id="out"></p><script>let from; feed.ontouchstart = (e) => (from = e.touches[0].clientY);
+    feed.ontouchend = (e) => { if (e.changedTouches[0].clientY - from > 100) out.textContent = 'Refreshed'; }</script>`),
+  '/baskets': html(`${['saved', 'cart'].map((name) => `<div data-testid="${name}"><h2>${name}</h2>${['Tea', 'Milk'].map((item) => `<p>${item} <button id="radix-${name}-${item}" data-${name === 'cart' ? 'test' : 'cy'}="remove-${item}" onclick="out.textContent = 'Removed ${item} from ${name}'">Remove</button></p>`).join('')}</div>`).join('')}<p id="out"></p>`),
   // As Material UI draws them.
   '/material': html(`<style>.root { position: relative; display: inline-block; width: 40px; height: 40px; background: #ccc } .root input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0 } [role=tooltip] { position: absolute; left: 90px; top: 60px }</style>
     <span class="root"><input type="checkbox" aria-label="Terms" onchange="out.textContent = 'Terms ' + this.checked"></span>
@@ -592,6 +597,34 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.doesNotMatch(tree, /Only for readers/);
         await assert.rejects(run({ tap: { text: '17', exact: true, timeout: 100 } }), /is disabled/);
       });
+      await t.test('a label or a card with a link or a button in its middle', async () => {
+        await run({ open: `${base}/signup` });
+        await run({ tap: 'I agree to the' });
+        await see('Agreed true');
+        await run({ tap: { matches: 'Tea.*' } });
+        await see('Card opened');
+        await run({ tap: 'Like' });
+        await see('Liked');
+        await run({ tap: { matches: 'Terms of.*' } });
+        await see('Terms opened');
+      });
+      if (device === 'Pixel 9') {
+        await t.test('a finger that pulls a page which cannot scroll', async () => {
+          await run({ open: `${base}/pull` });
+          await run({ swipe: 'down' });
+          await see('Refreshed');
+        });
+      }
+      await t.test('the parts of a page, by the ids made for tests', async () => {
+        await run({ open: `${base}/baskets` });
+        await run({ tap: { id: 'remove-Milk', inside: { id: 'cart' } } }); // each button has an id of its own as well
+        await see('Removed Milk from cart');
+        await run({ tap: { text: 'Remove', inside: { id: 'saved' }, nth: -1 } });
+        await see('Removed Milk from saved');
+        await run({ tap: { idMatches: 'remove-.*', below: 'cart' } });
+        await see('Removed Tea from cart');
+        assert.match((await run('tree')).text, /"Remove" id=radix-cart-Tea testid=remove-Tea @/);
+      });
       await t.test('errors that nobody sees on the page', async () => {
         await run({ open: `${base}/cart` });
         driver.takeErrors();
@@ -1049,7 +1082,6 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ drag: { id: 'card', to: { id: 'todo' } } });
         await see('Dropped on todo');
         await assert.rejects(run({ drag: { text: 'Card', to: 'Nowhere', timeout: 100 } }), /"Nowhere" not on screen/);
-        if (device !== 'Desktop Chrome') return; // the browser's own dragging needs a mouse
         await run({ open: `${base}/native-board` });
         await run({ drag: { text: 'Card', to: 'Done' } });
         await see('Got it');

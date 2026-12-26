@@ -25,24 +25,36 @@ export function recall(value, remembered, field) {
   if (Array.isArray(value)) return value.map((v) => recall(v, remembered, field));
   if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, recall(v, remembered, k)]));
   if (typeof value !== 'string') return value;
-  return value.replace(/\$\{(\w+)\}/g, (as, name) => (remembered.has(name) ? (field === 'matches' ? literally(remembered.get(name)) : remembered.get(name)) : as));
+  return value.replace(/\$\{(\w+)\}/g, (as, name) => (remembered.has(name) ? (/^(matches|idMatches)$/.test(field) ? literally(remembered.get(name)) : remembered.get(name)) : as));
 }
 
 /** Whether a selector names an element, rather than a position. */
-export const isNamed = ({ text, id, matches }) => Boolean(text || id || matches);
+export const isNamed = ({ text, id, matches, idMatches }) => Boolean(text || id || matches || idMatches);
+
+/** Where an element lies next to another one, by the upper left corners of both, as in Maestro. */
+const BESIDE = {
+  above: (e, mark) => e.y < mark.y,
+  below: (e, mark) => e.y > mark.y,
+  leftOf: (e, mark) => e.x < mark.x,
+  rightOf: (e, mark) => e.x > mark.x,
+};
+/** The words that narrow a selector down to a part of the screen. */
+export const PLACES = ['inside', ...Object.keys(BESIDE)];
 
 /** All elements that fit, best first: whole text before part of it, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
 export function matchElements(elements, { near, nth, ...selector }) {
   if (nth) {
-    const all = distinctMatches(matchElements(elements, selector));
-    return all.sort((a, b) => a.y - b.y || a.x - b.x).slice(nth - 1, nth);
+    const all = distinctMatches(matchElements(elements, selector)).sort((a, b) => a.y - b.y || a.x - b.x);
+    return [all.at(nth > 0 ? nth - 1 : nth)].filter(Boolean);
   }
   if (near) {
     const [mark] = matchElements(elements, near);
     return mark ? besideOrBelow(mark, matchElements(elements, selector).filter((e) => e !== mark)).slice(0, 1) : [];
   }
-  const { text, id, exact, matches } = selector;
-  const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!id || matchesId(e.id, id)));
+  if (PLACES.some((place) => selector[place])) return matchInPlace(elements, selector);
+  const { text, id, exact, matches, idMatches } = selector;
+  const idPattern = idMatches && wholeText(idMatches);
+  const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!id || idsOf(e).includes(id)) && (!idPattern || idsOf(e).some((own) => idPattern.test(own))));
   const uncoveredFirst = (a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy);
   if (!text && !matches) return candidates.sort(uncoveredFirst);
   const tooltipLast = (a, b) => Boolean(a.tooltip) - Boolean(b.tooltip);
@@ -62,6 +74,28 @@ export function matchElements(elements, { near, nth, ...selector }) {
   const want = plain(text);
   const whole = order(candidates.filter((e) => label(e) === want));
   return whole.length ? whole : order(candidates.filter((e) => label(e).includes(want)));
+}
+
+/** Those in the wanted part of the screen. Next to something, the closest come first. */
+function matchInPlace(elements, { inside, above, below, leftOf, rightOf, ...selector }) {
+  let some = elements;
+  if (inside) {
+    const around = matchElements(elements, inside);
+    some = some.filter((e) => around.some((outer) => outer !== e && area(outer) >= area(e) && holds(outer, center(e))));
+  }
+  const marks = [];
+  for (const [place, mark] of Object.entries({ above, below, leftOf, rightOf })) {
+    if (!mark) continue;
+    const found = matchElements(elements, mark);
+    some = some.filter((e) => found.some((m) => m !== e && BESIDE[place](e, m)));
+    marks.push(...found);
+  }
+  const matches = matchElements(some, selector);
+  if (!marks.length) return matches;
+  // From edge to edge, because the middle of a wide title is far from the first row below it.
+  const gap = (from, size, other, otherSize) => Math.max(other - from - size, from - other - otherSize, 0);
+  const distance = (e) => Math.min(...marks.map((m) => Math.hypot(gap(e.x, e.width, m.x, m.width), gap(e.y, e.height, m.y, m.height))));
+  return matches.sort((a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy) || distance(a) - distance(b));
 }
 
 /** Those on the same line as `mark` first, then those below it, as in the row or the card that it names. Close before far. */
@@ -103,10 +137,13 @@ export function statesOf(matches, { target } = {}) {
   return [...states];
 }
 
-// Android ids look like `com.example:id/login`; accept the short form too.
-const matchesId = (actual, wanted) => actual === wanted || Boolean(actual?.endsWith(`:id/${wanted}`));
+/** All that a step can call the element. Android ids look like `com.example:id/login`, and the short form counts too. */
+const idsOf = ({ id, testId }) => [id, id?.split(':id/')[1], testId].filter(Boolean);
 
 export const center = (e) => ({ x: Math.round(e.x + e.width / 2), y: Math.round(e.y + e.height / 2) });
+
+/** Where a tap on the element goes. */
+export const aimAt = (e) => e.aim ?? center(e);
 
 // Worth listing without a name as well: a button that shows only a picture can be tapped by its position.
 const TAPPABLE = /^(a|button|input|textarea|select|link)$/i;
@@ -117,8 +154,8 @@ export function formatElements(elements) {
   return elements
     .filter((e) => (e.text || e.id || e.states || TAPPABLE.test(e.role)) && e.width > 0 && e.height > 0)
     .map((e) => {
-      const { x, y } = center(e);
-      return `${e.role || 'element'} ${JSON.stringify(short(e.text))}${e.id ? ` id=${e.id}` : ''}${e.states ? ` (${e.states.join(', ')})` : ''} @${x},${y}`;
+      const { x, y } = aimAt(e);
+      return `${e.role || 'element'} ${JSON.stringify(short(e.text))}${e.id ? ` id=${e.id}` : ''}${e.testId ? ` testid=${e.testId}` : ''}${e.states ? ` (${e.states.join(', ')})` : ''} @${x},${y}`;
     })
     .join('\n');
 }

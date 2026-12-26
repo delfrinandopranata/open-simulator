@@ -21,6 +21,8 @@ const FINGER = { DOWN: 'up', UP: 'down', RIGHT: 'left', LEFT: 'right' };
 /** The name under which a flow of ours remembers what `copyTextFrom` read. */
 const COPIED = 'copiedText';
 const KEYS = { enter: 'enter', backspace: 'delete', tab: 'tab', escape: 'escape' };
+/** Where an element is, and our word for it. */
+const PLACES = { above: 'above', below: 'below', leftOf: 'leftOf', rightOf: 'rightOf', childOf: 'inside' };
 const PLATFORMS = { android: 'android', ios: 'ios', web: 'browser' };
 /** Settings that change how Maestro taps and names a step, and not what the step does. */
 const HARMLESS = ['label', 'optional', 'retryTapIfNoChange', 'waitToSettleTimeoutMs', 'waitUntilVisible', 'delay', 'repeat', 'speed', 'duration', 'visibilityPercentage', 'centerElement'];
@@ -63,25 +65,19 @@ function patternOf(text) {
 /** The element that a selector names. `states` allows it to say what the element has to be. */
 function selectorOf(value, { states = false } = {}) {
   if (!isObject(value)) return { matches: patternOf(String(value)) };
-  only(value, ['text', 'id', 'index', 'below', 'rightOf', 'enabled', 'checked', 'selected', 'timeout']);
-  const { text, id, index, below, rightOf, enabled, checked, selected } = value;
+  only(value, ['text', 'id', 'index', ...Object.keys(PLACES), 'enabled', 'checked', 'selected', 'timeout']);
+  const { text, id, index, enabled, checked, selected } = value;
   const result = {};
   if (text !== undefined) result.matches = patternOf(String(text));
   if (id !== undefined) {
-    if (/[\\^$*+?()[\]{}|]/.test(id)) wrong('an id has to be written in full here, not as a pattern');
-    result.id = String(id);
+    if (/[\\^$*+?()[\]{}|]/.test(id)) result.idMatches = patternOf(String(id));
+    else result.id = String(id);
   }
   if (index !== undefined) {
-    if (!/^\d+$/.test(index)) wrong('index must be a number from 0 up');
-    result.nth = Number(index) + 1;
+    if (!/^-?\d+$/.test(index)) wrong('index must be a whole number');
+    result.nth = Number(index) < 0 ? Number(index) : Number(index) + 1;
   }
-  if (below !== undefined && rightOf !== undefined) wrong('below and rightOf do not work together here');
-  if (below !== undefined || rightOf !== undefined) {
-    if (result.nth > 1) wrong('index does not work with below or rightOf here');
-    delete result.nth;
-    result.near = selectorOf(below ?? rightOf);
-    if (result.near.near || result.near.nth) wrong('what below and rightOf name needs a text or an id alone here');
-  }
+  for (const [place, ours] of Object.entries(PLACES)) if (value[place] !== undefined) result[ours] = selectorOf(value[place]);
   const wanted = [
     checked !== undefined && (checked ? 'checked' : 'not checked'),
     selected !== undefined && (selected ? 'selected' : 'not selected'),
@@ -196,9 +192,7 @@ const COMMANDS = {
   scrollUntilVisible(value) {
     only(value, ['element', 'direction', 'timeout']);
     const direction = FINGER[String(value.direction ?? 'DOWN').toUpperCase()] ?? wrong('direction must be UP, DOWN, LEFT or RIGHT');
-    const { near, nth, ...selector } = selectorOf(value.element);
-    if (near || nth) wrong('below, rightOf and index do not work here');
-    return [{ scrollTo: { ...selector, ...(direction !== 'up' && { direction }), ...timeoutOf(value) } }];
+    return [{ scrollTo: { ...selectorOf(value.element), ...(direction !== 'up' && { direction }), ...timeoutOf(value) } }];
   },
   assertVisible: (value) => (value?.optional ? [] : [{ assertVisible: { ...selectorOf(value, { states: true }), ...timeoutOf(value) } }]),
   assertNotVisible: (value) => (value?.optional ? [] : [{ assertNotVisible: { ...selectorOf(value), ...timeoutOf(value) } }]),

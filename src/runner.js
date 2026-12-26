@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { center, distinctMatches, formatElements, isNamed, matchElements, recall, seen, statesOf, wholeText } from './elements.js';
+import { aimAt, center, distinctMatches, formatElements, isNamed, matchElements, PLACES, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
 import { STATES } from './flow.js';
@@ -22,7 +22,18 @@ const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', h
 const SCROLL_TIMEOUT = 60_000;
 const MAX_NOTE = 300;
 
-const describe = ({ text, id, near, matches, nth }) => [nth && `number ${nth} of`, text && `"${text}"`, matches && `/${matches}/`, id && `id=${id}`, near && `near ${describe(near)}`].filter(Boolean).join(' ');
+const PLACE_WORDS = { near: 'near', inside: 'inside', above: 'above', below: 'below', leftOf: 'left of', rightOf: 'right of' };
+const describe = ({ text, id, matches, idMatches, nth, ...rest }) =>
+  [
+    nth && (nth === -1 ? 'the last of' : `number ${nth} of`),
+    text && `"${text}"`,
+    matches && `/${matches}/`,
+    id && `id=${id}`,
+    idMatches && `id=/${idMatches}/`,
+    ...Object.entries(PLACE_WORDS).map(([place, words]) => rest[place] && `${words} ${describe(rest[place])}`),
+  ]
+    .filter(Boolean)
+    .join(' ');
 const at = (e) => `${e.role || 'element'} at ${center(e).x},${center(e).y}`;
 
 const sessions = new WeakMap();
@@ -38,7 +49,7 @@ const memoryOf = (driver) => {
   return memories.get(driver);
 };
 
-const cleanElements = (elements, privacy) => elements.map((e) => ({ ...e, text: privacy.clean(e.text), id: privacy.clean(e.id) }));
+const cleanElements = (elements, privacy) => elements.map((e) => ({ ...e, text: privacy.clean(e.text), id: privacy.clean(e.id), ...(e.testId && { testId: privacy.clean(e.testId) }) }));
 
 const visibleTexts = (elements, privacy) =>
   privacy.screenHidden
@@ -151,9 +162,9 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     if ((still >= 2 && !(still < MAX_STILL && driver.loading?.())) || late) {
       if (found) return swipes;
       // It can be in a list beside the middle of the screen, or above.
-      const anywhere = !late && !on && !selector.direction && !selector.near;
+      const anywhere = !late && !on && !selector.direction && !PLACES.some((place) => selector[place]);
       const shows = async () => matchElements(await driver.elements(), selector).some((e) => !e.coveredBy);
-      if (anywhere && !selector.matches && (await driver.reveal?.(selector)) && matchElements(await driver.elements(), selector).length) return swipes;
+      if (anywhere && !selector.matches && !selector.idMatches && (await driver.reveal?.(selector)) && matchElements(await driver.elements(), selector).length) return swipes;
       // Long lists hold only the rows in sight, so the others show up only on the way.
       if (anywhere && (await driver.searchLists?.(shows, { until: started + timeout, signal }))) return swipes;
       const where = late ? `in ${timeout / 1000}s` : 'at the end';
@@ -262,9 +273,9 @@ async function whyNot(driver, condition, signal) {
 
 /** Where to tap `found`. A mouse on its way can close a menu that hung open, and the page then moves. */
 async function approach(driver, selector, found) {
-  let at = found.aim ?? center(found);
+  let at = aimAt(found);
   for (let attempt = 1; attempt <= 3 && (await driver.approach?.(at.x, at.y)); attempt++) {
-    const places = matchElements(await driver.elements(), selector).filter((e) => e.text === found.text && e.id === found.id).map(center);
+    const places = matchElements(await driver.elements(), selector).filter((e) => e.text === found.text && e.id === found.id).map(aimAt);
     if (!places.length || places.some((p) => p.x === at.x && p.y === at.y)) break;
     [at] = places;
   }

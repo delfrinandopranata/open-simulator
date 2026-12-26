@@ -34,6 +34,7 @@ onFlowStart:
 - swipe: { start: "90%,50%", end: "10%, 50%", duration: 300 }
 - swipe: { from: { text: Milk, point: "50%, 85%" }, direction: LEFT }
 - extendedWaitUntil: { visible: Done, timeout: 30000 }
+- tapOn: { text: Remove, index: -1, above: { id: total }, childOf: { id: "cart|basket" } }
 - assertVisible: { below: Terms, text: Agree, checked: true }
 - tapOn: { point: "50%,90%" }
 - tapOn: { text: Later, optional: true }
@@ -64,7 +65,8 @@ onFlowStart:
     { action: 'swipe', x: '90%', y: '50%', direction: 'left' },
     { action: 'swipe', direction: 'left', matches: 'Milk' },
     { action: 'waitFor', matches: 'Done', timeout: 30000 },
-    { action: 'assertVisible', matches: 'Agree', near: { matches: 'Terms' }, state: 'checked' },
+    { action: 'tap', matches: 'Remove', nth: -1, above: { id: 'total' }, inside: { idMatches: 'cart|basket' } },
+    { action: 'assertVisible', matches: 'Agree', below: { matches: 'Terms' }, state: 'checked' },
     { action: 'tap', x: '50%', y: '90%' },
     { action: 'tap', matches: 'Later', optional: true },
     { action: 'remember', id: 'total', as: 'copiedText' },

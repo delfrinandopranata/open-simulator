@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, keepOutOfApps, listsInSight, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, isDraggableAt, keepOutOfApps, listsInSight, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -766,14 +766,16 @@ export class BrowserDriver {
   }
 
   /**
-   * Scrolls what is under the finger. Returns whether anything moved, where that is known.
+   * Scrolls what is under the finger. Where nothing moves, a finger of its own pulls, as for a page that loads anew then.
+   * Returns whether anything moved, where that is known.
    * `toScroll` is for getting somewhere: a list then moves at once, without a finger that has to rest after each swipe.
    */
   async swipe(direction, on, { toScroll = false } = {}) {
     if (this.#zoomed) return this.#pan(direction, on);
     const [from, to] = swipePoints(this.screenSize(), direction, on);
     const scroll = () => scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
-    if (!on || !this.#hasFingers) return scroll();
+    if (!this.#hasFingers || (toScroll && !on)) return scroll();
+    if (!on) return (await scroll()) || this.#slide(from, to);
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
     return (toScroll && (await scroll())) || this.#slide(from, to);
   }
@@ -871,13 +873,15 @@ export class BrowserDriver {
 
   /** Pick up what is at `from`, and drop it at `to`. */
   async drag(from, to) {
-    await this.#slide(from, to, GRIP_TIME);
+    // A phone's browser drags such an element itself once a finger has rested on it. Here Chromium does that for a mouse only.
+    const byBrowser = this.#hasFingers && (await isDraggableAt(this.page.mainFrame(), from).catch(() => false)); // the page can go away meanwhile
+    await this.#slide(from, to, GRIP_TIME, byBrowser);
   }
 
   /** Move a finger, or the mouse where Playwright has no finger that moves. It rests at both ends for `rest` milliseconds. */
-  async #slide(from, to, rest = 0) {
+  async #slide(from, to, rest = 0, byMouse = false) {
     await this.#input(async (page) => {
-      const finger = this.#hasFingers && (await this.context.newCDPSession(page));
+      const finger = this.#hasFingers && !byMouse && (await this.context.newCDPSession(page));
       const { left, top } = await this.#glass(page);
       // On a busy machine some moves arrive late and others right behind them. Without times of their own that counts as
       // a very fast finger, after which Chromium ignores taps for longer than the pause below.

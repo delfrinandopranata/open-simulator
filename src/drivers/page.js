@@ -82,6 +82,28 @@ function readElements(view) {
     for (let e = el; e; e = parentOf(e)) if (e.inert) return true;
     return false;
   };
+  const ownTaps = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=switch],[role=checkbox],[onclick]';
+  /** A point on the words of `el` itself, where its middle belongs to a link or a button inside it, as in "I agree to the Terms". */
+  const aimOn = (el, box) => {
+    if (!el.matches(interactive) || el.matches(container)) return undefined;
+    const taker = (x, y) => {
+      const inner = hitAt(x, y)?.closest(ownTaps);
+      return inner && inner !== el && inner !== el.control && inside(inner, el) ? inner : undefined;
+    };
+    if (!taker((box.x + box.right) / 2, (box.y + box.bottom) / 2)) return undefined;
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      if (!texts.currentNode.data.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      for (const r of range.getClientRects()) {
+        const [left, top, right, bottom] = [Math.max(r.left, box.x), Math.max(r.top, box.y), Math.min(r.right, box.right), Math.min(r.bottom, box.bottom)];
+        const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+        if (right > left && bottom > top && inside(hitAt(x, y), el) && !taker(x, y)) return { x: Math.round(x), y: Math.round(y) };
+      }
+    }
+    return undefined;
+  };
   const isBox = (el) => el.matches('input[type=checkbox],input[type=radio]');
   const isSeen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   /** A transparent box or file input that takes the taps for a picture of it. Behind a label, the label is listed instead. */
@@ -164,6 +186,8 @@ function readElements(view) {
   };
   /** The hint in an empty text editor, which the common ones draw from one of these. */
   const placeholderOf = (el) => el.getAttribute('aria-placeholder') || (el.dataset.placeholder ?? el.querySelector('[data-placeholder]')?.dataset.placeholder);
+  /** The name that the page gives an element for its tests. */
+  const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa'].map((name) => el?.getAttribute(name)).find(Boolean);
   const out = [];
   /** Text of an element that has no box of its own (`display: contents`), as in many dialogs that are web components. */
   const readBoxless = (el) => {
@@ -198,7 +222,7 @@ function readElements(view) {
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
     if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);
     const styled = styledText(el, ownText);
-    if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
+    if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !testIdOf(el)) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
     const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
     const part = visiblePart(place);
@@ -224,17 +248,20 @@ function readElements(view) {
       if (line) ({ x, y, right, bottom } = line);
     }
     const coveredBy = cover(place, (x + right) / 2, (y + bottom) / 2);
+    const aim = coveredBy ? undefined : aimOn(place, { x, y, right, bottom });
     const width = right - x;
     const height = bottom - y;
     const states = statesOf(el);
     out.push({
       text: String(text).trim().slice(0, 5000),
-      id: el.id || el.dataset?.testid || field?.id || field?.dataset.testid || '',
+      id: el.id || testIdOf(el) || field?.id || testIdOf(field) || '',
+      ...(el.id && testIdOf(el) && testIdOf(el) !== el.id && { testId: testIdOf(el) }),
       role: el.getAttribute('role') || el.tagName.toLowerCase(),
       x,
       y,
       width,
       height,
+      ...(aim && { aim }),
       ...(states.length && { states }),
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
@@ -363,11 +390,13 @@ function reveal(at, wanted) {
 
   const look = (text) => (wanted.exact ? text.replace(/\s+/g, ' ').trim() : text.replace(/\s+/g, ' ').trim().toLowerCase());
   const want = wanted.text && look(wanted.text);
+  /** The name that the page gives an element for its tests. */
+  const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa'].map((name) => el?.getAttribute(name)).find(Boolean);
   const found = [];
   const visit = (root) => {
     for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot) visit(el.shadowRoot);
-      if (wanted.id && el.id !== wanted.id && el.dataset?.testid !== wanted.id) continue;
+      if (wanted.id && el.id !== wanted.id && testIdOf(el) !== wanted.id) continue;
       if (want) {
         const shows = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) || el.matches('a,button,label,summary,[role]');
         const texts = [el.getAttribute('aria-label'), el.getAttribute('placeholder'), shows && (el.innerText ?? el.textContent), el.matches('input[type=submit],input[type=button]') && el.value, el.getAttribute('alt')].filter(Boolean).map(look);
@@ -436,8 +465,9 @@ async function readChild(child, parentView) {
     y: box.y + e.y * box.scale,
     width: e.width * box.scale,
     height: e.height * box.scale,
+    ...(e.aim && { aim: { x: Math.round(box.x + e.aim.x * box.scale), y: Math.round(box.y + e.aim.y * box.scale) } }),
   }));
-  const covers = await el.evaluate(coversOfFrame, elements.map((e) => [e.x + e.width / 2, e.y + e.height / 2]));
+  const covers = await el.evaluate(coversOfFrame, elements.map((e) => (e.aim ? [e.aim.x, e.aim.y] : [e.x + e.width / 2, e.y + e.height / 2])));
   return elements.map((e, i) => (covers[i] ? { ...e, coveredBy: covers[i] } : e));
 }
 
@@ -451,6 +481,22 @@ function areaAround(el, sideways) {
     return { x: left + e.clientLeft, y: top + e.clientTop, width: e.clientWidth, height: e.clientHeight };
   }
   return null;
+}
+
+/** Whether the browser itself drags what is at `point`, as HTML's `draggable` asks for. */
+export async function isDraggableAt(frame, point) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    const child = await hit.contentFrame();
+    const box = child && (await hit.evaluate(frameBox));
+    if (box) return await within(() => isDraggableAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }), false);
+    return await hit.evaluate((el) => {
+      for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (e.getAttribute('draggable') === 'true') return true;
+      return false;
+    });
+  } finally {
+    await hit.dispose().catch(() => {});
+  }
 }
 
 /** The box of the list at `point`, so that a swipe is no longer than what shows of it. Null when only the page scrolls there. */
