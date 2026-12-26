@@ -201,7 +201,7 @@ In a browser, a step also notes what a screenshot does not show: dialogs and how
 
 A tap in a browser waits for a disabled button, also one that a style or `inert` switches off, and fails if it stays disabled. A `tree` shows what is `checked`, `selected`, `expanded` or `disabled`.
 
-A tap picks the whole label before part of one, then what nothing covers, then the smallest. If the screen shows the same label twice, add `exact: true`: the tap then needs one clear match with the same capital letters, and otherwise fails with the position of each match.
+A tap picks the whole label before part of one, then what nothing covers, then a field before the text that names it, then the smallest. If the screen shows the same label twice, add `exact: true`: the tap then needs one clear match with the same capital letters, and otherwise fails with the position of each match.
 
 Check a flow without starting anything:
 
