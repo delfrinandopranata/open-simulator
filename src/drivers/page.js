@@ -747,7 +747,7 @@ export async function textField(frame) {
       const noText = 'button,checkbox,radio,submit,reset,image,file,range'.split(',');
       if (el?.isContentEditable) return { text: el.innerText, fixed: false };
       if (!el?.matches('input,textarea') || noText.includes(el.type)) return null;
-      return { text: el.value, fixed: el.readOnly || el.disabled };
+      return { text: el.value, fixed: el.readOnly || el.disabled, single: el.maxLength === 1 };
     });
   } finally {
     await handle.dispose().catch(() => {});
