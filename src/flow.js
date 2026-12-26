@@ -34,6 +34,7 @@ export const ACTIONS = {
   mock: 'address',
   allow: 'permission',
   push: 'body',
+  sms: 'text',
   scrollTo: 'text',
   dialog: 'answer',
   location: 'latitude',
@@ -87,6 +88,7 @@ const FIELDS = {
   mock: ['address', 'method', 'status', 'body', 'off'],
   allow: ['permission'],
   push: ['body', 'title', 'app', 'data'],
+  sms: ['text', 'from'],
   scrollTo: [...SELECTOR, 'direction', 'in'],
   dialog: ['answer'],
   location: ['latitude', 'longitude'],
@@ -105,7 +107,7 @@ const FIELDS = {
   logs: ['app'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
-const ANDROID_ONLY = { open: ['app'] };
+const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], allow: [], download: [], assertAddress: [], assertNoErrors: [], open: ['user', 'secret'] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
@@ -332,6 +334,12 @@ export function normalizeStep(step, index = 0) {
   if (action === 'assertCopied') {
     if (!isText(params.text) || !String(params.text).trim()) fail('assertCopied needs a text that was copied, or a part of it');
     params.text = String(params.text);
+  }
+  if (action === 'sms') {
+    if (!isText(params.text) || !String(params.text).trim() || /[\r\n]/.test(params.text)) fail('sms needs the text of the message, on one line');
+    params.text = String(params.text);
+    params.from = String(params.from ?? '5551234');
+    if (!/^\+?\d{3,15}$/.test(params.from)) fail('from must be a phone number, such as "+15551234567", in quotes');
   }
   if (action === 'push') {
     if (params.title !== undefined && !isText(params.title)) fail('title must be text');

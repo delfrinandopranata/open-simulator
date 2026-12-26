@@ -589,6 +589,12 @@ export class AndroidDriver {
     if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not set the location, which works on emulators only: ${(stderr || stdout).trim()}`);
   }
 
+  /** A text message, as from the phone network. */
+  async sms(text, from) {
+    const { code, stdout, stderr } = await this.adb(['emu', 'sms', 'send', from, text], { check: false });
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not send the text message, which works on emulators only: ${(stderr || stdout).trim()}`);
+  }
+
   /** Airplane mode, which leaves adb connected unless that goes over the network too. */
   async network(state) {
     if (/:\d+$/.test(this.serial)) throw new Error(`${this.serial} is connected over the network, so going offline would lose it`);
