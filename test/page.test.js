@@ -225,6 +225,20 @@ const pages = (port) => ({
       if (e.key === 'Backspace') { text.updateText(text.selectionStart, text.selectionEnd, ''); text.updateSelection(0, 0); draw(); }
     };
   </script>`),
+  // Monaco, Ace, CodeMirror 5 and xterm.js type into a field that nobody sees.
+  '/hidden-editor': html(`<style>.ed { position: relative; width: 250px; height: 60px; margin: 8px 0 } .ed textarea { position: absolute; border: 0; padding: 0 }</style><p id="out">None</p>
+    <div class="ed"><textarea aria-label="Dot" style="width:1px;height:1px"></textarea><div>first text</div></div>
+    <div class="ed"><textarea aria-label="Clear" style="opacity:0;width:20px;height:20px"></textarea><div>second text</div></div>
+    <div class="ed"><div style="overflow:hidden;position:relative;width:3px;height:0"><textarea aria-label="Cut" style="width:900px;height:20px"></textarea></div><div>third text</div></div>
+    <div class="ed"><div style="position:absolute;top:0;opacity:0"><textarea aria-label="Away" style="left:-9999px;width:0;height:0"></textarea></div><div>fourth text</div></div>
+    <form><p>Your order</p><textarea aria-label="Trap" style="opacity:0"></textarea></form>
+    <script>
+      for (const ed of document.querySelectorAll('.ed')) {
+        const field = ed.querySelector('textarea');
+        ed.onmousedown = (e) => { e.preventDefault(); field.focus({ preventScroll: true }); };
+        field.oninput = () => (out.textContent = field.ariaLabel + ' got ' + field.value);
+      }
+    </script>`),
   // Things that take taps only after 700 ms. Until then a tap goes to what lies around them, or to a label without a field.
   '/opening': html(`<style>.new { pointer-events: none } button { display: block }</style><p id="out">None</p>
     <button onclick="menu.hidden = false; wake(menu)">Menu</button><button onclick="late.hidden = false; wake(late)">Attach</button><button onclick="unborn.hidden = false; setTimeout(() => (unborn.innerHTML += '<input type=file id=soon hidden onchange=sent(this)>'), 700)">Attach again</button>
@@ -1119,6 +1133,14 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/drawn-editor` });
         await run({ type: { text: 'new', into: 'Code', reveal: true } });
         await see('Now new');
+      });
+      await t.test('typing into an editor whose field nobody sees', async () => {
+        await run({ open: `${base}/hidden-editor` });
+        for (const name of ['Dot', 'Clear', 'Cut', 'Away']) {
+          await run({ type: { text: 'new', into: name, reveal: true } });
+          await see(`${name} got new`);
+        }
+        await assert.rejects(run({ tap: { text: 'Trap', timeout: 300 } }), /"Trap" not on screen/);
       });
       await t.test('tapping a menu that is still opening', async () => {
         await run({ open: `${base}/opening` });
