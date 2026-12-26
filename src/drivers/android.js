@@ -88,7 +88,9 @@ function readNodes(xml) {
       parent = parent?.parent;
       continue;
     }
-    const attr = (name) => decode(tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? '');
+    // Android puts a value that holds a double quote between single ones.
+    const values = Object.fromEntries([...tag.matchAll(/([\w-]+)=(?:"([^"]*)"|'([^']*)')/g)].map(([, name, value, quoted]) => [name, decode(value ?? quoted)]));
+    const attr = (name) => values[name] ?? '';
     const is = (name) => attr(name) === 'true';
     const node = { attr, parent, inside: [], checkable: is('checkable'), checked: is('checked'), clickable: is('clickable'), scrollable: is('scrollable'), selected: is('selected'), disabled: attr('enabled') === 'false' };
     for (let outer = parent; outer; outer = outer.parent) outer.inside.push(node);
