@@ -476,3 +476,44 @@ test('a page finds the cookie and the localStorage that the flow left for it', a
   await driver.open('about:blank');
   assert.match(await step({ cookie: { name: 'a', value: 'b' } }), /cookie needs the address of the site/);
 });
+
+test('a page sees the time that the flow sets', async (t) => {
+  const site = createHttp((_, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end(`<p id="now"></p><p id="state">Signed in</p><button onclick="this.textContent = 'Tapped'">Tap</button><script>
+      setTimeout(() => (state.textContent = 'Signed out'), 600_000);
+      setInterval(() => (now.textContent = new Date().toISOString().slice(0, 16) + ' is ' + new Date().getHours() + ' here'), 50);
+    </script>`);
+  });
+  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
+  t.after(() => site.close());
+  const open = { open: `127.0.0.1:${site.address().port}` };
+  const outDir = await mkdtemp(join(tmpdir(), 'os-clock-'));
+  const play = async (steps) => {
+    const driver = await createDriver('browser', {});
+    t.after(() => driver.stop());
+    const report = await runFlow(driver, parseFlow(steps), { outDir });
+    return report.steps.find((s) => s.error)?.error;
+  };
+  assert.equal(
+    await play([
+      { clock: '2020-01-01' },
+      { clock: '2026-12-31T23:59' },
+      { timezone: 'Asia/Jakarta' }, // a new window, whose own zone counts
+      open,
+      { assertVisible: '2026-12-31T16:59 is 23 here' },
+      { assertVisible: 'Signed in' },
+      { clock: { forward: '11m' } },
+      { assertVisible: 'Signed out' },
+      { assertVisible: '2026-12-31T17:10 is 0 here' },
+      { tap: 'Tap' },
+      { assertVisible: 'Tapped' },
+      { clock: '2030-02-01T10:00Z' },
+      { assertVisible: '2030-02-01T10:00 is 17 here' },
+      open,
+      { assertVisible: '2030-02-01T10:00 is 17 here' },
+    ]),
+    undefined,
+  );
+  assert.match(await play([open, { clock: '2030-02-01T10:00Z' }, { clock: '2031-02-01T10:00Z' }, { assertVisible: '2031-02-01T10:00' }, { clock: { forward: '11m' } }]), /^forward needs a clock from the start/);
+});

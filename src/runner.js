@@ -4,7 +4,7 @@ import { basename, join } from 'node:path';
 import { aimAt, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
-import { STATES } from './flow.js';
+import { millisecondsOf, STATES } from './flow.js';
 import { differences, readPicture } from './picture.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { writeReport } from './report.js';
@@ -538,6 +538,10 @@ export async function runStep(driver, given, { signal } = {}) {
       return {};
     case 'language':
       await driver.setLanguage(step.language);
+      return {};
+    case 'clock':
+      if (step.forward === undefined) await driver.setClock(step.at);
+      else await driver.forward(millisecondsOf(step.forward));
       return {};
     case 'timezone':
       await driver.setTimezone(step.zone);
