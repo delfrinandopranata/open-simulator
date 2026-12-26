@@ -250,9 +250,11 @@ const pages = (port) => ({
   '/into': html(`<h1 style="font-size: 12px; display: inline">Name</h1><br><label>Name <input id="n" value="Old"></label><p>Plain</p>
     <button onclick="out.textContent = 'wrong'">City</button><input aria-label="City" id="c"><div>Zip</div><div><input id="z"></div>
     <button onclick="out.textContent = 'wrong'">Land</button><span>Land</span> <select id="l"><option>Peru<option>Chad</select>
-    <label>Volume <input type="range" max="10" id="v"></label><label>Tint <input type="color" id="t"></label>
+    <div>Floor<br><input id="f"></div><label>Volume <input type="range" max="10" id="v"></label><label>Tint <input type="color" id="t"></label>
     <button onclick="setTimeout(() => { late.hidden = false; late.focus() }, 300)">Search</button><input id="late" hidden>
-    <button onclick="out.textContent = [n, late, c, z, l, v, t].map((e) => e.value).join(', ')">Done</button><p id="out"></p>`),
+    <button onclick="out.textContent = [n, late, c, z, l, v, t, f].map((e) => e.value).join(', ')">Done</button><p id="out"></p>`),
+  '/below': html(`<p>Top</p><div style="height: 100px; overflow: auto">${Array.from({ length: 50 }, (_, i) => `<p>Row ${i}</p>`).join('')}</div>
+    <div style="height: 0; overflow: hidden"><p>Closed</p></div><div style="height: 3000px"></div><button>Send</button>`),
   '/stuck': html('<p>Short page</p>'),
   '/far': html('<p>Start</p><div style="height: 20000px"></div><p>The far end</p>'),
 });
@@ -1179,12 +1181,22 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ type: { text: 'Bonn', into: 'City' } }); // and not the button
         await run({ type: { text: '53111', into: 'Zip' } }); // words above a field, without a tie to it
         await run({ select: { text: 'Land', option: 'Chad' } });
+        await run({ type: { text: '3', into: 'Floor' } }); // one box around both
         await run({ type: { text: '7', into: 'Volume' } }); // these two are never empty
         await run({ type: { text: '#ff0000', into: 'Tint' } });
         await run({ tap: 'Done' });
-        await see('Ann, tea, Bonn, 53111, Chad, 7, #ff0000');
+        await see('Ann, tea, Bonn, 53111, Chad, 7, #ff0000, 3');
         await assert.rejects(run({ type: { text: 'x', into: 'Plain' } }), /^Error: "Plain" is no text field$/);
         await assert.rejects(run({ type: { text: 'x', into: 'Nowhere', timeout: 100 } }), /"Nowhere" not on screen after 0.1s/);
+      });
+      await t.test('an element further down the page is not on screen, but the error tells where to look', async () => {
+        await run({ open: `${base}/below` });
+        await assert.rejects(run({ tap: { text: 'Send', timeout: 100 } }), /"Send" not on screen after 0.1s\. It is on another part of the page, so put a scrollTo step first\. Visible: Top/);
+        await assert.rejects(run({ tap: { text: 'Row 40', timeout: 100 } }), /put a scrollTo step first/, 'in a list of its own');
+        await assert.rejects(run({ tap: { text: 'Closed', timeout: 100 } }), /"Closed" not on screen after 0.1s\. Visible/, 'nothing scrolls there');
+        await assert.rejects(run({ tap: { text: 'Nowhere', timeout: 100 } }), /"Nowhere" not on screen after 0.1s\. Visible/);
+        await see('Top'); // the page stayed where it was
+        await run({ scrollTo: 'Send' });
       });
       await t.test('a page after a zoomed one scrolls as fast as any', async () => {
         await run({ open: `${base}/stuck` });
