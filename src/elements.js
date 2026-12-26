@@ -5,7 +5,7 @@
  * ignores taps, `reacts` on one that is made for taps, `names` on a text that only names a field, `states`, a list of words such as "checked", and
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
  * page that `inside` can name. `takes` is "text" on a field to type into and "option" on a list to choose
- * from, and on their labels. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own.
+ * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own.
  */
 const area = (e) => e.width * e.height;
 /** The size with the part that is out of sight. Otherwise the last row of a list, of which little shows, would be the smallest. */
@@ -88,7 +88,7 @@ export function matchElements(elements, { near, nth, ...selector }) {
 
 // How iPhones and Android call what takes text.
 const TEXT_FIELD = /^(SearchField|SecureTextField|TextArea|TextField|EditText|(Multi)?AutoCompleteTextView)$/;
-const takes = (e, what) => e.takes === what || (what === 'text' && TEXT_FIELD.test(e.role));
+const takes = (e, what) => e.takes === what || (what === 'option' && e.opens) || (what === 'text' && TEXT_FIELD.test(e.role));
 
 /** The fields among the matches, or those that the matches stand beside. */
 function fieldsOf(matches, elements, what) {

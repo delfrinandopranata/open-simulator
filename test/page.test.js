@@ -235,6 +235,29 @@ const pages = (port) => ({
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}'">Rome</div>`).join('')}</div>`),
   '/bordered': html(`<p id="out">None</p><div style="height: 120px; overflow: auto; border: 6px solid">
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}!'">Row ${i + 1}</div>`).join('')}</div>`),
+  // Lists as component libraries draw them. The label only moves the focus, the options come a moment later, and the long list holds only the rows in sight.
+  '/drawn-lists': html(`<p id="out">None</p><p>Rome</p><label for="city">City</label><button id="city" role="combobox" aria-expanded="false" onclick="show(this, ['Oslo', 'Rome', 'Lima'], 1)">Oslo</button>
+    <br><label id="yearname">Year</label><div role="button" tabindex="0" aria-haspopup="listbox" aria-labelledby="yearname" onclick="show(this, Array.from({ length: 200 }, (_, i) => String(1900 + i)), 0)">Pick</div>
+    <br><button onclick="out.textContent = 'Paid'">Pay</button><script>
+      const show = (from, all, off) => setTimeout(() => {
+        document.querySelector('ul')?.remove();
+        const list = document.createElement('ul');
+        list.style = 'position:fixed;top:200px;left:0;margin:0;padding:0;width:200px;background:#eee;height:160px;overflow:hidden';
+        let first = 0;
+        const draw = () => list.replaceChildren(...all.slice(first, first + 8).map((text, i) => {
+          const row = document.createElement('li');
+          row.textContent = text;
+          row.style.height = '20px';
+          if (all.length < 8) row.setAttribute('role', 'option');
+          if (text === 'Lima') row.setAttribute('aria-disabled', 'true');
+          row.onclick = () => { from.textContent = text; out.textContent = 'Chose ' + text; list.remove(); };
+          return row;
+        }));
+        onkeydown = (e) => { if (e.key === 'ArrowDown' && first < all.length - 8) { first++; draw(); } };
+        draw();
+        document.body.append(list);
+      }, 200);
+    </script>`),
   // Sliders as component libraries draw them: moved by keys, one of them from right to left, and without the focus after a click.
   '/drawn-sliders': html(`<style>[role=slider] { width: 20px; height: 20px; margin: 10px; background: #00f }</style><p id="out">None</p>
     <div role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20" data-step="1"></div>
@@ -1194,6 +1217,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ scrollTo: 'Row 5' });
         await run({ tap: 'Row 5' });
         await see('Chose 5!');
+      });
+      await t.test('choosing from a list that a page draws itself', async () => {
+        await run({ open: `${base}/drawn-lists` });
+        await run({ select: { text: 'City', option: 'Rome' } });
+        await see('Chose Rome');
+        await run({ select: { id: 'city', option: 'oslo' } });
+        await see('Chose Oslo');
+        await run({ select: { text: 'Year', option: '1984' } });
+        await see('Chose 1984');
+        await assert.rejects(run({ select: { text: 'City', option: 'Paris', timeout: 900 } }), /the list has no option "Paris"\. It shows: Oslo \| Rome \| Lima/);
+        await assert.rejects(run({ select: { text: 'City', option: 'Lima' } }), /the option "Lima" cannot be chosen/);
+        await assert.rejects(run({ select: { text: 'Pay', option: 'Lima' } }), /this is not a list of options/);
       });
       await t.test('setting a slider that a page draws itself', async () => {
         await run({ open: `${base}/drawn-sliders` });
