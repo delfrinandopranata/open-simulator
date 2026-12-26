@@ -97,6 +97,12 @@ export function typedLength(before, after, text) {
   return undefined;
 }
 
+/**
+ * Without these, the iPhone keyboard "corrects" what a flow types: capital letters, curly quotes, long dashes and other words.
+ * As arguments they hold for the app that is launched only, so the settings of the simulator stay as they are.
+ */
+const TYPED_AS_IS = ['KeyboardAutocapitalization', 'KeyboardAutocorrection', 'KeyboardPeriodShortcut', 'SmartQuotesEnabled', 'SmartDashesEnabled'].flatMap((name) => [`-${name}`, 'NO']);
+
 const SWITCH = /^(CheckBox|RadioButton)$/;
 
 /** What iOS tells of a control. Of a tab it says whether it is chosen, but of a button or a row it does not. */
@@ -371,7 +377,7 @@ export class IosDriver {
     const errors = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', name);
     this.#printed.push(errors);
     const { stdout } = await this.#timed('lastLaunchMs', () =>
-      this.simctl(['launch', ...(restart ? ['--terminate-running-process'] : []), `--stderr=${name}`, this.udid, app, ...this.#language], { env: this.#zone }),
+      this.simctl(['launch', ...(restart ? ['--terminate-running-process'] : []), `--stderr=${name}`, this.udid, app, ...TYPED_AS_IS, ...this.#language], { env: this.#zone }),
     );
     const pid = Number(stdout.match(/:\s*(\d+)\s*$/)?.[1]);
     if (!pid) return;

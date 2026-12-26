@@ -82,11 +82,20 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
 test('an app is launched in the language and time zone of the flow', async (t) => {
   const { driver, launched } = await withAxe(t, []);
   await driver.launch('com.example');
-  assert.deepEqual(await launched(), ['com.example', null]);
+  assert.doesNotMatch((await launched())[0], /Apple/);
+  assert.equal((await launched())[1], null);
   await driver.setLanguage('zh-Hant-TW');
   await driver.setTimezone('Asia/Taipei');
   await driver.launch('com.example');
-  assert.deepEqual(await launched(), ['com.example -AppleLanguages (zh-Hant-TW) -AppleLocale zh_Hant_TW', 'Asia/Taipei']);
+  assert.match((await launched())[0], /^com\.example .*-AppleLanguages \(zh-Hant-TW\) -AppleLocale zh_Hant_TW$/);
+  assert.equal((await launched())[1], 'Asia/Taipei');
+});
+
+test('the iPhone keyboard is told not to correct what a flow types', async (t) => {
+  const { driver, launched } = await withAxe(t, []);
+  await driver.launch('com.example');
+  const [given] = await launched();
+  for (const setting of ['KeyboardAutocapitalization', 'KeyboardAutocorrection', 'KeyboardPeriodShortcut', 'SmartQuotesEnabled', 'SmartDashesEnabled']) assert.ok(given.includes(` -${setting} NO`), setting);
 });
 
 const stopped = 'Input stopped. Some input may have been sent; it was not repeated. Read the screen before trying again.';
