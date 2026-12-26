@@ -144,6 +144,8 @@ export class BrowserDriver {
   #listAt;
   /** What pages asked their servers for and still wait for. */
   #asked = new Set();
+  /** What `cookie` and `localStorage` gave before the first page opened. A new window needs it again. */
+  #given = { cookies: [], stored: [] };
   /** The last requests that pages made, and those that an `assertSent` counted already. */
   #sent = [];
   #counted = new WeakSet();
@@ -254,6 +256,7 @@ export class BrowserDriver {
       if (this.#sent.length > MAX_SENT) this.#sent.shift();
     });
     for (const end of ['requestfinished', 'requestfailed']) this.context.on(end, (request) => this.#asked.delete(request));
+    await this.#give();
     this.#firstTab = await this.context.newPage();
     // A person's Chrome lets a "Copy" button work without asking. Playwright's own browser refuses it.
     if (this.engine === 'chromium') await this.#allow('clipboard-write');
@@ -742,6 +745,37 @@ export class BrowserDriver {
       }
       await route.fulfill({ status: mock.status, body: mock.body, contentType: mock.contentType, headers });
     });
+  }
+
+  /** Leave a cookie or an entry of `localStorage` for a site, as if the browser had been there before. */
+  async store(kind, { name, value, address }) {
+    const opened = this.#pages.some((page) => page.url() !== 'about:blank');
+    const shown = this.page.url();
+    const site = new URL(address ? toAddress(address) : shown);
+    if (!/^https?:$/.test(site.protocol)) throw new Error(`${kind} needs the address of the site that gets it, such as https://example.com`);
+    const { origin } = site;
+    if (kind === 'cookie') {
+      const cookie = { name, value, url: origin };
+      this.#given.cookies.push(cookie);
+      await this.context.addCookies([cookie]).catch(() => {
+        throw new Error(`the browser refuses the cookie "${name}"`); // its own words repeat the value
+      });
+    } else if (!opened) {
+      this.#given.stored = [...this.#given.stored.filter((e) => e.origin !== origin || e.name !== name), { origin, name, value }];
+      await this.#give();
+    } else if (new URL(shown).origin === origin) {
+      await this.page.evaluate(([key, text]) => localStorage.setItem(key, text), [name, value]);
+    } else throw new Error(`localStorage for ${origin} has to come before the first open, or after that site is open`);
+  }
+
+  async #give() {
+    const { cookies, stored } = this.#given;
+    const origins = [...new Set(stored.map((e) => e.origin))].map((origin) => ({
+      origin,
+      localStorage: stored.filter((e) => e.origin === origin).map(({ name, value }) => ({ name, value })),
+    }));
+    if (origins.length) await this.context.setStorageState({ cookies: [], origins });
+    if (cookies.length) await this.context.addCookies(cookies);
   }
 
   async setLanguage(code) {

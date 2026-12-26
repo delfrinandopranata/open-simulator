@@ -37,6 +37,8 @@ export const ACTIONS = {
   timezone: 'zone',
   network: 'state',
   mock: 'address',
+  cookie: 'name',
+  localStorage: 'name',
   allow: 'permission',
   push: 'body',
   sms: 'text',
@@ -94,6 +96,8 @@ const FIELDS = {
   timezone: ['zone'],
   network: ['state'],
   mock: ['address', 'method', 'status', 'body', 'off'],
+  cookie: ['name', 'value', 'secret', 'address'],
+  localStorage: ['name', 'value', 'secret', 'address'],
   allow: ['permission'],
   push: ['body', 'title', 'app', 'data'],
   sms: ['text', 'from'],
@@ -119,7 +123,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], allow: [], download: [], assertAddress: [], assertSent: [], assertNoErrors: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertNoErrors: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
 const MISSING = {
@@ -242,6 +246,9 @@ const OTHER_NAMES = {
   asserttext: 'assertVisible',
   assertexists: 'assertVisible',
   waituntil: 'waitFor',
+  setcookie: 'cookie',
+  addcookies: 'cookie',
+  setlocalstorage: 'localStorage',
   waitforrequest: 'assertSent',
   assertrequest: 'assertSent',
   waitforselector: 'waitFor with id or text',
@@ -460,6 +467,16 @@ export function normalizeStep(step, index = 0) {
     if (isText(contains) ? !String(contains).trim() : !isObject(contains) && !Array.isArray(contains)) fail('contains must be a text that was sent, or fields with their values, such as {quantity: 2}');
     if (!isText(contains) && !Object.keys(contains).length) fail('contains is empty; leave it out to check only that something was sent');
     if (isText(contains)) params.contains = String(contains);
+  }
+  if (['cookie', 'localStorage'].includes(action)) {
+    params.name = String(params.name);
+    if ((params.value === undefined) === (params.secret === undefined)) fail(`${action} needs either value or secret`);
+    // Pages keep objects there as JSON.
+    if (action === 'localStorage' && typeof params.value === 'object' && params.value !== null) params.value = JSON.stringify(params.value);
+    if (params.value !== undefined && !isText(params.value)) fail('value must be text');
+    if (params.value !== undefined) params.value = String(params.value);
+    if (action === 'cookie' && (/[=;\s]/.test(params.name) || /[;\r\n]/.test(params.value ?? ''))) fail('a cookie cannot hold a ; or a line break, and its name no = or space');
+    if (params.address !== undefined && !isText(params.address)) fail('address must be the site that gets it, such as https://example.com');
   }
   if (action === 'mock') {
     if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');

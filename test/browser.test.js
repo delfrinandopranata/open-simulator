@@ -436,3 +436,43 @@ test('a server of your own opens with a certificate that nobody signed, and says
   const later = await run([{ open: url }, { open: own }]);
   assert.match(later.steps[1].error, /is not trusted\. .* works when the flow opens it before any other site/);
 });
+
+test('a page finds the cookie and the localStorage that the flow left for it', async (t) => {
+  process.env.OPEN_SIMULATOR_SECRET_SESSION = 'synthetic-token';
+  const site = createHttp((req, res) => {
+    res.setHeader('content-type', 'text/html');
+    res.end(`<p>${req.headers.cookie?.includes('sid=synthetic-token') ? 'Hello Ada' : 'Please sign in'}</p><p id="own"></p><button onclick="localStorage.clear(); location.reload()">Sign out</button>
+      <script>own.textContent = [localStorage.cart, localStorage.jwt, navigator.language, /tour=done/.test(document.cookie)].join(' / ')</script>`);
+  });
+  await new Promise((resolve) => site.listen(0, '127.0.0.1', resolve));
+  t.after(() => {
+    delete process.env.OPEN_SIMULATOR_SECRET_SESSION;
+    site.close();
+  });
+  const address = `127.0.0.1:${site.address().port}`;
+  const outDir = await mkdtemp(join(tmpdir(), 'os-store-'));
+  const driver = await createDriver('browser', {});
+  t.after(() => driver.stop());
+  const flow = parseFlow([
+    { cookie: { name: 'sid', secret: 'session', address } },
+    { localStorage: { name: 'cart', value: { items: 2 }, address } },
+    { localStorage: { name: 'jwt', secret: 'session', address: `http://${address}/some/page` } },
+    { language: 'id-ID' }, // a new window, which has to get them again
+    { open: address },
+    { assertVisible: 'Hello Ada' },
+    { assertVisible: '{"items":2} / synthetic-token / id-ID / false' },
+    { tap: 'Sign out' },
+    { assertVisible: ' /  / id-ID' }, // what the page deleted stays deleted
+    { cookie: { name: 'tour', value: 'done' } },
+    { localStorage: { name: 'cart', value: 'empty' } },
+    { key: 'f5' },
+    { assertVisible: 'empty /  / id-ID / true' },
+  ]);
+  const report = await runFlow(driver, flow, { outDir });
+  assert.ok(report.ok, JSON.stringify(report.steps.filter((s) => s.error)));
+  assert.doesNotMatch(JSON.stringify(report), /synthetic-token/);
+  const step = (s) => runFlow(driver, parseFlow([s]), { outDir }).then((r) => r.steps[0].error);
+  assert.match(await step({ localStorage: { name: 'a', value: 'b', address: 'https://other.example' } }), /has to come before the first open/);
+  await driver.open('about:blank');
+  assert.match(await step({ cookie: { name: 'a', value: 'b' } }), /cookie needs the address of the site/);
+});

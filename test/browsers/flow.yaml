@@ -4,6 +4,8 @@ steps:
   - language: id-ID
   - timezone: Asia/Jakarta
   - camera: test/fixtures/photo.png
+  - cookie: { name: session, value: abc, address: https://shop.example }
+  - localStorage: { name: cart, value: { items: 2 }, address: https://shop.example }
   - open: test/browsers/page.html
   - assertAddress: browsers/page.html
   - assertVisible: id-ID, Januari, 2 at 3
@@ -47,6 +49,12 @@ steps:
             await navigator.credentials.get({ publicKey: { challenge } });
           }
         </script>
+  - mock:
+      address: shop.example/account
+      body: |
+        <!doctype html><p></p><script>document.querySelector('p').textContent = document.cookie + ' and ' + localStorage.getItem('cart')</script>
+  - open: https://shop.example/account
+  - assertVisible: 'session=abc and {"items":2}'
   - open: https://shop.example/login
   - tap: Use a passkey
   - assertVisible: Signed in
