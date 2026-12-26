@@ -47,7 +47,7 @@ const DRAG_PAUSE = 16;
 const WHEEL_NOTCH = 100;
 const PAN_REST = 100;
 // Chromium keeps moving after a finger that left at speed, and takes a tap in that time only as the sign to stop.
-const GLIDE_TIME = 400;
+const GLIDE_TIME = 600;
 const MAX_NOTES = 10;
 /** A page can log errors without end. */
 const MAX_ERRORS = 500;
@@ -766,7 +766,10 @@ export class BrowserDriver {
     await this.#input(async (page) => {
       const finger = this.#hasFingers && (await this.context.newCDPSession(page));
       const { left, top } = await this.#glass(page);
-      const touch = (type, ...points) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }) => ({ x: x - left, y: y - top })) });
+      // On a busy machine some moves arrive late and others right behind them. Without times of their own that counts as
+      // a very fast finger, after which Chromium ignores taps for longer than the pause below.
+      let time = Date.now();
+      const touch = (type, ...points) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }) => ({ x: x - left, y: y - top })), timestamp: time / 1000 });
       if (finger) await touch('touchStart', from);
       else {
         await page.mouse.move(from.x, from.y);
@@ -776,10 +779,12 @@ export class BrowserDriver {
       for (let i = 1; i <= DRAG_MOVES; i++) {
         const along = (a, b) => a + ((b - a) * i) / DRAG_MOVES;
         const at = { x: along(from.x, to.x), y: along(from.y, to.y) };
+        time = Math.max(time + DRAG_PAUSE, Date.now());
         await (finger ? touch('touchMove', at) : page.mouse.move(at.x, at.y));
         await sleep(DRAG_PAUSE);
       }
       await sleep(rest / 2);
+      time = Math.max(time, Date.now());
       await (finger ? touch('touchEnd') : page.mouse.up());
       if (finger) await finger.detach();
       if (finger && !rest) await sleep(GLIDE_TIME);

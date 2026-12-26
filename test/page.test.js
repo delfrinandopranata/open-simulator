@@ -645,6 +645,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           await run({ tap: 'Add' });
         }
         await run({ assertVisible: { id: 'out', text: '3' } });
+        // On a busy machine the moves of the finger come in a bunch.
+        const { setTimeout: later } = globalThis;
+        globalThis.setTimeout = (what, ms, ...rest) => later(what, ms <= 16 ? 0 : ms, ...rest);
+        try {
+          for (let i = 0; i < 3; i++) {
+            await run({ swipe: { direction: 'left', text: 'Photo' } });
+            await run({ tap: 'Add' });
+          }
+        } finally {
+          globalThis.setTimeout = later;
+        }
+        await run({ assertVisible: { id: 'out', text: '6', timeout: 2_000 } });
       });
       await t.test('what a page has to ask for', async () => {
         await run({ open: `${base}/asks` });
