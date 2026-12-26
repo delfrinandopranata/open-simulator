@@ -2,7 +2,7 @@
  * Every driver reports the screen as a flat list of
  * `{text, id, role, x, y, width, height}` in the units its own taps use.
  * A driver that can tell also sets `coveredBy` on an element that something else hides, `disabled` on one that
- * ignores taps, `names` on a text that only names a field, `states`, a list of words such as "checked", and
+ * ignores taps, `reacts` on one that is made for taps, `names` on a text that only names a field, `states`, a list of words such as "checked", and
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
  * page that `inside` can name.
  */
@@ -156,6 +156,13 @@ const idsOf = ({ id, testId }) => [id, id?.split(':id/')[1], testId].filter(Bool
 export const center = (e) => ({ x: Math.round(e.x + e.width / 2), y: Math.round(e.y + e.height / 2) });
 
 /** Where a tap on the element goes. */
+// How iPhones call what is made for taps.
+const CONTROL = /^(Button|CheckBox|Link|MenuItem|PopUpButton|RadioButton|SearchField|SecureTextField|Slider|Switch|TextArea|TextField)$/;
+const reacts = (e) => Boolean(e.reacts) || CONTROL.test(e.role);
+
+/** Of several with the same words, such as the title "Log in" above the button "Log in", those that a tap is meant for. */
+export const forTaps = (matches) => (matches.some((e) => reacts(e) && !e.coveredBy) ? matches.filter(reacts) : matches);
+
 export const aimAt = (e) => e.aim ?? center(e);
 
 // Worth listing without a name as well: a button that shows only a picture can be tapped by its position.

@@ -239,6 +239,11 @@ const pages = (port) => ({
   '/turn': html(`<p>Turn it</p><script src="/soon"></script><a href="/turn" target="_blank">Another</a><p id="out"></p><script>
     const wide = matchMedia('(orientation: landscape)'); const show = () => (out.textContent = wide.matches ? 'It is wide' : 'It is tall'); wide.onchange = show; show();
   </script><button style="position:fixed;right:0;bottom:0" onclick="this.textContent = 'Reached'">Corner</button>`),
+  // The title and the button of a page often have the same words. The title is the smaller one here.
+  '/login': html(`<div style="display: flex; flex-direction: column; align-items: center"><h1 style="font-size: 16px">Log in</h1>
+    <button id="go" disabled style="width: 100%; height: 48px" onclick="out.textContent = 'Welcome'">Log in</button>
+    <span>Cart</span><div style="width: 100%; height: 48px; cursor: pointer" onclick="out.textContent = 'Paid'">Cart</div><p id="out"></p></div>
+    <script>setTimeout(() => (go.disabled = false), 700)</script>`),
   '/stuck': html('<p>Short page</p>'),
   '/far': html('<p>Start</p><div style="height: 20000px"></div><p>The far end</p>'),
 });
@@ -1142,6 +1147,13 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await driver.elements();
         const asked = await driver.page.evaluate(() => window.asked);
         assert.ok(asked > 0 && asked < 2000, `${asked} styles read for 6000 elements`);
+      });
+      await t.test('a tap goes to the button and not to a title with the same words', async () => {
+        await run({ open: `${base}/login` });
+        await run({ tap: 'Log in' }); // which waits until the button is on
+        await see('Welcome');
+        await run({ tap: { text: 'Cart', exact: true } });
+        await see('Paid');
       });
       await t.test('a page after a zoomed one scrolls as fast as any', async () => {
         await run({ open: `${base}/stuck` });

@@ -13,6 +13,9 @@ const FRAME_TIMEOUT = 2_000;
 function readElements(view) {
   const editor = '[contenteditable]:not([contenteditable=false])';
   const interactive = `a,button,input,select,textarea,summary,label,progress,meter,[role],[onclick],${editor}`;
+  const control = 'a[href],button,input,select,textarea,summary,label,[onclick],' + 'button,checkbox,combobox,link,menuitem,menuitemcheckbox,menuitemradio,option,radio,searchbox,slider,spinbutton,switch,tab,textbox,treeitem'.replace(/[^,]+/g, '[role=$&]');
+  /** Whether a tap there is meant to do something, as far as a page tells. */
+  const reacts = (el) => Boolean(el.closest(control)) || getComputedStyle(el).cursor === 'pointer';
   // These hold other things, and can be far longer than what shows of them.
   const container = 'alertdialog,application,article,banner,complementary,contentinfo,dialog,document,feed,form,grid,group,list,listbox,main,menu,navigation,none,presentation,radiogroup,region,rowgroup,search,table,tabpanel,tree,treegrid'.replace(/[^,]+/g, '[role=$&]');
   const shown = view ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
@@ -202,7 +205,7 @@ function readElements(view) {
       const { left: x, top: y, right, bottom } = visiblePart(around, range.getBoundingClientRect());
       if (right <= x || bottom <= y) continue;
       const coveredBy = cover(around, (x + right) / 2, (y + bottom) / 2);
-      out.push({ text: node.data.trim().replace(/\s+/g, ' ').slice(0, 5000), id: '', role: 'text', x, y, width: right - x, height: bottom - y, ...(coveredBy && { coveredBy }) });
+      out.push({ text: node.data.trim().replace(/\s+/g, ' ').slice(0, 5000), id: '', role: 'text', x, y, width: right - x, height: bottom - y, ...(reacts(around) && { reacts: true }), ...(coveredBy && { coveredBy }) });
     }
   };
   const visit = (root) => {
@@ -286,6 +289,7 @@ function readElements(view) {
       height,
       ...(aim && { aim }),
       ...(states.length && { states }),
+      ...(text && reacts(place) && { reacts: true }),
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
       ...(names.has(el) && { names: true }),
@@ -294,8 +298,8 @@ function readElements(view) {
     // A name for screen readers is not on screen, but the text in a field is, or the 15 of "Tuesday, December 15th" in a calendar.
     const differs = ownText && !isForReaders(el) && visibleText.trim() !== el.getAttribute('aria-label')?.trim();
     const content = givenName && (el.matches('input,textarea,select') || differs) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value));
-    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
-    if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
   const readBareText = () => {

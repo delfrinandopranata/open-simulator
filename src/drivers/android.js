@@ -101,6 +101,8 @@ export function parseUiAutomator(xml) {
     const text = attr('text') || attr('content-desc');
     // An empty box around others would only repeat what they say.
     const states = text || node.checkable ? statesOf(node) : [];
+    let holder = node;
+    while (holder && !holder.clickable && !holder.checkable) holder = holder.parent;
     return {
       text,
       id: attr('resource-id'),
@@ -110,6 +112,7 @@ export function parseUiAutomator(xml) {
       width: right - x,
       height: bottom - y,
       ...(states.length && { states }),
+      ...(text && holder && { reacts: true }),
     };
   });
 }
