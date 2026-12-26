@@ -63,6 +63,7 @@ test('mistakes are refused before anything starts', () => {
     ['- cookie: { name: "a b", value: c }', /its name no = or space/],
     ['- cookie: { name: a, value: "b; path=/x" }', /cannot hold a ;/],
     ['- localStorage: { name: a, value: b, address: [5] }', /address must be the site/],
+    ['- assertShared: " "', /needs a text that was shared/],
     ['- assertCopied: " "', /needs a text that was copied/],
     ['- assertNoErrors: analytics', /takes no value/],
     ['- sms: " "', /needs the text of the message/],

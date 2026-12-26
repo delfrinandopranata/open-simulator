@@ -256,6 +256,13 @@ const pages = (port) => ({
   '/below': html(`<p>Top</p><div style="height: 100px; overflow: auto">${Array.from({ length: 50 }, (_, i) => `<p>Row ${i}</p>`).join('')}</div>
     <div style="height: 0; overflow: hidden"><p>Closed</p></div><div style="height: 3000px"></div><button>Send</button>`),
   '/chips': html(`<div style="display:flex;overflow-x:auto">${Array.from({ length: 30 }, (_, i) => `<button style="flex:none;width:120px" onclick="out.textContent = 'Took ${i}'">Chip ${i}</button>`).join('')}</div><p id="out"></p>`),
+  '/share': html(`<p id="can">No menu</p><button onclick="go({ title: 'Tea', text: 'For Ann', url: '/tea?for=2' })">Share</button><button onclick="go({ files: [new File(['x'], 'cup.png')] })">Photo</button><p id="out"></p><script>
+    const go = (data) => navigator.share(data).then(() => (out.textContent = 'Shared it'), (err) => (out.textContent = err.name));
+    if (navigator.share) {
+      const yes = (data) => (navigator.canShare(data) ? 'yes' : 'no');
+      can.textContent = 'files ' + yes({ files: [new File(['x'], 'cup.png')] }) + ', nothing ' + yes({}) + ', call ' + yes({ url: 'tel:1' });
+      go({ text: 'Too early' });
+    }</script>`),
   '/moment': html(`<button onclick="setTimeout(() => { q.hidden = false; q.focus(); }, 300)">Find</button><input id="q" value="tea" hidden onkeydown="if (event.key === 'Enter') out.textContent = 'Found ' + this.value">
     <button onclick="setTimeout(() => ask.showModal(), 300)">Ask</button><dialog id="ask" onclose="out.textContent = 'Asked'">Sure?</dialog>
     <button onclick="cover.hidden = false; setTimeout(() => (cover.hidden = true), 900)">Load</button><button onclick="cover.hidden = false">Block</button>
@@ -787,6 +794,27 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         });
         await assert.rejects(run({ assertLabels: { except: ['cart', 'mail'] } }), /^Error: 1 control has no name/);
         await run({ assertLabels: { except: ['cart', 'mail', 'chat'] } });
+      });
+      await t.test('sharing from a page', async () => {
+        await run({ open: `${base}/share` });
+        if (device === 'Desktop Chrome') {
+          await see('No menu');
+          await assert.rejects(run({ assertShared: 'Tea' }), /needs a phone or a tablet/);
+          return;
+        }
+        await see('files yes, nothing no, call no');
+        await assert.rejects(run({ assertShared: { text: 'Tea', timeout: 0 } }), { message: '"Tea" was not shared after 0s: no text was' });
+        await see('NotAllowedError'); // without a tap
+        await run({ tap: 'Share' });
+        await see('Shared it');
+        await run({ assertShared: 'Ann' });
+        await run({ assertShared: '/tea?for=2' });
+        await run({ tap: 'Photo' });
+        await run({ assertShared: 'cup.png' });
+        await assert.rejects(run({ assertShared: { text: 'Ann', timeout: 0 } }), { message: '"Ann" was not shared after 0s: another text, 7 characters long, was' });
+        await driver.page.evaluate(() => console.debug('open-simulator: the page shared {'));
+        await run({ assertShared: 'cup.png' });
+        assert.match(driver.takeNotes().join(), /the page shared its title, text, url\. /);
       });
       await t.test('checking what was copied', async () => {
         await run({ open: `${base}/copy` });

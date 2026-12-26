@@ -721,6 +721,43 @@ export function declineQuestions(mark) {
   };
 }
 
+export const SHARED = 'open-simulator: the page shared ';
+
+/**
+ * In the page: a share button works as on a real phone, whose browser opens a list of apps. The browsers for Linux have
+ * none, so a page would hide the button or do something else. Whoever taps it here always picks an app.
+ */
+export function shareHere(mark) {
+  if (!globalThis.isSecureContext || 'share' in Navigator.prototype) return;
+  /** What there is to share. Throws for what a real browser refuses. */
+  const read = (data) => {
+    const { title, text, url, files } = data ?? {};
+    const names = files === undefined ? [] : [...files].map((file) => file.name);
+    const there = { title, text, url };
+    for (const name of Object.keys(there)) there[name] = there[name] === undefined ? undefined : String(there[name]);
+    if (!names.length && Object.values(there).every((value) => value === undefined)) throw new TypeError('There is nothing to share.');
+    if (there.url !== undefined) {
+      const { href, protocol } = new URL(there.url, document.baseURI);
+      if (!/^https?:$/.test(protocol)) throw new TypeError('This address cannot be shared.');
+      there.url = href;
+    }
+    return { ...there, files: names.length ? names.join(', ') : undefined };
+  };
+  const define = (name, value) => Object.defineProperty(Navigator.prototype, name, { value, configurable: true, enumerable: true, writable: true });
+  define('canShare', function canShare(data) {
+    try {
+      return Boolean(read(data));
+    } catch {
+      return false;
+    }
+  });
+  define('share', async function share(data) {
+    const shared = read(data);
+    if (navigator.userActivation?.isActive === false) throw new DOMException('Sharing needs a tap.', 'NotAllowedError');
+    console.debug(mark + JSON.stringify(shared));
+  });
+}
+
 /**
  * In the page: let the flow answer pages that open and save files themselves, as editors do in Chrome. No event of the
  * browser tells of these pickers. What is saved becomes a download.
