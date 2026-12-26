@@ -13,9 +13,9 @@ const FRAME_TIMEOUT = 2_000;
 function readElements(view) {
   const editor = '[contenteditable]:not([contenteditable=false])';
   const interactive = `a,button,input,select,textarea,summary,label,progress,meter,[role],[onclick],${editor}`;
-  const control = 'a[href],button,input,select,textarea,summary,label,[onclick],' + 'button,checkbox,combobox,link,menuitem,menuitemcheckbox,menuitemradio,option,radio,searchbox,slider,spinbutton,switch,tab,textbox,treeitem'.replace(/[^,]+/g, '[role=$&]');
+  const control = 'a[href],button,input,select,textarea,summary,label,[onclick],[draggable=true],' + 'button,checkbox,combobox,link,menuitem,menuitemcheckbox,menuitemradio,option,radio,searchbox,slider,spinbutton,switch,tab,textbox,treeitem'.replace(/[^,]+/g, '[role=$&]');
   /** Whether a tap there is meant to do something, as far as a page tells. */
-  const reacts = (el) => Boolean(el.closest(control)) || getComputedStyle(el).cursor === 'pointer';
+  const reacts = (el) => Boolean(el.closest(control)) || /^(pointer|grab|move)$/.test(getComputedStyle(el).cursor);
   // These hold other things, and can be far longer than what shows of them.
   const container = 'alertdialog,application,article,banner,complementary,contentinfo,dialog,document,feed,form,grid,group,list,listbox,main,menu,navigation,none,presentation,radiogroup,region,rowgroup,search,table,tabpanel,tree,treegrid'.replace(/[^,]+/g, '[role=$&]');
   const shown = view ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
