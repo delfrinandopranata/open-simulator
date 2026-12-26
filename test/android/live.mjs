@@ -4,6 +4,7 @@ import { copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createDriver } from '../../src/drivers/index.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
+import { fromMaestro } from '../../src/maestro.js';
 import { runFlow } from '../../src/runner.js';
 
 const [apk, out = 'android-live'] = process.argv.slice(2);
@@ -83,6 +84,27 @@ try {
   await passes('language-back', [{ language: 'en-US' }, { timezone: 'UTC' }, { launch: APP }, see('Language: en-US'), see('Zone: UTC')]);
 
   await passes('fresh', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), see('Camera: not allowed')]);
+
+  await passes('maestro', fromMaestro(`
+appId: ${APP}
+env: { NAME: Ada }
+---
+- launchApp: { clearState: true }
+- runFlow: { when: { visible: 'Rate .*', platform: Android }, commands: [back] }
+- assertVisible: 'visits: \\d'
+- tapOn: Your name
+- inputText: \${NAME}
+- hideKeyboard
+- assertVisible: Ada
+- eraseText: 1
+- assertVisible: Ad
+- tapOn: { text: Newsletter, index: 0 }
+- assertVisible: { text: Newsletter, checked: true }
+- stopApp
+- assertNotVisible: Newsletter
+- launchApp
+- assertVisible: { text: Newsletter, checked: false }
+`));
 
   // The tap itself works, so only the crash can fail this.
   const crash = await flow('crash', [{ tap: 'Crash' }]);

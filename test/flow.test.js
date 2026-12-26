@@ -64,7 +64,7 @@ test('mistakes are refused before anything starts', () => {
     ['- tap: {x: 1, y: 2, optional: true}', /a position is always there/],
     ['- tap: {text: a, optional: maybe}', /true or false/],
     ['- assertVisible: {text: a, state: ticked}', /state must be checked, not checked/],
-    ['- assertVisible: {text: a, near: b}', /has no field "near"/],
+    ['- assertNotVisible: {text: a, near: b}', /has no field "near"/],
     ['- longPress: {exact: true}', /longPress needs text or id, or x and y/],
     ['- microphone', /microphone needs the sound/],
     ['- microphone: talk.mp4', /microphone needs the sound to hear: a wav/],
