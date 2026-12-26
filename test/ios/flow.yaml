@@ -36,8 +36,7 @@ steps:
   - language: en-US
   - launch: com.example.demo
   - tap: Web
-  - tap: Web field
-  - type: { text: Ada, reveal: true }
+  - type: { text: Ada, into: Web field, reveal: true }
   - tap: Web button
   - waitFor: Web tapped
   - screenshot: web

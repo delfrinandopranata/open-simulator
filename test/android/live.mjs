@@ -136,6 +136,12 @@ env: { NAME: Ada }
     see('Zoë 中文 🎉 и мир'),
     'clear',
     see('Your name'),
+    { type: { text: 'Bo', into: 'Your name', reveal: true } },
+    see('Bo'),
+    { type: { text: 'Cy', into: 'Bo', reveal: true } },
+    see('Cy'),
+    { assertNotVisible: 'Bo' },
+    'clear',
   ]);
   const unselected = await passes('clear-nothing', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), 'clear']);
   assert.equal(unselected.steps.at(-1).output, 'no field was emptied');

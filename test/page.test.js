@@ -247,6 +247,9 @@ const pages = (port) => ({
     <div style="width: 100%; height: 48px" ondragover="event.preventDefault()" ondrop="out.textContent = 'Packed'">Bag</div>
     <input type="range" min="0" max="10" value="2" aria-label="Eggs" oninput="out.textContent = this.value + ' eggs'"><p id="out"></p></div>
     <script>setTimeout(() => (go.disabled = false), 700)</script>`),
+  '/into': html(`<h1 style="font-size: 12px; display: inline">Name</h1><br><label>Name <input id="n" value="Old"></label><p>Plain</p>
+    <button onclick="setTimeout(() => { late.hidden = false; late.focus() }, 300)">Search</button><input id="late" hidden>
+    <button onclick="out.textContent = n.value + ', ' + late.value">Done</button><p id="out"></p>`),
   '/stuck': html('<p>Short page</p>'),
   '/far': html('<p>Start</p><div style="height: 20000px"></div><p>The far end</p>'),
 });
@@ -1165,6 +1168,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('5 eggs');
         await run({ key: 'ArrowRight' });
         await see('6 eggs');
+      });
+      await t.test('typing into a field by its name replaces what is in it', async () => {
+        await run({ open: `${base}/into` });
+        await run({ type: { text: 'Ann', into: 'Name' } });
+        await run({ type: { text: 'tea', into: 'Search' } }); // a field that opens a moment after the tap
+        await run({ tap: 'Done' });
+        await see('Ann, tea');
+        await assert.rejects(run({ type: { text: 'x', into: 'Plain' } }), /^Error: "Plain" is no text field$/);
+        await assert.rejects(run({ type: { text: 'x', into: 'Nowhere', timeout: 100 } }), /"Nowhere" not on screen after 0.1s/);
       });
       await t.test('a page after a zoomed one scrolls as fast as any', async () => {
         await run({ open: `${base}/stuck` });

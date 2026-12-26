@@ -1,8 +1,7 @@
 target: browser
 steps:
   - open: examples/demo.html
-  - tap: { id: name }
-  - type: Ada
+  - type: { text: Ada, into: { id: name } }
   - tap: Greet
   - assertVisible: Hello Ada
   - screenshot: greeting
@@ -20,6 +19,5 @@ steps:
   - scrollTo: Item 50
   - screenshot: scrolled
   - scrollTo: { id: day }
-  - tap: { id: day }
-  - type: { text: '2026-12-25', reveal: true }
+  - type: { text: '2026-12-25', into: { id: day }, reveal: true }
   - assertVisible: Chose 2026-12-25
