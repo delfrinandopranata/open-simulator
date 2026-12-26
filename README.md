@@ -19,6 +19,12 @@ You need [Node.js](https://nodejs.org) 20.3 or later and git. This opens a page 
 
 ```bash
 npx -y github:delfrinandopranata/open-simulator#v1 setup chromium
+npx -y github:delfrinandopranata/open-simulator#v1 run https://example.com --device "Pixel 7"
+```
+
+It takes the address of your own app too, such as `localhost:3000`, or an `.html` file. To tap, type and check something, give it steps:
+
+```bash
 npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://example.com"},{"assertVisible":"Example Domain"}]' --device "Pixel 7"
 ```
 

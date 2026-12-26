@@ -20,6 +20,9 @@ test('mistakes are refused before anything starts', () => {
     ['- click: Buy', /unknown action "click"\. Use tap$/],
     ['- tapOn: Buy', /unknown action "tapOn"\. Use tap$/],
     ['- asertvisible: Buy', /Did you mean assertVisible\?$/],
+    ['- tap Buy', /"tap" needs a colon after it, and a space: "tap: \.\.\."$/],
+    ['- press Buy now', /"press" needs a colon after it, and a space: "tap: \.\.\."$/],
+    ['{foo: 1}', /a flow needs a list of steps, such as: \[/],
     ['- tap: {txt: Buy}', /has no field "txt"\. Did you mean text\?$/],
     ['- tap: {color: red}', /has no field "color"\. Use text, id/],
     ['- wait: 11m', /milliseconds/],
@@ -212,4 +215,9 @@ test('steps under a condition stay together, also for a machine without their fi
 test('a time can be written in seconds', () => {
   const { steps } = parseFlow('- wait: 1.5s\n- wait: 300 ms\n- waitFor: {text: a, timeout: 30s}\n- wait: 20');
   assert.deepEqual(steps.map((step) => step.ms ?? step.timeout), [1500, 300, 30_000, 20]);
+});
+
+test('one step alone needs no list', () => {
+  assert.deepEqual(parseFlow('{"open": "https://example.com"}').steps, parseFlow('- open: https://example.com').steps);
+  assert.equal(parseFlow('run: {steps: [back, home]}').steps.length, 2);
 });

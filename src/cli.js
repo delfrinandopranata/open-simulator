@@ -28,6 +28,7 @@ const HELP = `open-simulator: free iOS, Android and browser simulators for codin
   open-simulator doctor           Show what this machine can run
 
 <flow> is a YAML or JSON file, or the steps themselves. run, validate and setup also take a folder of such files.
+An address or an .html file works too: it opens the page and says what is on it.
 
   --target ios|android|browser  Default: the flow's target, then browser
   --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or an Android profile such as pixel_7.
@@ -62,6 +63,9 @@ const OPTIONS = {
 /** Steps instead of a file name. */
 const INLINE = /^\s*[-[{]|\n/;
 
+/** A page instead of a flow, such as https://example.com, localhost:3000 or index.html. */
+const PAGE = /^https?:\/\/\S+$|^(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$|\.html?$/i;
+
 const isFolder = (path) => Boolean(path) && existsSync(path) && statSync(path).isDirectory();
 
 /** A folder stands for the flow files in it, by name. */
@@ -82,6 +86,7 @@ async function flowsIn(args) {
 async function readFlow(arg) {
   if (!arg) throw new UsageError('pass a flow file or inline steps');
   if (isFolder(arg)) throw new UsageError(`${arg} is a folder. Pass one flow file`);
+  if (!INLINE.test(arg) && PAGE.test(arg) && (existsSync(arg) || !/^[^:]*\.html?$/i.test(arg))) return JSON.stringify([{ open: arg }, 'tree']);
   if (existsSync(arg)) return fromMaestro(await readFile(arg, 'utf8'), dirname(arg));
   if (INLINE.test(arg)) return arg;
   throw new UsageError(`no such flow file: ${arg}. Put quotes around inline steps`);

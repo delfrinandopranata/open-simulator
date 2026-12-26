@@ -264,6 +264,11 @@ export function normalizeStep(step, index = 0) {
   } else fail('must be an action name or an object');
 
   if (!Object.hasOwn(ACTIONS, action)) {
+    const [first, rest] = typeof step === 'string' ? step.split(/\s+(.*)/s) : [];
+    if (rest && (Object.hasOwn(ACTIONS, first) || OTHER_NAMES[first.toLowerCase()])) {
+      const [name] = (Object.hasOwn(ACTIONS, first) ? first : OTHER_NAMES[first.toLowerCase()]).split(/[\s,]/);
+      fail(`"${first}" needs a colon after it, and a space: "${name}: ..."`);
+    }
     const meant = OTHER_NAMES[action.toLowerCase()];
     if (meant) fail(`unknown action "${action}". Use ${meant}`);
     const similar = closest(action, Object.keys(ACTIONS));
@@ -463,9 +468,11 @@ function readSource(source) {
       throw new UsageError(`the flow is not valid YAML or JSON${line ? ` (line ${line}, column ${col})` : ''}`);
     }
   }
-  const flow = Array.isArray(raw) ? { steps: raw } : raw;
+  // One step alone needs no list.
+  const single = isObject(raw) && Object.keys(raw).length === 1 && (Object.hasOwn(ACTIONS, Object.keys(raw)[0]) || isRun(raw));
+  const flow = Array.isArray(raw) ? { steps: raw } : single ? { steps: [raw] } : raw;
   if (!isObject(flow) || !Array.isArray(flow.steps) || flow.steps.length === 0) {
-    throw new UsageError('a flow needs a list of steps');
+    throw new UsageError('a flow needs a list of steps, such as: [{"open": "https://example.com"}, {"tap": "Log in"}]');
   }
   checkFields('flow', flow, FLOW_FIELDS, 'a flow');
   return flow;
