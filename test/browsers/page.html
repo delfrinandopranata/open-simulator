@@ -16,8 +16,7 @@
 <video muted playsinline width="200"></video>
 <p id="loads"></p>
 <script>
-  name = Number(name) + 1;
-  document.querySelector('#loads').textContent = `Load ${name}`;
+  document.querySelector('#loads').textContent = `Opened by ${performance.getEntriesByType('navigation')[0].type}`;
   const at = new Date(Date.UTC(2026, 0, 1, 20));
   document.querySelector('#when').textContent = `${navigator.language}, ${at.toLocaleString(undefined, { month: 'long' })}, ${at.getDate()} at ${at.getHours()}`;
   async function listen() {

@@ -8,9 +8,9 @@ steps:
   - assertAddress: browsers/page.html
   - assertVisible: id-ID, Januari, 2 at 3
   - assertVisible: 7 new
-  - assertVisible: Load 1
+  - assertVisible: Opened by navigate
   - key: f5
-  - assertVisible: Load 2
+  - assertVisible: Opened by reload
   - tap: Film
   - waitFor: Camera 640 x 480, blue
   - microphone: test/fixtures/tone.wav
