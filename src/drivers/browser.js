@@ -44,6 +44,8 @@ const STOP_TIMEOUT = 5_000;
 const TAB_TIME = 10_000;
 /** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
 const FOCUS_TIME = 1_500;
+/** How long a script that has just arrived may need to run. */
+const SCRIPT_RUN_TIME = 100;
 /** How long a field that takes no text may need to open up. */
 const UNLOCK_TIME = 2_000;
 /** How long a key waits after a tap for the field or dialog that the tap brings, in milliseconds. A page may well bring none. */
@@ -148,6 +150,10 @@ export class BrowserDriver {
   #listAt;
   /** What pages asked their servers for and still wait for. */
   #asked = new Set();
+  /** Scripts that the page in front still loads, when the last one came, and whether the page had no input yet. */
+  #scripts = new Set();
+  #scriptAt = 0;
+  #untouched = false;
   /** The time that the flow set, as it is written there, and whether the open page was loaded with that clock. */
   #clock;
   #hasClock = false;
@@ -262,12 +268,17 @@ export class BrowserDriver {
     this.context.on('requestfailed', (request) => this.#unanswered(request));
     this.#asked.clear();
     this.context.on('request', (request) => /^(fetch|xhr)$/.test(request.resourceType()) && this.#asked.add(request));
+    this.#scripts.clear();
+    this.context.on('request', (request) => this.#followScript(request));
     this.context.on('request', (request) => {
       if (/^data:|^blob:/.test(request.url())) return;
       this.#sent.push(request);
       if (this.#sent.length > MAX_SENT) this.#sent.shift();
     });
-    for (const end of ['requestfinished', 'requestfailed']) this.context.on(end, (request) => this.#asked.delete(request));
+    for (const end of ['requestfinished', 'requestfailed']) this.context.on(end, (request) => {
+      this.#asked.delete(request);
+      if (this.#scripts.delete(request)) this.#scriptAt = Date.now();
+    });
     await this.#give();
     this.#firstTab = await this.context.newPage();
     if (this.#clock) await this.setClock(this.#clock);
@@ -308,6 +319,26 @@ export class BrowserDriver {
     const session = await this.context.newCDPSession(tab);
     await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
     await session.detach();
+  }
+
+  #followScript(request) {
+    if (request.serviceWorker()) return; // it has no page
+    const isPage = request.isNavigationRequest();
+    if (!isPage && request.resourceType() !== 'script') return;
+    try {
+      if (request.frame().parentFrame()) return; // such as an ad
+    } catch {
+      // The first request of a new tab has no frame yet.
+    }
+    if (isPage) {
+      this.#scripts.clear();
+      this.#untouched = true;
+    } else this.#scripts.add(request);
+  }
+
+  /** Whether a page that had no input yet still loads scripts. Until they ran, its buttons can show without doing anything. */
+  isWakingUp() {
+    return this.#untouched && (this.#scripts.size > 0 || Date.now() - this.#scriptAt < SCRIPT_RUN_TIME);
   }
 
   /** A note on something that went wrong in the page, which `assertNoErrors` looks for as well. */
@@ -477,6 +508,7 @@ export class BrowserDriver {
   async #input(send, timeout = INPUT_TIMEOUT) {
     const page = this.page;
     this.#used = true;
+    this.#untouched = false;
     this.#tapped = this.#listAt = undefined;
     const stop = new AbortController();
     const late = timeout && sleep(timeout, stop.signal).then(() => {
