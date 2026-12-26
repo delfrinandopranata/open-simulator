@@ -69,6 +69,18 @@ test('a plain background costs two questions, and a screen without empty groups 
   assert.equal(full.count, 0);
 });
 
+test('the empty group that comes with the keyboard costs a few questions only', async () => {
+  const field = node('TextField', 'Name', frame(16, 180, 370, 21));
+  const tree = screen(node('Heading', 'Title', frame(16, 70, 100, 40)), field, node('Group', null, frame(0, 0, 402, 874)));
+  const ask = simulator([part(field)]);
+  assert.equal(await withOutside(tree, ask), tree);
+  assert.ok(ask.count <= 3, `${ask.count} questions`);
+  // Only the bar answers for the app here, and the page starts lower.
+  const bar = node('Heading', 'Title', frame(16, 70, 100, 40));
+  const page = simulator([part(bar), part(node('Button', 'Pay', frame(57, 600, 288, 48), { pid: OTHER }))]);
+  assert.ok(findElement(await read(screen(bar, node('Group', null, frame(0, 0, 402, 874))), page), { text: 'Pay' }));
+});
+
 test('nothing is asked where the app lists something in front, nor soon again on the same screen', async () => {
   const own = node('Group', null, frame(0, 0, 402, 874));
   const rows = [250, 420].map((y) => node('Button', 'Row', frame(16, y, 370, 52)));
