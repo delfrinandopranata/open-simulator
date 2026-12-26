@@ -198,6 +198,25 @@ test('near picks the button in the row or on the card of a text', () => {
   assert.equal(pick(wide, { text: 'Bread' }), undefined);
 });
 
+test('a place narrows the search to a part of the screen', () => {
+  const box = (text, x, y, width = 60, height = 20, id = '') => ({ text, id, x, y, width, height });
+  const [saved, cart] = [box('', 0, 100, 400, 100, 'saved'), box('', 0, 300, 400, 100, 'cart')];
+  const [first, second, third] = [box('Remove', 300, 110), box('Remove', 300, 310), box('Remove', 300, 350)];
+  const [title, far] = [box('Total', 10, 310), box('Remove gift', 10, 700)];
+  const all = [saved, cart, first, second, third, title, far];
+  const pick = (place) => findElement(all, { text: 'Remove', ...place });
+  assert.equal(pick({ inside: { id: 'cart' } }), second);
+  assert.equal(pick({ inside: { id: 'cart' }, nth: -1 }), third);
+  assert.equal(pick({ inside: { id: 'gone' } }), undefined);
+  assert.equal(pick({ below: { text: 'Total' } }), third, 'one that starts at the same height is not below');
+  assert.equal(pick({ above: { text: 'Total' } }), first);
+  assert.equal(pick({ rightOf: { text: 'Total' } }), second, 'the closest one');
+  assert.equal(pick({ leftOf: { text: 'Total' } }), undefined);
+  assert.equal(pick({ below: { id: 'saved' }, above: { text: 'Remove gift' }, nth: 1 }), first);
+  assert.equal(pick({ below: { text: 'Remove', inside: { id: 'cart' }, nth: -1 } }), far, 'a part of a text will do where no whole one is');
+  assert.equal(findElement(all, { idMatches: 'CA.*' }), cart);
+});
+
 test('a label with a curly apostrophe is found with a plain one', () => {
   const deny = { text: 'Don’t allow', id: '', x: 0, y: 0, width: 9, height: 9 };
   assert.equal(findElement([deny], { text: "don't allow" }), deny);

@@ -198,7 +198,7 @@ function readElements(view) {
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
     if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);
     const styled = styledText(el, ownText);
-    if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
+    if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !el.dataset?.testid) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
     const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
     const part = visiblePart(place);
@@ -230,6 +230,7 @@ function readElements(view) {
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: el.id || el.dataset?.testid || field?.id || field?.dataset.testid || '',
+      ...(el.id && el.dataset?.testid && el.dataset.testid !== el.id && { testId: el.dataset.testid }),
       role: el.getAttribute('role') || el.tagName.toLowerCase(),
       x,
       y,

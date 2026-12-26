@@ -103,6 +103,7 @@ const pages = (port) => ({
   '/switch': html(`<style>label{display:inline-block;width:44px;height:24px;background:#ccc}label input{opacity:0;width:0;height:0}</style>
     <label><input type="checkbox" id="dark" aria-label="Dark mode" onchange="out.textContent = 'Dark ' + this.checked"></label>
     <label><input type="checkbox" data-testid="news" onchange="out.textContent = 'News ' + this.checked"></label><p id="out">Neither</p>`),
+  '/baskets': html(`${['saved', 'cart'].map((name) => `<div data-testid="${name}"><h2>${name}</h2>${['Tea', 'Milk'].map((item) => `<p>${item} <button id="radix-${name}-${item}" data-testid="remove-${item}" onclick="out.textContent = 'Removed ${item} from ${name}'">Remove</button></p>`).join('')}</div>`).join('')}<p id="out"></p>`),
   // As Material UI draws them.
   '/material': html(`<style>.root { position: relative; display: inline-block; width: 40px; height: 40px; background: #ccc } .root input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0 } [role=tooltip] { position: absolute; left: 90px; top: 60px }</style>
     <span class="root"><input type="checkbox" aria-label="Terms" onchange="out.textContent = 'Terms ' + this.checked"></span>
@@ -591,6 +592,16 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.equal(tree.match(/"16"/g).length, 1); // the same text is not listed twice
         assert.doesNotMatch(tree, /Only for readers/);
         await assert.rejects(run({ tap: { text: '17', exact: true, timeout: 100 } }), /is disabled/);
+      });
+      await t.test('the parts of a page, by the ids made for tests', async () => {
+        await run({ open: `${base}/baskets` });
+        await run({ tap: { id: 'remove-Milk', inside: { id: 'cart' } } }); // each button has an id of its own as well
+        await see('Removed Milk from cart');
+        await run({ tap: { text: 'Remove', inside: { id: 'saved' }, nth: -1 } });
+        await see('Removed Milk from saved');
+        await run({ tap: { idMatches: 'remove-.*', below: 'cart' } });
+        await see('Removed Tea from cart');
+        assert.match((await run('tree')).text, /"Remove" id=radix-cart-Tea testid=remove-Tea @/);
       });
       await t.test('errors that nobody sees on the page', async () => {
         await run({ open: `${base}/cart` });
