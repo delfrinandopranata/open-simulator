@@ -392,6 +392,8 @@ async function command(argv) {
         edited: `✅ ${file} already exists and has your own changes, so it stays as it is. Compare it with the current one:\n   ${new URL('../templates/open-simulator.yml', import.meta.url).pathname}`,
       };
       console.log(messages[state]);
+      if (!existsSync(join(file, '../../../.git'))) console.log('❌ This folder is no git repository yet. The workflow only runs from a public repository on GitHub.');
+      if (state === 'created') console.log(`Then run a flow there, free of charge: ${COMMAND} cloud https://example.com --target ios`);
       return EXIT.ok;
     }
     case 'setup': {
@@ -415,6 +417,7 @@ async function command(argv) {
     case 'doctor': {
       const result = await doctor();
       for (const [target, problem] of Object.entries(result)) log(`${problem ? '❌' : '✅'} ${target}${problem ? `: ${problem}` : ''}`);
+      if (result.android || result.ios) log(`What is missing here runs free of charge on GitHub's machines, from a public repository: ${COMMAND} init`);
       print({
         ok: true,
         version: VERSION,

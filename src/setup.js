@@ -141,7 +141,7 @@ export async function doctor() {
     chromium: await startProblem('chromium'),
     webkit: await startProblem('webkit'),
     firefox: await startProblem('firefox'),
-    android: !sdk ? 'ANDROID_HOME is not set' : mac || existsSync('/dev/kvm') ? null : 'no /dev/kvm on this machine',
+    android: !sdk ? 'needs the Android SDK, and ANDROID_HOME with its folder' : mac || existsSync('/dev/kvm') ? null : 'no /dev/kvm on this machine',
     ios: !mac
       ? 'needs macOS'
       : !(await has('xcrun', ['simctl', 'help']))

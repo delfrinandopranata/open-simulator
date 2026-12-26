@@ -58,6 +58,17 @@ test('an address or a page takes the place of a flow', async () => {
   assert.match(JSON.parse(down.stdout).steps[0].error, /^nothing answers at localhost:\d+\. Start your app first/);
 });
 
+test('doctor says where to run what this machine cannot', { skip: process.platform === 'darwin' }, () => {
+  const env = { ...process.env };
+  delete env.ANDROID_HOME;
+  delete env.ANDROID_SDK_ROOT;
+  const { status, stdout } = cli(['doctor'], { env });
+  assert.equal(status, 0);
+  assert.match(stdout, /android: needs the Android SDK, and ANDROID_HOME/);
+  assert.match(stdout, /runs free of charge on GitHub's machines.* init\n/);
+  assert.equal(Object.keys(JSON.parse(cli(['doctor', '--json'], { env }).stdout).targets).length, 5);
+});
+
 test('a simulator that cannot start leaves a report that says so', { skip: process.platform === 'darwin' }, () => {
   const out = newDir();
   const summary = join(out, 'summary.md');
@@ -82,9 +93,10 @@ test('init keeps edits, and upgrades only an untouched older workflow', (t) => {
   const cwd = newDir();
   const file = join(cwd, '.github/workflows/open-simulator.yml');
   const template = readFileSync(join(root, 'templates/open-simulator.yml'), 'utf8');
-  assert.match(cli(['init'], { cwd }).stdout, /Created/);
+  assert.match(cli(['init'], { cwd }).stdout, /Created.*\n.*no git repository yet.*\n.*open-simulator#v\d+ cloud /);
   assert.equal(readFileSync(file, 'utf8'), template);
-  assert.match(cli(['init'], { cwd }).stdout, /up to date/);
+  mkdirSync(join(cwd, '.git'));
+  assert.match(cli(['init'], { cwd }).stdout, /up to date\.\n$/);
   writeFileSync(file, `${template}# mine\n`);
   assert.match(cli(['init', '--upgrade'], { cwd }).stdout, /your own changes/);
   assert.match(readFileSync(file, 'utf8'), /# mine/);
