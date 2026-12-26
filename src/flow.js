@@ -1,3 +1,5 @@
+import { existsSync, readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { parse } from 'yaml';
 import { UsageError } from './errors.js';
 import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, TARGETS } from './targets.js';
@@ -203,7 +205,7 @@ export function normalizeStep(step, index = 0) {
   } else fail('must be an action name or an object');
 
   if (!Object.hasOwn(ACTIONS, action)) {
-    fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}`);
+    fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}, or run with a file of steps`);
   }
   const main = ACTIONS[action];
   if (Array.isArray(value)) fail(`${action} takes one value, not a list`);
@@ -362,8 +364,8 @@ export function normalizeStep(step, index = 0) {
   return { action, ...params };
 }
 
-/** Parse a flow from YAML/JSON text, a list of steps, or `{target, device, steps}`. `device` can be a list. */
-export function parseFlow(source) {
+/** What YAML or JSON text says, as `{steps, ...}`. */
+function readSource(source) {
   let raw = source;
   if (typeof source === 'string') {
     try {
@@ -379,11 +381,52 @@ export function parseFlow(source) {
     throw new UsageError('a flow needs a list of steps');
   }
   checkFields('flow', flow, FLOW_FIELDS, 'a flow');
-  if (flow.steps.length > MAX_STEPS) throw new UsageError(`a flow can have at most ${MAX_STEPS} steps`);
+  return flow;
+}
+
+const tooLong = () => new UsageError(`a flow can have at most ${MAX_STEPS} steps`);
+
+/** The steps, with those of the file in the place of each `run: file`. `files` are the ones that led here. */
+function withFiles(steps, files = []) {
+  const all = [];
+  steps.forEach((step, i) => {
+    if (!isObject(step) || Object.keys(step).length !== 1 || !Object.hasOwn(step, 'run')) all.push(step);
+    else {
+      const fail = (message) => {
+        throw new UsageError(`step ${i + 1}: ${message}`);
+      };
+      const file = step.run;
+      if (typeof file !== 'string' || !/\.(ya?ml|json)$/i.test(file)) fail('run needs a file with steps, such as login.yaml');
+      const path = resolve(file);
+      if (files.includes(path)) fail(`${file} runs itself`);
+      if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
+      try {
+        const inner = withFiles(readSource(readFileSync(path, 'utf8')).steps, [...files, path]);
+        inner.forEach(normalizeStep); // a mistake is easier to find by its number in this file
+        all.push(...inner);
+      } catch (err) {
+        throw err instanceof UsageError ? new UsageError(`${file}: ${err.message}`, { cause: err }) : err;
+      }
+    }
+    if (all.length > MAX_STEPS) throw tooLong();
+  });
+  return all;
+}
+
+/** The same flow without `run` steps, as text that a machine without those files can read. */
+export function inOneFile(source) {
+  const flow = readSource(source);
+  const steps = withFiles(flow.steps);
+  return steps.length === flow.steps.length && steps.every((step, i) => step === flow.steps[i]) ? source : JSON.stringify({ ...flow, steps });
+}
+
+/** Parse a flow from YAML/JSON text, a list of steps, or `{target, device, steps}`. `device` can be a list. */
+export function parseFlow(source) {
+  const flow = readSource(source);
   if (Array.isArray(flow.device) && (!flow.device.length || flow.device.some((name) => typeof name !== 'string' || !name.trim()))) {
     throw new UsageError('device must be a name or a list of names');
   }
-  return { ...flow, steps: flow.steps.map(normalizeStep) };
+  return { ...flow, steps: withFiles(flow.steps).map(normalizeStep) };
 }
 
 /** Check that the target, its options and the steps fit together, before anything boots. */

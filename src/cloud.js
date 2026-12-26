@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { CancelledError, CloudError, UsageError } from './errors.js';
 import { openReport, readReport } from './evidence.js';
 import { exec, sleep } from './exec.js';
-import { checkRequest, parseFlow } from './flow.js';
+import { checkRequest, inOneFile, parseFlow } from './flow.js';
 import { currentRepo, github } from './github.js';
 import { refuseLiteralSecrets } from './redact.js';
 import { clearReport } from './runner.js';
@@ -166,6 +166,8 @@ async function checkoutWarnings({ push, ref, branchKnown }) {
  * The id works in any later session, on any machine that can read the repository.
  */
 export async function startCloudRun({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push, signal, onStatus = () => {} }) {
+  // The machine has no files that are not committed, and none of this folder when another repository runs.
+  flow = inOneFile(flow);
   // Report mistakes now, not after a machine has started.
   const parsed = checkCloudRequest({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push });
   const here = !repo;
