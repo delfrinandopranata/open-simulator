@@ -752,6 +752,7 @@ export class BrowserDriver {
   }
 
   async key(key) {
+    if (this.#tapped) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not
     // A single letter stays as it is: Playwright holds Shift for a capital one.
     const nameOf = (part) => BROWSER_KEYS[part.toLowerCase()] ?? (part.length > 1 ? part[0].toUpperCase() + part.slice(1) : part);
     const names = key.split(/(?<=.)\+/).map(nameOf).join('+');

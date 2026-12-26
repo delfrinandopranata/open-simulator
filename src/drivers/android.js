@@ -130,8 +130,8 @@ function coverOf(node, nodes) {
   return cover && `${cover.attr('class').split('.').pop()} ${JSON.stringify(nameOf(cover))}`;
 }
 
-/** Where a finger that moves the list has to go down and up, so that a covered row of it comes into the clear. */
-export function wayClear(xml, element, height) {
+/** Where a finger that moves the list has to go down and up, so that a covered row of it comes into the clear. Below `floor` is the keyboard. */
+export function wayClear(xml, element, height, floor = height) {
   const nodes = readNodes(xml);
   const same = (n) => n.box && n.text === element.text && ['x', 'y', 'width', 'height'].every((side) => n.box[side] === element[side]);
   const node = nodes.find(same);
@@ -139,12 +139,18 @@ export function wayClear(xml, element, height) {
   if (!list) return undefined;
   const target = center(node.box);
   const free = list.inside.filter((n) => n.box?.width > 0 && n.box.height > 0 && nearest(n, (at) => at.clickable) !== nearest(node, (at) => at.clickable) && listOf(n) === list && n.clickable && !coverOf(n, nodes));
-  const [from] = free.map((n) => center(n.box)).filter(({ y }) => y !== target.y).sort((a, b) => Math.abs(a.y - target.y) - Math.abs(b.y - target.y));
+  const [from] = free.map((n) => center(n.box)).filter(({ y }) => y !== target.y && y < floor).sort((a, b) => Math.abs(a.y - target.y) - Math.abs(b.y - target.y));
   if (!from) return undefined;
   // A little further than needed, so that it does not end right at the edge of what covered it.
   const to = from.y * 2 - target.y + Math.sign(from.y - target.y) * height * 0.12;
   const end = Math.round(Math.min(Math.max(to, height * 0.12), height * 0.88));
   return Math.abs(end - from.y) < height * 0.04 ? undefined : [from, { x: from.x, y: end }];
+}
+
+/** Where the keyboard begins, from `dumpsys window displays`, or undefined without one. */
+export function keyboardTop(dump) {
+  const top = dump.match(/InsetsSource id=\S+ type=ime frame=\[\d+,(\d+)\]\[\d+,\d+\][^\n]* visible=true/)?.[1];
+  return top && Number(top);
 }
 
 export function parseUiAutomator(xml) {
@@ -155,6 +161,8 @@ export function parseUiAutomator(xml) {
     const coveredBy = coverOf(node, nodes);
     // An empty box around others would only repeat what they say.
     const states = text || node.checkable ? statesOf(node) : [];
+    let holder = node;
+    while (holder && !holder.clickable && !holder.checkable) holder = holder.parent;
     return {
       text,
       id: attr('resource-id'),
@@ -162,6 +170,7 @@ export function parseUiAutomator(xml) {
       ...box,
       ...(states.length && { states }),
       ...(coveredBy && { coveredBy }),
+      ...(text && holder && { reacts: true }),
     };
   });
 }
@@ -893,9 +902,19 @@ export class AndroidDriver {
     return parseUiAutomator((this.#screen = await this.#dump()));
   }
 
-  /** Scroll a row out from under a bar. Returns whether the screen moved. */
+  async #keyboardTop() {
+    return keyboardTop((await this.shell('dumpsys window displays', { check: false })).stdout);
+  }
+
+  /** What lies over an element and is not part of the app, as text. */
+  async coverOf(element) {
+    return center(element).y >= (await this.#keyboardTop()) ? 'the keyboard' : undefined;
+  }
+
+  /** Scroll a row out from under a bar or the keyboard. Returns whether the screen moved. */
   async uncover(element) {
-    const way = this.#screen && wayClear(this.#screen, element, (await this.screenSize()).height);
+    const { height } = await this.screenSize();
+    const way = this.#screen && wayClear(this.#screen, element, height, (await this.#keyboardTop()) ?? height);
     if (!way) return false;
     const before = JSON.stringify(parseUiAutomator(this.#screen));
     const [from, to] = way;

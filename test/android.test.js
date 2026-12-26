@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { asBuilt, findUnnamed, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
+import { asBuilt, findUnnamed, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
 
 const savedPath = process.env.PATH;
@@ -558,4 +558,11 @@ test('a row under a bar that stays in place is covered, and a finger on its neig
   const way = (text) => wayClear(xml, elements.find((e) => e.text === text), 2400);
   assert.deepEqual(way('Row 12'), [{ x: 540, y: 1935 }, { x: 540, y: 1497 }]);
   assert.equal(way('Cart'), undefined);
+  assert.deepEqual(wayClear(xml, elements.find((e) => e.text === 'Row 11'), 2400, 1700), [{ x: 540, y: 1635 }, { x: 540, y: 1047 }], 'not on the keys');
+});
+
+test('the place of the keyboard comes from the windows of Android 15', () => {
+  const bar = 'InsetsSource id=406f0001 type=navigationBars frame=[0,2337][1080,2400] visible=true flags=SUPPRESS_SCRIM sideHint=BOTTOM';
+  assert.equal(keyboardTop(`  InsetsSource id=3 type=ime frame=[0,1517][1080,2400] visibleFrame=[0,1517][1080,2400] visible=true flags= sideHint=BOTTOM\n  ${bar}`), 1517);
+  assert.equal(keyboardTop(`  InsetsSource id=3 type=ime frame=[0,0][0,0] visible=false flags= sideHint=NONE\n  ${bar}`), undefined);
 });

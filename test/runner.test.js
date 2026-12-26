@@ -392,3 +392,24 @@ test('a group of steps is tried again from its first one, and the report shows e
   const never = (await start(99)).report;
   assert.deepEqual([never.ok, never.failedStep, never.steps.length, never.planned], [false, 12, 12, 13]);
 });
+
+test('a control that only says it is disabled gets a moment to wake up, and is tapped then anyway', async () => {
+  const off = box('Pay', { states: ['disabled'] });
+  const driver = fakeDriver({ elements: [off] });
+  setTimeout(() => (driver.screen = [box('Pay')]), 700);
+  const tap = async (step) => {
+    const started = Date.now();
+    const report = await runFlow(driver, parseFlow([step]), { outDir: await newDir() });
+    return [report.ok, Date.now() - started];
+  };
+  let [ok, took] = await tap({ tap: 'Pay' });
+  assert.ok(ok && took >= 600 && took < 1_900, `${ok} after ${took} ms`);
+  driver.screen = [off];
+  [ok, took] = await tap({ tap: 'Pay' });
+  assert.ok(ok && took >= 1_900, `${ok} after ${took} ms`);
+  // Another one with these words that is on goes first.
+  driver.screen = [off, box('Pay', { y: 300 })];
+  [ok, took] = await tap({ tap: 'Pay' });
+  assert.ok(ok && took < 1_000, `${ok} after ${took} ms`);
+  assert.deepEqual(driver.calls.at(-1), ['tap', 50, 310]);
+});

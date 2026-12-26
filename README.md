@@ -200,7 +200,7 @@ Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops a
 
 In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page or its console, downloads, a page that asks for a file, and requests that failed, such as `POST https://example.com/api/save answered 500`. What follows `?` in an address is left out.
 
-A tap in a browser waits for a disabled button, also one that a style or `inert` switches off, and fails if it stays disabled. A `tree` shows what is `checked`, `selected`, `expanded` or `disabled`.
+Of a title and a button with the same words, a tap takes the button. A tap in a browser waits for a disabled button, also one that a style or `inert` switches off, and fails if it stays disabled. One that only says so (`aria-disabled`) gets 2 seconds, and is tapped then anyway. A `tree` shows what is `checked`, `selected`, `expanded` or `disabled`.
 
 A tap picks the whole label before part of one, then what nothing covers, then a field before the text that names it, then the smallest. If the screen shows the same label twice, add `exact: true`: the tap then needs one clear match with the same capital letters, and otherwise fails with the position of each match.
 
