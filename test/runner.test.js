@@ -191,6 +191,25 @@ test('a covered control is waited for, and exact never taps what covers it', asy
   assert.deepEqual(stuck.calls, []);
 });
 
+test('a row under a bar is scrolled clear before the tap, and scrollTo does not stop under the bar', async () => {
+  const low = box('Row 12', { y: 800 });
+  const clear = box('Row 12', { y: 400 });
+  const phone = (moves) => {
+    const driver = fakeDriver({ elements: [low], coverOf: async (e) => (e.y > 780 ? 'RadioButton "Cart"' : undefined), swipe: async () => void (driver.screen = [clear]) });
+    driver.uncover = async () => (driver.calls.push(['uncover']), moves && (driver.screen = [clear]), moves);
+    return driver;
+  };
+  const list = phone(true);
+  await runFlow(list, parseFlow([{ tap: 'Row 12' }]), { outDir: await newDir() });
+  assert.deepEqual(list.calls, [['uncover'], ['tap', 50, 410]]);
+  const fixed = phone(false);
+  const report = await runFlow(fixed, parseFlow([{ tap: { text: 'Row 12', timeout: 0 } }]), { outDir: await newDir() });
+  assert.equal(report.steps[0].output, 'tapped 50,810 (covered by RadioButton "Cart")');
+  assert.equal(fixed.calls.filter(([name]) => name === 'uncover').length, 1);
+  const search = await runFlow(phone(true), parseFlow([{ scrollTo: 'Row 12' }]), { outDir: await newDir() });
+  assert.equal(search.steps[0].output, 'found after 1 swipe');
+});
+
 test('the HTML report names the failed step, what to do next, and escapes what it shows', async () => {
   const outDir = await newDir();
   await runFlow(fakeDriver({ elements: [box('<script>x</script>')] }), parseFlow(['back', { tap: { text: '<b>', timeout: 0 } }, 'back']), { outDir });

@@ -58,13 +58,19 @@ const visibleTexts = (elements, privacy) =>
 
 async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
   const started = Date.now();
+  let moved = false;
   for (;;) {
     // A slow Mac can take minutes for one look. What it shows is then too old to be the last word.
     const late = Date.now() - started >= timeout;
     const elements = await driver.elements();
     const matches = distinctMatches(matchElements(elements, selector));
     // Of several, one that reacts. A disabled button often wakes up a moment later.
-    const found = (toTap && matches.find((e) => !e.disabled)) || matches[0];
+    let found = (toTap && matches.find((e) => !e.disabled)) || matches[0];
+    if (toTap && found && !found.coveredBy) {
+      const coveredBy = await driver.coverOf?.(found);
+      if (coveredBy && !moved && (moved = true) && (await driver.uncover(found))) continue;
+      if (coveredBy) found = { ...found, coveredBy };
+    }
     const waited = Date.now() - started;
     const ambiguous = selector.exact && matches.length > 1;
     const covered = toTap && found?.coveredBy;
@@ -152,7 +158,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
   for (let swipes = 0; ; swipes++) {
     const elements = await driver.elements();
     const [found] = matchElements(elements, selector);
-    if (found && !found.coveredBy) return swipes;
+    if (found && !found.coveredBy && !(await driver.coverOf?.(found))) return swipes;
     const now = JSON.stringify(elements);
     // A long empty part or a picture looks the same all the way, so what the browser says about moving counts more.
     still = now === before && !moved ? still + 1 : 0;

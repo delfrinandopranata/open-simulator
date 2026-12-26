@@ -99,7 +99,7 @@ struct Greeting: View {
     var body: some View {
         // The largest text does not fit on one screen.
         ScrollView {
-            // So far apart that the last button lies under the bar at the bottom of the screen, where iOS takes no taps.
+            // So far apart that the last buttons lie below the part that scrolls. iOS lists them there and takes no taps, so a tap has to scroll first.
             VStack(spacing: 20) {
                 Text(size == .accessibility5 ? "Text: largest" : size == .large ? "Text: normal" : "Text: other")
                 Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
@@ -143,8 +143,6 @@ struct Greeting: View {
                     Toggle("Alerts", isOn: $alerts).fixedSize()
                     Button("Send") {}.disabled(!alerts)
                 }
-                // As low as a line of text, or the switch would push the buttons below it under the bar.
-                .frame(height: 20)
                 Text(inbox.text)
                 Button("Find me") { place.find() }
                 Text(place.text)

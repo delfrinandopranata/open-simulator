@@ -89,6 +89,45 @@ const distance = (f, { x, y }) => Math.hypot(Math.max(f.x - x, 0, x - f.x - f.wi
 const all = (node) => [node, ...(node.children ?? []).flatMap(all)];
 const nameOf = ({ type, AXLabel, AXValue, frame }) => JSON.stringify([type, AXLabel, AXValue, frame]);
 
+const middleOf = (f) => ({ x: Math.round(f.x + f.width / 2), y: Math.round(f.y + f.height / 2) });
+const samePlace = (f, g) => ['x', 'y', 'width', 'height'].every((side) => Math.abs(f[side] - g[side]) < 1);
+/** What takes a tap away from the thing below it. */
+const BLOCKS = /^(Button|Link|RadioButton|CheckBox|PopUpButton|MenuButton|TextField|SecureTextField|TextArea|Group|Heading)$/;
+
+/** The node of an element with what holds it, outermost first. */
+function pathTo(node, element, path = []) {
+  const here = [...path, node];
+  if (node.type === element.role && node.frame && samePlace(node.frame, element)) return here;
+  for (const child of node.children ?? []) {
+    const found = pathTo(child, element, here);
+    if (found) return found;
+  }
+  return undefined;
+}
+
+/**
+ * What lies over the place where a tap on `element` would go, such as a tab bar over the last rows of a list, as
+ * `{by, frame}`. iOS lists such rows as if they were in sight. Undefined when nothing does, and when that is not sure.
+ */
+export async function coverOf(tree, element, ask) {
+  const [root] = [tree].flat();
+  const path = root?.frame && pathTo(root, element);
+  const target = path?.at(-1);
+  if (!target || target.pid !== root.pid || SHELLS.test(target.type) || target.type === 'Image') return undefined;
+  const point = element.aim ?? middleOf(element);
+  if (point.x < 0 || point.y < 0 || point.x >= root.frame.width || point.y >= root.frame.height) return { by: 'the edge of the screen' };
+  const answer = await ask(point);
+  if (!answer) return { by: 'the edge of the part that scrolls' };
+  if (!answer.frame || answer.pid !== root.pid) return undefined;
+  const isAnswer = (node) => node.type === answer.type && node.frame && samePlace(node.frame, answer.frame);
+  if ([...path, ...all(target)].some(isAnswer)) return undefined;
+  const [mine, other] = [element.text, String(answer.AXLabel ?? '').trim()];
+  // A button without a name, or with the same one, often lies over a text to make it react.
+  if (!other || !BLOCKS.test(answer.type) || mine.includes(other) || other.includes(mine)) return undefined;
+  if (!all(root).some(isAnswer)) return undefined;
+  return { by: `${answer.type} ${JSON.stringify(other)}`, frame: answer.frame };
+}
+
 /** The groups that say nothing about what they hold, one for each place, small before large. */
 function emptyGroups(root) {
   const screen = root.frame;

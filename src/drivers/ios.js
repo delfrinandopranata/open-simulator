@@ -6,7 +6,7 @@ import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.j
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
-import { AxeServer, holds, withOutside } from './ios-outside.js';
+import { AxeServer, coverOf, holds, withOutside } from './ios-outside.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -185,6 +185,9 @@ export class IosDriver {
   crashPatience = 30_000;
   /** What was on screen at the last look, if nothing was done since. */
   #seen;
+  /** The same as axe told it. */
+  #tree;
+  #cover;
   /** Where the last tap went, until the next input other than typing. */
   #tapped;
   /** How long the screen may take to move after a touch, before the touch counts as lost. */
@@ -802,7 +805,35 @@ export class IosDriver {
   }
 
   async elements() {
-    return (this.#seen = parseAxe(await this.#describe()));
+    return (this.#seen = parseAxe((this.#tree = await this.#describe())));
+  }
+
+  /** What lies over an element, as text. A list that still moves hides nothing for long, so this looks twice. */
+  async coverOf(element) {
+    this.#cover = undefined;
+    const ask = (point) => this.#reader().at(point);
+    try {
+      if (!this.quick || !this.#tree || !(await coverOf(this.#tree, element, ask))) return undefined;
+      await sleep(500);
+      await this.elements();
+      this.#cover = await coverOf(this.#tree, element, ask);
+      return this.#cover?.by;
+    } catch {
+      return undefined; // This axe is too old to be asked point by point, or the app closed the page meanwhile.
+    }
+  }
+
+  /** Scroll an element out from under a bar at the edge of the screen. Returns whether the screen moved. */
+  async uncover(element) {
+    const cover = this.#cover;
+    const { width, height } = screenOf(this.#seen ?? (await this.elements()));
+    const { x, y } = center(element);
+    // Something in the middle of the screen, such as a question, is there to be answered first.
+    const isBar = !cover?.frame || cover.frame.y + cover.frame.height < height * 0.2 || cover.frame.y > height * 0.8;
+    if (!cover || !isBar || x < 0 || x >= width) return false;
+    const before = await this.elements();
+    await this.swipe(y < height * 0.2 ? 'down' : 'up');
+    return this.#changed(before, Math.min(this.patienceToMove, 10_000));
   }
 
   nameWith = 'an accessibilityLabel';

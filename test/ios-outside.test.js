@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { findElement } from '../src/elements.js';
 import { IosDriver, parseAxe } from '../src/drivers/ios.js';
-import { withOutside } from '../src/drivers/ios-outside.js';
+import { coverOf, withOutside } from '../src/drivers/ios-outside.js';
 
 const APP = 100;
 const OTHER = 200;
@@ -190,4 +190,26 @@ test('when the server fails, axe is started for each look, and soon only that', 
 test('an axe that cannot be asked point by point still gives the tree', async (t) => {
   const { driver } = await withAxe(t, web, 'process.exit(64)');
   assert.deepEqual((await driver.elements()).map((e) => e.text), ['Demo', '']);
+});
+
+test('what lies over a row is named, and what belongs to it is not', async () => {
+  // A list under the tab bar of iOS 26, as an iPhone 17 reports it.
+  const tab = node('RadioButton', 'Cart', frame(154, 795, 94, 54));
+  const bar = node('Group', 'Tab Bar', frame(0, 791, 402, 83), { children: [node('RadioButton', 'Home', frame(68, 795, 94, 54)), tab] });
+  const row = (n, y) => node('Button', `Row ${n}`, frame(16, y, 370, 52), { children: [node('StaticText', `Row ${n}`, frame(32, y + 16, 50, 20))] });
+  const [row5, row12, row13] = [row(5, 428), row(12, 792), row(13, 844)];
+  const glass = node('Button', null, frame(0, 540, 402, 60));
+  const tree = screen(row5, node('StaticText', 'Card', frame(16, 560, 370, 20)), row12, row13, node('Button', 'Cut off', frame(180, 660, 42, 20)), node('Button', 'Far', frame(180, 900, 42, 20)), glass, bar);
+  const blank = { x: 201, y: 670 };
+  const ask = async (point) => [tab, bar, glass, row5].find((n) => holds(n.frame, point) && !(point.x === blank.x && point.y === blank.y));
+  const elements = parseAxe(tree);
+  const over = async (text, role = 'Button') => (await coverOf(tree, elements.find((e) => e.text === text && e.role === role), ask))?.by;
+  assert.equal(await over('Row 12'), 'RadioButton "Cart"');
+  assert.equal(await over('Row 13'), 'Group "Tab Bar"');
+  assert.equal(await over('Cut off'), 'the edge of the part that scrolls');
+  assert.equal(await over('Far'), 'the edge of the screen');
+  assert.equal(await over('Row 5'), undefined);
+  assert.equal(await over('Row 5', 'StaticText'), undefined, 'the button that holds the words');
+  assert.equal(await over('Card', 'StaticText'), undefined, 'a button without a name makes a card react');
+  assert.equal(await over('Cart', 'RadioButton'), undefined);
 });
