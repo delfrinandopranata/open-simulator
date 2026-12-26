@@ -74,6 +74,8 @@ function readElements(view) {
     // A label and its field act as one.
     const label = el.closest('label');
     if (el.control === hit || hit.control === el || (label && (inside(hit, label) || label.control === hit))) return undefined;
+    // So do a label that floats over its field and the box of that field alone.
+    if (el === label && el.control && inside(el.control, hit)) return undefined;
     return name(hit);
   };
   /** Browsers ignore a tap on these, and on what is inside them. */
@@ -159,6 +161,12 @@ function readElements(view) {
     if (!field) return undefined;
     const { width, height } = field.getBoundingClientRect();
     return isSeen(field) && width && height ? undefined : field;
+  };
+  /** What draws a switch or a box that has no size itself and no label: the element around it, if that is about nothing else. */
+  const drawnAround = (el) => {
+    if (!el.matches('input[type=checkbox],input[type=radio]') || el.labels.length || el.offsetWidth * el.offsetHeight || !el.checkVisibility({ visibilityProperty: true })) return undefined;
+    const around = parentOf(el);
+    return around?.querySelectorAll?.(interactive).length === 1 && isSeen(around) ? around : undefined;
   };
   /** What the page put into the slots of a control inside a web component, as in the button of `<x-button>Buy</x-button>`. */
   const slottedText = (el) => {
@@ -255,14 +263,16 @@ function readElements(view) {
     const joined = !ownText && !el.matches(interactive) && joinedText(el);
     if (!ownText && !styled && !joined && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !testIdOf(el)) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
-    const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
+    const around = drawnAround(el);
+    const place = around || (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
     const part = visiblePart(place);
     let { left: x, top: y, right, bottom } = part;
-    if (right <= x || bottom <= y || !(isSeen(el) || isDrawnOver(el, (x + right) / 2, (y + bottom) / 2))) return;
+    if (el.localName === 'option' && (right - x <= 1 || bottom - y <= 1)) return; // of a list that a drawn one stands in for
+    if (right <= x || bottom <= y || !(around || isSeen(el) || isDrawnOver(el, (x + right) / 2, (y + bottom) / 2))) return;
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
     const holdsMore = !ownText && el.matches(container) && !el.matches('a,button,label,summary,[onclick]') && !showsAll(el, part);
-    const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').trim(); // a drawing has no innerText
+    const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').replace(/^[\s\u200b\u2060]+|[\s\u200b\u2060]+$/g, ''); // a drawing has no innerText, and some editors keep a sign without a width in an empty field
     // Web components name their value for scripts, and show it in a field of their own.
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
     const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') || el.localName.includes('-') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
@@ -305,7 +315,9 @@ function readElements(view) {
     });
     // A name for screen readers is not on screen, but the text in a field is, or the 15 of "Tuesday, December 15th" in a calendar.
     const differs = ownText && !isForReaders(el) && visibleText.trim() !== el.getAttribute('aria-label')?.trim();
-    const content = givenName && (el.matches('input,textarea,select') || differs) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value));
+    // So is the text in an empty field that says what belongs there.
+    const wanted = !visibleText && (el.matches(editor) ? placeholderOf(el) : el.matches(':placeholder-shown') && el.placeholder);
+    const content = givenName && (el.matches('input,textarea,select') || differs || wanted) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value) || (wanted !== givenName && wanted));
     if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
     if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
