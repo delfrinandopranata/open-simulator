@@ -52,6 +52,10 @@ steps:
   - screenshot: greeting
   - tap: Copy
   - assertCopied: SAVE20 for Zoë
+  - home
+  - assertNotVisible: Hello
+  - launch: { app: com.example.demo, restart: false }
+  - waitFor: Hello
   - swipe: { direction: left, text: Swipe me }
   - waitFor: Swiped left
   - doubleTap: Swiped left

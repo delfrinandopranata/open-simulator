@@ -464,8 +464,11 @@ export class AndroidDriver {
     return [...stdout.matchAll(/^package:(\S+)/gm)].map((m) => m[1]);
   }
 
-  /** `fresh` first forgets the app's data and permissions, as if it was just installed. */
-  async launch(app, { fresh = false } = {}) {
+  /**
+   * `fresh` first forgets the app's data and permissions, as if it was just installed.
+   * An app that runs already comes back as it was left, unless `restart` ends it first.
+   */
+  async launch(app, { fresh = false, restart = Boolean(this.#zone) } = {}) {
     const { stdout } = await this.shell(
       `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER ${quote(app)}`,
     );
@@ -476,8 +479,8 @@ export class AndroidDriver {
       if (!/^Success/m.test(stdout)) throw new Error(`could not clear the data of ${app}: ${(stdout + stderr).trim()}`);
     }
     if (this.#language) await this.#translate(app);
-    // An app that runs already keeps showing the times of the zone before.
-    if (this.#zone) await this.shell(`am force-stop ${quote(app)}`);
+    // An app that runs already would also keep showing the times of the zone before.
+    if (restart) await this.shell(`am force-stop ${quote(app)}`);
     await this.#show(app, `-n ${quote(activity)}`);
   }
 

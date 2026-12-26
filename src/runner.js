@@ -183,7 +183,7 @@ export async function runStep(driver, step, { signal } = {}) {
       return app ? { text: `installed ${app}` } : {};
     }
     case 'launch':
-      await driver.launch(step.app, { fresh: step.fresh });
+      await driver.launch(step.app, { fresh: step.fresh, restart: step.restart });
       return {};
     case 'open':
       if (step.secret) privacy.add(readSecret(step.secret));

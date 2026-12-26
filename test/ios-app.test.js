@@ -84,6 +84,22 @@ test('an app that iOS ends in the background did not crash', async () => {
   assert.match((await inFront.takeCrash()).text, /left no crash report/);
 });
 
+test('an app that comes back is not ended, and its last words still count', async () => {
+  const launches = async () => (await readFile(join(dir, 'calls.txt'), 'utf8')).split('\n').filter((line) => line.startsWith('launch') || line.startsWith('--'));
+  process.env.FAKE_ERRORS = 'Demo/App.swift:29: Fatal error: on purpose\n';
+  const driver = newDriver();
+  await driver.launch('com.example.demo');
+  assert.match((await launches())[0], /--terminate-running-process/);
+  await driver.home();
+  process.env.FAKE_ERRORS = '';
+  await driver.launch('com.example.demo', { restart: false });
+  assert.doesNotMatch((await launches())[1], /--terminate-running-process/);
+  await driver.tap(1, 1);
+  await new Promise((resolve) => (app.signalCode ? resolve() : app.once('exit', resolve)));
+  assert.equal((await driver.takeCrash()).text, 'Demo/App.swift:29: Fatal error: on purpose');
+  await driver.stop();
+});
+
 test('launch fails when the iOS app closes right away', async () => {
   await crashReport(app.pid, 'Fatal error: no server');
   app.kill('SIGKILL');

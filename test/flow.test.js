@@ -75,6 +75,8 @@ test('mistakes are refused before anything starts', () => {
     ['- location: { latitude: 91, longitude: 0 }', /-90 to 90/],
     ['- location: { latitude: 0, longitude: east }', /-180 to 180/],
     ['- launch: {app: a, fresh: 1}', /true or false/],
+    ['- launch: {app: a, restart: 1}', /true or false/],
+    ['- launch: {app: a, fresh: true, restart: false}', /always restarts the app/],
     ['- open: {url: "a://b", app: 5}', /name of an app/],
     ['- dialog: maybe', /accept or dismiss/],
     ['- dialog', /accept or dismiss/],

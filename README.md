@@ -151,7 +151,7 @@ steps:
 | Step | Example |
 |---|---|
 | `install` | `install: build/app.apk` (also `.app` or a zipped `.app`), `install: { path: build/app.apk, grant: false }` (the app has to ask for its permissions; `true` grants them. Default: `true` on Android, `false` on iOS) |
-| `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (iOS and Android: forget its data and permissions first) |
+| `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (iOS and Android: forget its data and permissions first), `launch: { app: com.example.myapp, restart: false }` (after `home`, come back to the app as it was left; `true` ends it first. Default: `true` on iOS, `false` on Android) |
 | `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app), `open: { url: 'https://staging.example.com', user: ada, secret: staging_password }` (browsers: for a site that the browser itself asks a password for) |
 | `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { text: Remove, near: Milk }` (of several, the one on the same line as this text, or else the first below it), `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `doubleTap` | `doubleTap: Photo`, and everything that `tap` takes (to zoom in, or to like a photo; a double click on a desktop) |

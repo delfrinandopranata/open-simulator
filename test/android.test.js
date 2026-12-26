@@ -271,6 +271,15 @@ test('an app can keep its permission prompts, start clean and open its own links
   await assert.rejects(driver.launch('com.example', { fresh: true }), /could not clear the data of com\.example: Failed/);
 });
 
+test('an app comes back as it was left, or starts again', async () => {
+  const driver = await onEmulator({ front: 'com.example/.Main' });
+  await driver.launch('com.example');
+  await driver.launch('com.example', { restart: false });
+  assert.ok(!(await sent('am force-stop')));
+  await driver.launch('com.example', { restart: true });
+  assert.ok(await sent("am force-stop 'com.example'"));
+});
+
 test('the location goes to the emulator, longitude first, and a refusal is told', async () => {
   const device = { serial: 'emulator-5580', state: 'device', emulator: true, settings: {} };
   await setState({ devices: [device] });

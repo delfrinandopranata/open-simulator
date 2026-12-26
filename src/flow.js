@@ -57,7 +57,7 @@ const SELECTOR = ['text', 'id', 'exact', 'timeout'];
 const TARGET = [...SELECTOR, 'near'];
 const FIELDS = {
   install: ['path', 'grant'],
-  launch: ['app', 'fresh'],
+  launch: ['app', 'fresh', 'restart'],
   open: ['url', 'timeout', 'app', 'user', 'secret'],
   tap: [...TARGET, 'x', 'y'],
   doubleTap: [...TARGET, 'x', 'y'],
@@ -106,7 +106,7 @@ const FIELDS = {
 const ANDROID_ONLY = { open: ['app'] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], allow: [], download: [], assertAddress: [], assertNoErrors: [], open: ['user', 'secret'] };
-const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh'], install: ['grant'] };
+const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [{ network: [] }, 'browser and android'], [BROWSER_ONLY, 'browser']],
@@ -203,7 +203,7 @@ export function normalizeStep(step, index = 0) {
   checkFields(where, params, FIELDS[action], action);
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
-  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'off']) {
+  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   for (const name of ['timeout', 'ms']) {
@@ -326,6 +326,7 @@ export function normalizeStep(step, index = 0) {
     params.except = [params.except].flat();
     if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail('except must be a part of the errors to pass over, or a list of them');
   }
+  if (action === 'launch' && params.fresh && params.restart === false) fail('launch with fresh always restarts the app; leave out restart');
   if (action === 'assertCopied') {
     if (!isText(params.text) || !String(params.text).trim()) fail('assertCopied needs a text that was copied, or a part of it');
     params.text = String(params.text);
