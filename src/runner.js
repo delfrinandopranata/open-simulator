@@ -326,8 +326,11 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'location':
       await driver.setLocation(step.latitude, step.longitude);
       return {};
-    case 'back':
-      return (await driver.back()) === false ? { text: 'there was no page to go back to' } : {};
+    case 'back': {
+      const went = await driver.back();
+      if (went === false) return { text: 'there was no page to go back to' };
+      return typeof went === 'string' ? { text: went } : {};
+    }
     case 'home':
       await driver.home();
       return {};
