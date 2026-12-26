@@ -182,8 +182,20 @@ function readElements(view) {
     const { width, height } = field.getBoundingClientRect();
     return isSeen(field) && width && height ? undefined : field;
   };
+  /** The code editor or terminal around the field that it types into, which is too small or transparent to see. */
+  const editorAround = (el) => {
+    const holder = parentOf(el);
+    const isSmall = (e) => e.offsetWidth <= 3 || e.offsetHeight <= 3;
+    const isHidden = isSmall(el) || !isSeen(el) || (holder && isSmall(holder) && styleOf(holder).clips);
+    if (!isHidden || el.isContentEditable || el.ariaHidden === 'true' || !el.checkVisibility({ visibilityProperty: true })) return undefined;
+    for (let around = parentOf(el); around && !around.matches('form,fieldset,body'); around = parentOf(around)) {
+      if (around.offsetWidth > 20 && around.offsetHeight > 10 && isSeen(around)) return around;
+    }
+    return undefined;
+  };
   /** What draws a switch or a box that has no size itself and no label: the element around it, if that is about nothing else. */
   const drawnAround = (el) => {
+    if (el.matches('textarea[aria-label],[role=textbox][aria-label]')) return editorAround(el);
     if (!el.matches('input[type=checkbox],input[type=radio]') || el.labels.length || el.offsetWidth * el.offsetHeight || !el.checkVisibility({ visibilityProperty: true })) return undefined;
     const around = parentOf(el);
     return around?.querySelectorAll?.(interactive).length === 1 && isSeen(around) ? around : undefined;
@@ -274,7 +286,8 @@ function readElements(view) {
     return right > left && bottom > top && (right <= shown.left || left >= shown.right || bottom <= shown.top || top >= shown.bottom);
   };
   const read = (el) => {
-    if (isElsewhere(el) && !el.parentElement?.closest(interactive)) return;
+    const around = drawnAround(el);
+    if (!around && isElsewhere(el) && !el.parentElement?.closest(interactive)) return;
     // A web component shows its own text only where it has a slot for it.
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
     if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);
@@ -282,8 +295,7 @@ function readElements(view) {
     const styled = styledText(el, ownText);
     const joined = !ownText && !el.matches(interactive) && joinedText(el);
     if (!ownText && !styled && !joined && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !testIdOf(el)) return;
-    // Such text is somewhere beside what it names, so a tap belongs on the control around it.
-    const around = drawnAround(el);
+    // Text for screen readers is somewhere beside what it names, so a tap belongs on the control around it.
     const place = around || (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
     const part = visiblePart(place);
     let { left: x, top: y, right, bottom } = part;
