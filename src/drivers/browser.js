@@ -34,6 +34,11 @@ const DOWNLOAD_TIMEOUT = 30_000;
 /** How long after a download started a new empty tab still counts as opened for it, in milliseconds. */
 const TAB_AFTER_DOWNLOAD = 2_000;
 const STOP_TIMEOUT = 5_000;
+/** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
+const FOCUS_TIME = 1_500;
+const TYPING_TIME = 3_000;
+/** What the browser says about a page that is just going away. */
+const MOVING = /context was destroyed|navigat|has been closed|Target closed|Cannot find context|detached/i;
 /** How long a tap waits at most for the page to react, in milliseconds. */
 const REACTION_TIME = 200;
 const INPUT_TIMEOUT = 15_000;
@@ -110,6 +115,8 @@ export class BrowserDriver {
   /** When the last `open` began, and whether a step has used the page since. */
   #openedAt = 0;
   #used = false;
+  /** When a tap or the Enter key last could have changed the page. */
+  #touchedAt = 0;
   /** Tells the upload step that the page opened a picker of its own. */
   #uploading;
   /** Gets the next download, also one of a tab that opens for it. */
@@ -398,6 +405,7 @@ export class BrowserDriver {
 
   /** Let the page react to a tap. One that sends a form does so a moment later, and the next step would still use the page before. */
   async #react() {
+    this.#touchedAt = Date.now();
     const page = this.#pages.at(-1);
     if (page) await Promise.race([page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 30))).catch(() => {}), sleep(REACTION_TIME)]);
   }
@@ -444,11 +452,32 @@ export class BrowserDriver {
     });
   }
 
+  /** What `look` finds in the page. A tap can bring a field that takes the focus a moment later, or a page that has one. */
+  async #findField(look) {
+    let until = this.#touchedAt + FOCUS_TIME;
+    for (;;) {
+      const asked = Date.now();
+      let found;
+      try {
+        found = await this.#answerOf((page) => look(page.mainFrame()));
+      } catch (err) {
+        if (!MOVING.test(err.message) || asked > this.#touchedAt + this.answerPatience) throw err;
+        until = Date.now() + FOCUS_TIME;
+      }
+      if (Date.now() - asked > 200) until = Date.now() + FOCUS_TIME; // it was on its way to the next page
+      if (found || Date.now() > until) return found;
+      await sleep(50);
+    }
+  }
+
   /** Returns what is still missing, if anything. */
   async type(text) {
-    if (await fillSpecial(this.page.mainFrame(), text)) return undefined;
-    const editing = await textField(this.page.mainFrame());
-    await this.#input((page) => page.keyboard.type(text), null); // a long text takes its time
+    const editing = await this.#findField(async (frame) => ((await fillSpecial(frame, text)) ? { filled: true } : textField(frame)));
+    if (editing?.filled) return undefined;
+    // Some pages handle a letter only after a moment, and lose the next one until then. Boxes for one digit each pass
+    // the focus on.
+    const delay = editing ? Math.min(editing.single ? 80 : 20, TYPING_TIME / text.length) : 0;
+    await this.#input((page) => page.keyboard.type(text, { delay }), null); // a long text takes its time
     // Not a mistake where the page itself listens to keys, as a game does.
     if (!editing) return 'no text field was selected, so only the page itself got the keys';
     // Typing can also open another page.
@@ -457,7 +486,7 @@ export class BrowserDriver {
 
   /** Returns false when the text is still there. */
   async clear() {
-    const before = await textField(this.page.mainFrame());
+    const before = await this.#findField(textField);
     if (!before) throw new Error('no text field is selected. Tap one first');
     if (before.fixed) throw new Error('this field cannot be changed');
     if (await clearSpecial(this.page.mainFrame())) return true;
@@ -889,8 +918,7 @@ export class BrowserDriver {
       try {
         return await this.#readPage();
       } catch (err) {
-        const moving = /context was destroyed|navigat|has been closed|Target closed|Cannot find context|detached/i.test(err.message);
-        if (!moving || attempt === 10 || !this.browser?.isConnected()) throw err;
+        if (!MOVING.test(err.message) || attempt === 10 || !this.browser?.isConnected()) throw err;
         await sleep(200);
       }
     }

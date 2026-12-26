@@ -186,6 +186,10 @@ const pages = (port) => ({
   </script>`),
   '/gone': html('Not here'),
   ...Object.fromEntries([1, 2, 3].map((n) => [`/step${n}?`, html(`<p>Page ${n}</p><form action="/step${n + 1}"><input placeholder="Name"><button>Go on</button></form><a href="/late">Skip</a>`)])),
+  // Fields that take the focus a moment after a tap, on this page or the next, and boxes for one digit each.
+  '/focus': html(`<button onclick="setTimeout(() => { box.hidden = false; wanted.focus() }, 400)">Search</button><div id="box" hidden><input id="wanted" oninput="out.textContent = 'Found ' + this.value"></div>
+    <form action="/focused"><button>Log in</button></form>${[1, 2, 3, 4].map((n) => `<input aria-label="Digit ${n}" maxlength="1" size="1" class="digit" oninput="setTimeout(() => { this.nextElementSibling.focus?.(); out.textContent = 'Code ' + [...document.querySelectorAll('.digit')].map((e) => e.value).join('') }, 50)">`).join('')}<p id="out"></p>`),
+  '/focused?': html(`<input autofocus oninput="out.textContent = 'User ' + this.value"><p id="out"></p>`),
   '/leaves': html('<a href="/late" target="_blank">Slow tab</a>'),
   '/late': html('<p>Came late</p>'),
   '/stays': html('<button onclick="window.open(`/late`)">Own tab</button>'),
@@ -206,6 +210,7 @@ before(async () => {
   http = createServer((req, res) => {
     const name = req.url.match(/^\/file\/(.*)/)?.[1];
     if (req.url === '/soon') return void setTimeout(() => res.end(), 30);
+    if (req.url === '/focused?') return void setTimeout(answer, 300, req, res);
     if (req.url === '/late') return void setTimeout(answer, 400, req, res);
     if (!name) return void answer(req, res);
     const half = name === 'half.csv';
@@ -785,9 +790,22 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ appearance: 'light' });
         await see('It is light');
       });
+      await t.test('typing into a field that comes a moment after the tap', async () => {
+        await run({ open: `${base}/focus` });
+        await run({ tap: 'Search' });
+        assert.deepEqual(await run({ type: 'shoes' }), {});
+        await see('Found shoes');
+        await run({ tap: 'Digit 1' });
+        await run({ type: '4071' });
+        await see('Code 4071');
+        await run({ tap: 'Log in' });
+        assert.deepEqual(await run({ type: 'ada' }), {});
+        await see('User ada');
+      });
       await t.test('going back from a new tab to the page that opened it', async () => {
         await run({ open: `${base}/theme` });
         await run({ tap: 'Another' });
+        await run({ wait: 500 }); // the new tab looks the same
         await run({ open: `${base}/stays` });
         await run({ tap: 'Own tab' });
         await see('Came late');
