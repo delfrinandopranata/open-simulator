@@ -48,10 +48,13 @@ function readElements(view) {
       if (escapes) continue;
       if (style.clips) {
         const r = e.getBoundingClientRect();
-        box.left = Math.max(box.left, r.left);
-        box.top = Math.max(box.top, r.top);
-        box.right = Math.min(box.right, r.right);
-        box.bottom = Math.min(box.bottom, r.bottom);
+        // A row that is just out of sight lies under the border, where a tap does not reach it. Drawings have no borders.
+        const [across, down] = [r.width / e.offsetWidth || 0, r.height / e.offsetHeight || 0];
+        const [x, y] = [r.left + e.clientLeft * across, r.top + e.clientTop * down];
+        box.left = Math.max(box.left, x);
+        box.top = Math.max(box.top, y);
+        box.right = Math.min(box.right, across ? x + e.clientWidth * across : r.right);
+        box.bottom = Math.min(box.bottom, down ? y + e.clientHeight * down : r.bottom);
       }
       position = style.position;
     }
@@ -413,10 +416,16 @@ function coversOfFrame(el, points) {
 /** In the page: scroll the innermost area around `el` that can still move. */
 function scrollAround(el, { x, y }) {
   const parentOf = (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host;
+  /** How large `e` is drawn on a page that is zoomed or scaled. Its scroll position does not count that. */
+  const scaleOf = (e) => {
+    const { width, height } = e.getBoundingClientRect();
+    const [across, down] = [width / e.offsetWidth, height / e.offsetHeight];
+    return across > 0 && Math.abs(across - down) < 0.05 * down ? across : 1; // a turned one has other sides
+  };
   /** `scrollBy` tells nothing, so compare the position before and after. */
-  const moves = (target, read) => {
+  const moves = (target, read, scale = 1) => {
     const [left, top] = read();
-    target.scrollBy({ left: x, top: y, behavior: 'instant' });
+    target.scrollBy({ left: x / scale, top: y / scale, behavior: 'instant' });
     const [newLeft, newTop] = read();
     return newLeft !== left || newTop !== top;
   };
@@ -429,7 +438,7 @@ function scrollAround(el, { x, y }) {
   for (let e = el; e; e = parentOf(e)) {
     const style = getComputedStyle(e);
     if (!/auto|scroll/.test(x ? style.overflowX : style.overflowY)) continue;
-    if (moves(e, () => [e.scrollLeft, e.scrollTop])) return drawn();
+    if (moves(e, () => [e.scrollLeft, e.scrollTop], scaleOf(e))) return drawn();
   }
   return moves(window, () => [scrollX, scrollY]) && drawn();
 }
@@ -441,12 +450,19 @@ function scrollAround(el, { x, y }) {
 function reveal(at, wanted) {
   const parentOf = (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host;
   const page = document.scrollingElement;
+  /** How large `e` is drawn on a page that is zoomed or scaled. Its scroll position does not count that. */
+  const scaleOf = (e) => {
+    const { width, height } = e.getBoundingClientRect();
+    const [across, down] = [width / e.offsetWidth, height / e.offsetHeight];
+    return across > 0 && Math.abs(across - down) < 0.05 * down ? across : 1; // a turned one has other sides
+  };
   const middle = (r) => ({ x: (r.left + r.right) / 2, y: (r.top + r.bottom) / 2 });
   const show = (el) => {
     const moved = [];
     const move = (area, x, y) => {
       moved.push([area, area.scrollLeft, area.scrollTop]);
-      area.scrollBy({ left: x, top: y, behavior: 'instant' });
+      const scale = area === page ? 1 : scaleOf(area);
+      area.scrollBy({ left: x / scale, top: y / scale, behavior: 'instant' });
     };
     const reached = () => {
       for (let e = parentOf(el); e && e !== document.body && e !== document.documentElement; e = parentOf(e)) {
@@ -604,8 +620,10 @@ function areaAround(el, sideways) {
     const { overflowX, overflowY } = getComputedStyle(e);
     if (!/auto|scroll/.test(sideways ? overflowX : overflowY)) continue;
     if (sideways ? e.scrollWidth <= e.clientWidth : e.scrollHeight <= e.clientHeight) continue;
-    const { left, top } = e.getBoundingClientRect();
-    return { x: left + e.clientLeft, y: top + e.clientTop, width: e.clientWidth, height: e.clientHeight };
+    // On a zoomed or scaled page the box is drawn larger or smaller than it counts itself.
+    const { left, top, width, height } = e.getBoundingClientRect();
+    const [across, down] = [width / e.offsetWidth || 1, height / e.offsetHeight || 1];
+    return { x: left + e.clientLeft * across, y: top + e.clientTop * down, width: e.clientWidth * across, height: e.clientHeight * down };
   }
   return null;
 }
