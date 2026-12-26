@@ -203,6 +203,22 @@ export async function withOutside(tree, ask, memory = {}) {
   };
   const groupAt = (point) => groups.find((g) => holds(g, point));
 
+  /**
+   * The keyboard brings an empty group as large as the screen. What the app lists before it still answers there.
+   * Bars at the edges say nothing: they lie in front of a page, also when the app lists them first.
+   */
+  const isSeeThrough = async (group) => {
+    for (const thing of things) {
+      if (order.get(thing) > order.get(group.node)) break;
+      const { x, y, width: w, height: h } = thing.frame;
+      const middle = { x: x + w / 2, y: y + h / 2 };
+      const down = (middle.y - group.y) / group.height;
+      if (down < 0.15 || down > 0.85 || groupAt(middle) !== group || isOwn(group, middle)) continue;
+      return (await at(middle.x, middle.y)).node?.pid === root.pid;
+    }
+    return false;
+  };
+
   // Most empty groups are plain backgrounds, and there the app itself answers. A blank page answers nothing.
   const open = new Set();
   for (const group of groups) {
@@ -210,7 +226,7 @@ export async function withOutside(tree, ask, memory = {}) {
       const point = { x: group.x + group.width * across, y: group.y + group.height * down };
       if (groupAt(point) !== group || isOwn(group, point)) continue;
       const { node } = await at(point.x, point.y);
-      if (node ? node.pid !== root.pid : !isSystem) open.add(group);
+      if (node ? node.pid !== root.pid : !isSystem && !(await isSeeThrough(group))) open.add(group);
       if (open.has(group)) break;
     }
   }
