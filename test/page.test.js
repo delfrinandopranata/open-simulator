@@ -214,6 +214,7 @@ const pages = (port) => ({
   '/controls': html(`<label><input type="checkbox" onchange="setTimeout(() => { late.disabled = false }, 500)"> <span>Newsletter</span></label>
     <input type="checkbox" id="terms" checked><label for="terms">Terms</label><button id="late" disabled>Send</button><p>Plain words</p>
     <button aria-expanded="false" onclick="this.ariaExpanded = 'true'">Details</button><div role="tablist"><button role="tab" aria-selected="true">Day</button><button role="tab" aria-selected="false">Week</button></div>`),
+  '/count': html(`<p id="out"></p><script>name = Number(name) + 1; out.textContent = 'Load ' + name</script>`),
   '/leaves': html('<a href="/late" target="_blank">Slow tab</a>'),
   '/late': html(`<p>Came late</p><button onclick="this.textContent = 'Bought here'">Buy</button>`),
   '/shop': html(`<a href="/late" target="_blank">Details</a><button onclick="this.textContent = 'Bought there'">Buy</button>`),
@@ -897,6 +898,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ type: '99' }), /this range field does not take that value\. Example: 7/);
         await run({ scrollTo: 'Row 110' });
         await see('Row 110');
+      });
+      await t.test('keys that reload the page, unless it keeps them', async () => {
+        await run({ open: `${base}/count` });
+        await see('Load 1');
+        await run({ key: 'f5' });
+        await see('Load 2');
+        await run({ key: 'ctrl+r' });
+        await see('Load 3');
+        await run({ open: `${base}/keys` });
+        await run({ key: 'f5' });
+        await see('Heard F5');
       });
       await t.test('the state of a control', async () => {
         const is = (text, state, timeout = 3_000) => run({ assertVisible: { text, state, timeout } });
