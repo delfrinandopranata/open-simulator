@@ -1,5 +1,5 @@
 import { createDriver } from './src/drivers/index.js';
-import { runStep } from './src/flow.js';
+import { runStep } from './src/index.js';
 const d = await createDriver('ios', {}); const wait = (ms) => new Promise((x) => setTimeout(x, ms));
 const axe = d.axe.bind(d); let said = [];
 d.axe = async (a, ...r) => { const now = Date.now(); try { return await axe(a, ...r); } catch (e) { said.push(`(${e.message.slice(-160).replace(/\n/g, ' ')})`); throw e; } finally { if (/slider|drag/.test(a[0])) said.push(`${a.join(' ')} ${Date.now() - now}ms`); } };
