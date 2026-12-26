@@ -4,7 +4,8 @@
  * A driver that can tell also sets `coveredBy` on an element that something else hides, `disabled` on one that
  * ignores taps, `reacts` on one that is made for taps, `names` on a text that only names a field, `states`, a list of words such as "checked", and
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
- * page that `inside` can name.
+ * page that `inside` can name. `takesText` stands on a text field and on its label, and
+ * `labelled` on a field that has a name of its own.
  */
 const area = (e) => e.width * e.height;
 // Marks that nobody sees: where a word may break, and which way text runs. iPhones put them around names.
@@ -42,7 +43,7 @@ const BESIDE = {
 /** The words that narrow a selector down to a part of the screen. */
 export const PLACES = ['inside', ...Object.keys(BESIDE)];
 
-/** All elements that fit, best first: whole text before part of it, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
+/** All elements that fit (for a `field`, those to type into where there are some), best first: whole text before part of it, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
 export function matchElements(elements, { near, nth, ...selector }) {
   if (elements.some((e) => e.part) && !selector.inside) return matchElements(elements.filter((e) => !e.part), { near, nth, ...selector });
   if (nth) {
@@ -54,11 +55,12 @@ export function matchElements(elements, { near, nth, ...selector }) {
     return mark ? besideOrBelow(mark, matchElements(elements, selector).filter((e) => e !== mark)).slice(0, 1) : [];
   }
   if (PLACES.some((place) => selector[place])) return matchInPlace(elements, selector);
-  const { text, id, exact, matches, idMatches } = selector;
+  const { text, id, exact, matches, idMatches, field } = selector;
+  const forStep = (list) => (field ? (fieldsOf(list, elements) ?? list) : list);
   const idPattern = idMatches && wholeText(idMatches);
   const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!id || idsOf(e).includes(id)) && (!idPattern || idsOf(e).some((own) => idPattern.test(own))));
   const uncoveredFirst = (a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy);
-  if (!text && !matches) return candidates.sort(uncoveredFirst);
+  if (!text && !matches) return forStep(candidates.sort(uncoveredFirst));
   const tooltipLast = (a, b) => Boolean(a.tooltip) - Boolean(b.tooltip);
   const nameLast = (a, b) => Boolean(a.names) - Boolean(b.names);
   // A tap on the label of a list only moves the focus there. A tap on the list opens it.
@@ -70,12 +72,42 @@ export function matchElements(elements, { near, nth, ...selector }) {
   if (matches) {
     const pattern = wholeText(matches);
     const itself = plain(matches); // "Total (3)" fits "Total (3)", although the brackets mean something else in a pattern
-    return order(candidates.filter((e) => e.text && (pattern.test(seen(e.text)) || pattern.test(plain(e.text)) || label(e) === itself)));
+    return forStep(order(candidates.filter((e) => e.text && (pattern.test(seen(e.text)) || pattern.test(plain(e.text)) || label(e) === itself))));
   }
-  if (exact) return order(candidates.filter((e) => seen(e.text) === seen(text)));
+  if (exact) return forStep(order(candidates.filter((e) => seen(e.text) === seen(text))));
   const want = plain(text);
   const whole = order(candidates.filter((e) => label(e) === want));
-  return whole.length ? whole : order(candidates.filter((e) => label(e).includes(want)));
+  const part = () => order(candidates.filter((e) => label(e).includes(want)));
+  // The field "Email address" is meant, and not the link "Email" at the top of the page.
+  if (field) return fieldsOf(whole, elements) ?? fieldsOf(part(), elements) ?? (whole.length ? whole : part());
+  return whole.length ? whole : part();
+}
+
+// How iPhones and Android call what takes text.
+const TEXT_FIELD = /^(SearchField|SecureTextField|TextArea|TextField|EditText|(Multi)?AutoCompleteTextView)$/;
+const takesText = (e) => Boolean(e.takesText) || TEXT_FIELD.test(e.role);
+
+/** The text fields among the matches, or those that the matches stand beside. */
+function fieldsOf(matches, elements) {
+  const fields = matches.some(takesText) ? matches.filter(takesText) : matches.map((e) => !reacts(e) && e.text && fieldBeside(e, elements)).filter(Boolean);
+  return fields.length ? fields : undefined;
+}
+
+/** The field that words without any tie to it seem to name: to the right of them on the same line, or right below them. */
+function fieldBeside(words, elements) {
+  let best;
+  for (const e of elements) {
+    if (!takesText(e) || e.role === 'label' || e.labelled) continue;
+    const { y } = center(words);
+    const sameLine = y >= e.y && y <= e.y + e.height;
+    const gap = sameLine ? e.x - words.x - words.width : e.y - words.y - words.height;
+    const isClose = sameLine ? gap <= 3 * e.height : gap <= e.height && e.x < words.x + words.width && words.x < e.x + e.width;
+    // The words can be as wide as the page, so the row counts first, and then where both begin.
+    const rank = [sameLine ? 0 : 1, Math.round(gap), Math.abs(e.x - words.x)];
+    const difference = best && rank.map((r, i) => r - best.rank[i]).find(Boolean);
+    if (gap >= 0 && isClose && (!best || difference < 0)) best = { e, rank };
+  }
+  return best?.e;
 }
 
 /** The parts of a page with these words in them, or with this name. */
