@@ -36,9 +36,9 @@ test('version, validate and errors have stable exit codes and one JSON answer', 
 });
 
 test('run --json prints only the report, and a failed flow exits with 1', () => {
-  const result = cli(['run', '- assertVisible: {text: Nothing, timeout: 0}', '--json', '--out', newDir()]);
+  const result = cli(['run', '[{"open":"data:text/html,Hi"},{"assertVisible":{"text":"Nothing","timeout":0}}]', '--json', '--out', newDir()]);
   assert.equal(result.status, 1);
-  assert.equal(JSON.parse(result.stdout).failedStep, 1);
+  assert.equal(JSON.parse(result.stdout).failedStep, 2);
 });
 
 test('an address or a page takes the place of a flow', async () => {
@@ -165,7 +165,7 @@ test('several flows run one after the other, and one that fails does not stop th
   const dir = newDir();
   const write = (name, flow) => writeFileSync(join(dir, name), flow);
   write('good.yaml', '- wait: 1');
-  write('bad.yaml', '- assertVisible: {text: Nothing, timeout: 0}');
+  write('bad.yaml', '- open: "data:text/html,Hi"\n- assertVisible: {text: Nothing, timeout: 0}');
   write('good.json', '[{"wait": 1}]');
   const run = (...args) => cli([...args, '--json'], { cwd: dir });
 
@@ -185,7 +185,7 @@ test('several flows run one after the other, and one that fails does not stop th
   assert.equal(wrong.status, 2);
   assert.match(JSON.parse(wrong.stdout).error.message, /^wrong\.yaml: step 1: unknown action/);
   assert.ok(!existsSync(join(dir, 'untouched')), 'nothing starts when one flow is wrong');
-  assert.deepEqual(JSON.parse(run('validate', 'good.yaml', 'bad.yaml').stdout).flows, [{ flow: 'good', target: 'browser', steps: 1 }, { flow: 'bad', target: 'browser', steps: 1 }]);
+  assert.deepEqual(JSON.parse(run('validate', 'good.yaml', 'bad.yaml').stdout).flows, [{ flow: 'good', target: 'browser', steps: 1 }, { flow: 'bad', target: 'browser', steps: 2 }]);
   assert.equal(run('cloud', 'good.yaml', 'bad.yaml').status, 2);
 });
 
@@ -252,6 +252,19 @@ test('a machine that cannot run Android points to the cloud, not to a missing to
   assert.match(result.stderr, process.platform === 'linux' && !existsSync('/dev/kvm') ? /no \/dev\/kvm.* open-simulator cloud/ : /Android SDK is missing.* open-simulator cloud/);
 });
 
+test('a browser flow that opens no page is told so, and does not pass on an empty one', () => {
+  const cwd = newDir();
+  writeFileSync(join(cwd, 'login.yaml'), 'steps:\n  - tap: Sign in');
+  for (const flow of ['["screenshot"]', 'login.yaml', '[{"run":{"when":{"target":"ios"},"steps":[{"open":"https://example.com"}]}},"tree"]']) {
+    for (const args of [['run', flow], ['cloud', flow, '--repo', 'a/b']]) {
+      const result = cli(args, { cwd });
+      assert.equal(result.status, 2, result.stderr);
+      assert.match(result.stderr, /no step opens a page.*such as open: /);
+    }
+  }
+  assert.equal(cli(['validate', 'login.yaml'], { cwd }).status, 0, 'shared steps can be checked alone');
+});
+
 test('a wrong path to an app or a photo is told before the phone starts', () => {
   const cwd = newDir();
   writeFileSync(join(cwd, 'here.apk'), '');
@@ -268,7 +281,7 @@ test('a wrong path to an app or a photo is told before the phone starts', () => 
 test('several flows share one page, and the page of an earlier run does not stay', () => {
   const dir = newDir();
   writeFileSync(join(dir, 'good.yaml'), '- wait: 1');
-  writeFileSync(join(dir, 'bad <b>.yaml'), '- assertVisible: {text: Nothing <i>, timeout: 0}');
+  writeFileSync(join(dir, 'bad <b>.yaml'), '- open: "data:text/html,Hi"\n- assertVisible: {text: Nothing <i>, timeout: 0}');
   const out = join(dir, 'open-simulator-out');
   const page = () => readFileSync(join(out, 'index.html'), 'utf8');
   assert.equal(cli(['run', 'good.yaml'], { cwd: dir }).status, 0);
@@ -342,6 +355,8 @@ test('the summary shows texts that look like tags, and says when a run was cance
   const report = { ok: false, state: 'cancelled', target: 'browser', device: 'Desktop Chrome', steps: [step] };
   assert.match(toMarkdown(report), /❌ cancelled on browser[^]*Visible: a\\|b &lt;b>Sale&lt;\/b> &amp;lt;/);
   assert.match(toMarkdown({ ...report, state: undefined }), /❌ failed on browser/);
+  const again = { ...report, steps: [{ action: 'tap', text: 'Refresh', ok: false, retried: true, error: 'x', ms: 1 }] };
+  assert.match(toMarkdown(again), /\| 🔁 \| tap \{"text":"Refresh"\} \|/);
 });
 
 test('a run goes on when nobody reads its output any more', async () => {

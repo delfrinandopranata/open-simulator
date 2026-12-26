@@ -6,7 +6,7 @@ import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
 import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
-import { checkRequest, parseFlow } from './flow.js';
+import { checkOpens, checkRequest, parseFlow } from './flow.js';
 import { holdFolder } from './hold.js';
 import { fromMaestro } from './maestro.js';
 import { checkSecrets } from './redact.js';
@@ -231,6 +231,7 @@ async function command(argv) {
       try {
         const found = await requestsOf(from);
         if (name === 'run') {
+          checkOpens(found[0].chosen.target, found[0].flow.steps);
           checkSecrets(found[0].flow.steps);
           checkFiles(found[0].flow.steps);
         }

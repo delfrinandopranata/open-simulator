@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { CancelledError, CloudError, UsageError } from './errors.js';
 import { openReport, readReport } from './evidence.js';
 import { exec, sleep } from './exec.js';
-import { checkRequest, inOneFile, parseFlow } from './flow.js';
+import { checkOpens, checkRequest, inOneFile, parseFlow } from './flow.js';
 import { currentRepo, github } from './github.js';
 import { refuseLiteralSecrets } from './redact.js';
 import { clearReport } from './runner.js';
@@ -136,6 +136,7 @@ async function whyNoReport(repo, run, jobs, signal) {
 export function checkCloudRequest({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push }) {
   const parsed = parseFlow(flow);
   checkRequest({ target, device, engine, runner, allowPaid, steps: parsed.steps });
+  checkOpens(target, parsed.steps);
   if (push && (repo || ref)) throw new UsageError('--push runs on the branch you are on, so it takes no repo or ref');
   if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new UsageError('repo must be owner/name');
   if (ref && !/^[\w./-]+$/.test(ref)) throw new UsageError('ref must be a branch or tag name');
