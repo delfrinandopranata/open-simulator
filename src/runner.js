@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { aimAt, center, distinctMatches, formatElements, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
+import { aimAt, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
 import { STATES } from './flow.js';
@@ -13,6 +13,8 @@ import { VERSION } from './version.js';
 const DEFAULT_TIMEOUT = 15_000;
 // Long enough for a closing dialog, short enough not to slow a flow that always worked.
 const COVERED_TIMEOUT = 3_000;
+/** How long a tap waits for a control that says it is disabled, although it can be tapped. */
+const OFF_TIMEOUT = 2_000;
 /** How long an optional tap waits for its target, in milliseconds. A look at an iPhone takes longer. */
 const OPTIONAL_TIMEOUT = 3_000;
 const SLOW_OPTIONAL_TIMEOUT = 10_000;
@@ -56,6 +58,8 @@ const visibleTexts = (elements, privacy) =>
     ? SCREEN_HIDDEN
     : cleanElements(elements, privacy).map((e) => e.text.slice(0, 200)).filter(Boolean).slice(0, 15).join(' | ') || 'nothing';
 
+const saysOff = (e) => Boolean(e.states?.includes('disabled'));
+
 async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
   const started = Date.now();
   let moves = 0;
@@ -63,9 +67,10 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     // A slow Mac can take minutes for one look. What it shows is then too old to be the last word.
     const late = Date.now() - started >= timeout;
     const elements = await driver.elements();
-    const matches = distinctMatches(matchElements(elements, selector));
+    const fits = matchElements(elements, selector);
+    const matches = distinctMatches(/^(tap|doubleTap|longPress|hover|drag|select)$/.test(selector.action) ? forTaps(fits) : fits);
     // Of several, one that reacts. A disabled button often wakes up a moment later.
-    let found = (toTap && matches.find((e) => !e.disabled)) || matches[0];
+    let found = (toTap && (matches.find((e) => !e.disabled && !saysOff(e)) ?? matches.find((e) => !e.disabled))) || matches[0];
     if (toTap && found && !found.coveredBy) {
       const coveredBy = await driver.coverOf?.(found);
       if (coveredBy && moves++ < 3 && (await driver.uncover(found))) continue;
@@ -77,8 +82,10 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     // Pointing at a disabled button often shows why it is.
     const disabled = toTap && selector.action !== 'hover' && found?.disabled;
     if (found && !ambiguous && !disabled) {
-      if (!covered) return { found, matches };
-      if (!selector.exact && waited >= Math.min(timeout, COVERED_TIMEOUT)) return { found, matches };
+      // One that only says that it is off may still answer, for example with the reason. It gets a moment to wake up too.
+      const off = toTap && selector.action !== 'hover' && saysOff(found) && waited < Math.min(timeout, OFF_TIMEOUT);
+      if (!covered && !off) return { found, matches };
+      if (covered && !selector.exact && waited >= Math.min(timeout, COVERED_TIMEOUT)) return { found, matches };
     }
     if (late) {
       const limit = `after ${timeout / 1000}s`;
@@ -292,7 +299,7 @@ async function openOption(driver, { text, matches, id, idMatches }) {
 async function approach(driver, selector, found) {
   let at = aimAt(found);
   for (let attempt = 1; attempt <= 3 && (await driver.approach?.(at.x, at.y)); attempt++) {
-    const places = matchElements(await driver.elements(), selector).filter((e) => e.text === found.text && e.id === found.id).map(aimAt);
+    const places = matchElements(await driver.elements(), selector).filter((e) => e.text === found.text && e.id === found.id && e.role === found.role).map(aimAt);
     if (!places.length || places.some((p) => p.x === at.x && p.y === at.y)) break;
     [at] = places;
   }

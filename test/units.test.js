@@ -8,7 +8,7 @@ import { createDriver } from '../src/drivers/index.js';
 import { parseAxe } from '../src/drivers/ios.js';
 import { mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices, UNNEEDED } from '../src/drivers/ios-start.js';
 import { toAddress } from '../src/drivers/address.js';
-import { center, findElement, pinchPoints, swipePoints } from '../src/elements.js';
+import { center, findElement, forTaps, pinchPoints, swipePoints } from '../src/elements.js';
 import { parseFlow } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
 
@@ -253,4 +253,19 @@ test('open takes a file, a full address, or an address without its scheme', () =
   for (const missing of ['nope.html', 'dist/index.html', './x', '/no/such/page.html']) {
     assert.throws(() => toAddress(missing), (err) => err.message.startsWith(`no such file: ${missing} (looked in ${process.cwd()})`));
   }
+});
+
+test('of several with the same words, a tap is meant for what reacts to it', () => {
+  const title = { text: 'Log in', role: 'h1', x: 0, y: 0, width: 50, height: 20 };
+  const button = { text: 'Log in', role: 'button', reacts: true, x: 0, y: 40, width: 300, height: 48 };
+  assert.deepEqual(forTaps([title, button]), [button]);
+  assert.deepEqual(forTaps([title]), [title]);
+  // Behind a dialog, nothing reacts.
+  const covered = [title, { ...button, coveredBy: 'dialog' }];
+  assert.deepEqual(forTaps(covered), covered);
+  const iphone = [{ ...title, role: 'Heading' }, { ...title, role: 'Button', y: 40 }];
+  assert.deepEqual(forTaps(iphone), [iphone[1]]);
+  const node = (cls, clickable, bounds, rest = '/>') => `<node text="Log in" class="${cls}" clickable="${clickable}" enabled="true" bounds="${bounds}"${rest}`;
+  const android = parseUiAutomator(`<hierarchy>${node('TextView', false, '[0,0][50,20]')}${node('View', true, '[0,40][300,88]', '>')}${node('TextView', false, '[100,50][150,70]')}</node></hierarchy>`);
+  assert.deepEqual(forTaps(android).map((e) => e.y), [40, 50]);
 });
