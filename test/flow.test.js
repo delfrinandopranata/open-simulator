@@ -25,6 +25,7 @@ test('mistakes are refused before anything starts', () => {
     ['- wait: 11m', /milliseconds/],
     ['- wait: 601s', /milliseconds/],
     ['- run: {steps: [back], file: a.yaml}', /either a file or a list of steps/],
+    ['- run: {steps: [back], retry: 0}', /retry must be a number from 1/],
     ['- run: {steps: [back], when: {}}', /when needs a text on screen/],
     ['- run: {steps: [back], when: {target: windows}}', /target must be/],
     ['- tap: {x: .inf, y: 2}', /both x and y/],

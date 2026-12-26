@@ -219,7 +219,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 validate .maestro/login.yaml
 npx -y github:delfrinandopranata/open-simulator#v1 cloud .maestro/login.yaml --target ios --app MyApp.zip
 ```
 
-An `appId` means Android unless you pass `--target ios`, and a `url` means a browser. `runFlow` with `file`, `when` and `env`, `repeat` with `times`, `scrollUntilVisible`, `extendedWaitUntil`, `index`, `childOf`, `above`, `below`, `leftOf`, `rightOf`, patterns for ids and points in percent all work. For a password, leave `${PASSWORD}` in `inputText` without a value under `env`, and it types the [secret](#keep-passwords-out-of-reports) `password`.
+An `appId` means Android unless you pass `--target ios`, and a `url` means a browser. `runFlow` with `file`, `when` and `env`, `repeat` with `times`, `retry`, `scrollUntilVisible`, `extendedWaitUntil`, `index`, `childOf`, `above`, `below`, `leftOf`, `rightOf`, patterns for ids and points in percent all work. For a password, leave `${PASSWORD}` in `inputText` without a value under `env`, and it types the [secret](#keep-passwords-out-of-reports) `password`.
 
 JavaScript, the steps with AI, `containsChild`, `containsDescendants` and a few others do not work here. `validate` names the first such command before anything starts. A `swipe` with `start` and `end` goes from there in that direction, with a length of its own.
 
@@ -273,6 +273,17 @@ steps:
 ```
 
 `when` takes a text, or `visible`, `notVisible` and `target`, which all have to hold. It waits up to 3 seconds for them, or 10 on iOS. The report lists the steps it skipped, and why.
+
+`retry` runs a group of steps again from its first one when one of them fails, here up to twice. The report shows every try, and a crash of the app still fails the flow:
+
+```yaml
+steps:
+  - run:
+      retry: 2
+      steps:
+        - tap: Refresh
+        - assertVisible: Up to date
+```
 
 Run a flow on several devices, to find a layout that breaks on one of them:
 

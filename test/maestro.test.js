@@ -120,3 +120,11 @@ test('a text there is a pattern for the whole text, and the index counts from th
   assert.deepEqual(await run('- tapOn: { text: remove, index: 0 }\n- tapOn: { text: remove, index: 1 }\n- tapOn: Remove a.*\n- tapOn: Total (3)'), [true, 30, 90, 10, 200]);
   assert.deepEqual(await run('- assertNotVisible: { text: total, timeout: 0 }\n- assertNotVisible: { text: Remove, index: 2, timeout: 0 }'), [true]);
 });
+
+test('retry there tries the commands again here', () => {
+  const [tap, see, back] = stepsOf('- retry: { maxRetries: 3, commands: [{ tapOn: Refresh }, { assertVisible: Ready }] }\n- retry: { maxRetries: 0, commands: [back] }');
+  assert.deepEqual(tap.retry, [{ times: 3, when: [] }]);
+  assert.equal(tap.retry[0], see.retry[0]);
+  assert.equal(back.retry, undefined);
+  assert.equal(stepsOf('- retry: { commands: [back] }')[0].retry[0].times, 1);
+});

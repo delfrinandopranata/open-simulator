@@ -790,7 +790,7 @@ export class BrowserDriver {
     const [from, to] = swipePoints(this.screenSize(), direction, on);
     const scroll = () => scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
     if (!this.#hasFingers || (toScroll && !on)) return scroll();
-    if (!on) return (await scroll()) || this.#slide(from, to);
+    if (!on) return (await scroll()) || this.#movesBy(() => this.#slide(from, to));
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
     return (toScroll && (await scroll())) || this.#slide(from, to);
   }
@@ -801,11 +801,17 @@ export class BrowserDriver {
     const [from, to] = swipePoints({ width, height }, direction, on && { ...on, x: on.x - left, y: on.y - top }).map(({ x, y }) => ({ x: x + left, y: y + top }));
     if (on) return this.#slide(from, to);
     // Without a rest at the end, the page would go on moving by itself.
+    return this.#movesBy(() => this.#slide(from, to, PAN_REST));
+  }
+
+  /** Whether something on the screen is elsewhere or different after `act`. */
+  async #movesBy(act) {
     // An enlarged picture can fill the screen, and moves although no element shows it.
     const where = async () => JSON.stringify([await this.elements(), await this.page.evaluate(() => [scrollX, scrollY, visualViewport.offsetLeft, visualViewport.offsetTop])]);
     const before = await where();
-    await this.#slide(from, to, PAN_REST);
-    return (await where()) !== before;
+    await act();
+    // A page that loads anew at this moment has no answer, and did react.
+    return (await where().catch(() => undefined)) !== before;
   }
 
   /** Two fingers on a phone. On a desktop the wheel with Ctrl held, which is also what a browser makes of two fingers on a touchpad. */
