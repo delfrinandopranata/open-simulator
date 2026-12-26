@@ -108,20 +108,37 @@ const nearest = (node, fits) => {
   for (let at = node; at; at = at.parent) if (fits(at)) return at;
   return undefined;
 };
-const listOf = (node) => nearest(node.parent, (n) => n.scrollable);
+const isPage = (node) => node.attr('class') === 'android.webkit.WebView';
+const listOf = (node) => nearest(node.parent, (n) => n.scrollable || isPage(n));
 const contains = (outer, inner) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
+
+/** Whether `node` belongs to a low bar at the top or bottom of a web page, which `other` is not a part of. */
+function isInBar(node, other, page) {
+  let bar = node;
+  while (bar.parent !== page && !bar.parent.inside.includes(other)) bar = bar.parent;
+  const { y, height } = page.box;
+  const atEdge = bar.box && (Math.abs(bar.box.y - y) <= 2 || Math.abs(bar.box.y + bar.box.height - y - height) <= 2);
+  return Boolean(atEdge) && bar.box.height < height / 4;
+}
 
 /**
  * What takes the tap away from a row in a list: a bar or a round button that stays in place while the list scrolls.
- * Android does not tell what lies on top, so this counts only what is outside the list and smaller than it.
+ * Android does not tell what lies on top, so this counts only what is outside the list and smaller than it. A web page
+ * holds its own bars, so there the place and the size have to tell.
  */
 function coverOf(node, nodes) {
   const list = listOf(node);
   const control = nearest(node, (n) => n.clickable);
-  if (!list?.box || !node.box || !control || control === list || list.inside.every((n) => n !== control)) return undefined;
+  // What a web page has below the screen is listed too, without a size.
+  if (!list?.box || !node.box?.width || !control || control === list || list.inside.every((n) => n !== control)) return undefined;
   const middle = { ...center(node.box), width: 0, height: 0 };
   const covers = nodes.filter((n) => {
-    if (!n.clickable || !n.box || n === list || list.inside.includes(n) || !contains(n.box, middle) || contains(n.box, list.box)) return false;
+    if (!n.clickable || !n.box?.width || n === list || !contains(n.box, middle) || contains(n.box, list.box)) return false;
+    if (list.inside.includes(n)) {
+      if (!isPage(list) || listOf(n) !== list || n === control || n.inside.includes(control) || control.inside.includes(n)) return false;
+      // Where both could be the bar, the later one is drawn on top.
+      return isInBar(n, control, list) && (!isInBar(control, n, list) || nodes.indexOf(n) > nodes.indexOf(control));
+    }
     const own = listOf(n);
     return !own || own.inside.includes(list);
   });
@@ -140,7 +157,7 @@ export function wayClear(xml, element, height, floor = height) {
   const list = node && listOf(node);
   if (!list) return undefined;
   const target = center(node.box);
-  const free = list.inside.filter((n) => n.box?.width > 0 && n.box.height > 0 && nearest(n, (at) => at.clickable) !== nearest(node, (at) => at.clickable) && listOf(n) === list && n.clickable && !coverOf(n, nodes));
+  const free = list.inside.filter((n) => n.box?.width > 0 && n.box.height > 0 && nearest(n, (at) => at.clickable) !== nearest(node, (at) => at.clickable) && listOf(n) === list && n.clickable && !(isPage(list) && isInBar(n, node, list)) && !coverOf(n, nodes));
   const [from] = free.map((n) => center(n.box)).filter(({ y }) => y !== target.y && y < floor).sort((a, b) => Math.abs(a.y - target.y) - Math.abs(b.y - target.y));
   if (!from) return undefined;
   // A little further than needed, so that it does not end right at the edge of what covered it.

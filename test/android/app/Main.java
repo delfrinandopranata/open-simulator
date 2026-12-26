@@ -27,6 +27,7 @@ import android.view.GestureDetector;
 import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
+import android.webkit.WebView;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -290,6 +291,21 @@ public class Main extends Activity {
             view.setGravity(Gravity.CENTER);
             view.setOnClickListener((v) -> chosen.setText("Chosen: " + name));
             return view;
+        }
+    }
+
+    /** A web page with a bar of its own, as many apps are made of. */
+    public static class Web extends Activity {
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            WebView web = new WebView(this);
+            web.getSettings().setJavaScriptEnabled(true);
+            web.loadDataWithBaseURL(null, "<meta name=viewport content='width=device-width'><style>body{padding:100px 0}li{height:50px}p{position:fixed;top:56px;margin:0;background:white}"
+                + "nav{position:fixed;left:0;right:0;bottom:0;height:60px;display:flex}button{flex:1}</style><p id=chosen>Picked: none</p><ul id=list></ul><nav><button>Shop</button><button>Bag</button></nav>"
+                + "<script>for(let i=1;i<41;i++)list.innerHTML+=`<li><a href='#'>Link ${i}</a>`;"
+                + "onclick=(e)=>{if(e.target.matches('a,button'))chosen.textContent='Picked: '+e.target.textContent;e.preventDefault()}</script>", "text/html", "utf-8", null);
+            setContentView(web);
         }
     }
 }

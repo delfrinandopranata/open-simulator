@@ -567,6 +567,23 @@ test('a row under a bar that stays in place is covered, and a finger on its neig
   assert.deepEqual(wayClear(xml, elements.find((e) => e.text === 'Row 11'), 2400, 1700), [{ x: 540, y: 1635 }, { x: 540, y: 1047 }], 'not on the keys');
 });
 
+test('a link under a bar of its own web page is covered', () => {
+  const node = (text, role, [x, y, right, bottom], inside = '', more = '') => `<node text="${text}" class="android.${role}" content-desc="" bounds="[${x},${y}][${right},${bottom}]" ${more}>${inside}</node>`;
+  const tap = 'clickable="true"';
+  const row = (n, y) => node('', 'view.View', [147, y, 1042, y + 137], node(`Row ${n}`, 'view.View', [147, y, 300, y + 61], '', tap));
+  const below = (n) => node(`Row ${n}`, 'view.View', [0, 0, 0, 0], '', tap);
+  // As Android 15 lists a page with fixed bars at the top and at the bottom.
+  const list = node('', 'widget.ListView', [42, 40, 1042, 2400], row(1, 40) + row(2, 989) + row(9, 2039) + row(10, 2170) + row(11, 2302) + below(12) + below(13));
+  const bar = (name, y) => node('', 'view.View', [0, y, 1080, y + 159], node(name, 'widget.Button', [0, y, 540, y + 159], '', tap));
+  const page = (inside) => `<hierarchy>${node('', 'webkit.WebView', [0, 0, 1080, 2400], node('Shop', 'webkit.WebView', [0, 0, 1080, 2400], inside), 'scrollable="true"')}</hierarchy>`;
+  for (const inside of [bar('Menu', 0) + list + bar('Home', 2241), bar('Home', 2241) + bar('Menu', 0) + list]) {
+    const elements = parseUiAutomator(page(inside));
+    const covered = Object.fromEntries(elements.filter((e) => e.coveredBy).map((e) => [e.text, e.coveredBy]));
+    assert.deepEqual(covered, { 'Row 1': 'Button "Menu"', 'Row 11': 'Button "Home"' });
+    assert.deepEqual(wayClear(page(inside), elements.find((e) => e.text === 'Row 11'), 2400), [{ x: 224, y: 2201 }, { x: 224, y: 1781 }]);
+  }
+});
+
 test('the place of the keyboard comes from the windows of Android 15', () => {
   const bar = 'InsetsSource id=406f0001 type=navigationBars frame=[0,2337][1080,2400] visible=true flags=SUPPRESS_SCRIM sideHint=BOTTOM';
   assert.equal(keyboardTop(`  InsetsSource id=3 type=ime frame=[0,1517][1080,2400] visibleFrame=[0,1517][1080,2400] visible=true flags= sideHint=BOTTOM\n  ${bar}`), 1517);
