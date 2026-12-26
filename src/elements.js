@@ -64,6 +64,16 @@ export function distinctMatches(matches) {
   return distinct;
 }
 
+/** The states of the best match, with those of what lies at the same place, such as a box and its label. */
+export function statesOf(matches) {
+  const [best] = matches;
+  const same = matches.filter((e) => holds(e, center(best)) || holds(best, center(e)));
+  const states = new Set(same.flatMap((e) => [...(e.states ?? []), ...(e.disabled ? ['disabled'] : [])]));
+  if (!states.has('disabled')) states.add('enabled');
+  if (!states.has('selected')) states.add('not selected');
+  return [...states];
+}
+
 // Android ids look like `com.example:id/login`; accept the short form too.
 const matchesId = (actual, wanted) => actual === wanted || Boolean(actual?.endsWith(`:id/${wanted}`));
 

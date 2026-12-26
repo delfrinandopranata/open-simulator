@@ -145,6 +145,15 @@ test('a tap near a text waits for its own button, and names both when it is miss
   assert.match((await run({ text: 'Remove', near: { id: 'rice' } })).error, /"Remove" near id=rice not on screen/);
 });
 
+test('an optional tap goes on without its target, and still fails for one that cannot be tapped', async () => {
+  const driver = fakeDriver({ elements: [box('Accept all'), box('Send', { y: 40, disabled: true })] });
+  const run = async (step) => (await runFlow(driver, parseFlow([{ tap: { optional: true, timeout: 0, ...step } }]), { outDir: await newDir() })).steps[0];
+  assert.equal((await run({ text: 'Accept all' })).output, 'tapped 50,10');
+  const skipped = await run({ text: 'Allow cookies' });
+  assert.deepEqual([skipped.ok, skipped.output], [true, 'skipped, because "Allow cookies" did not show']);
+  assert.match((await run({ text: 'Send' })).error, /"Send" is disabled/);
+});
+
 test('exact refuses unclear matches, and plain text keeps choosing the smallest', async () => {
   const elements = [box('Save', { width: 50 }), box('Save', { y: 100 }), box('save', { y: 200, width: 5 })];
   const run = async (tap) => {

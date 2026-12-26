@@ -153,7 +153,7 @@ steps:
 | `install` | `install: build/app.apk` (also `.app` or a zipped `.app`), `install: { path: build/app.apk, grant: false }` (the app has to ask for its permissions; `true` grants them. Default: `true` on Android, `false` on iOS) |
 | `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (iOS and Android: forget its data and permissions first), `launch: { app: com.example.myapp, restart: false }` (after `home`, come back to the app as it was left; `true` ends it first. Default: `true` on iOS, `false` on Android) |
 | `open` | `open: https://example.com` (browsers also take `localhost:3000`, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app), `open: { url: 'https://staging.example.com', user: ada, secret: staging_password }` (browsers: for a site that the browser itself asks a password for) |
-| `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { text: Remove, near: Milk }` (of several, the one on the same line as this text, or else the first below it), `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
+| `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { text: Remove, near: Milk }` (of several, the one on the same line as this text, or else the first below it), `tap: { text: Accept all, optional: true }` (goes on without it if it does not show within 3 seconds, or 10 on iOS, as with a question about cookies; `timeout` changes that), `tap: { x: 100, y: 200 }` (positions as `tree` lists them) |
 | `doubleTap` | `doubleTap: Photo`, and everything that `tap` takes (to zoom in, or to like a photo; a double click on a desktop) |
 | `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
 | `rightClick` | `rightClick: report.pdf`, and everything that `tap` takes (desktop browsers only: opens the menu that the page has for this. On a phone, `longPress` does) |
@@ -185,7 +185,7 @@ steps:
 | `location` | `location: { latitude: -6.2, longitude: 106.8 }` (where the phone or browser says it is. Pages may use it from then on; an app still needs its permission) |
 | `back`, `home` | `back` (in a browser, it also closes a new tab that has no page before this one) |
 | `wait` | `wait: 500` (milliseconds) |
-| `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
+| `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome`, `assertVisible: { text: Newsletter, state: checked }` (`waitFor` and `assertVisible` in browsers: waits until the control is `checked`, `not checked`, `partly checked`, `pressed`, `not pressed`, `selected`, `not selected`, `expanded`, `collapsed`, `disabled` or `enabled`) |
 | `assertAddress` | `assertAddress: /thanks` (browsers only: waits until the address of the page holds this text, to check where a sign-in or a payment leads) |
 | `assertCopied` | `assertCopied: SAVE20` (waits until the copied text holds this, to check a "Copy" button) |
 | `assertNoErrors` | `assertNoErrors`, `assertNoErrors: { except: analytics.example }` (browsers only: fails if a script broke, the page logged an error or a request failed since the start or the last `assertNoErrors`; `except` passes over errors that hold a text, or one of a list; answers of `mock` do not count) |
