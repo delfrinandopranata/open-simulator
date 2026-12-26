@@ -143,8 +143,11 @@ env: { NAME: Ada }
     { assertNotVisible: 'Bo' },
     'clear',
   ]);
+  await passes('percent', [{ tap: 'Your name' }, { type: { text: '100%sure', reveal: true } }, see('100%sure'), 'clear', see('Your name')]);
   const unselected = await passes('clear-nothing', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), 'clear']);
   assert.equal(unselected.steps.at(-1).output, 'no field was emptied');
+  const nowhere = await passes('type-nowhere', [{ type: 'lost' }]);
+  assert.match(nowhere.steps[0].output, /^no text field was selected/);
   await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
   const wrong = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
   assert.equal(wrong.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
