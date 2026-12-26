@@ -413,3 +413,13 @@ test('a control that only says it is disabled gets a moment to wake up, and is t
   assert.ok(ok && took < 1_000, `${ok} after ${took} ms`);
   assert.deepEqual(driver.calls.at(-1), ['tap', 50, 310]);
 });
+
+test('typing into a field taps it, empties it and never shows the text', async () => {
+  const driver = fakeDriver({ elements: [box('Email')], clear: async () => void driver.calls.push(['clear']) });
+  const outDir = await newDir();
+  const report = await runFlow(driver, parseFlow([{ type: 'a@b.example', into: 'Email' }]), { outDir });
+  assert.equal(report.ok, true);
+  assert.deepEqual(driver.calls, [['tap', 50, 10], ['clear'], ['type', 'a@b.example']]);
+  assert.deepEqual(report.steps[0].into, { text: 'Email' });
+  assert.doesNotMatch(await readFile(join(outDir, 'report.json'), 'utf8'), /a@b/);
+});
