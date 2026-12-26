@@ -83,6 +83,9 @@ function ownFields(tree) {
   return root ? visit(root) : [];
 }
 
+/** How wide the knob of a slider is on iOS 26, in points. */
+const KNOB_WIDTH = 38;
+
 /** The slider at a point, without scroll bars and wheels. */
 function sliderAt(tree, point) {
   const visit = (node) => [...(node.type === 'Slider' && typeof node.AXValue === 'number' && node.frame && !node.covered && holds(node.frame, point) ? [node] : []), ...(node.children ?? []).flatMap(visit)];
@@ -565,7 +568,27 @@ export class IosDriver {
   async #slide({ AXUniqueId, AXLabel }, text) {
     const percent = Number(text.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*$/)?.[1] ?? NaN);
     if (!(percent <= 100)) throw new Error('a slider on iOS takes how far along it is, from 0% to 100%');
-    await this.axe(['slider', ...(AXUniqueId ? ['--id', AXUniqueId] : ['--label', AXLabel]), '--value', String(percent)]);
+    const { x, y } = this.#tapped;
+    try {
+      return void (await this.axe(['slider', ...(AXUniqueId ? ['--id', AXUniqueId] : ['--label', AXLabel]), '--value', String(percent)]));
+    } catch (err) {
+      if (!/did not reach requested value/.test(err.message)) throw err;
+    }
+    // axe drags once, and stops too early on a short slider. From there the knob is dragged on by what is missing.
+    for (let attempt = 1; ; attempt++) {
+      await this.elements();
+      const slider = sliderAt(this.#tree, { x, y });
+      if (!slider) throw new Error('the slider went away while it was set');
+      const { frame, AXValue: at } = slider;
+      if (Math.abs(at * 100 - percent) < 1) return;
+      if (attempt === 4) throw new Error(`the slider stops at ${Math.round(at * 100)}%, not at ${percent}%. One with steps stops at its steps only`);
+      const way = frame.width - KNOB_WIDTH;
+      const from = frame.x + KNOB_WIDTH / 2 + at * way;
+      // Past the end does no harm, and gets there for sure.
+      const to = percent === 0 ? frame.x - KNOB_WIDTH : percent === 100 ? frame.x + frame.width + KNOB_WIDTH : from + (percent / 100 - at) * way;
+      const round = (n) => Math.round(Math.max(1, n));
+      await this.axe(['drag', '--hold', '0.2', '--start-x', String(round(from)), '--start-y', String(y), '--end-x', String(round(to)), '--end-y', String(y)]);
+    }
   }
 
   /** The text on the clipboard. */
