@@ -235,6 +235,17 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows
 
 `flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, where `index.html` shows them all, and a flow that fails, or whose simulator does not start, does not stop the next. `validate` takes several flows too, and `flow: flows` works in the GitHub action below.
 
+Steps that several flows share, such as signing in, can stand in a file of their own:
+
+```yaml
+target: browser
+steps:
+  - run: shared/login.yaml
+  - tap: My orders
+```
+
+`run` puts the steps of that file in its place, and counts from the folder where you start the command. Keep such files outside `flows`, or they run on their own as well.
+
 Run a flow on several devices, to find a layout that breaks on one of them:
 
 ```bash

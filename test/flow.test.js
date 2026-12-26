@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtempSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { checkRequest, MAX_TIMEOUT, parseFlow } from '../src/flow.js';
+import { checkRequest, inOneFile, MAX_TIMEOUT, parseFlow } from '../src/flow.js';
 import { FREE_RUNNERS } from '../src/targets.js';
 
 test('mistakes are refused before anything starts', () => {
@@ -147,4 +150,31 @@ test('only free standard machines are accepted without allow-paid', () => {
   }
   checkRequest({ target: 'android', runner: 'self-hosted', allowPaid: true });
   for (const [target, runners] of Object.entries(FREE_RUNNERS)) for (const runner of runners) checkRequest({ target, runner });
+});
+
+test('run puts the steps of a file in its place, and names that file in a mistake', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'os-flow-'));
+  const file = (name, text) => {
+    writeFileSync(join(dir, name), text);
+    return join(dir, name);
+  };
+  const fields = file('fields.yaml', '- tap: Email\n- type: { secret: email }');
+  const login = file('login.yaml', `target: browser\nsteps:\n  - open: example.com\n  - run: ${fields}\n  - key: enter`);
+  const source = `target: browser\nsteps:\n  - run: ${login}\n  - assertVisible: Welcome`;
+  const flow = parseFlow(source);
+  assert.deepEqual(flow.steps.map((s) => s.action), ['open', 'tap', 'type', 'key', 'assertVisible']);
+  // A machine on GitHub gets it all, also what is not committed.
+  assert.deepEqual(parseFlow(inOneFile(source)), flow);
+  assert.doesNotMatch(inOneFile(source), /login\.yaml/);
+  assert.equal(inOneFile('- back # as it was'), '- back # as it was');
+
+  const again = join(dir, 'again.yaml');
+  file('again.yaml', `- back\n- run: ${again}`);
+  assert.throws(() => parseFlow([{ run: again }]), /again\.yaml: step 2: .*again\.yaml runs itself/);
+  assert.throws(() => parseFlow([{ run: file('wrong.yaml', '- back\n- tap: { colour: red }') }]), /wrong\.yaml: step 2: tap has no field "colour"/);
+  assert.throws(() => parseFlow([{ run: join(dir, 'gone.yaml') }]), /step 1: run needs a file that is not there/);
+  assert.throws(() => parseFlow([{ run: 'login' }]), /run needs a file with steps, such as login\.yaml/);
+  const [ten, all] = [file('ten.yaml', '- back\n'.repeat(10)), file('all.yaml', '')];
+  writeFileSync(all, `- run: ${ten}\n`.repeat(51));
+  assert.throws(() => parseFlow([{ run: all }]), /at most 500 steps/);
 });
