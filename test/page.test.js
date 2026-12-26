@@ -105,6 +105,11 @@ const pages = (port) => ({
     <label><input type="checkbox" data-testid="news" onchange="out.textContent = 'News ' + this.checked"></label><p id="out">Neither</p>`),
   '/signup': html(`<label><input type="checkbox" onchange="out.textContent = 'Agreed ' + this.checked"> I agree to the <a href="#" onclick="out.textContent = 'Terms opened'; return false">Terms of service and everything in them</a></label>
     <div onclick="out.textContent = 'Card opened'" style="width:300px;line-height:3;text-align:center">Tea<br><button onclick="out.textContent = 'Liked'; event.stopPropagation()">Like</button><br>From Java</div><p id="out"></p>`),
+  '/pieces': html(`<h1>${[...'Welcome'].map((letter) => `<span>${letter}</span>`).join('')}</h1><p><span>$</span><span>19</span><sup>.99</sup></p>
+    <select aria-label="Size" onchange="out.textContent = 'Size ' + this.value"><option>S<option>M<option>L</select>
+    <table>${['Ann', 'Bob'].map((name) => `<tr><td>${name}<td><button onclick="out.textContent = 'Edits ${name}'">Edit</button>`).join('')}</table>
+    ${['Pro', 'Basic'].map((name) => `<section aria-label="${name} plan"><button onclick="out.textContent = 'Chose ${name}'">Choose</button></section>`).join('')}
+    ${['Billing', 'Shipping'].map((name) => `<fieldset><legend>${name}</legend><label>City <input oninput="out.textContent = '${name} to ' + this.value"></label></fieldset>`).join('')}<p id="out"></p>`),
   '/pull': html(`<div id="feed" style="height:80vh">Feed</div><p id="out"></p><script>let from; feed.ontouchstart = (e) => (from = e.touches[0].clientY);
     feed.ontouchend = (e) => { if (e.changedTouches[0].clientY - from > 100) out.textContent = 'Refreshed'; }</script>`),
   '/baskets': html(`${['saved', 'cart'].map((name) => `<div data-testid="${name}"><h2>${name}</h2>${['Tea', 'Milk'].map((item) => `<p>${item} <button id="radix-${name}-${item}" data-${name === 'cart' ? 'test' : 'cy'}="remove-${item}" onclick="out.textContent = 'Removed ${item} from ${name}'">Remove</button></p>`).join('')}</div>`).join('')}<p id="out"></p>`),
@@ -615,6 +620,26 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           await see('Refreshed');
         });
       }
+      await t.test('texts in pieces, and the parts of a page by the words in them', async () => {
+        await run({ open: `${base}/pieces` });
+        await see('Welcome');
+        await see('$19.99');
+        await run({ tap: { text: 'Edit', inside: 'Bob' } });
+        await see('Edits Bob');
+        await run({ tap: { text: 'Choose', inside: 'Basic plan' } });
+        await see('Chose Basic');
+        await assert.rejects(run({ tap: { text: 'Basic plan', timeout: 100 } }), /not on screen/); // nobody sees this name
+        await run({ tap: { text: 'City', inside: 'Shipping' } });
+        await run({ type: 'Oslo' });
+        await see('Shipping to Oslo');
+      });
+      await t.test("an option of the browser's own list", async () => {
+        await run({ open: `${base}/pieces` });
+        await run({ tap: 'Size' });
+        assert.deepEqual(await run({ tap: 'l' }), { text: 'picked "L"' });
+        await see('Size L');
+        await assert.rejects(run({ tap: { text: 'M', exact: true, timeout: 100 } }), /not on screen/); // the list is closed again
+      });
       await t.test('the parts of a page, by the ids made for tests', async () => {
         await run({ open: `${base}/baskets` });
         await run({ tap: { id: 'remove-Milk', inside: { id: 'cart' } } }); // each button has an id of its own as well

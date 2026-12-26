@@ -3,7 +3,8 @@
  * `{text, id, role, x, y, width, height}` in the units its own taps use.
  * A driver that can tell also sets `coveredBy` on an element that something else hides, `disabled` on one that
  * ignores taps, `names` on a text that only names a field, `states`, a list of words such as "checked", and
- * `aim`, where a tap has to go if not to the middle.
+ * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
+ * page that `inside` can name.
  */
 const area = (e) => e.width * e.height;
 // Marks that nobody sees: where a word may break, and which way text runs. iPhones put them around names.
@@ -43,6 +44,7 @@ export const PLACES = ['inside', ...Object.keys(BESIDE)];
 
 /** All elements that fit, best first: whole text before part of it, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
 export function matchElements(elements, { near, nth, ...selector }) {
+  if (elements.some((e) => e.part) && !selector.inside) return matchElements(elements.filter((e) => !e.part), { near, nth, ...selector });
   if (nth) {
     const all = distinctMatches(matchElements(elements, selector)).sort((a, b) => a.y - b.y || a.x - b.x);
     return [all.at(nth > 0 ? nth - 1 : nth)].filter(Boolean);
@@ -76,12 +78,23 @@ export function matchElements(elements, { near, nth, ...selector }) {
   return whole.length ? whole : order(candidates.filter((e) => label(e).includes(want)));
 }
 
+/** The parts of a page with these words in them, or with this name. */
+function partsWith(elements, { text, matches, exact }) {
+  const pattern = matches && wholeText(matches);
+  const want = text && plain(text);
+  const fits = (words) => (pattern ? pattern.test(words) : exact ? seen(words) === seen(text) : plain(words).includes(want));
+  return pattern || want ? elements.filter((e) => e.part?.some(fits)) : [];
+}
+
 /** Those in the wanted part of the screen. Next to something, the closest come first. */
 function matchInPlace(elements, { inside, above, below, leftOf, rightOf, ...selector }) {
   let some = elements;
   if (inside) {
-    const around = matchElements(elements, inside);
-    some = some.filter((e) => around.some((outer) => outer !== e && area(outer) >= area(e) && holds(outer, center(e))));
+    const fits = (outer, e) => outer !== e && !e.part && area(outer) >= area(e) && holds(outer, center(e));
+    const around = [...matchElements(elements, inside), ...partsWith(elements, inside)].sort((a, b) => area(a) - area(b));
+    // By its words, a row, a card and the whole list around them can fit. The smallest that holds what is looked for is meant.
+    const holder = !inside.id && !inside.idMatches && around.find((outer) => matchElements(some.filter((e) => fits(outer, e)), selector).length);
+    some = some.filter((e) => (holder ? [holder] : around).some((outer) => fits(outer, e)));
   }
   const marks = [];
   for (const [place, mark] of Object.entries({ above, below, leftOf, rightOf })) {
