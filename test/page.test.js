@@ -231,6 +231,8 @@ const pages = (port) => ({
     html(`<p id="out">None</p><div style="${style}; transform-origin: 0 0; width: 180px"><div id="list" style="height: 120px; overflow: auto; border: 1px solid">
       ${Array.from({ length: 40 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}!'">Row ${i + 1}</div>`).join('')}</div></div><div style="height: 2500px"></div>`),
   ])),
+  '/equal-rows': html(`<p id="out">None</p><div id="list" style="height: 100px; overflow: auto">
+    ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}'">Rome</div>`).join('')}</div>`),
   '/bordered': html(`<p id="out">None</p><div style="height: 120px; overflow: auto; border: 6px solid">
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}!'">Row ${i + 1}</div>`).join('')}</div>`),
   // Monaco, Ace, CodeMirror 5 and xterm.js type into a field that nobody sees.
@@ -1103,6 +1105,13 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           await see('Paid');
         }
       });
+      await t.test('noticing that something moved since the last look', async () => {
+        await run({ open: `${base}/pushed` });
+        const [cart] = (await driver.elements()).filter((e) => e.text === 'Cart');
+        assert.equal(await driver.isMoving(cart), false);
+        await driver.page.evaluate(() => (document.querySelector('button').style.marginTop = '90px'));
+        assert.equal(await driver.isMoving(cart), 'left');
+      });
       await t.test('typing into a field that opens up later', async () => {
         await run({ open: `${base}/locked` });
         await run({ type: { text: 'Ada', into: 'First', reveal: true } });
@@ -1151,6 +1160,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
             await see('Chose 33!');
           }
         }
+      });
+      await t.test('the first of several equal rows, although less of the last one shows', async () => {
+        await run({ open: `${base}/equal-rows` });
+        await run({ tap: 'Rome' });
+        await see('Chose 1');
+        // Of the first row, only a strip is left.
+        await driver.page.evaluate(() => (document.getElementById('list').scrollTop = 25));
+        await run({ tap: 'Rome' });
+        await see('Chose 2');
       });
       await t.test('a row that lies under the border of its list', async () => {
         await run({ open: `${base}/bordered` });

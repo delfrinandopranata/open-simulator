@@ -306,6 +306,9 @@ function readElements(view) {
     if (right <= x || bottom <= y || !(around || isSeen(el) || isDrawnOver(el, (x + right) / 2, (y + bottom) / 2))) return;
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
+    const rect = place.getBoundingClientRect();
+    const size = rect.width * rect.height;
+    const cut = size > (right - x) * (bottom - y) * 1.01 && { whole: size };
     const holdsMore = !ownText && el.matches(container) && !el.matches('a,button,label,summary,[onclick]') && !showsAll(el, part);
     const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').replace(/^[\s\u200b\u2060]+|[\s\u200b\u2060]+$/g, ''); // a drawing has no innerText, and some editors keep a sign without a width in an empty field
     // Web components name their value for scripts, and show it in a field of their own.
@@ -348,6 +351,7 @@ function readElements(view) {
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
       ...(names.has(el) && { names: true }),
       ...moving,
+      ...cut,
       ...(takes && { takes }),
       ...(takes && (givenName || el.labels?.length) && { labelled: true }),
       ...(coveredBy && { coveredBy }),
@@ -357,8 +361,8 @@ function readElements(view) {
     // So is the text in an empty field that says what belongs there.
     const wanted = !visibleText && (el.matches(editor) ? placeholderOf(el) : el.matches(':placeholder-shown') && el.placeholder);
     const content = givenName && (el.matches('input,textarea,select') || differs || wanted) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value) || (wanted !== givenName && wanted));
-    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
-    if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...cut, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...cut, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
   const readBareText = () => {
@@ -546,37 +550,49 @@ function elementAt({ x, y }) {
   return hit;
 }
 
-/** Whether a script or a scroll moves this element, last seen at `point`, right now. Something that never comes to rest, such as a floating button, does not count. */
-export async function isMovingIn(frame, point, size) {
+/**
+ * Whether a script or a scroll moves this element right now, which was last seen as `seen` says and is tapped at `point`. Something
+ * that never comes to rest, such as a floating button, does not count. 'left' when it rests, but nothing of its size is there any more.
+ */
+export async function isMovingIn(frame, point, seen) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
     const child = await hit.contentFrame();
     const box = child && (await hit.evaluate(frameBox));
-    const inside = box && within(() => isMovingIn(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, { width: size.width / box.scale, height: size.height / box.scale }), false);
-    const moves = await hit.evaluate(async (hit, { x, y, width, height }) => {
+    const inside = box && within(() => isMovingIn(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, { x: (seen.x - box.x) / box.scale, y: (seen.y - box.y) / box.scale, width: seen.width / box.scale, height: seen.height / box.scale, whole: seen.whole / box.scale ** 2 }), false);
+    const moves = await hit.evaluate(async (hit, { x, y, seen: { x: left, y: top, width, height, whole } }) => {
       const middle = (el) => {
         const { left, top, right, bottom } = el.getBoundingClientRect();
         return { x: (left + right) / 2, y: (top + bottom) / 2 };
       };
       // It can have left the point already. So watch what has its size close by, too.
       const isAlike = (el) => {
-        if (Math.abs(el.offsetWidth - width) >= 2 || Math.abs(el.offsetHeight - height) >= 2) return false;
+        const [across, down] = [el.offsetWidth, el.offsetHeight];
+        // What comes in from outside the screen showed only a part of itself.
+        if (whole ? Math.abs(across * down - whole) > whole * 0.05 : Math.abs(across - width) >= 2 || Math.abs(down - height) >= 2) return false;
         const at = middle(el);
-        return Math.hypot(at.x - x, at.y - y) < 200;
+        return Math.hypot(at.x - x, at.y - y) < 400;
       };
-      const watched = [hit, ...[...document.querySelectorAll('body *')].slice(0, 5000).filter(isAlike)];
+      const alike = [...document.querySelectorAll('body *')].slice(0, 5000).filter(isAlike);
+      const watched = [hit, ...alike];
       const before = watched.map(middle);
-      // A page in the background draws nothing.
-      await Promise.race([new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))), new Promise((resolve) => setTimeout(resolve, 100))]);
+      // A page in the background draws nothing, and a busy machine takes its time.
+      await Promise.race([new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))), new Promise((resolve) => setTimeout(resolve, 500))]);
       const moving = watched.filter((el, i) => {
         const at = middle(el);
         return Math.hypot(at.x - before[i].x, at.y - before[i].y) >= 0.5;
       });
-      if (!moving.length) return false;
+      if (!moving.length) {
+        const isThere = (el) => {
+          const at = middle(el);
+          return Math.hypot(at.x - left - width / 2, at.y - top - height / 2) < 2;
+        };
+        return !whole && alike.length > 0 && !alike.some(isThere) && 'left';
+      }
       const endless = document.getAnimations().filter(({ effect, playState }) => playState === 'running' && effect?.target && effect.getComputedTiming().endTime === Infinity);
       return moving.some((el) => !endless.some(({ effect }) => effect.target.contains(el)));
-    }, { ...point, ...size });
-    return moves || Boolean(await inside);
+    }, { ...point, seen });
+    return moves || (await inside) || false;
   } finally {
     await hit.dispose().catch(() => {});
   }
@@ -608,6 +624,7 @@ async function readChild(child, parentView) {
     y: box.y + e.y * box.scale,
     width: e.width * box.scale,
     height: e.height * box.scale,
+    ...(e.whole && { whole: e.whole * box.scale ** 2 }),
     ...(e.aim && { aim: { x: Math.round(box.x + e.aim.x * box.scale), y: Math.round(box.y + e.aim.y * box.scale) } }),
   }));
   const covers = await el.evaluate(coversOfFrame, elements.map((e) => (e.aim ? [e.aim.x, e.aim.y] : [e.x + e.width / 2, e.y + e.height / 2])));
