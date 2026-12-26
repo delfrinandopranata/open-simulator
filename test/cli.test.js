@@ -412,13 +412,44 @@ test('Chromium of another Playwright version is found, the newest first', { skip
   assert.equal(find(), [join(dir, 'chromium-1243/chrome-linux64/chrome'), join(dir, 'chromium-999/chrome-linux/chrome')].join());
 });
 
+test('system libraries whose download gets stuck are asked for again, and nothing is done when all are there', { skip: process.platform !== 'linux' }, async (t) => {
+  const dir = newDir();
+  const log = join(dir, 'log');
+  const cli = join(dir, 'cli.cjs');
+  const state = join(dir, 'state');
+  writeFileSync(cli, `const fs = require('fs');
+    const [, , command, , dry] = process.argv;
+    if (dry && fs.existsSync(${JSON.stringify(state)})) console.log('All system dependencies are installed.');
+    else if (dry) { console.log('Missing system dependencies (2):\\n  libone\\n  libtwo1.0-0'); process.exitCode = 1; }
+    else fs.appendFileSync(${JSON.stringify(log)}, command + '\\n');`);
+  const script = (name, text) => writeFileSync(join(dir, name), `#!/bin/sh\n${text}\n`, { mode: 0o755 });
+  script('sudo', 'shift; exec "$@"');
+  // The first download stands still.
+  script('apt-get', `echo "apt $*" >> ${log}; case "$*" in *download-only*) [ "$(grep -c download-only ${log})" -gt 1 ] || exec sleep 20;; esac`);
+  const { PATH, CI } = process.env;
+  t.after(() => Object.assign(process.env, { PATH }, CI === undefined ? {} : { CI }) && CI === undefined && delete process.env.CI);
+  Object.assign(process.env, { PATH: `${dir}:${PATH}`, CI: 'true' });
+  const told = [];
+  const install = () => setupBrowser('webkit', { cli, libraryTimes: [1, 5, 5], onStatus: (s) => told.push(s) });
+
+  await install();
+  const download = 'apt -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -y --no-install-recommends --download-only libone libtwo1.0-0';
+  assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['apt -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update', download, download, 'install-deps', 'install']);
+  assert.deepEqual(told, ['The download of system libraries for webkit got stuck. Trying again (2 of 3)']);
+
+  writeFileSync(state, '');
+  writeFileSync(log, '');
+  await install();
+  assert.equal(readFileSync(log, 'utf8'), 'install\n');
+});
+
 test('a browser download that gets stuck is stopped with all it started, and tried again', async () => {
   const dir = newDir();
   const log = join(dir, 'log');
   const cli = join(dir, 'cli.cjs');
   // The first download hangs in a program of its own, which keeps the output open, as Playwright's does.
   writeFileSync(cli, `const fs = require('fs');
-    if (process.argv[2] === 'install-deps') process.exit(0);
+    if (process.argv[2] === 'install-deps') { console.log('All system dependencies are installed.'); process.exit(0); }
     const tries = fs.existsSync(${JSON.stringify(log)}) ? fs.readFileSync(${JSON.stringify(log)}, 'utf8').trim().split('\\n').length : 0;
     if (tries >= Number(process.env.STUCK_TIMES)) { console.log('done'); process.exit(0); }
     const child = require('child_process').spawn('sleep', ['30'], { stdio: 'inherit' });

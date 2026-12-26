@@ -242,9 +242,10 @@ export class AndroidDriver {
     });
     if (this.wanted) await this.#useDevice(this.wanted);
     else await this.#bootEmulator();
-    const model = await this.shell('getprop ro.product.model');
+    // Every new emulator calls itself something like sdk_gphone64_x86_64, whatever phone it was made as.
+    const model = this.wanted ? (await this.shell('getprop ro.product.model')).stdout.trim() : this.profile;
     const release = await this.shell('getprop ro.build.version.release');
-    this.device = `${model.stdout.trim()}, Android ${release.stdout.trim()}`;
+    this.device = `${model}, Android ${release.stdout.trim()}`;
     await this.#stopAnimations();
     for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
     this.timings.bootMs = Date.now() - started;
