@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { aimAt, center, distinctMatches, formatElements, isNamed, matchElements, PLACES, recall, seen, statesOf, wholeText } from './elements.js';
+import { aimAt, center, distinctMatches, formatElements, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
 import { STATES } from './flow.js';
@@ -271,6 +271,13 @@ async function whyNot(driver, condition, signal) {
   return undefined;
 }
 
+/** The option that a tap means while a list is open that the browser draws itself. */
+async function openOption(driver, { text, matches, id, idMatches }) {
+  if (id || idMatches) return undefined;
+  const pattern = matches && wholeText(matches);
+  return (await driver.openOptions?.())?.find((option) => (pattern ? pattern.test(seen(option)) : plain(option) === plain(text)));
+}
+
 /** Where to tap `found`. A mouse on its way can close a menu that hung open, and the page then moves. */
 async function approach(driver, selector, found) {
   let at = aimAt(found);
@@ -324,6 +331,11 @@ export async function runStep(driver, given, { signal } = {}) {
         await checkOnScreen(driver, step);
         await driver[step.action](step.x, step.y);
         return { text: `${done} ${step.x},${step.y}` };
+      }
+      const option = step.action === 'tap' && (await openOption(driver, step));
+      if (option) {
+        await driver.pick(option);
+        return { text: `picked "${option}"` };
       }
       if (step.optional && !(await isThere(driver, step, { timeout: step.timeout ?? (driver.patience ? SLOW_OPTIONAL_TIMEOUT : OPTIONAL_TIMEOUT), signal }))) {
         return { text: `skipped, because ${describe(step)} did not show` };

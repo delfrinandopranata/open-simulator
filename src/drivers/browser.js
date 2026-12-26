@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, isDraggableAt, keepOutOfApps, listsInSight, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, isDraggableAt, keepOutOfApps, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -137,6 +137,8 @@ export class BrowserDriver {
   #firstTab;
   /** Where a finger tapped, until the next text. */
   #tapped;
+  /** Where the last tap went, until another input. It can have opened a list of options. */
+  #listAt;
   /** What pages asked their servers for and still wait for. */
   #asked = new Set();
   /** Tabs that a tap opened and that are still on their way. */
@@ -422,7 +424,7 @@ export class BrowserDriver {
   async #input(send, timeout = INPUT_TIMEOUT) {
     const page = this.page;
     this.#used = true;
-    this.#tapped = undefined;
+    this.#tapped = this.#listAt = undefined;
     const stop = new AbortController();
     const late = timeout && sleep(timeout, stop.signal).then(() => {
       throw new Error(`the browser took no input for ${timeout / 1000}s. A question of the browser itself, which no screenshot shows, can be the reason`);
@@ -452,6 +454,18 @@ export class BrowserDriver {
     });
     await this.#react();
     if (this.profile.hasTouch) this.#tapped = { x, y };
+    this.#listAt = { x, y };
+  }
+
+  /** The options of the list that the last tap opened. It is the browser's own, so no page shows them. */
+  async openOptions() {
+    if (!this.#listAt) return [];
+    return optionsAt(this.page.mainFrame(), this.#listAt).catch(() => []); // the page can go away meanwhile
+  }
+
+  async pick(option) {
+    const { x, y } = this.#listAt;
+    await this.select(x, y, option);
   }
 
   /** Let the page react to a tap. One that sends a form does so a moment later, and the next step would still use the page before. */
@@ -561,6 +575,7 @@ export class BrowserDriver {
   }
 
   async select(x, y, option) {
+    this.#listAt = undefined;
     await selectAt(this.page.mainFrame(), { x, y }, option);
   }
 

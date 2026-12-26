@@ -217,12 +217,29 @@ function readElements(view) {
       if (el.shadowRoot) visit(el.shadowRoot);
     }
   };
+  const parts = 'tr,li,article,section,nav,aside,form,fieldset,table,ul,ol,dl,dialog,[role=row],[role=listitem],[role=group],[role=region],[role=dialog]';
+  /** Parts of the page that hold other things, for steps that look inside of one. By their names, and by all the words in them. */
+  const readPart = (el) => {
+    const { left: x, top: y, right, bottom } = visiblePart(el);
+    if (right <= x || bottom <= y || !isSeen(el)) return;
+    const names = [el.getAttribute('aria-label'), namedBy(el), el.matches('fieldset') && el.querySelector('legend')?.textContent].filter(Boolean);
+    out.push({ part: [...names, el.textContent].map((t) => t.trim().replace(/\s+/g, ' ').slice(0, 5000)), text: '', id: '', role: '', x, y, width: right - x, height: bottom - y });
+  };
+  /** A text in pieces, such as a price with small cents or a title that comes in letter by letter. */
+  const joinedText = (el) => {
+    if (el.childElementCount < 2 || el.textContent.length > 200 || !/^(block|inline-block|list-item|table-cell)$/.test(getComputedStyle(el).display)) return '';
+    const pieces = [...el.getElementsByTagName('*')];
+    if (pieces.some((e) => !/^(span|b|i|em|strong|sup|sub|small|bdi|font|mark)$/.test(e.localName) || e.matches(interactive) || !/^inline(-block)?$/.test(getComputedStyle(e).display))) return '';
+    return el.innerText.trim();
+  };
   const read = (el) => {
     // A web component shows its own text only where it has a slot for it.
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
     if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);
+    if (el.matches(parts)) readPart(el);
     const styled = styledText(el, ownText);
-    if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !testIdOf(el)) return;
+    const joined = !ownText && !el.matches(interactive) && joinedText(el);
+    if (!ownText && !styled && !joined && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !testIdOf(el)) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
     const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
     const part = visiblePart(place);
@@ -238,7 +255,7 @@ function readElements(view) {
     const field = drawnFor(el);
     // A field with text in it keeps its name, as it does for a screen reader.
     const givenName = el.getAttribute('aria-label') || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
-    const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
+    const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
@@ -483,21 +500,42 @@ function areaAround(el, sideways) {
   return null;
 }
 
-/** Whether the browser itself drags what is at `point`, as HTML's `draggable` asks for. */
-export async function isDraggableAt(frame, point) {
+/** What `ask`, a function for the page, says about the innermost element at `point`. */
+async function askAt(frame, point, ask, otherwise) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
     const child = await hit.contentFrame();
     const box = child && (await hit.evaluate(frameBox));
-    if (box) return await within(() => isDraggableAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }), false);
-    return await hit.evaluate((el) => {
-      for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (e.getAttribute('draggable') === 'true') return true;
-      return false;
-    });
+    if (box) return await within(() => askAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, ask, otherwise), otherwise);
+    return await hit.evaluate(ask);
   } finally {
     await hit.dispose().catch(() => {});
   }
 }
+
+/** Whether the browser itself drags what is at `point`, as HTML's `draggable` asks for. */
+export const isDraggableAt = (frame, point) =>
+  askAt(
+    frame,
+    point,
+    (el) => {
+      for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (e.getAttribute('draggable') === 'true') return true;
+      return false;
+    },
+    false,
+  );
+
+/** The options of the list at `point` that a tap opens. The browser draws them outside the page. */
+export const optionsAt = (frame, point) =>
+  askAt(
+    frame,
+    point,
+    (el) => {
+      const list = el.closest('select:enabled');
+      return list && !list.multiple && list.size <= 1 ? [...list.options].map((o) => o.label) : [];
+    },
+    [],
+  );
 
 /** The box of the list at `point`, so that a swipe is no longer than what shows of it. Null when only the page scrolls there. */
 export async function scrollAreaAt(frame, point, sideways) {

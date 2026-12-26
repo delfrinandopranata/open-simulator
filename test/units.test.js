@@ -217,6 +217,18 @@ test('a place narrows the search to a part of the screen', () => {
   assert.equal(findElement(all, { idMatches: 'CA.*' }), cart);
 });
 
+test('of the parts with a text, the smallest that holds the element counts', () => {
+  const button = (y) => ({ text: 'Edit', id: '', x: 300, y, width: 50, height: 20 });
+  const part = (words, y, height) => ({ part: words, text: '', id: '', x: 0, y, width: 400, height });
+  const all = [part(['Team', 'Ann Edit Bob Edit'], 0, 200), part(['Ann Edit'], 0, 40), button(10), part(['Bob Edit'], 40, 40), button(50)];
+  const pick = (inside) => findElement(all, { text: 'Edit', inside });
+  assert.equal(pick({ text: 'Bob' }), all[4]);
+  assert.equal(pick({ text: 'Team', exact: true }), all[2]);
+  assert.equal(pick({ matches: 'b.b.*' }), all[4]);
+  assert.equal(pick({ text: 'Eve' }), undefined);
+  assert.equal(findElement(all, { text: 'Team' }), undefined, 'a part is no element');
+});
+
 test('a label with a curly apostrophe is found with a plain one', () => {
   const deny = { text: 'Don’t allow', id: '', x: 0, y: 0, width: 9, height: 9 };
   assert.equal(findElement([deny], { text: "don't allow" }), deny);
