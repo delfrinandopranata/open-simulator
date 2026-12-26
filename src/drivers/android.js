@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { pinchPoints, swipePoints } from '../elements.js';
+import { describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
@@ -77,6 +77,15 @@ export function parseUiAutomator(xml) {
       height: bottom - y,
     };
   });
+}
+
+/**
+ * What can be tapped and has no text, no description and nothing inside that has one. Android marks these itself.
+ * An empty field is left out, because Android does not tell whether a text beside it is its label.
+ */
+export function findUnnamed(xml) {
+  const marked = [...xml.matchAll(/<node\b[^>]*\sNAF="true"[^>]*>/g)].map(([node]) => node).join('');
+  return parseUiAutomator(marked).filter((e) => e.role !== 'EditText' && e.width > 0 && e.height > 0);
 }
 
 /** The app in front, from `dumpsys activity activities`, as `{app, activity}`. */
@@ -773,13 +782,24 @@ export class AndroidDriver {
   }
 
   async elements() {
+    return parseUiAutomator(await this.#dump());
+  }
+
+  nameWith = 'a contentDescription';
+
+  /** Without what the app hides from screen readers. */
+  async unnamed() {
+    return findUnnamed(await this.#dump('--compressed')).map(describeUnnamed);
+  }
+
+  async #dump(option = '') {
     // The dump fails while the screen is still moving, so try a few times.
     let last;
     for (let i = 0; i < 5; i++) {
-      last = await this.adb(['exec-out', 'uiautomator dump /sdcard/open-simulator.xml >/dev/null 2>&1 && cat /sdcard/open-simulator.xml; rm -f /sdcard/open-simulator.xml'], {
+      last = await this.adb(['exec-out', `uiautomator dump ${option} /sdcard/open-simulator.xml >/dev/null 2>&1 && cat /sdcard/open-simulator.xml; rm -f /sdcard/open-simulator.xml`], {
         check: false,
       });
-      if (last.stdout.includes('<hierarchy')) return parseUiAutomator(last.stdout);
+      if (last.stdout.includes('<hierarchy')) return last.stdout;
       await sleep(1000);
     }
     throw new Error(`could not read the Android screen: ${last.stdout || last.stderr}`);

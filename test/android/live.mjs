@@ -108,6 +108,9 @@ try {
   await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
   const other = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
   assert.equal(other.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
+  const nameless = await flow('labels', ['assertLabels']);
+  assert.match(nameless.steps[0].error, /^1 control has no name that a screen reader could say:\nImageButton "android:id\/icon" at \d+,\d+\nGive each a contentDescription$/);
+  await passes('labels-except', [{ assertLabels: { except: 'id/icon' } }]);
   await passes('photo', [
     { addMedia: 'test/fixtures/photo.png' },
     { tap: 'Choose photo' },

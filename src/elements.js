@@ -44,6 +44,12 @@ function besideOrBelow(mark, matches) {
   return matches.sort((a, b) => rank(a) - rank(b) || distance(a) - distance(b));
 }
 
+/** A control without a name, so that people and agents find it: by what the code calls it, and where a tap would go. */
+export function describeUnnamed({ role, id, ...box }) {
+  const { x, y } = center(box);
+  return `${role}${id && ` "${id}"`} at ${x},${y}`;
+}
+
 export const findElement = (elements, selector) => matchElements(elements, selector)[0];
 
 const holds = (outer, { x, y }) => x >= outer.x && x <= outer.x + outer.width && y >= outer.y && y <= outer.y + outer.height;

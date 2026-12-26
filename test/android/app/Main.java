@@ -23,6 +23,7 @@ import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.widget.Button;
 import android.widget.EditText;
+import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 import java.io.IOException;
@@ -53,6 +54,9 @@ public class Main extends Activity {
         saved.edit().putInt("visits", visits).commit();
         text("Visits: " + visits);
         text("Copy code").setOnClickListener((v) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("code", "SAVE20 for Zo\u00eb")));
+        ImageButton cart = new ImageButton(this); // without a description, as in many apps
+        cart.setId(android.R.id.icon);
+        list.addView(cart, 80, 50);
         TextView zoom = text("Zoom: none");
         fingers = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override

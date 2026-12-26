@@ -169,6 +169,11 @@ const pages = (port) => ({
     };
     draw();
     view.onscroll = () => requestAnimationFrame(draw);</script>`),
+  '/unnamed': html(`<button>Save</button><button aria-label="Close">x</button><a href="/home"><img alt="Home" src="a.png"></a>
+    <button hidden></button><button title="Help"></button><label>Age <input></label><input placeholder="Name"><a href="/dots"><img alt="" src="b.png"></a>
+    <button id="cart" class="icon" value="t0ken" style="width:40px;height:40px"><svg width="20" height="20"></svg></button><p style="height:2000px"></p>
+    <input name="mail"><p></p><iframe srcdoc="<div role=button tabindex=0 class=chat style='width:20px;height:20px'></div>"></iframe>`),
+  '/named': html('<button>Save</button><label>Age <input value="7"></label><select aria-label="Country"><option>Peru</select>'),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -576,6 +581,23 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run('assertNoErrors');
         await run({ mock: { address: '/api/Ada', off: true } });
         driver.takeNotes();
+      });
+      await t.test('controls without a name', async () => {
+        await run({ open: `${base}/named` });
+        await run('assertLabels');
+        await run({ open: `${base}/unnamed` });
+        await assert.rejects(run('assertLabels'), (err) => {
+          const [first, ...lines] = err.message.split('\n');
+          assert.equal(first, `${lines.length - 1} controls have no name that a screen reader could say:`);
+          assert.match(lines[0], /^button <button id="cart" class="icon"> at \d+,\d+$/);
+          assert.match(lines[1], /^textbox <input name="mail"> at \d+,\d+$/);
+          assert.match(lines[2], /^button <div class="chat"> at \d+,\d+$/);
+          assert.equal(lines.at(-1), 'Give each a text, a label or an aria-label');
+          assert.equal(lines.length, 4);
+          return true;
+        });
+        await assert.rejects(run({ assertLabels: { except: ['cart', 'mail'] } }), /^Error: 1 control has no name/);
+        await run({ assertLabels: { except: ['cart', 'mail', 'chat'] } });
       });
       await t.test('checking what was copied', async () => {
         await run({ open: `${base}/copy` });

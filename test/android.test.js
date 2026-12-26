@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { asBuilt, parseCrashes, parseDevices } from '../src/drivers/android.js';
+import { asBuilt, findUnnamed, parseCrashes, parseDevices } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
 
 const savedPath = process.env.PATH;
@@ -499,4 +499,15 @@ test('a point on a turned screen is found on the screen as it is built', () => {
   assert.deepEqual(asBuilt({ x: 100, y: 200 }, { width: 1080, height: 2400 }, 0), { x: 100, y: 200 });
   assert.deepEqual(asBuilt({ x: 100, y: 200 }, wide, 1), { x: 879, y: 100 });
   assert.deepEqual(asBuilt({ x: 100, y: 200 }, wide, 270), { x: 200, y: 2299 });
+});
+
+test('controls that TalkBack could not name are those that Android marks', () => {
+  const node = (attributes, inside = '') => `<node ${attributes} bounds="[10,20][50,80]">${inside}</node>`;
+  const found = findUnnamed(`<hierarchy>${[
+    node('NAF="true" text="" resource-id="a:id/cart" class="android.widget.ImageButton"'),
+    node('text="" resource-id="a:id/buy" class="android.view.ViewGroup"', node('text="Buy" class="android.widget.TextView"')),
+    node('NAF="true" text="" resource-id="a:id/mail" class="android.widget.EditText"'),
+    '<node NAF="true" resource-id="a:id/gone" class="android.widget.Button" bounds="[0,0][0,0]" />',
+  ].join('')}</hierarchy>`);
+  assert.deepEqual(found.map((e) => [e.role, e.id, e.x, e.width]), [['ImageButton', 'a:id/cart', 10, 40]]);
 });

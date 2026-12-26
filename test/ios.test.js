@@ -3,7 +3,7 @@ import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { IosDriver, isOtherPage, parseAxe, typedLength } from '../src/drivers/ios.js';
+import { findUnnamed, IosDriver, isOtherPage, parseAxe, typedLength } from '../src/drivers/ios.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
 async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap } = {}) {
@@ -340,4 +340,30 @@ test('Face ID answers only once iOS asks, and is switched off again', async (t) 
     `-p ${name}_Sim.pearl.nomatch -p ${name}_Sim.fingerTouch.nomatch`,
     `-s ${name}.enrollmentChanged 0 -p ${name}.enrollmentChanged`,
   ]);
+});
+
+test('controls that VoiceOver could not name are found, as axe lists them', () => {
+  const frame = { x: 10, y: 20, width: 30, height: 40 };
+  const app = (...children) => [{ type: 'Application', AXLabel: 'Demo', frame, children }];
+  const unnamed = (...children) => findUnnamed(app(...children)).map(({ role, id }) => `${role} ${id}`.trim());
+  assert.deepEqual(
+    unnamed(
+      { type: 'Button', AXLabel: null, AXUniqueId: 'cart', frame, children: [{ type: 'Image', AXLabel: null, frame }] },
+      { type: 'TextField', AXLabel: null, AXValue: null, frame },
+      { type: 'CheckBox', AXLabel: null, AXValue: '0', frame, children: [{ type: 'CheckBox', AXLabel: null, AXValue: '0', frame }] },
+      { type: 'Group', frame, children: [{ type: 'Slider', AXLabel: null, AXValue: '0.5', frame }] },
+    ),
+    ['Button cart', 'TextField', 'CheckBox', 'Slider'],
+  );
+  assert.deepEqual(
+    unnamed(
+      { type: 'Button', AXLabel: 'Shopping Cart', AXUniqueId: 'cart', frame },
+      { type: 'Button', AXLabel: null, frame, children: [{ type: 'StaticText', AXLabel: 'Buy', frame }] },
+      { type: 'TextField', AXLabel: null, AXValue: 'Your name', frame },
+      { type: 'CheckBox', AXLabel: 'Named', AXValue: '0', frame, children: [{ type: 'CheckBox', AXLabel: null, AXValue: '0', frame }] },
+      { type: 'Image', AXLabel: null, frame },
+      { type: 'Button', AXLabel: null, frame: { x: 0, y: 0, width: 0, height: 0 } },
+    ),
+    [],
+  );
 });
