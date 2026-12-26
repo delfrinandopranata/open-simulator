@@ -64,6 +64,9 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
   }
 }
 
+/** After how many swipes that change nothing a list has ended, although the page still waits for its server. */
+const MAX_STILL = 10;
+
 /** How long `select` waits for the option when the step has no timeout, in milliseconds. */
 const OPTION_TIMEOUT = 5_000;
 
@@ -101,8 +104,8 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     still = now === before && !moved ? still + 1 : 0;
     before = now;
     const late = Date.now() - started >= timeout;
-    // One swipe that changes nothing can mean that more is still loading. Two mean the end.
-    if (still === 2 || late) {
+    // One swipe that changes nothing can mean that more is still loading. Two mean the end, unless a browser knows better.
+    if ((still >= 2 && !(still < MAX_STILL && driver.loading?.())) || late) {
       if (found) return swipes;
       // It can be in a list beside the middle of the screen, or above.
       const anywhere = !late && !on && !selector.direction && !selector.near;

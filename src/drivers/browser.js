@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, keepOutOfApps, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, keepOutOfApps, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -131,6 +131,10 @@ export class BrowserDriver {
   answerPatience = 60_000;
   #pages = [];
   #firstTab;
+  /** Where a finger tapped, until the next text. */
+  #tapped;
+  /** What pages asked their servers for and still wait for. */
+  #asked = new Set();
   /** Tabs that a tap opened and that are still on their way. */
   #comingTabs = new Set();
   #notes = [];
@@ -228,6 +232,9 @@ export class BrowserDriver {
     this.context.on('console', (message) => this.#logged(message));
     this.context.on('response', (response) => this.#answered(response));
     this.context.on('requestfailed', (request) => this.#unanswered(request));
+    this.#asked.clear();
+    this.context.on('request', (request) => /^(fetch|xhr)$/.test(request.resourceType()) && this.#asked.add(request));
+    for (const end of ['requestfinished', 'requestfailed']) this.context.on(end, (request) => this.#asked.delete(request));
     this.#firstTab = await this.context.newPage();
     // A person's Chrome lets a "Copy" button work without asking. Playwright's own browser refuses it.
     if (this.engine === 'chromium') await this.#allow('clipboard-write');
@@ -400,6 +407,7 @@ export class BrowserDriver {
   async #input(send, timeout = INPUT_TIMEOUT) {
     const page = this.page;
     this.#used = true;
+    this.#tapped = undefined;
     const stop = new AbortController();
     const late = timeout && sleep(timeout, stop.signal).then(() => {
       throw new Error(`the browser took no input for ${timeout / 1000}s. A question of the browser itself, which no screenshot shows, can be the reason`);
@@ -428,6 +436,7 @@ export class BrowserDriver {
       await page.touchscreen.tap((x - left) * scale, (y - top) * scale);
     });
     await this.#react();
+    if (this.profile.hasTouch) this.#tapped = { x, y };
   }
 
   /** Let the page react to a tap. One that sends a form does so a moment later, and the next step would still use the page before. */
@@ -510,6 +519,7 @@ export class BrowserDriver {
 
   /** Returns what is still missing, if anything. */
   async type(text) {
+    if (this.#tapped) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {});
     const editing = await this.#findField(async (frame) => ((await fillSpecial(frame, text)) ? { filled: true } : textField(frame)));
     if (editing?.filled) return undefined;
     // Some pages handle a letter only after a moment, and lose the next one until then. Boxes for one digit each pass
@@ -782,6 +792,11 @@ export class BrowserDriver {
     if (!this.#zoomed) return whole;
     const look = () => ({ left: visualViewport.offsetLeft, top: visualViewport.offsetTop, width: visualViewport.width, height: visualViewport.height, scale: visualViewport.scale });
     return page.evaluate(look).catch(() => whole); // another page can be on its way
+  }
+
+  /** Whether the page still waits for an answer, such as more rows for a list without end. */
+  loading() {
+    return this.#asked.size > 0;
   }
 
   /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */

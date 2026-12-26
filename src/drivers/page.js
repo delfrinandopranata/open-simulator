@@ -722,7 +722,18 @@ const VALUES = {
   'datetime-local': { form: /^\d{4}-\d\d-\d\d[T ]\d\d:\d\d(:\d\d)?$/, example: '2026-12-25T14:30' },
   // Keys cannot give a color.
   color: { form: /^/, example: '#ff0000' },
+  range: { form: /^-?\d+(\.\d+)?$/, example: '7' },
 };
+
+/** Give the slider at a point the focus. A finger only moves its knob. */
+export async function focusSlider(frame, point) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    await hit.evaluate((el) => el?.matches('input[type=range]') && el.focus());
+  } finally {
+    await hit.dispose().catch(() => {});
+  }
+}
 
 /** What has the focus, also inside a frame. */
 async function focused(frame) {
@@ -776,7 +787,8 @@ export async function fillSpecial(frame, text) {
     const value = type === 'datetime-local' ? text.replace(' ', 'T') : text;
     // A day that does not exist, like February 30, leaves the field empty without an error.
     const taken = await field.fill(value, { timeout: FRAME_TIMEOUT }).then(() => field.evaluate((el) => el.value), () => '');
-    if (!taken) throw new Error(`this ${type} field does not take that value. Example: ${VALUES[type].example}`);
+    // A slider moves to the nearest value that it has.
+    if (!taken || (type === 'range' && Number(taken) !== Number(value))) throw new Error(`this ${type} field does not take that value. Example: ${VALUES[type].example}`);
     return true;
   } finally {
     await field.dispose().catch(() => {});
