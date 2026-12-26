@@ -1,6 +1,6 @@
 import { existsSync, statSync } from 'node:fs';
 import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
-import { basename, extname, join } from 'node:path';
+import { basename, dirname, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
 import { createDriver } from './drivers/index.js';
@@ -8,6 +8,7 @@ import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
 import { checkRequest, parseFlow } from './flow.js';
 import { holdFolder } from './hold.js';
+import { fromMaestro } from './maestro.js';
 import { checkSecrets } from './redact.js';
 import { timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
@@ -81,7 +82,7 @@ async function flowsIn(args) {
 async function readFlow(arg) {
   if (!arg) throw new UsageError('pass a flow file or inline steps');
   if (isFolder(arg)) throw new UsageError(`${arg} is a folder. Pass one flow file`);
-  if (existsSync(arg)) return readFile(arg, 'utf8');
+  if (existsSync(arg)) return fromMaestro(await readFile(arg, 'utf8'), dirname(arg));
   if (INLINE.test(arg)) return arg;
   throw new UsageError(`no such flow file: ${arg}. Put quotes around inline steps`);
 }

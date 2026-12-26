@@ -153,7 +153,7 @@ steps:
 | `install` | `install: build/app.apk` (also `.app` or a zipped `.app`), `install: { path: build/app.apk, grant: false }` (the app has to ask for its permissions; `true` grants them. Default: `true` on Android, `false` on iOS) |
 | `launch` | `launch: com.example.myapp`, `launch: { app: com.example.myapp, fresh: true }` (iOS and Android: forget its data and permissions first), `launch: { app: com.example.myapp, restart: false }` (after `home`, come back to the app as it was left; `true` ends it first. Default: `true` on iOS, `false` on Android) |
 | `open` | `open: https://example.com` (browsers also take `localhost:3000`, `https://localhost:3000` with a certificate of your own, or a file: `open: dist/index.html`), `open: { url: 'https://example.com/cart', app: com.example.myapp }` (Android: open the link in this app), `open: { url: 'https://staging.example.com', user: ada, secret: staging_password }` (browsers: for a site that the browser itself asks a password for) |
-| `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { text: Remove, near: Milk }` (of several, the one on the same line as this text, or else the first below it), `tap: { text: Accept all, optional: true }` (goes on without it if it does not show within 3 seconds, or 10 on iOS, as with a question about cookies; `timeout` changes that), `tap: { matches: 'Order #\d+' }` (a regular expression for the whole text, in capital letters or not; works wherever `text` does), `tap: { x: 100, y: 200 }` (positions as `tree` lists them, or parts of the screen: `{ x: 50%, y: 90% }`) |
+| `tap` | `tap: Log in`, `tap: { id: login }`, `tap: { text: Remove, near: Milk }` (of several, the one on the same line as this text, or else the first below it), `tap: { text: Accept all, optional: true }` (goes on without it if it does not show within 3 seconds, or 10 on iOS, as with a question about cookies; `timeout` changes that), `tap: { matches: 'Order #\d+' }` (a regular expression for the whole text, in capital letters or not; works wherever `text` does), `tap: { text: Remove, nth: 2 }` (the second one from the top), `tap: { x: 100, y: 200 }` (positions as `tree` lists them, or parts of the screen: `{ x: 50%, y: 90% }`) |
 | `doubleTap` | `doubleTap: Photo`, and everything that `tap` takes (to zoom in, or to like a photo; a double click on a desktop) |
 | `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
 | `rightClick` | `rightClick: report.pdf`, and everything that `tap` takes (desktop browsers only: opens the menu that the page has for this. On a phone, `longPress` does) |
@@ -208,6 +208,19 @@ Check a flow without starting anything:
 ```bash
 npx -y github:delfrinandopranata/open-simulator#v1 validate flow.yaml
 ```
+
+## Run your Maestro tests
+
+Files written for [Maestro](https://maestro.dev) run as they are, on this machine or on GitHub's free ones:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 validate .maestro/login.yaml
+npx -y github:delfrinandopranata/open-simulator#v1 cloud .maestro/login.yaml --target ios --app MyApp.zip
+```
+
+An `appId` means Android unless you pass `--target ios`, and a `url` means a browser. `runFlow` with `file`, `when` and `env`, `repeat` with `times`, `scrollUntilVisible`, `extendedWaitUntil`, `index`, `below`, `rightOf` and points in percent all work. For a password, leave `${PASSWORD}` in `inputText` without a value under `env`, and it types the [secret](#keep-passwords-out-of-reports) `password`.
+
+JavaScript, the steps with AI, `copyTextFrom`, `childOf` and a few others do not work here. `validate` names the first such command before anything starts. A `swipe` with `start` and `end` goes from there in that direction, with a length of its own.
 
 ## Test your own Android app
 
