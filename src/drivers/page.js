@@ -164,6 +164,8 @@ function readElements(view) {
   };
   /** The hint in an empty text editor, which the common ones draw from one of these. */
   const placeholderOf = (el) => el.getAttribute('aria-placeholder') || (el.dataset.placeholder ?? el.querySelector('[data-placeholder]')?.dataset.placeholder);
+  /** The name that the page gives an element for its tests. */
+  const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa'].map((name) => el?.getAttribute(name)).find(Boolean);
   const out = [];
   /** Text of an element that has no box of its own (`display: contents`), as in many dialogs that are web components. */
   const readBoxless = (el) => {
@@ -198,7 +200,7 @@ function readElements(view) {
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
     if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);
     const styled = styledText(el, ownText);
-    if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !el.dataset?.testid) return;
+    if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !testIdOf(el)) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
     const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
     const part = visiblePart(place);
@@ -229,8 +231,8 @@ function readElements(view) {
     const states = statesOf(el);
     out.push({
       text: String(text).trim().slice(0, 5000),
-      id: el.id || el.dataset?.testid || field?.id || field?.dataset.testid || '',
-      ...(el.id && el.dataset?.testid && el.dataset.testid !== el.id && { testId: el.dataset.testid }),
+      id: el.id || testIdOf(el) || field?.id || testIdOf(field) || '',
+      ...(el.id && testIdOf(el) && testIdOf(el) !== el.id && { testId: testIdOf(el) }),
       role: el.getAttribute('role') || el.tagName.toLowerCase(),
       x,
       y,
@@ -364,11 +366,13 @@ function reveal(at, wanted) {
 
   const look = (text) => (wanted.exact ? text.replace(/\s+/g, ' ').trim() : text.replace(/\s+/g, ' ').trim().toLowerCase());
   const want = wanted.text && look(wanted.text);
+  /** The name that the page gives an element for its tests. */
+  const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa'].map((name) => el?.getAttribute(name)).find(Boolean);
   const found = [];
   const visit = (root) => {
     for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot) visit(el.shadowRoot);
-      if (wanted.id && el.id !== wanted.id && el.dataset?.testid !== wanted.id) continue;
+      if (wanted.id && el.id !== wanted.id && testIdOf(el) !== wanted.id) continue;
       if (want) {
         const shows = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) || el.matches('a,button,label,summary,[role]');
         const texts = [el.getAttribute('aria-label'), el.getAttribute('placeholder'), shows && (el.innerText ?? el.textContent), el.matches('input[type=submit],input[type=button]') && el.value, el.getAttribute('alt')].filter(Boolean).map(look);

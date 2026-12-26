@@ -103,7 +103,7 @@ const pages = (port) => ({
   '/switch': html(`<style>label{display:inline-block;width:44px;height:24px;background:#ccc}label input{opacity:0;width:0;height:0}</style>
     <label><input type="checkbox" id="dark" aria-label="Dark mode" onchange="out.textContent = 'Dark ' + this.checked"></label>
     <label><input type="checkbox" data-testid="news" onchange="out.textContent = 'News ' + this.checked"></label><p id="out">Neither</p>`),
-  '/baskets': html(`${['saved', 'cart'].map((name) => `<div data-testid="${name}"><h2>${name}</h2>${['Tea', 'Milk'].map((item) => `<p>${item} <button id="radix-${name}-${item}" data-testid="remove-${item}" onclick="out.textContent = 'Removed ${item} from ${name}'">Remove</button></p>`).join('')}</div>`).join('')}<p id="out"></p>`),
+  '/baskets': html(`${['saved', 'cart'].map((name) => `<div data-testid="${name}"><h2>${name}</h2>${['Tea', 'Milk'].map((item) => `<p>${item} <button id="radix-${name}-${item}" data-${name === 'cart' ? 'test' : 'cy'}="remove-${item}" onclick="out.textContent = 'Removed ${item} from ${name}'">Remove</button></p>`).join('')}</div>`).join('')}<p id="out"></p>`),
   // As Material UI draws them.
   '/material': html(`<style>.root { position: relative; display: inline-block; width: 40px; height: 40px; background: #ccc } .root input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0 } [role=tooltip] { position: absolute; left: 90px; top: 60px }</style>
     <span class="root"><input type="checkbox" aria-label="Terms" onchange="out.textContent = 'Terms ' + this.checked"></span>
