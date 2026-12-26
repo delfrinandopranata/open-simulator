@@ -206,6 +206,9 @@ const pages = (port) => ({
   '/locked': html(`<input id="first" readonly placeholder="First" oninput="out.textContent = 'First ' + value"><input readonly placeholder="Last" onfocus="setTimeout(() => (this.readOnly = false), 300)" oninput="out.textContent = 'Last ' + value">
     <p id="out"></p><script>setTimeout(() => (first.readOnly = false), 1200)</script>`),
   '/long': html(Array.from({ length: 1500 }, (_, i) => `<p style="height:40px">Item ${i + 1}</p>`).join('')),
+  // A page from a server that shows before its scripts work.
+  '/asleep': html(`<button id="buy">Buy</button><a id="shop" href="/hidden">Shop</a><select id="city" aria-label="City"><option>Oslo</option><option>Rome</option></select><a href="/asleep">Again</a><p id="out">None</p>
+    <script type="module">await import('/wake.js?' + Math.random())</script>`),
   '/drawn-editor': html(`<div id="ed" role="textbox" tabindex="0" aria-label="Code" style="width:200px;height:40px"></div><p id="out">None</p><script>
     const text = new EditContext({ text: 'old' });
     const draw = () => (ed.textContent = text.text);
@@ -327,6 +330,12 @@ before(async () => {
     const name = req.url.match(/^\/file\/(.*)/)?.[1];
     if (req.url === '/soon') return void setTimeout(() => res.end(), 30);
     if (req.url === '/focused?') return void setTimeout(answer, 300, req, res);
+    if (req.url.startsWith('/wake.js')) {
+      return void setTimeout(() => {
+        res.writeHead(200, { 'content-type': 'text/javascript' });
+        res.end("buy.onclick = () => (out.textContent = 'Bought'); shop.onclick = (e) => { e.preventDefault(); out.textContent = 'Shop'; }; city.onchange = () => (out.textContent = city.value);");
+      }, 1_000);
+    }
     if (req.url === '/more') return void setTimeout(() => res.end(), 2_500);
     if (req.url === '/late') return void setTimeout(answer, 400, req, res);
     if (!name) return void answer(req, res);
@@ -1080,6 +1089,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         const { text } = await run({ scrollTo: 'Item 1400' });
         assert.match(text, /^found after 1\d swipes$/);
         await see('Item 1400');
+      });
+      await t.test('using a page before its scripts work', async () => {
+        for (const [step, seen] of [[{ tap: 'Buy' }, 'Bought'], [{ tap: 'Shop' }, 'Shop'], [{ select: { text: 'City', option: 'Rome' } }, 'Rome']]) {
+          await run({ open: `${base}/asleep` });
+          await run(step);
+          await run({ assertVisible: { id: 'out', text: seen, timeout: 3000 } });
+        }
+        await run({ tap: 'Again' });
+        await run({ assertVisible: 'None' });
+        await run({ tap: 'Buy' });
+        await see('Bought');
       });
       await t.test('typing into an editor that draws its own text', async () => {
         await run({ open: `${base}/drawn-editor` });

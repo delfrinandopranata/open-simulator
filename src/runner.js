@@ -16,6 +16,8 @@ const DEFAULT_TIMEOUT = 15_000;
 const COVERED_TIMEOUT = 3_000;
 /** How long a tap waits for a control that says it is disabled, although it can be tapped. */
 const OFF_TIMEOUT = 2_000;
+/** How long the first tap on a page waits at most for the scripts of the page, in milliseconds. */
+const WAKE_TIMEOUT = 5_000;
 /** How long an optional tap waits for its target, in milliseconds. A look at an iPhone takes longer. */
 const OPTIONAL_TIMEOUT = 3_000;
 const SLOW_OPTIONAL_TIMEOUT = 10_000;
@@ -87,6 +89,10 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
       // One that only says that it is off may still answer, for example with the reason. It gets a moment to wake up too.
       const early = toTap && waited < Math.min(timeout, OFF_TIMEOUT);
       const off = early && selector.action !== 'hover' && saysOff(found, selector.action);
+      if ((toTap || selector.action === 'select') && waited < Math.min(timeout, WAKE_TIMEOUT) && driver.isWakingUp?.()) {
+        await sleep(50, signal);
+        continue;
+      }
       if (early && !covered && (found.moving || (!off && (await driver.isMoving?.(found))))) {
         await sleep(30, signal);
         continue;
