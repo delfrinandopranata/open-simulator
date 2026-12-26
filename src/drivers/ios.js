@@ -85,8 +85,8 @@ function ownFields(tree) {
 
 /** How wide the knob of a slider is on iOS 26, in points. */
 const KNOB_WIDTH = 38;
-/** How far a finger moves before iOS counts it as a drag, in points. The knob does not follow that part. */
-const DRAG_START = 5;
+/** How far a finger moves before the knob follows, in points: measured on sliders of 80 to 370 points. From there it goes from 0% to 100% over the full width. */
+const DRAG_START = 10;
 
 /** The slider at a point, without scroll bars and wheels. */
 function sliderAt(tree, point) {
@@ -524,7 +524,9 @@ export class IosDriver {
     const onSwitch = this.#seen?.some((e) => e.role === 'CheckBox' && holds(e, { x, y }));
     const own = Boolean(this.#seen) && ownFields(this.#tree).some((f) => holds(f, { x, y }));
     const slider = this.#seen && sliderAt(this.#tree, { x, y });
-    await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]);
+    await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]).catch((err) => {
+      if (!slider || !CUT_SHORT.test(err.message)) throw err; // a tap does nothing to a slider, so nothing is lost
+    });
     this.#tapped = { x, y, own, slider };
     this.#replaces = false;
   }
@@ -572,31 +574,25 @@ export class IosDriver {
     const percent = Number(text.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*$/)?.[1] ?? NaN);
     if (!(percent <= 100)) throw new Error('a slider on iOS takes how far along it is, from 0% to 100%');
     const { x, y } = this.#tapped;
-    let lost = DRAG_START;
-    let last;
     for (let attempt = 1; ; attempt++) {
-      await this.elements();
+      const { width } = screenOf(await this.elements());
       const slider = sliderAt(this.#tree, { x, y });
       if (!slider) throw new Error('the slider went away while it was set');
       const { frame, AXValue: at } = slider;
-      const way = frame.width - KNOB_WIDTH;
-      const missing = (percent / 100 - at) * way;
-      if (Math.abs(at * 100 - percent) < 1) return;
-      if (attempt === 6) {
+      if (Math.round(at * 100) === Math.round(percent)) return;
+      const missing = (percent / 100 - at) * frame.width;
+      if (attempt === 5) {
         if (Math.abs(missing) <= 1) return; // a finger cannot be more exact
         throw new Error(`the slider stops at ${Math.round(at * 100)}%, not at ${percent}%. One with steps stops at its steps only`);
       }
-      if (last && at !== last.at) lost = Math.min(10, Math.max(0, Math.abs(last.moved) - Math.abs(at - last.at) * way));
-      const from = frame.x + KNOB_WIDTH / 2 + at * way;
+      const from = frame.x + KNOB_WIDTH / 2 + at * (frame.width - KNOB_WIDTH);
       // Past the end does no harm, and gets there for sure.
-      const more = percent === 0 || percent === 100 ? KNOB_WIDTH : lost;
-      const to = Math.max(1, from + missing + Math.sign(missing) * more);
-      last = { at, moved: to - from };
+      const more = percent === 0 || percent === 100 ? KNOB_WIDTH : DRAG_START;
+      const to = Math.min(width - 1, Math.max(1, from + missing + Math.sign(missing) * more));
       try {
         await this.axe(['drag', '--hold', '0.2', '--start-x', from.toFixed(1), '--start-y', String(y), '--end-x', to.toFixed(1), '--end-y', String(y)]);
       } catch (err) {
-        if (!CUT_SHORT.test(err.message)) throw err;
-        last = undefined;
+        if (!CUT_SHORT.test(err.message)) throw err; // the next look tells how far it got
       }
     }
   }

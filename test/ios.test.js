@@ -9,11 +9,11 @@ import { runStep } from '../src/runner.js';
 import { fakeDriver } from './helpers/fake-driver.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle, placeholder } = {}) {
+async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle, placeholder, knob } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, placeholder, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, placeholder, knob, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -42,6 +42,17 @@ else {
   }
   if (args[0] === 'tap' && state.button) state.page = 'General';
   if (args[0] === 'tap' && state.tap) state.page = state.tap.page ?? state.page, (failure = state.tap.error);
+  if (args[0] === 'drag' && state.knob) {
+    // As iOS does it: the knob stays put for the first points, and stops at the ends and at its steps.
+    const [from, to] = ['--start-x', '--end-x'].map((name) => Number(args[args.indexOf(name) + 1]));
+    const { step, cut, losses = [] } = state.knob;
+    const lost = losses.shift() ?? 10;
+    const way = state.toggle.frame.width;
+    const at = state.toggle.AXValue + (Math.sign(to - from) * Math.max(0, Math.abs(to - from) - lost)) / way;
+    if (to >= 402) failure = 'The input was refused. No input was sent.';
+    else if (cut) (state.knob.cut = false), (failure = 'Input stopped. Some input may have been sent; it was not repeated.');
+    else state.toggle.AXValue = Math.min(1, Math.max(0, step ? Math.round(at / step) * step : at));
+  }
   if (args[0] === 'swipe') {
     const { error, moves, blocks, movesAfter } = state.outcomes.shift();
     if (moves) state.page = 'General';
@@ -234,16 +245,25 @@ test('old text that was not removed is told from a placeholder and from what an 
   assert.equal(isAppended([''], ['Ada'], 'Ada'), false);
 });
 
-test('a slider is set to a percentage, and shows it', async (t) => {
-  const slider = (more) => ({ type: 'Slider', AXLabel: 'Volume', AXValue: 0.8, frame: frame(16, 300, 370, 31), ...more });
-  const { driver, calls } = await withAxe(t, [], { toggle: slider() });
-  assert.ok((await driver.elements()).some((e) => e.text === 'Volume: 80%'));
-  await runStep(driver, { action: 'type', text: '33 %', into: { text: 'Volume' } });
-  assert.deepEqual(await calls(), ['tap -x 201 -y 316', 'slider --label Volume --value 33']);
-  for (const text of ['7', '101%', 'loud']) await assert.rejects(runStep(driver, { action: 'type', text, into: { text: 'Volume' } }), /from 0% to 100%/);
-  const named = await withAxe(t, [], { toggle: slider({ AXUniqueId: 'volume' }) });
-  await runStep(named.driver, { action: 'type', text: '0%', into: { id: 'volume' } });
-  assert.equal((await named.calls()).at(-1), 'slider --id volume --value 0');
+test('a slider is dragged until it is at a percentage, and shows it', async (t) => {
+  const slider = (more) => ({ type: 'Slider', AXLabel: 'Volume', AXValue: 0.8, frame: frame(100, 300, 120, 30), ...more });
+  const set = async (text, knob, more) => {
+    const { driver, calls } = await withAxe(t, [], { toggle: slider(more), knob });
+    await driver.elements();
+    const error = await runStep(driver, { action: 'type', text, into: { text: 'Volume' } }).then(() => '', (err) => err.message);
+    const drags = (await calls()).filter((line) => line.startsWith('drag')).length;
+    return { error, drags, shows: (await driver.elements()).find((e) => e.role === 'Slider').text };
+  };
+  assert.deepEqual(await set('33 %', {}), { error: '', drags: 1, shows: 'Volume: 33%' });
+  assert.deepEqual(await set('83%', {}), { error: '', drags: 1, shows: 'Volume: 83%' });
+  assert.deepEqual(await set('33%', { losses: [0] }), { error: '', drags: 2, shows: 'Volume: 33%' }, 'a drag that went too far is taken back');
+  assert.deepEqual(await set('100%', {}, { frame: frame(16, 300, 370, 30) }), { error: '', drags: 1, shows: 'Volume: 100%' });
+  assert.deepEqual(await set('80%', {}), { error: '', drags: 0, shows: 'Volume: 80%' });
+  assert.deepEqual(await set('0%', { losses: [12] }), { error: '', drags: 1, shows: 'Volume: 0%' });
+  assert.deepEqual(await set('100%', { losses: [12, 12], cut: true }), { error: '', drags: 2, shows: 'Volume: 100%' }, 'a drag that axe cut short is repeated');
+  const steps = await set('33%', { step: 0.1 });
+  assert.match(steps.error, /the slider stops at 30%, not at 33%/);
+  for (const text of ['7', '101%', 'loud']) assert.match((await set(text, {})).error, /from 0% to 100%/);
   assert.deepEqual(parseAxe([slider({ AXLabel: null, AXValue: 5003 }), slider({ AXLabel: 'Color', AXValue: 0 })]).map((e) => e.text), ['', 'Color: 0%'], 'a wheel says nothing');
 });
 
