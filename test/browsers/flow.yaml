@@ -64,6 +64,22 @@ steps:
         - tap: Share tea
         - assertVisible: Shared
         - assertShared: https://shop.example/tea
+  # A page sees the time that the flow sets.
+  - mock:
+      address: shop.example/sale
+      body: |
+        <!doctype html><p id="now"></p><p id="sale">On sale</p>
+        <script>
+          setTimeout(() => (sale.textContent = 'Sold out'), 3_600_000);
+          setInterval(() => (now.textContent = new Date().toLocaleString('en-GB')), 100);
+        </script>
+  - clock: 2030-05-06T07:08
+  - open: https://shop.example/sale
+  - assertVisible: 06/05/2030, 07:08
+  - assertVisible: On sale
+  - clock: { forward: 61m }
+  - assertVisible: Sold out
+  - assertVisible: 06/05/2030, 08:09
   - open: https://shop.example/login
   - tap: Use a passkey
   - assertVisible: Signed in

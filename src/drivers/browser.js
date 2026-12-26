@@ -146,6 +146,9 @@ export class BrowserDriver {
   #listAt;
   /** What pages asked their servers for and still wait for. */
   #asked = new Set();
+  /** The time that the flow set, as it is written there, and whether the open page was loaded with that clock. */
+  #clock;
+  #hasClock = false;
   /** What `cookie` and `localStorage` gave before the first page opened. A new window needs it again. */
   #given = { cookies: [], stored: [] };
   /** The last requests that pages made, and those that an `assertSent` counted already. */
@@ -265,6 +268,7 @@ export class BrowserDriver {
     for (const end of ['requestfinished', 'requestfailed']) this.context.on(end, (request) => this.#asked.delete(request));
     await this.#give();
     this.#firstTab = await this.context.newPage();
+    if (this.#clock) await this.setClock(this.#clock);
     // A person's Chrome lets a "Copy" button work without asking. Playwright's own browser refuses it.
     if (this.engine === 'chromium') await this.#allow('clipboard-write');
     if (this.#settings.geolocation) await this.#allow('geolocation');
@@ -423,6 +427,7 @@ export class BrowserDriver {
 
   async open(url, { timeout = 30_000, login } = {}) {
     const address = toAddress(url);
+    this.#hasClock = Boolean(this.#clock);
     // For this site only: a page can load things from others, which must not get the password. Those that ask for one
     // get the empty one.
     if (login) await this.context.setHTTPCredentials([{ ...login, origin: new URL(address).origin }, NOBODY]);
@@ -793,6 +798,23 @@ export class BrowserDriver {
     }));
     if (origins.length) await this.context.setStorageState({ cookies: [], origins });
     if (cookies.length) await this.context.addCookies(cookies);
+  }
+
+  /** Set the clock of all pages. It goes on from there. A time without an offset counts in the zone of the browser. */
+  async setClock(at) {
+    const again = Boolean(this.#clock) && this.#hasClock;
+    // JavaScript takes a date alone for midnight in London.
+    const time = at === 'now' ? Date.now() : await this.page.evaluate((text) => new Date(text).getTime(), /T/.test(at) ? at : `${at}T00:00`);
+    if (again) await this.context.clock.setSystemTime(time);
+    else await this.context.clock.install({ time });
+    this.#clock = at;
+  }
+
+  /** Let time pass at once, as for a phone that slept. A timer that was due goes off, but only once. */
+  async forward(ms) {
+    if (!this.#hasClock) throw new Error('forward needs a clock from the start. Put the step "clock: now" before the open step');
+    await this.context.clock.fastForward(ms);
+    await this.#react();
   }
 
   async setLanguage(code) {
