@@ -66,7 +66,7 @@ export function toMarkdown(report) {
     '| | Step | Time | Detail |',
     '|---|---|---|---|',
     ...report.steps.map(
-      (s) => `| ${s.ok ? '✅' : '❌'} | ${cell(summarize(s))} | ${seconds(s.ms)} | ${cell([s.error ?? s.screenshot, ...(s.notes ?? [])].filter(Boolean).join('; '))} |`,
+      (s) => `| ${s.ok ? '✅' : s.retried ? '🔁' : '❌'} | ${cell(summarize(s))} | ${seconds(s.ms)} | ${cell([s.error ?? s.screenshot, ...(s.notes ?? [])].filter(Boolean).join('; '))} |`,
     ),
     '',
     ...(report.startError ? [`The simulator did not start: ${cell(report.startError)}`, ''] : []),
@@ -92,13 +92,13 @@ ol{padding-left:1.75rem}li{margin:.75rem 0}
 `;
 
 function toHtml(report) {
-  const failed = report.steps.findIndex((s) => !s.ok);
+  const failed = report.steps.findIndex((s) => !s.ok && !s.retried);
   const next = nextAction(report);
   const spent = timeSpent(report);
   const status = report.ok ? 'Passed' : report.state === 'cancelled' ? 'Cancelled' : 'Failed';
   const rows = report.steps
     .map(
-      (s, i) => `<li id="step-${i + 1}" class="${s.ok ? 'ok' : 'bad'}"><strong>${s.ok ? 'Passed' : 'Failed'}</strong> <code>${esc(summarize(s))}</code> <small>${seconds(s.ms)}</small>
+      (s, i) => `<li id="step-${i + 1}" class="${s.ok ? 'ok' : 'bad'}"><strong>${s.ok ? 'Passed' : s.retried ? 'Tried again' : 'Failed'}</strong> <code>${esc(summarize(s))}</code> <small>${seconds(s.ms)}</small>
 ${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${(s.notes ?? []).map((n) => `<p>Note: ${esc(n)}</p>`).join('')}${s.screenshot ? `<a href="${esc(s.screenshot)}"><img src="${esc(s.screenshot)}" alt="Screen at step ${i + 1}${s.name ? `, ${esc(s.name)}` : ''}"></a>` : ''}</li>`,
     )
     .join('\n');
@@ -130,7 +130,7 @@ export async function writeOverview(dir, { flows, planned, noun = 'flows' }) {
   const rows = flows.map(({ name, report }) => {
     const status = report.ok ? 'Passed' : report.state === 'cancelled' ? 'Cancelled' : 'Failed';
     const link = (path, text) => `<a href="${esc(encodeURI(`${name}/${path}`))}">${text}</a>`;
-    const reason = report.steps?.find((s) => !s.ok)?.error ?? report.error?.message;
+    const reason = report.steps?.find((s) => !s.ok && !s.retried)?.error ?? report.error?.message;
     const screen = report.finalScreenshot && `<img src="${esc(encodeURI(`${name}/${report.finalScreenshot}`))}" alt="Final screen of ${esc(name)}">`;
     return `<li class="${report.ok ? 'ok' : 'bad'}"><strong>${status}</strong> ${existsSync(join(dir, name, 'index.html')) ? link('index.html', esc(name)) : esc(name)} <small>${esc([report.device, report.ms !== undefined && seconds(report.ms)].filter(Boolean).join(', '))}</small>
 ${reason ? `<pre>${esc(reason)}</pre>` : ''}${screen ? link('index.html', screen) : ''}</li>`;

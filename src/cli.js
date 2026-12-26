@@ -119,7 +119,7 @@ function devicesOf(option, flow) {
 }
 
 const say = (entry) =>
-  `${entry.ok ? '✅' : '❌'} ${entry.action}${entry.error ? `: ${entry.error}` : entry.output ? `\n${entry.output}` : ''}${(entry.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`;
+  `${entry.ok ? '✅' : entry.retried ? '🔁' : '❌'} ${entry.action}${entry.retried ? ', tried again' : ''}${entry.error ? `: ${entry.error}` : entry.output ? `\n${entry.output}` : ''}${(entry.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`;
 
 /** Aborts when the user presses Ctrl-C or the machine asks us to stop, so that everything started is cleaned up. */
 async function cancellable(work) {

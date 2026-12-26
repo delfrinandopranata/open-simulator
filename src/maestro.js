@@ -242,7 +242,13 @@ const COMMANDS = {
     for (let i = times(value.times); i > 0; i--) steps = under(value.while, [...stepsOf(value.commands ?? [], at), ...steps]);
     return steps;
   },
-  retry: (value, at) => COMMANDS.runFlow({ ...(value.file ? { file: value.file } : { commands: value.commands }), ...(value.env && { env: value.env }) }, at),
+  retry(value, at) {
+    only(value, ['maxRetries', 'file', 'commands', 'env']);
+    const times = value.maxRetries ?? 1;
+    if (!/^[0-3]$/.test(times)) wrong('maxRetries must be a number from 0 to 3');
+    const steps = COMMANDS.runFlow({ ...(value.file ? { file: value.file } : { commands: value.commands }), ...(value.env && { env: value.env }) }, at);
+    return Number(times) && steps.length ? [{ run: { steps, retry: Number(times) } }] : steps;
+  },
   ...Object.fromEntries(Object.entries(RANDOM).map(([name, make]) => [name, (value) => [{ type: { text: make(value?.length), reveal: true } }]])),
 };
 /** Names that a flow of ours can hold as well. */
