@@ -432,3 +432,14 @@ test('typing into a field that something covers says what is in the way', async 
   await assert.rejects(into({}), /^Error: "Zip" is no text field$/);
   await assert.rejects(into({ coveredBy: 'div "Bar (new)"' }), /^Error: "Zip" is covered by div "Bar \(new\)"( after 0s)?$/);
 });
+
+test('a number of things that show is waited for', async () => {
+  const row = (n, more) => box(`Row ${n}`, { y: n * 50, ...more });
+  const driver = fakeDriver({ elements: [row(1), row(2), row(3, { coveredBy: 'a dialog' })] });
+  const step = (count, timeout = 0) => runStep(driver, { action: 'assertVisible', matches: 'Row \\d', count, timeout });
+  await step(2);
+  await assert.rejects(step(3), /should show 3 times on the screen, but after 0s it shows 2: button at 50,60; button at 50,110$/);
+  await assert.rejects(runStep(driver, { action: 'waitFor', text: 'Gone', count: 1, timeout: 0 }), /should show 1 time on the screen, but after 0s it shows none/);
+  setTimeout(() => (driver.screen = [row(1), row(2), row(4)]), 50);
+  await step(3, 2_000);
+});

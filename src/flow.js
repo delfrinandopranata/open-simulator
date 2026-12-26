@@ -125,8 +125,8 @@ const FIELDS = {
   back: [],
   home: [],
   wait: ['ms'],
-  waitFor: [...TARGET, 'state'],
-  assertVisible: [...TARGET, 'state'],
+  waitFor: [...TARGET, 'state', 'count'],
+  assertVisible: [...TARGET, 'state', 'count'],
   assertNotVisible: SELECTOR,
   remember: [...TARGET, 'as'],
   assertAddress: ['address', 'timeout'],
@@ -365,6 +365,11 @@ export function normalizeStep(step, index = 0) {
     params.near = mark;
   }
   if (['waitFor', 'assertVisible'].includes(action) && params.state !== undefined && !STATES.includes(params.state)) fail(`state must be ${STATES.join(', ')}`);
+  if (['waitFor', 'assertVisible'].includes(action) && params.count !== undefined) {
+    if (params.count === 0) fail('to check that nothing shows, use assertNotVisible');
+    if (!Number.isInteger(params.count) || params.count < 0) fail('count must be a whole number, such as 3');
+    if (['nth', 'near', 'state'].some((name) => params[name] !== undefined)) fail('count is about all that fit, so leave out nth, near and state');
+  }
   if (action === 'remember' && !(typeof params.as === 'string' && /^[a-z]\w{0,63}$/i.test(params.as))) {
     fail('remember needs as, a name made of letters, digits and _, and the text, matches or id of what to read');
   }
