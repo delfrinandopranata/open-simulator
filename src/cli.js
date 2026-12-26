@@ -10,7 +10,7 @@ import { checkRequest, parseFlow } from './flow.js';
 import { holdFolder } from './hold.js';
 import { checkSecrets } from './redact.js';
 import { timeSpent, writeOverview } from './report.js';
-import { clearReport, reportFailedStart, runFlow } from './runner.js';
+import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { ENGINES } from './targets.js';
 import { COMMAND, VERSION } from './version.js';
@@ -93,8 +93,6 @@ function checkFiles(steps) {
     if (needed && !existsSync(needed)) throw new UsageError(`${action} needs a file that is not there: ${needed} (looked in ${process.cwd()})`);
   }
 }
-
-const asName = (text) => text.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'flow';
 
 /** What to call a flow: after its file. */
 const labelOf = (flow, i) => (existsSync(flow) ? basename(flow, extname(flow)).replace(/[^\w-]+/g, '-') : `flow-${i + 1}`);
@@ -231,7 +229,7 @@ async function command(argv) {
           checkFiles(found[0].flow.steps);
         }
         for (const each of found) {
-          const onDevice = found.length > 1 && asName(each.chosen.device);
+          const onDevice = found.length > 1 && folderName(each.chosen.device);
           checked.push({ ...each, name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
         }
       } catch (err) {
@@ -314,7 +312,7 @@ async function command(argv) {
         let report;
         try {
           log(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir: dir, signal, onStep: (entry) => log(say(entry)) });
+          report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: chosen.device, onStep: (entry) => log(say(entry)) });
           await summarize();
         } finally {
           await driver.stop();

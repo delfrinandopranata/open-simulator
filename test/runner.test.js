@@ -69,6 +69,16 @@ test('a comparison that fails leaves its picture in the report, unless a secret 
   assert.deepEqual((await readdir(outDir)).filter((f) => f.endsWith('.png')), []);
 });
 
+test('each device compares with a picture of its own', async () => {
+  const dir = await newDir();
+  await writeFile(join(dir, 'iPad-gen-7.png'), await readFile('test/fixtures/photo.png'));
+  const driver = () => fakeDriver({ screenshot: () => readFile('test/fixtures/photo.png') });
+  const compare = async (options) => (await runFlow(driver(), parseFlow([{ compare: join(dir, '{device}.png') }]), { outDir: await newDir(), ...options })).steps[0];
+  assert.equal((await compare({ deviceName: 'iPad (gen 7)' })).ok, true);
+  assert.match((await compare({ deviceName: 'Pixel 9' })).error, /no picture .*Pixel-9\.png yet/);
+  assert.match((await compare()).error, /no picture .*[\\/]\w+\.png yet/, 'without a name it is the kind of simulator');
+});
+
 test('one look that takes longer than the time limit is not the last', async () => {
   let looks = 0;
   const elements = async () => {
