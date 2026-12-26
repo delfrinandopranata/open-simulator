@@ -35,6 +35,8 @@ const DOWNLOAD_TIMEOUT = 30_000;
 const TAB_AFTER_DOWNLOAD = 2_000;
 const CONTROLS = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'checkbox', 'radio', 'switch', 'slider', 'spinbutton', 'tab', 'menuitem'];
 const STOP_TIMEOUT = 5_000;
+/** How long a tap waits at most for the new tab that it opened, in milliseconds. */
+const TAB_TIME = 10_000;
 /** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
 const FOCUS_TIME = 1_500;
 const TYPING_TIME = 3_000;
@@ -129,6 +131,8 @@ export class BrowserDriver {
   answerPatience = 60_000;
   #pages = [];
   #firstTab;
+  /** Tabs that a tap opened and that are still on their way. */
+  #comingTabs = new Set();
   #notes = [];
   #errors = [];
   #opening = false;
@@ -185,6 +189,8 @@ export class BrowserDriver {
     // Playwright's own browser does not ask. An answer that the site refuses lets the page go on in both.
     if (executablePath && this.engine === 'chromium') profile.httpCredentials = NOBODY;
     await this.#openContext();
+    if (this.engine === 'chromium') await this.#watchTabs();
+    this.#comingTabs.clear();
   }
 
   async #openContext() {
@@ -234,6 +240,7 @@ export class BrowserDriver {
    * that page, so a tab goes behind it when it started to load before the `open`.
    */
   async #receive(tab) {
+    this.#comingTabs.delete([...this.#comingTabs][0]); // they arrive in order, but for rare cases
     const front = this.#pages.at(-1);
     const place = (behind) => {
       const others = this.#pages.filter((p) => p !== tab);
@@ -428,6 +435,17 @@ export class BrowserDriver {
     this.#touchedAt = Date.now();
     const page = this.#pages.at(-1);
     if (page) await Promise.race([page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 30))).catch(() => {}), sleep(REACTION_TIME)]);
+    // Until its server answers, a new tab is not known here, and the next step would still use the page before.
+    for (const started = Date.now(); this.#comingTabs.size && Date.now() - started < TAB_TIME; ) await sleep(20);
+    this.#comingTabs.clear();
+  }
+
+  /** Hear of new tabs at once, and not only when they have something to show. Only Chromium tells. */
+  async #watchTabs() {
+    const session = await this.browser.newBrowserCDPSession();
+    session.on('Target.targetCreated', ({ targetInfo }) => targetInfo.type === 'page' && this.#comingTabs.add(targetInfo.targetId));
+    session.on('Target.targetDestroyed', ({ targetId }) => this.#comingTabs.delete(targetId));
+    await session.send('Target.setDiscoverTargets', { discover: true });
   }
 
   async doubleTap(x, y) {

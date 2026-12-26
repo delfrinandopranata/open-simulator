@@ -195,8 +195,11 @@ const pages = (port) => ({
   '/focus': html(`<button onclick="setTimeout(() => { box.hidden = false; wanted.focus() }, 400)">Search</button><div id="box" hidden><input id="wanted" oninput="out.textContent = 'Found ' + this.value"></div>
     <form action="/focused"><button>Log in</button></form>${[1, 2, 3, 4].map((n) => `<input aria-label="Digit ${n}" maxlength="1" size="1" class="digit" oninput="setTimeout(() => { this.nextElementSibling.focus?.(); out.textContent = 'Code ' + [...document.querySelectorAll('.digit')].map((e) => e.value).join('') }, 50)">`).join('')}<p id="out"></p>`),
   '/focused?': html(`<input autofocus oninput="out.textContent = 'User ' + this.value"><p id="out"></p>`),
+  '/places': html(`<select aria-label="Country" onchange="city.replaceChildren(); city.disabled = true; setTimeout(() => { city.replaceChildren(new Option('Pick'), new Option('Jakarta')); city.disabled = false }, 700)"><option>None</option><option>Indonesia</option></select>
+    <select id="city" aria-label="City" disabled onchange="out.textContent = 'Off to ' + this.value"></select><p id="out"></p>`),
   '/leaves': html('<a href="/late" target="_blank">Slow tab</a>'),
-  '/late': html('<p>Came late</p>'),
+  '/late': html(`<p>Came late</p><button onclick="this.textContent = 'Bought here'">Buy</button>`),
+  '/shop': html(`<a href="/late" target="_blank">Details</a><button onclick="this.textContent = 'Bought there'">Buy</button>`),
   '/stays': html('<button onclick="window.open(`/late`)">Own tab</button>'),
   '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
     const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
@@ -836,6 +839,13 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.deepEqual(await run({ type: 'ada' }), {});
         await see('User ada');
       });
+      await t.test('an option that comes a moment later', async () => {
+        await run({ open: `${base}/places` });
+        await run({ select: { text: 'Country', option: 'Indonesia' } });
+        await run({ select: { text: 'City', option: 'Jakarta' } });
+        await see('Off to Jakarta');
+        await assert.rejects(run({ select: { text: 'City', option: 'Atlantis', timeout: 500 } }), /has no option "Atlantis". It has: Pick \| Jakarta/);
+      });
       await t.test('going back from a new tab to the page that opened it', async () => {
         await run({ open: `${base}/theme` });
         await run({ tap: 'Another' });
@@ -864,6 +874,12 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           await see('Page 2');
           await run({ tap: 'Go on' });
         }
+      });
+      await t.test('the step after a tap uses the new tab, however slow it is', async () => {
+        await run({ open: `${base}/shop` });
+        await run({ tap: 'Details' });
+        await run({ tap: 'Buy' });
+        await see('Bought here');
       });
       await t.test('a tab that comes after the flow opened another page', async () => {
         await run({ open: `${base}/leaves` });

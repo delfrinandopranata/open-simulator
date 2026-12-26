@@ -64,6 +64,9 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
   }
 }
 
+/** How long `select` waits for the option when the step has no timeout, in milliseconds. */
+const OPTION_TIMEOUT = 5_000;
+
 /** How long `assertNoErrors` waits for errors that are on their way, in milliseconds, and how many it shows. */
 const ERRORS_SETTLE = 500;
 const MAX_ERRORS = 10;
@@ -220,10 +223,18 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'clear':
       return (await driver.clear()) === false ? { text: 'no field was emptied' } : {};
     case 'select': {
-      const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal });
-      const { x, y } = center(found);
-      await driver.select(x, y, step.option);
-      return {};
+      // A list that depends on another one gets its options a moment later.
+      for (const until = Date.now() + (step.timeout ?? OPTION_TIMEOUT); ; ) {
+        const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal });
+        const { x, y } = center(found);
+        try {
+          await driver.select(x, y, step.option);
+          return {};
+        } catch (err) {
+          if (!/^the list has no option|cannot be chosen$/.test(err.message) || Date.now() >= until) throw err;
+        }
+        await sleep(200, signal);
+      }
     }
     case 'upload': {
       const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
