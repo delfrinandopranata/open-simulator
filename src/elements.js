@@ -2,7 +2,7 @@
  * Every driver reports the screen as a flat list of
  * `{text, id, role, x, y, width, height}` in the units its own taps use.
  * A driver that can tell also sets `coveredBy` on an element that something else hides, `disabled` on one that
- * ignores taps, `names` on a text that only names a field, and `states`, a list of words such as "checked".
+ * ignores taps, `spot`, a point, on one whose middle belongs to something else that can be tapped, `names` on a text that only names a field, and `states`, a list of words such as "checked".
  */
 const area = (e) => e.width * e.height;
 // Marks that nobody sees: where a word may break, and which way text runs. iPhones put them around names.
@@ -138,7 +138,8 @@ export function statesOf(matches) {
 /** All that a step can call the element. Android ids look like `com.example:id/login`, and the short form counts too. */
 const idsOf = ({ id, testId }) => [id, id?.split(':id/')[1], testId].filter(Boolean);
 
-export const center = (e) => ({ x: Math.round(e.x + e.width / 2), y: Math.round(e.y + e.height / 2) });
+/** Where a tap on the element goes. */
+export const center = ({ spot, x, y, width, height }) => ({ x: Math.round(spot?.x ?? x + width / 2), y: Math.round(spot?.y ?? y + height / 2) });
 
 // Worth listing without a name as well: a button that shows only a picture can be tapped by its position.
 const TAPPABLE = /^(a|button|input|textarea|select|link)$/i;

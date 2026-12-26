@@ -82,6 +82,28 @@ function readElements(view) {
     for (let e = el; e; e = parentOf(e)) if (e.inert) return true;
     return false;
   };
+  const ownTaps = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=switch],[role=checkbox],[onclick]';
+  /** A point on the words of `el` itself, where its middle belongs to a link or a button inside it, as in "I agree to the Terms". */
+  const spotOn = (el, box) => {
+    if (!el.matches(interactive) || el.matches(container)) return undefined;
+    const taker = (x, y) => {
+      const inner = hitAt(x, y)?.closest(ownTaps);
+      return inner && inner !== el && inner !== el.control && inside(inner, el) ? inner : undefined;
+    };
+    if (!taker((box.x + box.right) / 2, (box.y + box.bottom) / 2)) return undefined;
+    const texts = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (texts.nextNode()) {
+      if (!texts.currentNode.data.trim()) continue;
+      const range = document.createRange();
+      range.selectNodeContents(texts.currentNode);
+      for (const r of range.getClientRects()) {
+        const [left, top, right, bottom] = [Math.max(r.left, box.x), Math.max(r.top, box.y), Math.min(r.right, box.right), Math.min(r.bottom, box.bottom)];
+        const [x, y] = [(left + right) / 2, (top + bottom) / 2];
+        if (right > left && bottom > top && inside(hitAt(x, y), el) && !taker(x, y)) return { x, y };
+      }
+    }
+    return undefined;
+  };
   const isBox = (el) => el.matches('input[type=checkbox],input[type=radio]');
   const isSeen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   /** A transparent box or file input that takes the taps for a picture of it. Behind a label, the label is listed instead. */
@@ -226,6 +248,7 @@ function readElements(view) {
       if (line) ({ x, y, right, bottom } = line);
     }
     const coveredBy = cover(place, (x + right) / 2, (y + bottom) / 2);
+    const spot = coveredBy ? undefined : spotOn(place, { x, y, right, bottom });
     const width = right - x;
     const height = bottom - y;
     const states = statesOf(el);
@@ -238,6 +261,7 @@ function readElements(view) {
       y,
       width,
       height,
+      ...(spot && { spot }),
       ...(states.length && { states }),
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
@@ -441,8 +465,9 @@ async function readChild(child, parentView) {
     y: box.y + e.y * box.scale,
     width: e.width * box.scale,
     height: e.height * box.scale,
+    ...(e.spot && { spot: { x: box.x + e.spot.x * box.scale, y: box.y + e.spot.y * box.scale } }),
   }));
-  const covers = await el.evaluate(coversOfFrame, elements.map((e) => [e.x + e.width / 2, e.y + e.height / 2]));
+  const covers = await el.evaluate(coversOfFrame, elements.map((e) => (e.spot ? [e.spot.x, e.spot.y] : [e.x + e.width / 2, e.y + e.height / 2])));
   return elements.map((e, i) => (covers[i] ? { ...e, coveredBy: covers[i] } : e));
 }
 

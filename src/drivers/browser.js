@@ -766,14 +766,16 @@ export class BrowserDriver {
   }
 
   /**
-   * Scrolls what is under the finger. Returns whether anything moved, where that is known.
+   * Scrolls what is under the finger. Where nothing moves, a finger of its own pulls, as for a page that loads anew then.
+   * Returns whether anything moved, where that is known.
    * `toScroll` is for getting somewhere: a list then moves at once, without a finger that has to rest after each swipe.
    */
   async swipe(direction, on, { toScroll = false } = {}) {
     if (this.#zoomed) return this.#pan(direction, on);
     const [from, to] = swipePoints(this.screenSize(), direction, on);
     const scroll = () => scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
-    if (!on || !this.#hasFingers) return scroll();
+    if (!this.#hasFingers || (toScroll && !on)) return scroll();
+    if (!on) return (await scroll()) || this.#slide(from, to);
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
     return (toScroll && (await scroll())) || this.#slide(from, to);
   }
@@ -781,7 +783,7 @@ export class BrowserDriver {
   /** On a zoomed page only a finger reaches every part. Returns whether anything moved. */
   async #pan(direction, on) {
     const { left, top, width, height } = await this.#glass(this.page);
-    const [from, to] = swipePoints({ width, height }, direction, on && { ...on, x: on.x - left, y: on.y - top }).map(({ x, y }) => ({ x: x + left, y: y + top }));
+    const [from, to] = swipePoints({ width, height }, direction, on && { ...on, spot: undefined, x: on.x - left, y: on.y - top }).map(({ x, y }) => ({ x: x + left, y: y + top }));
     if (on) return this.#slide(from, to);
     // Without a rest at the end, the page would go on moving by itself.
     // An enlarged picture can fill the screen, and moves although no element shows it.
