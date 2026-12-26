@@ -4,16 +4,16 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { formatElements } from '../src/elements.js';
-import { findUnnamed, IosDriver, isOtherPage, parseAxe, typedLength } from '../src/drivers/ios.js';
+import { findUnnamed, IosDriver, isAppended, isOtherPage, parseAxe, typedLength } from '../src/drivers/ios.js';
 import { runStep } from '../src/runner.js';
 import { fakeDriver } from './helpers/fake-driver.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle } = {}) {
+async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle, placeholder } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, placeholder, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -24,7 +24,7 @@ let failure;
 const record = ${JSON.stringify(join(dir, 'axe-hid-501', 'a-v3.sock.quarantine.json'))};
 const blocked = 'Device input is quarantined; nothing was sent. Check the simulator, then delete ' + record + ' to allow input again.';
 if (state.moveAt && Date.now() > state.moveAt) state.page = 'General';
-if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: state.wide ? { x: 0, y: 0, width: 874, height: 402 } : { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [...(state.button ? [{ type: 'Button', AXUniqueId: 'BackButton', AXLabel: 'Settings', frame: { x: 16, y: 62, width: 44, height: 44 } }] : []), { type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '', frame: { x: 16, y: 200, width: 370, height: 40 } }, ...(state.toggle ? [state.toggle] : [])] }]));
+if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: state.wide ? { x: 0, y: 0, width: 874, height: 402 } : { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [...(state.button ? [{ type: 'Button', AXUniqueId: 'BackButton', AXLabel: 'Settings', frame: { x: 16, y: 62, width: 44, height: 44 } }] : []), { type: 'TextField', AXLabel: 'Name', AXValue: state.field || state.placeholder || '', frame: { x: 16, y: 200, width: 370, height: 40 } }, ...(state.toggle ? [state.toggle] : [])] }]));
 else if (fs.existsSync(record)) failure = blocked;
 else if (state.refusals-- > 0) failure = 'The input was refused. No input was sent.';
 else {
@@ -202,6 +202,36 @@ test('emptying a field is repeated when axe loses a key, and says so when nothin
   }
   const { driver } = await withAxe(t, [], { field: 'Wrong', lostKeys: 99 });
   assert.equal(await driver.clear(), false);
+});
+
+test('text goes into an empty field without waiting for its placeholder to go away', async (t) => {
+  const { driver, field, calls } = await withAxe(t, [{ keeps: 99 }], { placeholder: 'Your name' });
+  await runStep(driver, { action: 'type', text: 'Ada', into: { text: 'Your name' } });
+  assert.equal(await field(), 'Ada');
+  assert.deepEqual((await calls()).slice(1), ['key-combo --modifiers 227 --key 4', 'key 42', 'type --stdin'], 'the field is emptied once');
+});
+
+test('text that ended up behind the old text is typed again into an empty field', async (t) => {
+  for (const lostKeys of [1, 2]) {
+    const { driver, field } = await withAxe(t, [{ keeps: 99 }, { keeps: 99 }], { field: 'Wrong', lostKeys });
+    await runStep(driver, { action: 'type', text: 'Ada', into: { text: 'Name' } });
+    assert.equal(await field(), 'Ada');
+  }
+  const again = await withAxe(t, [{ keeps: 99 }], { field: 'Ada', lostKeys: 2 });
+  await runStep(again.driver, { action: 'type', text: 'Ada', into: { text: 'Name' } });
+  assert.equal(await again.field(), 'Ada', 'the same text');
+});
+
+test('old text that was not removed is told from a placeholder and from what an app adds', () => {
+  assert.equal(isAppended(['Wrong'], ['WrongAda'], 'Ada'), true);
+  assert.equal(isAppended(['Wrong'], ['WronAda'], 'Ada'), true, 'Delete took one letter');
+  assert.equal(isAppended(['Wrong'], ['Wrong Zoë'], 'Zoë'), true, 'pasted');
+  assert.equal(isAppended(['••••'], ['•••••••'], 'Ada'), true, 'a password');
+  assert.equal(isAppended(['••••'], ['•••'], 'Ada'), false);
+  assert.equal(isAppended(['Your name'], ['Ada'], 'Ada'), false);
+  assert.equal(isAppended(['Your name'], ['Your name'], 'name'), false);
+  assert.equal(isAppended(['Phone'], ['+1 555'], '555'), false);
+  assert.equal(isAppended([''], ['Ada'], 'Ada'), false);
 });
 
 test('a long press holds the finger down', async (t) => {

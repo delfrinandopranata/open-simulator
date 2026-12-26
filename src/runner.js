@@ -412,7 +412,7 @@ export async function runStep(driver, given, { signal } = {}) {
       if (step.secret && !step.reveal) privacy.screenHidden = true;
       if (step.into) {
         const tapped = await runStep(driver, { action: 'tap', field: 'text', ...step.into, ...(step.timeout !== undefined && { timeout: step.timeout }) }, { signal });
-        await driver.clear({ toType: true }).catch(async (err) => {
+        await driver.clear({ toType: true, text }).catch(async (err) => {
           const cover = tapped.text.match(/covered by .+(?=\)$)/)?.[0];
           if (!/^no text field is selected/.test(err.message)) throw err;
           const what = cover ?? ((await driver.openOptions?.())?.length ? 'a list of options. Pick one with a select step, which takes a text or id and an option' : 'no text field');

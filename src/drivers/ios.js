@@ -54,6 +54,8 @@ const REFUSED = /No input was sent\./;
 const BLOCKED_SETTLE_TIME = 20_000;
 /** Apps draw themselves again after a change between light and dark. */
 const REDRAW_TIME = 1_000;
+/** How long a field may take to lose its text before the next text comes. */
+const EMPTY_TIME = 2_000;
 /** How high the area is where a swipe goes home. Taps there get lost, although axe reports them as sent. */
 const HOME_BAR = 34;
 /** iOS takes a shorter move for a tap. */
@@ -73,6 +75,13 @@ const isWide = ([root]) => (root?.width ? root.width > root.height : undefined);
 const isSystem = ([root]) => root?.text?.trim() === '';
 
 const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
+
+/** The places of the fields that the app draws itself, without those behind something that another process draws. */
+function ownFields(tree) {
+  const [root] = [tree ?? []].flat();
+  const visit = (node) => [...(isField(node) && node.frame && !node.covered ? [node.frame] : []), ...(node.children ?? []).flatMap(visit)];
+  return root ? visit(root) : [];
+}
 
 /**
  * How many characters of `text` reached a field, from the values of all fields before and after.
@@ -95,6 +104,18 @@ export function typedLength(before, after, text) {
     if (/^[•●]+$/.test(value) && value.length === n + (/^[•●]*$/.test(old) ? old.length : 0)) return n;
   }
   return undefined;
+}
+
+/** Whether a field still holds what was in it before, with the text behind it. Delete without Command+A takes the last letter only. */
+export function isAppended(before, after, text) {
+  if (before.length !== after.length) return false;
+  return after.some((value, i) => {
+    const old = before[i];
+    if (!old || value === old) return false;
+    const rest = /^[•●]+$/.test(value) && /^[•●]+$/.test(old) ? value.slice(text.length) : value.endsWith(text) ? value.slice(0, -text.length) : '';
+    // iOS puts a space in front of pasted text.
+    return rest !== '' && [old, old.slice(0, -1)].some((kept) => rest === kept || rest === `${kept} `);
+  });
 }
 
 /**
@@ -196,8 +217,10 @@ export class IosDriver {
   /** The same as axe told it. */
   #tree;
   #cover;
-  /** Where the last tap went, until the next input other than typing. */
+  /** Where the last tap went, until the next input other than typing. `own` tells that it was a field which the app draws itself. */
   #tapped;
+  /** Whether the text that comes next replaces what a field held, and nothing showed yet that the field was emptied. */
+  #replaces = false;
   /** How long the screen may take to move after a touch, before the touch counts as lost. */
   patienceToMove = 30_000;
   /** The app that the flow opened last, as `{name, pid, since, errors}`. */
@@ -486,8 +509,10 @@ export class IosDriver {
   async tap(x, y) {
     // An iPhone switch ignores a finger that is gone at once.
     const onSwitch = this.#seen?.some((e) => e.role === 'CheckBox' && holds(e, { x, y }));
+    const own = Boolean(this.#seen) && ownFields(this.#tree).some((f) => holds(f, { x, y }));
     await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]);
-    this.#tapped = { x, y };
+    this.#tapped = { x, y, own };
+    this.#replaces = false;
   }
 
   async doubleTap(x, y) {
@@ -533,7 +558,10 @@ export class IosDriver {
 
   /** Send text to the field that has the focus, and send again what did not arrive. */
   async #enter(text, send) {
-    const before = await this.#look();
+    const own = this.#tapped?.own;
+    const replaces = this.#replaces;
+    this.#replaces = false;
+    const before = await this.#look(own);
     let rest = text;
     for (let attempt = 1; ; attempt++) {
       let failure;
@@ -544,7 +572,11 @@ export class IosDriver {
         failure = err;
       }
       // A busy Mac can let through a part of the text only, also when axe reports success. The field tells how much.
-      const { typed, screen, fields } = await this.#typed(before, text, failure);
+      const { typed, screen, fields, values } = await this.#typed(before, text, failure, own);
+      if (replaces && isAppended(before.values, values, text)) {
+        await this.clear();
+        return this.#enter(text, send);
+      }
       if (typed === text.length) return;
       if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
       // Text that changed something else than a field went there, and must not go there twice.
@@ -553,28 +585,34 @@ export class IosDriver {
       rest = text.slice(typed);
       // A busy Mac can lose the tap that chose the field, also when axe reports success. The same tap again does no harm there.
       const tapped = this.#tapped;
-      if (!typed && tapped && fields.some((f) => f.frame && holds(f.frame, tapped))) await this.tap(tapped.x, tapped.y);
+      if (!typed && tapped && fields.some((f) => f.frame && holds(f.frame, tapped))) {
+        await this.tap(tapped.x, tapped.y);
+        this.#tapped = tapped;
+      }
     }
   }
 
   /** How much of `text` is in a field once nothing more arrives, and the screen then. Undefined when that is not clear. */
-  async #typed(before, text, failure) {
+  async #typed(before, text, failure, own) {
     let typed = null;
     let changed = Date.now();
     for (;;) {
-      const { values, screen, fields } = await this.#look();
+      const { values, screen, fields } = await this.#look(own);
       const now = typedLength(before.values, values, text);
-      if (now === text.length || (now === undefined && !failure)) return { typed: now, screen, fields };
+      if (now === text.length || (now === undefined && !failure)) return { typed: now, screen, fields, values };
       if (now !== typed) changed = Date.now();
-      else if (Date.now() - changed > this.typingQuiet) return { typed: now, screen, fields };
+      else if (Date.now() - changed > this.typingQuiet) return { typed: now, screen, fields, values };
       typed = now;
       await sleep(500);
     }
   }
 
-  /** The screen, what is in each text field, and whether any of them holds more than its own name. */
-  async #look() {
-    const tree = await this.#describe();
+  /**
+   * The screen, what is in each text field, and whether any of them holds more than its own name.
+   * With `own`, only what the app draws itself: to look for the rest takes about 10 seconds on a free cloud Mac.
+   */
+  async #look(own = false) {
+    const tree = await (own ? this.#ownTree() : this.#describe());
     const fields = [];
     const visit = (node) => {
       if (isField(node)) fields.push(node);
@@ -589,9 +627,16 @@ export class IosDriver {
     };
   }
 
-  /** Empty the field. Returns false when nothing changed on screen although a field holds text. */
-  async clear() {
-    const before = await this.#look();
+  /**
+   * Empty the field. Returns false when nothing changed on screen although a field holds text.
+   * An empty field can report its placeholder as text, which never goes away. With `toType` and
+   * the text that comes next, this waits only a moment for a change, because `type` then sees whether something was left.
+   */
+  async clear({ toType = false, text } = {}) {
+    const own = this.#tapped?.own;
+    const before = await this.#look(own);
+    // The same text again would look as if none arrived.
+    const quick = toType && Boolean(text) && !before.values.some((value) => value === text || (/^[•●]+$/.test(value) && value.length === text.length));
     for (let attempt = 1; ; attempt++) {
       let failure;
       try {
@@ -604,8 +649,12 @@ export class IosDriver {
       }
       if (!failure && !before.filled) return true;
       // A busy Mac can lose either key, also when axe reports success.
-      const cleared = await this.#cleared(before);
+      const { cleared, same } = await this.#cleared(before, quick && attempt === 1 && !failure ? Math.min(EMPTY_TIME, this.typingQuiet) : this.typingQuiet, own);
       if (cleared) return true;
+      if (quick && same && !failure) {
+        this.#replaces = true;
+        return false;
+      }
       if (attempt === 3) {
         if (failure) throw failure;
         return false;
@@ -613,14 +662,14 @@ export class IosDriver {
     }
   }
 
-  /** Whether a field lost its text, once there was time for it. Without Command+A, Delete takes the last letter only. */
-  async #cleared(before) {
+  /** Whether a field lost its text within that time, or else whether all are the same. Without Command+A, Delete takes the last letter only. */
+  async #cleared(before, patience, own) {
     const started = Date.now();
     for (;;) {
-      const { values } = await this.#look();
-      if (values.length !== before.values.length) return true;
-      if (values.some((value, i) => value !== before.values[i] && !(value && before.values[i].startsWith(value)))) return true;
-      if (Date.now() - started > this.typingQuiet) return false;
+      const { values } = await this.#look(own);
+      if (values.length !== before.values.length) return { cleared: true };
+      if (values.some((value, i) => value !== before.values[i] && !(value && before.values[i].startsWith(value)))) return { cleared: true };
+      if (Date.now() - started > patience) return { cleared: false, same: values.every((value, i) => value === before.values[i]) };
       await sleep(500);
     }
   }
