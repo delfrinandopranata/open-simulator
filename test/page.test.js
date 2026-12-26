@@ -201,6 +201,10 @@ const pages = (port) => ({
     <button onclick="move((part) => (more.style.height = 300 * part + 'px'))">More</button><div id="more" style="height:0"></div><button onclick="out.textContent = 'Sent'">Send</button>
     <div id="cart" style="position:fixed;inset:120px 0 0;background:#eee;transform:translateY(600px)"><button onclick="out.textContent = 'Paid'; cart.hidden = true">Pay</button></div>
     <script>const move = (draw) => { const start = performance.now(); const next = () => { const part = Math.min((performance.now() - start) / 400, 1); draw(part); if (part < 1) requestAnimationFrame(next); }; next(); };</script>`),
+  '/pushed-frame': html('<iframe src="/pushed" style="width:100%;height:600px;border:0"></iframe>'),
+  // A field that a page keeps closed until it has loaded, and one that opens up only after a tap.
+  '/locked': html(`<input id="first" readonly placeholder="First" oninput="out.textContent = 'First ' + value"><input readonly placeholder="Last" onfocus="setTimeout(() => (this.readOnly = false), 300)" oninput="out.textContent = 'Last ' + value">
+    <p id="out"></p><script>setTimeout(() => (first.readOnly = false), 1200)</script>`),
   '/drawn-editor': html(`<div id="ed" role="textbox" tabindex="0" aria-label="Code" style="width:200px;height:40px"></div><p id="out">None</p><script>
     const text = new EditContext({ text: 'old' });
     const draw = () => (ed.textContent = text.text);
@@ -1053,13 +1057,22 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Paid');
       });
       await t.test('tapping what a script moves', async () => {
-        await run({ open: `${base}/pushed` });
-        await run({ tap: 'More' });
-        await run({ tap: 'Send' });
-        await see('Sent');
-        await run({ tap: 'Cart' });
-        await run({ tap: 'Pay' });
-        await see('Paid');
+        for (const page of ['pushed', 'pushed-frame']) {
+          await run({ open: `${base}/${page}` });
+          await run({ tap: 'More' });
+          await run({ tap: 'Send' });
+          await see('Sent');
+          await run({ tap: 'Cart' });
+          await run({ tap: 'Pay' });
+          await see('Paid');
+        }
+      });
+      await t.test('typing into a field that opens up later', async () => {
+        await run({ open: `${base}/locked` });
+        await run({ type: { text: 'Ada', into: 'First', reveal: true } });
+        await see('First Ada');
+        await run({ type: { text: 'Byron', into: 'Last', reveal: true } });
+        await see('Last Byron');
       });
       await t.test('typing into an editor that draws its own text', async () => {
         await run({ open: `${base}/drawn-editor` });

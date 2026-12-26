@@ -44,6 +44,8 @@ const STOP_TIMEOUT = 5_000;
 const TAB_TIME = 10_000;
 /** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
 const FOCUS_TIME = 1_500;
+/** How long a field that takes no text may need to open up. */
+const UNLOCK_TIME = 2_000;
 /** How long a key waits after a tap for the field or dialog that the tap brings, in milliseconds. A page may well bring none. */
 const KEY_FOCUS_TIME = 700;
 const TYPING_TIME = 3_000;
@@ -616,7 +618,10 @@ export class BrowserDriver {
   /** Returns false when the text is still there. `toType` leaves alone what cannot be empty but takes a new value. */
   async clear({ toType = false } = {}) {
     if (toType && this.#tapped) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not
-    const before = await this.#findField(async (frame) => (toType && (await keepsValue(frame)) ? { keeps: true } : textField(frame)));
+    const find = () => this.#findField(async (frame) => (toType && (await keepsValue(frame)) ? { keeps: true } : textField(frame)));
+    let before = await find();
+    // A page can keep a field closed until it has loaded, or for a moment after the tap.
+    for (const until = Date.now() + UNLOCK_TIME; before?.fixed && Date.now() < until; before = await find()) await sleep(100);
     if (before?.keeps) return true;
     if (!before) throw new Error('no text field is selected. Tap one first');
     if (before.fixed) throw new Error('this field cannot be changed');
