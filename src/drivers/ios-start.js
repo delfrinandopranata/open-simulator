@@ -63,7 +63,7 @@ export const mayChangeSimulators = (env = process.env) =>
   env.RUNNER_ENVIRONMENT === 'github-hosted' && env.OPEN_SIMULATOR_ALL_SERVICES !== 'true';
 
 /**
- * Start the iPhone while the job still installs what it needs. The driver then waits for the rest.
+ * Start the iPhone in a step of its own. The driver then waits for the rest.
  * A problem here is not an error yet, because the driver tries again and reports it.
  */
 async function startEarly(name) {

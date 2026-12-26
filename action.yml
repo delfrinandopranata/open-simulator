@@ -20,11 +20,6 @@ runs:
       run: |
         echo "::error::This repository is private, so GitHub charges for this run. Make it public, or set allow-paid to true."
         exit 1
-    - name: Start the iPhone
-      if: inputs.target == 'ios'
-      shell: bash
-      env: { DEVICE: '${{ inputs.device }}', OPEN_SIMULATOR_ALL_SERVICES: '${{ inputs.all-services }}' }
-      run: node "$GITHUB_ACTION_PATH/src/drivers/ios-start.js" "$DEVICE"
     - name: Install open-simulator
       shell: bash
       run: npm ci --omit=dev --no-fund --no-audit --prefix "$GITHUB_ACTION_PATH"
@@ -47,7 +42,7 @@ runs:
     - name: Install AXe
       if: inputs.target == 'ios'
       shell: bash
-      # Homebrew sometimes fails on a busy Mac, and the second try then works.
+      # The second try is for a download that breaks off.
       run: brew install cameroncooke/axe/axe || brew install cameroncooke/axe/axe
     - name: Install the browser
       if: inputs.target == 'browser'
@@ -57,6 +52,12 @@ runs:
         DEVICE: ${{ inputs.device }}
         ENGINE: ${{ inputs.engine }}
       run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" setup --target=browser --device="$DEVICE" --engine="$ENGINE" -- "$FLOW"
+    - name: Start the iPhone
+      if: inputs.target == 'ios'
+      shell: bash
+      # Only now, because a Mac that starts an iPhone is so busy that installing takes minutes, and Homebrew may give up.
+      env: { DEVICE: '${{ inputs.device }}', OPEN_SIMULATOR_ALL_SERVICES: '${{ inputs.all-services }}' }
+      run: node "$GITHUB_ACTION_PATH/src/drivers/ios-start.js" "$DEVICE"
     - name: Run the flow
       shell: bash
       env:
