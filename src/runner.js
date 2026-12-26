@@ -182,12 +182,12 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
         await driver.uncover?.(found);
         return swipes;
       }
-      // It can be in a list beside the middle of the screen, or above.
-      const anywhere = !late && !on && !selector.direction && !PLACES.some((place) => selector[place]);
+      // It can be in a list beside the middle of the screen, or above. One that moves sideways is seldom in the middle.
+      const anywhere = !late && !on && !/^(up|down)$/.test(selector.direction) && !PLACES.some((place) => selector[place]);
       const shows = async () => matchElements(await driver.elements(), selector).some((e) => !e.coveredBy);
       if (anywhere && !selector.matches && !selector.idMatches && (await driver.reveal?.(selector)) && matchElements(await driver.elements(), selector).length) return swipes;
       // Long lists hold only the rows in sight, so the others show up only on the way.
-      if (anywhere && (await driver.searchLists?.(shows, { until: started + timeout, signal }))) return swipes;
+      if (anywhere && !selector.direction && (await driver.searchLists?.(shows, { until: started + timeout, signal }))) return swipes;
       const where = late ? `in ${timeout / 1000}s` : 'at the end';
       throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}${on ? '' : '. To scroll a list that is not in the middle of the screen, name it with in'}${late ? '' : `. To look the other way, add direction: ${OTHER_WAY[selector.direction ?? 'up']}`}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
