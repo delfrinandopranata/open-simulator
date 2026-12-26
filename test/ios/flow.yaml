@@ -79,6 +79,11 @@ steps:
   - waitFor: 'Name: Zoë 中文 🎉 ok'
   - screenshot: typed
   - key: enter
+  - assertVisible: { text: Alerts, state: not checked }
+  - assertVisible: { text: Send, state: disabled }
+  - tap: Alerts
+  - assertVisible: { text: Alerts, state: checked }
+  - assertVisible: { text: Send, state: enabled }
   - tap: Get news
   - tap: { text: Allow, exact: true }
   - waitFor: News allowed

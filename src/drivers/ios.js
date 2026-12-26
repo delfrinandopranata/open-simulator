@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
+import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
@@ -95,10 +95,22 @@ export function typedLength(before, after, text) {
   return undefined;
 }
 
+const SWITCH = /^(CheckBox|RadioButton)$/;
+
+/** What iOS tells of a control. Of a tab it says whether it is chosen, but of a button or a row it does not. */
+function statesOf({ type, subrole, AXValue, enabled }) {
+  const states = [];
+  const on = { 0: false, 1: true }[AXValue];
+  if (SWITCH.test(type) && on !== undefined) states.push(`${on ? '' : 'not '}${subrole === 'AXTabButton' ? 'selected' : 'checked'}`);
+  if (enabled === false) states.push('disabled');
+  return states;
+}
+
 /** A filled field shows its name and its content, so that both can be found. */
 function textOf(node) {
   const name = String(node.AXLabel || '');
-  const value = String(node.AXValue || '');
+  // The value of a switch is its state, "0" or "1", which nobody reads on the screen.
+  const value = SWITCH.test(node.type) ? '' : String(node.AXValue || '');
   if (isField(node) && name && value && name !== value) return `${name}: ${value}`;
   return name || value || String(node.title || '');
 }
@@ -130,8 +142,12 @@ export function isOtherPage(before, after) {
 
 export function parseAxe(json) {
   const out = [];
-  const visit = (node) => {
+  const visit = (node, holder) => {
     const f = node.frame ?? {};
+    // A switch with a name holds its words and a second switch without a name, the part that a person sees and taps.
+    const knob = node.type === 'CheckBox' && textOf(node) && node.children?.find((n) => n.type === 'CheckBox' && !textOf(n))?.frame;
+    const aim = knob?.width > 0 ? center(knob) : holder?.aim;
+    const states = holder?.aim && node.type === 'CheckBox' ? [] : statesOf(node);
     out.push({
       text: textOf(node),
       id: String(node.AXUniqueId || ''),
@@ -141,10 +157,12 @@ export function parseAxe(json) {
       width: f.width ?? 0,
       height: f.height ?? 0,
       ...(node.covered && { coveredBy: 'something that another app shows here' }),
+      ...(states.length && { states }),
+      ...(aim && { aim }),
     });
-    (node.children ?? []).forEach(visit);
+    (node.children ?? []).forEach((child) => visit(child, { aim }));
   };
-  [json].flat().forEach(visit);
+  [json].flat().forEach((node) => visit(node));
   return out;
 }
 
@@ -455,7 +473,9 @@ export class IosDriver {
   }
 
   async tap(x, y) {
-    await this.#touch(['tap', '-x', String(x), '-y', String(y)]);
+    // An iPhone switch ignores a finger that is gone at once.
+    const onSwitch = this.#seen?.some((e) => e.role === 'CheckBox' && holds(e, { x, y }));
+    await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]);
     this.#tapped = { x, y };
   }
 

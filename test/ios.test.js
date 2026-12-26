@@ -3,14 +3,17 @@ import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { formatElements } from '../src/elements.js';
 import { findUnnamed, IosDriver, isOtherPage, parseAxe, typedLength } from '../src/drivers/ios.js';
+import { runStep } from '../src/runner.js';
+import { fakeDriver } from './helpers/fake-driver.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap } = {}) {
+async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -21,7 +24,7 @@ let failure;
 const record = ${JSON.stringify(join(dir, 'axe-hid-501', 'a-v3.sock.quarantine.json'))};
 const blocked = 'Device input is quarantined; nothing was sent. Check the simulator, then delete ' + record + ' to allow input again.';
 if (state.moveAt && Date.now() > state.moveAt) state.page = 'General';
-if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: state.wide ? { x: 0, y: 0, width: 874, height: 402 } : { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [...(state.button ? [{ type: 'Button', AXUniqueId: 'BackButton', AXLabel: 'Settings', frame: { x: 16, y: 62, width: 44, height: 44 } }] : []), { type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '', frame: { x: 16, y: 200, width: 370, height: 40 } }] }]));
+if (args[0] === 'describe-ui') console.log(JSON.stringify([{ type: 'Application', AXLabel: state.page, frame: state.wide ? { x: 0, y: 0, width: 874, height: 402 } : { x: 0, y: 0, width: 402, height: 874 }, children: state.opening-- > 0 ? [] : [...(state.button ? [{ type: 'Button', AXUniqueId: 'BackButton', AXLabel: 'Settings', frame: { x: 16, y: 62, width: 44, height: 44 } }] : []), { type: 'TextField', AXLabel: 'Name', AXValue: state.field ?? '', frame: { x: 16, y: 200, width: 370, height: 40 } }, ...(state.toggle ? [state.toggle] : [])] }]));
 else if (fs.existsSync(record)) failure = blocked;
 else if (state.refusals-- > 0) failure = 'The input was refused. No input was sent.';
 else {
@@ -287,6 +290,48 @@ test('how much was typed comes from the one field that changed', () => {
 test('a filled field shows its name and its content', () => {
   const texts = parseAxe([{ type: 'TextField', AXLabel: 'Email', AXValue: 'ada@example.com' }, { type: 'TextField', AXLabel: 'Search', AXValue: 'Search' }, { type: 'Slider', AXLabel: 'Volume', AXValue: '50%' }]).map((e) => e.text);
   assert.deepEqual(texts, ['Email: ada@example.com', 'Search', 'Volume']);
+});
+
+// As an iPhone 17 with iOS 26 lists them.
+const frame = (x, y, width, height) => ({ x, y, width, height });
+const toggle = (AXLabel, AXValue, y, enabled = true) => ({
+  type: 'CheckBox', subrole: 'AXSwitch', AXLabel, AXValue, enabled, frame: frame(16, y, 370, 52), children: [
+    { type: 'StaticText', AXLabel, enabled, frame: frame(32, y + 16, 53, 20) },
+    { type: 'CheckBox', subrole: 'AXSwitch', AXValue, enabled, frame: frame(309, y + 12, 63, 28) },
+  ],
+});
+const tab = (AXLabel, AXValue, x) => ({ type: 'RadioButton', subrole: 'AXTabButton', AXLabel, AXValue, enabled: true, frame: frame(x, 795, 94, 54) });
+const CONTROLS = [{ type: 'Application', AXLabel: 'Demo', enabled: true, frame: frame(0, 0, 402, 874), children: [
+  toggle('Wifi', '1', 97), toggle('Alerts', '0', 149), toggle('Locked', '1', 201, false),
+  { type: 'Button', AXLabel: 'Pay', enabled: false, frame: frame(16, 317, 370, 52) },
+  tab('Home', 1, 111), tab('Cart', 0, 197),
+] }];
+
+test('the state of switches, tabs and disabled buttons can be checked', async () => {
+  const elements = parseAxe(CONTROLS);
+  const driver = fakeDriver({ target: 'ios', elements: () => elements });
+  const is = (text, state) => runStep(driver, { action: 'assertVisible', text, state, timeout: 0 });
+  for (const [text, state] of [['Wifi', 'checked'], ['Wifi', 'enabled'], ['Alerts', 'not checked'], ['Locked', 'checked'], ['Locked', 'disabled'], ['Pay', 'disabled'], ['Home', 'selected'], ['Cart', 'not selected']]) await is(text, state);
+  await assert.rejects(is('Wifi', 'not checked'), /It is: checked/);
+  await assert.rejects(is('Cart', 'selected'), /not "selected"/);
+  await assert.rejects(is('Pay', 'not selected'), /not "not selected"/, 'iOS does not tell whether a button is chosen');
+  assert.equal(formatElements(elements).split('\n').filter((line) => line.includes('CheckBox')).length, 3, 'each switch once');
+});
+
+test('a tap on the words of a switch goes to the switch, whose "1" is no text', async () => {
+  const elements = parseAxe(CONTROLS);
+  const driver = fakeDriver({ target: 'ios', elements: () => elements });
+  await runStep(driver, { action: 'tap', text: 'Alerts' });
+  await runStep(driver, { action: 'tap', text: 'Pay' });
+  assert.deepEqual(driver.calls, [['tap', 341, 175], ['tap', 201, 343]]);
+  assert.deepEqual(elements.filter((e) => /^[01]$/.test(e.text)), []);
+});
+
+test('the finger stays on a switch for a moment, which iOS would ignore otherwise', async (t) => {
+  const { driver, calls } = await withAxe(t, [], { toggle: toggle('Alerts', '0', 300) });
+  await runStep(driver, { action: 'tap', text: 'Alerts' });
+  await runStep(driver, { action: 'tap', x: 200, y: 700 });
+  assert.deepEqual((await calls()).filter((c) => c.startsWith('tap')), ['tap -x 341 -y 326 --hold 0.1', 'tap -x 200 -y 700']);
 });
 
 test('rotate turns the phone, and the picture of a turned screen is turned too', async (t) => {
