@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { asBuilt, findUnnamed, parseCrashes, parseDevices } from '../src/drivers/android.js';
+import { asBuilt, findUnnamed, parseCrashes, parseDevices, parseUiAutomator } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
 
 const savedPath = process.env.PATH;
@@ -516,6 +516,20 @@ test('a point on a turned screen is found on the screen as it is built', () => {
   assert.deepEqual(asBuilt({ x: 100, y: 200 }, { width: 1080, height: 2400 }, 0), { x: 100, y: 200 });
   assert.deepEqual(asBuilt({ x: 100, y: 200 }, wide, 1), { x: 879, y: 100 });
   assert.deepEqual(asBuilt({ x: 100, y: 200 }, wide, 270), { x: 200, y: 2299 });
+});
+
+test('the states of controls, also of a switch beside its words', () => {
+  const node = (attributes, inside = '') => `<node class="a.View" bounds="[0,0][50,20]" ${attributes}>${inside}</node>`;
+  const xml = [
+    node('text="Newsletter" checkable="true" checked="true" clickable="true"'),
+    node('text="" clickable="true"', node('text="Alerts"') + node('text="" checkable="true" checked="false"')),
+    node('text="" checkable="true" checked="true" clickable="true"', node('text="Dark mode"')),
+    node('text="" clickable="true"', node('text="Two"') + node('checkable="true"') + node('checkable="true"')),
+    node('text="" clickable="true" scrollable="true"', node('text="Beside"') + node('checkable="true"')),
+    node('text="Day" selected="true" clickable="true"') + node('text="Send" enabled="false" clickable="true"') + node('text="Plain"'),
+  ].join('');
+  const states = Object.fromEntries(parseUiAutomator(node('text=""', xml)).filter((e) => e.text).map((e) => [e.text, e.states]));
+  assert.deepEqual(states, { Newsletter: ['checked'], Alerts: ['not checked'], 'Dark mode': ['checked'], Two: undefined, Beside: undefined, Day: ['selected'], Send: ['disabled'], Plain: undefined });
 });
 
 test('controls that TalkBack could not name are those that Android marks', () => {
