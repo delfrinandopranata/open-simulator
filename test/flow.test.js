@@ -30,6 +30,9 @@ test('mistakes are refused before anything starts', () => {
     ['- assertAddress', /needs address/],
     ['- assertCopied: " "', /needs a text that was copied/],
     ['- assertNoErrors: analytics', /takes no value/],
+    ['- sms: " "', /needs the text of the message/],
+    ['- sms: "a\\nsms send 1 b"', /on one line/],
+    ['- sms: { text: a, from: Bank }', /from must be a phone number/],
     ['- assertLabels: { except: [] }', /except must be a part of the lines/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
     ['- assertCopied: [a]', /takes one value/],
@@ -124,6 +127,13 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow([{ open: { url: 'a', app: 'b' } }]).steps }), /app in open works on android only/);
   check({ target: 'ios', steps: parseFlow([{ open: 'a://b' }, { launch: 'a' }]).steps })();
   check({ target: 'android', steps: parseFlow(['logs', { rotate: 'landscape' }, { launch: { app: 'a', fresh: true } }]).steps })();
+});
+
+test('a text message comes from a number, and goes to Android only', () => {
+  const [step] = parseFlow([{ sms: 123456 }]).steps;
+  assert.deepEqual(step, { action: 'sms', text: '123456', from: '5551234' });
+  checkRequest({ target: 'android', steps: [step] });
+  assert.throws(() => checkRequest({ target: 'ios', steps: [step] }), /sms works on android only/);
 });
 
 test('only free standard machines are accepted without allow-paid', () => {

@@ -314,6 +314,9 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'timezone':
       await driver.setTimezone(step.zone);
       return {};
+    case 'sms':
+      await driver.sms(step.text, step.from);
+      return {};
     case 'push':
       await driver.push(step);
       return {};
