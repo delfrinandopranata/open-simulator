@@ -273,6 +273,14 @@ test('an agent can drive a simulator over MCP', async () => {
     await client.callTool({ name: 'simulator_stop', arguments: {} });
     const late = await client.callTool({ name: 'simulator_do', arguments: { steps: ['tree'] } });
     assert.match(late.content[0].text, /call simulator_start first/);
+    // A page brings its own browser, also when an agent sends the steps as text or one step alone.
+    for (const given of [JSON.stringify([{ open: 'data:text/html,<p>Own' }, { assertVisible: 'Own' }]), { assertVisible: 'Own' }]) {
+      const alone = await client.callTool({ name: 'simulator_do', arguments: { steps: given } });
+      assert.ok(!alone.isError, alone.content[0].text);
+    }
+    assert.equal(tools.find((t) => t.name === 'simulator_do').inputSchema.properties.steps.type, 'array');
+    const { isError, content } = await client.callTool({ name: 'simulator_do', arguments: { steps: 'Tap the button' } });
+    assert.ok(isError && /expected array/.test(content[0].text), content[0].text);
   } finally {
     await client.close();
   }

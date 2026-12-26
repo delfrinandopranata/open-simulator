@@ -177,14 +177,27 @@ function checkFields(where, object, allowed, what) {
 }
 
 /** How to write a step whose fields stand beside its action: `tap: Next` and `timeout: 300` in one step. */
-function rightForm(keys) {
+function rightForm(step) {
+  const keys = Object.keys(step);
   const actions = keys.filter((key) => Object.hasOwn(ACTIONS, key));
+  if (typeof step.type === 'string' && Object.hasOwn(ACTIONS, step.type)) return `. Write the action as a name: ${step.type}: { ... }`;
   if (actions.length > 1) return `. Make ${actions.join(' and ')} steps of their own`;
   const [action] = actions;
   const fields = keys.filter((key) => key !== action);
   if (!action || !fields.every((name) => FIELDS[action].includes(name))) return '';
   const inside = [...new Set([ACTIONS[action], ...fields])].filter(Boolean);
   return `. Write the fields inside the action: ${action}: { ${inside.map((name) => `${name}: ...`).join(', ')} }`;
+}
+
+/** The action and its fields where they stand side by side, such as `{tap: 'Next', timeout: 300}`, if that can only mean one thing. */
+function joined(step) {
+  const actions = Object.keys(step).filter((key) => Object.hasOwn(ACTIONS, key));
+  if (actions.length !== 1) return undefined;
+  const [action] = actions;
+  const { [action]: value, ...fields } = step;
+  const inside = isObject(value) ? value : value == null ? {} : ACTIONS[action] && { [ACTIONS[action]]: value };
+  const fits = (name) => FIELDS[action].includes(name) && !Object.hasOwn(inside, name);
+  return inside && Object.keys(fields).every(fits) ? [action, { ...inside, ...fields }] : undefined;
 }
 
 /** The code in its usual spelling, or nothing for what is no language code. */
@@ -257,9 +270,11 @@ export function normalizeStep(step, index = 0) {
     if (typeof step.action === 'string') ({ action, ...value } = step);
     else {
       const keys = Object.keys(step);
-      if (keys.length !== 1) fail(`expected one action, got ${keys.length}${rightForm(keys)}`);
-      [action] = keys;
-      value = step[action];
+      if (keys.length === 1) [action, value] = [keys[0], step[keys[0]]];
+      else {
+        [action, value] = joined(step) ?? [];
+        if (!action) fail(`expected one action, got ${keys.length}${rightForm(step)}`);
+      }
     }
   } else fail('must be an action name or an object');
 

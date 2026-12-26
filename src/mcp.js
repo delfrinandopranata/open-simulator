@@ -27,7 +27,17 @@ Add "exact":true to a tap to refuse unclear matches.
 Actions: ${Object.keys(ACTIONS).join(', ')}.`;
 
 const target = z.enum(TARGETS);
-const steps = z.array(z.union([z.string(), z.record(z.string(), z.any())])).min(1).describe(STEPS_HELP);
+/** Some agents send the list as text, or one step without a list. */
+const asList = (given) => {
+  let value = given;
+  try {
+    if (typeof given === 'string') value = JSON.parse(given);
+  } catch {
+    return given;
+  }
+  return value && typeof value === 'object' && !Array.isArray(value) ? [value] : value;
+};
+const steps = z.preprocess(asList, z.array(z.union([z.string(), z.record(z.string(), z.any())])).min(1)).describe(STEPS_HELP);
 const device = z.string().optional().describe('Such as "iPhone 17", "Pixel 9" or "Desktop Chrome"; Android uses profiles such as pixel_7');
 const engine = z.enum(ENGINES).optional().describe('Browser only');
 
@@ -110,6 +120,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
   let deviceName;
   let idle;
   let stoppedIdle = false;
+  let lastStart = { target: 'browser', options: {} };
   // Runs this server asked for, so that an id is enough to find one again.
   const cloudRuns = new Map();
   let lastRun;
@@ -165,7 +176,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       description:
         'Start a simulator on this machine. Browsers run anywhere; Android needs KVM and iOS needs a Mac. If it cannot run here, use simulator_cloud_run. It stops by itself after 30 minutes without use.',
       inputSchema: {
-        target,
+        target: target.default('browser'),
         device,
         engine,
         serial: z.string().optional().describe('Android only: use this running emulator instead of starting a new one'),
@@ -178,6 +189,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         stoppedIdle = false;
         driver = await createDriver(target, options, { signal });
         deviceName = options.device;
+        lastStart = { target, options };
         return say(`Ready: ${driver.device}`);
       });
     },
@@ -186,7 +198,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
   server.registerTool(
     'simulator_do',
     {
-      description: 'Run steps on the started simulator. Returns each result, the elements on screen, and a screenshot.',
+      description: 'Run steps on the started simulator. Without one, steps that begin with open get a desktop browser. Returns each result, the elements on screen, and a screenshot.',
       inputSchema: { steps },
     },
     async ({ steps }, extra) => {
@@ -194,6 +206,12 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       checkSecrets(flow.steps);
       const progress = progressOf(extra);
       return exclusive(extra, async (signal) => {
+        // A page needs no choice of a device first. After a rest, the same browser comes back.
+        if (!driver && flow.steps[0].action === 'open' && lastStart.target === 'browser') {
+          stoppedIdle = false;
+          driver = await createDriver('browser', lastStart.options, { signal });
+          deviceName = lastStart.options.device;
+        }
         if (!driver) {
           throw new Error(`no simulator is running${stoppedIdle ? ', because it was not used for a while' : ''}; call simulator_start first`);
         }

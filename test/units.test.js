@@ -79,6 +79,14 @@ test('text is found by how it looks, not by the marks in it', () => {
   assert.equal(findElement(on('Rp 50.000'), { text: 'rp 50.000', exact: true }), undefined, 'exact still tells capitals apart');
 });
 
+test('fields may stand beside their action where that can only mean one thing', () => {
+  const same = (beside, inside) => assert.deepEqual(parseFlow([beside]).steps, parseFlow([inside]).steps);
+  same({ tap: 'Next', timeout: 300 }, { tap: { text: 'Next', timeout: 300 } });
+  same({ swipe: 'left', text: 'Milk' }, { swipe: { direction: 'left', text: 'Milk' } });
+  same({ tap: { text: 'Next' }, near: 'Milk' }, { tap: { text: 'Next', near: 'Milk' } });
+  assert.deepEqual(parseFlow('- tap: Next\n  timeout: 300').steps[0].timeout, 300);
+});
+
 test('bad flows name the step at fault', () => {
   assert.throws(() => parseFlow('[]'), /list of steps/);
   assert.throws(() => parseFlow('- back\n- fly: up'), /step 2: unknown action "fly"/);
@@ -86,8 +94,8 @@ test('bad flows name the step at fault', () => {
   assert.throws(() => parseFlow('- tap: {x: 1}'), /step 1: tap needs/);
   assert.throws(() => parseFlow('- swipe: sideways'), /swipe needs/);
   assert.throws(() => parseFlow('- {tap: a, type: b}'), /expected one action, got 2\. Make tap and type steps of their own$/);
-  assert.throws(() => parseFlow([{ tap: 'Nope', timeout: 300 }]), /expected one action, got 2\. Write the fields inside the action: tap: \{ text: \.\.\., timeout: \.\.\. \}$/);
-  assert.throws(() => parseFlow([{ swipe: 'left', text: 'Milk' }]), /swipe: \{ direction: \.\.\., text: \.\.\. \}$/);
+  assert.throws(() => parseFlow([{ tap: 'Next', text: 'Nope' }]), /expected one action, got 2\. Write the fields inside the action: tap: \{ text: \.\.\. \}$/);
+  assert.throws(() => parseFlow(['back', { type: 'open', url: 'a.html' }]), /step 2: .*Write the action as a name: open: \{ \.\.\. \}$/);
   assert.throws(() => parseFlow([{ tap: 'a', wrong: 'hunter2' }]), /expected one action, got 2$/);
 });
 
