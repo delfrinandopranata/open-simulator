@@ -13,6 +13,7 @@ const see = (text) => ({ waitFor: { text, timeout: SLOW } });
 
 const driver = await createDriver('android', {});
 console.log(`Ready: ${driver.device}`);
+assert.match(driver.device, /^pixel_7, Android \d+$/);
 
 async function flow(name, steps) {
   console.log(`\n${name}`);
