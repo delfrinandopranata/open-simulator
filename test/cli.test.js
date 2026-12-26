@@ -416,6 +416,13 @@ test('setup installs the browser that the flow needs, and so does the action', (
   assert.equal(install.env.FLOW, '${{ inputs.flow }}');
 });
 
+test('the action installs everything before it starts an iPhone, which keeps the Mac busy', () => {
+  const names = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.map((s) => s.name);
+  const start = names.indexOf('Start the iPhone');
+  assert.ok(start > 0);
+  for (const name of ['Install open-simulator', 'Check the request', 'Install AXe']) assert.ok(names.indexOf(name) >= 0 && names.indexOf(name) < start, name);
+});
+
 test('a Chromium that is already here is used when none can be installed', { skip: process.platform !== 'linux' }, () => {
   const dir = newDir();
   const real = process.env.OPEN_SIMULATOR_BROWSER_PATH || findBrowser('chromium');
