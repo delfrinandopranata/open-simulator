@@ -511,6 +511,13 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'mock':
       await driver.mock(step);
       return {};
+    case 'cookie':
+    case 'localStorage': {
+      const value = step.secret ? readSecret(step.secret) : step.value;
+      if (step.secret) privacy.add(value);
+      await driver.store(step.action, { name: step.name, value, address: step.address });
+      return {};
+    }
     case 'allow':
       await driver.allow(step.permission);
       return {};
