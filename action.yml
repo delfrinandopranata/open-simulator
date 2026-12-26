@@ -4,7 +4,7 @@ branding: { icon: smartphone, color: green }
 inputs:
   target: { description: 'ios, android or browser', required: true }
   flow: { description: 'Flow file, or the steps themselves', required: true }
-  device: { description: 'Device name', default: '' }
+  device: { description: 'Device name, or several with commas between them to run the flow on each', default: '' }
   engine: { description: 'chromium, webkit or firefox (browser only)', default: '' }
   app: { description: 'Path of an .apk, .app or zipped .app to install first', default: '' }
   artifact: { description: 'Name of the uploaded report; must start with open-simulator to work with the cloud command', default: 'open-simulator' }

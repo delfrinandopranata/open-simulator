@@ -357,7 +357,7 @@ export function normalizeStep(step, index = 0) {
   return { action, ...params };
 }
 
-/** Parse a flow from YAML/JSON text, a list of steps, or `{target, device, steps}`. */
+/** Parse a flow from YAML/JSON text, a list of steps, or `{target, device, steps}`. `device` can be a list. */
 export function parseFlow(source) {
   let raw = source;
   if (typeof source === 'string') {
@@ -375,6 +375,9 @@ export function parseFlow(source) {
   }
   checkFields('flow', flow, FLOW_FIELDS, 'a flow');
   if (flow.steps.length > MAX_STEPS) throw new UsageError(`a flow can have at most ${MAX_STEPS} steps`);
+  if (Array.isArray(flow.device) && (!flow.device.length || flow.device.some((name) => typeof name !== 'string' || !name.trim()))) {
+    throw new UsageError('device must be a name or a list of names');
+  }
   return { ...flow, steps: flow.steps.map(normalizeStep) };
 }
 

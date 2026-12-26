@@ -76,5 +76,6 @@ async function startEarly(name) {
 }
 
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  await startEarly(process.argv[2]).catch((err) => console.log(`The iPhone starts later, because: ${err.message}`));
+  // Of several devices, the first one runs first.
+  await startEarly(process.argv[2]?.split(',')[0].trim()).catch((err) => console.log(`The iPhone starts later, because: ${err.message}`));
 }

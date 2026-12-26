@@ -158,6 +158,40 @@ test('several flows run one after the other, and one that fails does not stop th
   assert.equal(run('cloud', 'good.yaml', 'bad.yaml').status, 2);
 });
 
+test('a flow runs on every device it is given, each with a report of its own', () => {
+  const dir = newDir();
+  writeFileSync(join(dir, 'narrow.yaml'), `device: [Pixel 7, Desktop Chrome]\nsteps:\n  - open: 'data:text/html,<meta name=viewport content=width=device-width><style>@media(max-width:600px){p{display:none}}</style><p>Menu</p>'\n  - assertVisible: {text: Menu, timeout: 0}`);
+  writeFileSync(join(dir, 'wait.yaml'), '- wait: 1');
+  const run = (...args) => cli([...args, '--json'], { cwd: dir });
+  const answer = (result) => JSON.parse(result.stdout);
+
+  const result = run('run', 'narrow.yaml');
+  assert.equal(result.status, 1, result.stderr);
+  assert.deepEqual(answer(result).flows.map((f) => [f.flow, f.ok]), [['Pixel-7', false], ['Desktop-Chrome', true]]);
+  for (const f of answer(result).flows) assert.ok(f.device.includes(f.flow.replace('-', ' ')), f.device);
+  assert.match(result.stderr, /1 of 2 devices passed\. Not passed: Pixel-7/);
+  const page = readFileSync(join(dir, 'open-simulator-out', 'index.html'), 'utf8');
+  assert.match(page, /<h1>1 of 2 devices passed/);
+  for (const link of [...page.matchAll(/(?:href|src)="([^"]+)"/g)]) assert.ok(existsSync(join(dir, 'open-simulator-out', link[1])), link[1]);
+
+  const flows = (...args) => answer(run('validate', ...args)).flows?.map((f) => [f.flow, f.device]);
+  assert.deepEqual(flows('wait.yaml', '--device', 'Pixel 7, iPhone 15,Pixel 7'), [['Pixel-7', 'Pixel 7'], ['iPhone-15', 'iPhone 15']]);
+  assert.deepEqual(flows('wait.yaml', 'narrow.yaml'), [['wait', undefined], ['narrow-Pixel-7', 'Pixel 7'], ['narrow-Desktop-Chrome', 'Desktop Chrome']]);
+  assert.equal(flows('narrow.yaml', '--device', 'Pixel 7'), undefined, 'an option wins over the flow, and one device answers as before');
+
+  for (const [args, reason] of [
+    [['validate', 'wait.yaml', '--device', 'Pixel 7, Toaster'], /Toaster/],
+    [['validate', 'wait.yaml', '--device', ' , '], /at least one device/],
+    [['validate', '{"device": [], "steps": ["home"]}'], /a name or a list of names/],
+    [['cloud', 'narrow.yaml'], /a cloud run takes one device/],
+    [['run', 'wait.yaml', '--target', 'android', '--serial', 'emulator-5554', '--device', 'pixel_7, pixel_9'], /--serial is one device/],
+  ]) {
+    const wrong = run(...args);
+    assert.equal(wrong.status, 2, wrong.stdout);
+    assert.match(answer(wrong).error.message, reason);
+  }
+});
+
 test('a simulator that does not start fails its flow, not the others, and leaves no old report', { skip: process.platform === 'darwin' && 'a Mac can start iOS' }, () => {
   const dir = newDir();
   writeFileSync(join(dir, 'good.yaml'), '- wait: 1');
@@ -341,6 +375,8 @@ test('setup installs the browser that the flow needs, and so does the action', (
   assert.equal(chosen('device.yaml'), 'webkit');
   assert.equal(chosen('--device=', '--engine=', '--', '[{"wait": 1}]'), 'chromium');
   assert.equal(chosen('--engine=webkit', '--', 'engine.yaml'), 'webkit', 'an option wins over the flow');
+  assert.equal(chosen('--device=iPhone 15, Pixel 7', '--', '[{"wait": 1}]'), 'webkit', 'the first of several devices');
+  assert.equal(chosen('--device=iPhone 15, Pixel 7'), 'webkit');
   assert.equal(cli(['setup', '--target=ios', '--', '- wait: 1']).status, 2);
   assert.match(cli(['setup', 'chrom']).stderr, /unknown engine "chrom"/);
 
