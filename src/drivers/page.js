@@ -521,7 +521,10 @@ function elementAt({ x, y }) {
 export async function isMovingIn(frame, point, size) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
-    return await hit.evaluate(async (hit, { x, y, width, height }) => {
+    const child = await hit.contentFrame();
+    const box = child && (await hit.evaluate(frameBox));
+    const inside = box && within(() => isMovingIn(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, { width: size.width / box.scale, height: size.height / box.scale }), false);
+    const moves = await hit.evaluate(async (hit, { x, y, width, height }) => {
       const middle = (el) => {
         const { left, top, right, bottom } = el.getBoundingClientRect();
         return { x: (left + right) / 2, y: (top + bottom) / 2 };
@@ -544,6 +547,7 @@ export async function isMovingIn(frame, point, size) {
       const endless = document.getAnimations().filter(({ effect, playState }) => playState === 'running' && effect?.target && effect.getComputedTiming().endTime === Infinity);
       return moving.some((el) => !endless.some(({ effect }) => effect.target.contains(el)));
     }, { ...point, ...size });
+    return moves || Boolean(await inside);
   } finally {
     await hit.dispose().catch(() => {});
   }
