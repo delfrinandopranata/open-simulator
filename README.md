@@ -182,7 +182,7 @@ steps:
 | `push` | `push: Your order is on its way`, `push: { title: Order, body: On its way, data: { order: 7 }, app: com.example.myapp }` (iOS: sends a push notification, by default to the app launched last) |
 | `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }`, `scrollTo: { text: Indonesia, in: { id: countries } }` (swipes until it shows or the end. In a browser it then looks in every list and above as well; `in` scrolls one list instead of the middle of the screen, and also takes a text in that list, or `x` and `y`) |
 | `location` | `location: { latitude: -6.2, longitude: 106.8 }` (where the phone or browser says it is. Pages may use it from then on; an app still needs its permission) |
-| `back`, `home` | `back` |
+| `back`, `home` | `back` (in a browser, it also closes a new tab that has no page before this one) |
 | `wait` | `wait: 500` (milliseconds) |
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
 | `assertAddress` | `assertAddress: /thanks` (browsers only: waits until the address of the page holds this text, to check where a sign-in or a payment leads) |

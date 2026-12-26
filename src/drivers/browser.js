@@ -103,6 +103,7 @@ export class BrowserDriver {
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
   answerPatience = 60_000;
   #pages = [];
+  #firstTab;
   #notes = [];
   #errors = [];
   #opening = false;
@@ -175,7 +176,7 @@ export class BrowserDriver {
     this.context.on('page', (page) => {
       this.#receive(page).catch(() => {}); // it can be closed already
       if (this.#mode) page.emulateMedia({ colorScheme: this.#mode }).catch(() => {}); // it can be closed already
-      if (this.#turned) page.setViewportSize(this.#settings.viewport).catch(() => {});
+      if (this.#turned) this.#turnTab(page).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#wrong(`error in the page: ${readable(String(err?.message ?? err))}`));
       if (Date.now() - this.#lastDownload?.at < TAB_AFTER_DOWNLOAD) this.#closeEmptyTabs();
@@ -194,7 +195,7 @@ export class BrowserDriver {
     this.context.on('console', (message) => this.#logged(message));
     this.context.on('response', (response) => this.#answered(response));
     this.context.on('requestfailed', (request) => this.#unanswered(request));
-    await this.context.newPage();
+    this.#firstTab = await this.context.newPage();
     // A person's Chrome lets a "Copy" button work without asking. Playwright's own browser refuses it.
     if (this.engine === 'chromium') await this.#allow('clipboard-write');
     if (this.#settings.geolocation) await this.#allow('geolocation');
@@ -220,6 +221,17 @@ export class BrowserDriver {
     const started = await Promise.race([tab.evaluate(() => performance.timeOrigin), unknown]).finally(() => stop.abort());
     const early = started < this.#openedAt;
     if (this.#pages.at(-1) === (early ? tab : front)) place(early);
+  }
+
+  /** A new tab of a turned phone starts upright. Turned while it loads, it can stay as wide as before, and so zoomed in. */
+  async #turnTab(tab) {
+    await tab.setViewportSize(this.#settings.viewport);
+    if (!this.#hasFingers) return;
+    await tab.waitForLoadState('domcontentloaded');
+    if ((await tab.evaluate(() => visualViewport.scale)) < 1.01) return;
+    const session = await this.context.newCDPSession(tab);
+    await session.send('Emulation.setPageScaleFactor', { pageScaleFactor: 1 });
+    await session.detach();
   }
 
   /** A note on something that went wrong in the page, which `assertNoErrors` looks for as well. */
@@ -797,7 +809,7 @@ export class BrowserDriver {
     return { whole, short: readable(url.href) + route };
   }
 
-  /** Returns whether there was a page to go back to. */
+  /** Returns whether there was a page to go back to, or 'closed the tab'. */
   async back() {
     const { page } = this;
     // A step before can have changed the address a moment ago, or the next page is still on its way. Hear of that first,
@@ -816,7 +828,11 @@ export class BrowserDriver {
           return goBack(attempt + 1);
         });
       const response = await goBack();
-      return moved || response !== null;
+      if (moved || response !== null) return true;
+      // Where a new tab begins, a phone closes it and shows the page that opened it.
+      if (page === this.#firstTab || page.isClosed() || this.#pages.length < 2) return false;
+      await page.close();
+      return 'closed the tab';
     } finally {
       page.off('framenavigated', onMove);
     }
