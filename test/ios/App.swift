@@ -143,6 +143,8 @@ struct Greeting: View {
                     Toggle("Alerts", isOn: $alerts).fixedSize()
                     Button("Send") {}.disabled(!alerts)
                 }
+                // As low as a line of text, or the switch would push the buttons below it under the bar.
+                .frame(height: 20)
                 Text(inbox.text)
                 Button("Find me") { place.find() }
                 Text(place.text)
