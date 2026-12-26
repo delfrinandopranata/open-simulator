@@ -164,7 +164,7 @@ steps:
 | `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
 | `rightClick` | `rightClick: report.pdf`, and everything that `tap` takes (desktop browsers only: opens the menu that the page has for this. On a phone, `longPress` does) |
 | `hover` | `hover: Products`, and everything that `tap` takes (desktop browsers only: points the mouse without clicking, to open a menu or see what a button says) |
-| `type` | `type: { text: Ann, into: Name }` (taps that field and replaces what is in it), `type: hello` (types into the selected field, after what is there), `type: { text: hello, reveal: true }`, `type: { secret: login_password }`. In a browser, write a date as `2026-12-25`, a time as `14:30`, a color as `#ff0000` and the value of a slider as `7` |
+| `type` | `type: { text: Ann, into: Name }` (taps that field and replaces what is in it; words right above a field or to its left count as its name too), `type: hello` (types into the selected field, after what is there), `type: { text: hello, reveal: true }`, `type: { secret: login_password }`. In a browser, write a date as `2026-12-25`, a time as `14:30`, a color as `#ff0000` and the value of a slider as `7` |
 | `drag` | `drag: { text: Milk, to: Done }`, `drag: { id: card, to: { x: 100, y: 200 } }` (holds the first element and drops it on the second; both have to be on screen) |
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list; two taps, on the list and on the option, work as well) |

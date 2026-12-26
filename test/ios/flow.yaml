@@ -71,8 +71,7 @@ steps:
   # The newest comes first.
   - tap: Photo,
   - waitFor: 'Photo: 320 x 200'
-  - tap: Your name
-  - type: { text: 'Zoë 中文 🎉', reveal: true }
+  - type: { text: 'Zoë 中文 🎉', into: Your name, reveal: true }
   - waitFor: 'Name: Zoë 中文 🎉'
   - type: { text: ' ok', reveal: true }
   - waitFor: 'Name: Zoë 中文 🎉 ok'

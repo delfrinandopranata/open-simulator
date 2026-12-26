@@ -8,7 +8,7 @@ import { createDriver } from '../src/drivers/index.js';
 import { parseAxe } from '../src/drivers/ios.js';
 import { mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices, UNNEEDED } from '../src/drivers/ios-start.js';
 import { toAddress } from '../src/drivers/address.js';
-import { center, findElement, forTaps, pinchPoints, swipePoints } from '../src/elements.js';
+import { matchElements, center, findElement, forTaps, pinchPoints, swipePoints } from '../src/elements.js';
 import { parseFlow } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
 
@@ -169,6 +169,39 @@ test('services are switched off on GitHub machines only, and never over a list t
   assert.equal(readFileSync(`${folder}OLD/disabled.plist`, 'utf8'), 'mine');
   // Without one of these, iOS never finishes starting on a slow Mac.
   for (const needed of ['biomed', 'dmd', 'sleepd', 'diagnosticd']) assert.ok(!UNNEEDED.includes(`com.apple.${needed}`));
+});
+
+test('a place to type is a field, and not a button or a title with the same words', () => {
+  const at = (role, text, x, y, more) => ({ role, text, id: '', x, y, width: 100, height: 20, ...more });
+  const find = (elements, selector) => matchElements(elements, { field: true, ...selector })[0];
+  const button = at('Button', 'Search', 0, 0);
+  const field = at('TextField', 'Search', 0, 50);
+  const second = at('TextField', 'Search', 0, 90);
+  const screen = [button, field, second, at('StaticText', 'Results', 0, 200)];
+  assert.equal(find(screen, { text: 'Search' }), field);
+  assert.equal(find(screen, { matches: 'S.*' }), field);
+  assert.equal(find(screen, { text: 'Search', exact: true }), field);
+  assert.equal(find(screen, { text: 'Search', nth: 2 }), second);
+  assert.equal(find(screen, { text: 'Search', near: { text: 'Results' } }), second);
+  assert.equal(matchElements(screen, { text: 'Search' })[0], button, 'other steps take what they took');
+  assert.equal(find([button], { text: 'Search' }), button, 'it may open the field');
+
+  const link = at('link', 'Email', 0, 0, { reacts: true });
+  const address = at('input', 'Email address', 0, 50, { takesText: true });
+  assert.equal(find([link, address], { text: 'Email' }), address);
+
+  // Words without a tie to the field that they name, as on Android.
+  const city = at('TextView', 'City', 0, 100);
+  const below = at('EditText', '', 0, 122);
+  const right = at('EditText', '', 110, 100);
+  const far = at('EditText', '', 0, 300);
+  assert.equal(find([far, city, below], { text: 'City' }), below);
+  assert.equal(find([city, below, right], { text: 'City' }), right);
+  assert.equal(find([city, far], { text: 'City' }), city);
+  assert.equal(find([city, { ...below, text: 'Zip', labelled: true }], { text: 'City' }), city, 'that field has a name');
+  const wide = { ...city, width: 900 };
+  assert.equal(find([{ ...below, x: 400, y: 138 }, wide, below], { text: 'City' }), below, 'the closest row');
+  assert.equal(find([at('EditText', '', 0, 78), city], { text: 'City' }), city, 'a field above belongs to other words');
 });
 
 test('exact text beats a partial match, and hidden elements are ignored', () => {
