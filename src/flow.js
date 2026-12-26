@@ -619,6 +619,14 @@ export function parseFlow(source) {
   return { ...flow, steps: flat(withFiles(flow.steps)) };
 }
 
+/** A browser starts with an empty page, where checks wait in vain and a screenshot passes without showing anything. */
+export function checkOpens(target, steps) {
+  const opens = ({ action, when = [] }) => ['open', 'launch'].includes(action) && when.every((condition) => !condition.target || condition.target === target);
+  if (target === 'browser' && !steps.some(opens) && steps.some((step) => step.action !== 'wait')) {
+    throw new UsageError('no step opens a page, and a browser starts with an empty one. Put one first, such as open: http://localhost:3000');
+  }
+}
+
 /** Check that the target, its options and the steps fit together, before anything boots. */
 export function checkRequest({ target, device, engine, api, runner, allowPaid, steps = [] }) {
   if (!TARGETS.includes(target)) throw new UsageError(`unknown target "${target}". Use ${TARGETS.join(', ')}`);
