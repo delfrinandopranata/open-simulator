@@ -186,7 +186,7 @@ steps:
 | `wait` | `wait: 500` (milliseconds) |
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome` |
 | `assertAddress` | `assertAddress: /thanks` (browsers only: waits until the address of the page holds this text, to check where a sign-in or a payment leads) |
-| `assertCopied` | `assertCopied: SAVE20` (browsers only: waits until the copied text holds this, to check a "Copy" button) |
+| `assertCopied` | `assertCopied: SAVE20` (waits until the copied text holds this, to check a "Copy" button) |
 | `assertNoErrors` | `assertNoErrors`, `assertNoErrors: { except: analytics.example }` (browsers only: fails if a script broke, the page logged an error or a request failed since the start or the last `assertNoErrors`; `except` passes over errors that hold a text, or one of a list; answers of `mock` do not count) |
 | `dialog` | `dialog: accept` (browsers only: how to answer `alert`, `confirm` and `prompt` from here on; default `dismiss`) |
 | `screenshot`, `tree` | `screenshot: home` |
@@ -278,7 +278,7 @@ jobs:
 - Letters that an English keyboard lacks, such as `é`, `中文` or emoji, are pasted into the field on Android and iOS. After a word, iOS puts a space in front of pasted text. A real Android phone cannot do that, and an emulator you started yourself needs `-grpc 8554 -grpc-use-token`.
 - On phones in Firefox and Safari's engine, `doubleTap` double-clicks with a mouse, which a page that listens to touches only does not notice.
 - On iOS, web pages inside apps, the share sheet, the photo picker and the Face ID question come from other processes. They are read point by point, which takes some seconds on a free cloud Mac and can miss a short line of text that stands alone.
-- `zoom` needs an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do it.
+- `zoom` and `assertCopied` need an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do them.
 - After `zoom: in`, a page in a browser is larger than the screen, and `tree` lists only what still shows. Use `swipe` to move over it, or `zoom: out` first.
 - `longPress` holds a finger down on Android, iOS and phones in Chromium. Other browsers hold the mouse button, which a page that listens to touches only does not notice.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.

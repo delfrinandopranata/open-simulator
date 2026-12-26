@@ -474,6 +474,11 @@ export class IosDriver {
     }
   }
 
+  /** The text on the clipboard. */
+  async copied() {
+    return (await this.simctl(['pbpaste', this.udid], { env: UTF8 })).stdout;
+  }
+
   /** Send text to the field that has the focus, and send again what did not arrive. */
   async #enter(text, send) {
     const before = await this.#look();

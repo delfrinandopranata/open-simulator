@@ -50,6 +50,8 @@ steps:
   - waitFor: Hello
   - logs
   - screenshot: greeting
+  - tap: Copy
+  - assertCopied: SAVE20 for Zoë
   - swipe: { direction: left, text: Swipe me }
   - waitFor: Swiped left
   - doubleTap: Swiped left

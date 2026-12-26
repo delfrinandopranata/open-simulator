@@ -106,11 +106,12 @@ struct Greeting: View {
                 Text(scheme == .dark ? "Theme: dark" : "Theme: light")
                 Text("\(Locale.preferredLanguages.first ?? "none"), \(Locale.current.region?.identifier ?? "none"), \(TimeZone.current.identifier)")
                 Text(height == .compact ? "Screen: sideways" : "Screen: upright")
-                HStack(spacing: 40) {
+                HStack(spacing: 30) {
                     Button("Greet") {
                         shown = "Hello"
                         NSLog("the demo greeted")
                     }
+                    Button("Copy") { UIPasteboard.general.string = "SAVE20 for Zoë" }
                     Button("Web") { web = true }.sheet(isPresented: $web) { Inside() }
                     ShareLink("Share", item: "Shared words")
                 }

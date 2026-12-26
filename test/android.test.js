@@ -418,10 +418,20 @@ test('text that an English keyboard lacks is pasted, and the clipboard gets its 
   assert.ok(!JSON.stringify(await calls()).includes('Zo'), 'the text is in no command');
 });
 
+test('what an app copied is read from the clipboard of the emulator', async (t) => {
+  await setState({ devices: phones() });
+  running = await createDriver('android', { serial: 'emulator-5580' });
+  const clipboard = await withClipboard(t, 'emulator-5580');
+  assert.equal(await running.copied(), '');
+  clipboard.content = 'SAVE20 für Zoë';
+  assert.equal(await running.copied(), 'SAVE20 für Zoë');
+});
+
 test('a phone without a clipboard service says what it can type', async () => {
   await setState({ devices: phones() });
   running = await createDriver('android', { serial: 'PHONE1', allowPhysical: true });
   await assert.rejects(running.type('secret é'), (err) => /plain English letters/.test(err.message) && !err.message.includes('secret'));
+  await assert.rejects(running.copied(), /assertCopied needs an emulator/);
 });
 
 test('a photo goes into a folder of its own, is made the newest, and is waited for', async () => {

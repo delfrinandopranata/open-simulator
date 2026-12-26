@@ -102,6 +102,9 @@ try {
   ]);
   const unselected = await passes('clear-nothing', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), 'clear']);
   assert.equal(unselected.steps.at(-1).output, 'no field was emptied');
+  await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
+  const other = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
+  assert.equal(other.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
   await passes('photo', [
     { addMedia: 'test/fixtures/photo.png' },
     { tap: 'Choose photo' },

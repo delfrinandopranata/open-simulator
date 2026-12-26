@@ -715,6 +715,13 @@ export class AndroidDriver {
     await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`);
   }
 
+  /** The text on the clipboard. Android itself lets only the app in front read it. */
+  async copied() {
+    const emulator = await openEmulator(this.serial);
+    if (!emulator) throw new Error('assertCopied needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
+    return emulator.read();
+  }
+
   /** Two fingers, which Android's own `input` command does not have. */
   async zoom(direction, on) {
     const emulator = await openEmulator(this.serial);
