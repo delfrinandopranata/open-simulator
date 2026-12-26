@@ -73,7 +73,7 @@ const FIELDS = {
   hover: [...TARGET, 'x', 'y'],
   rightClick: [...TARGET, 'x', 'y'],
   drag: [...TARGET, 'x', 'y', 'to'],
-  type: ['text', 'secret', 'reveal'],
+  type: ['text', 'secret', 'reveal', 'into', 'timeout'],
   clear: [],
   select: [...TARGET, 'option'],
   upload: [...TARGET, 'file'],
@@ -231,8 +231,8 @@ const OTHER_NAMES = {
   goto: 'open',
   navigate: 'open',
   visit: 'open',
-  fill: 'tap for the field, and then type',
-  input: 'tap for the field, and then type',
+  fill: 'type, with the field as into',
+  input: 'type, with the field as into',
   sleep: 'wait, with milliseconds',
   scroll: 'scrollTo with the text to look for, or swipe: up',
   expect: 'assertVisible',
@@ -349,6 +349,13 @@ export function normalizeStep(step, index = 0) {
     const { action: _, ...to } = normalizeStep({ tap: params.to }, index);
     params.to = to;
   }
+  if (action === 'type' && params.into !== undefined) {
+    const { into } = params;
+    if (!isText(into) && !isObject(into)) fail('into must be the text of the field, or {id: ...}');
+    if (isObject(into) && ['timeout', 'optional'].some((name) => name in into)) fail('timeout belongs to the type step, not inside into');
+    const { action: _, ...field } = normalizeStep({ tap: into }, index);
+    params.into = field;
+  } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');
   if (action === 'upload') {
     const files = [params.file].flat();
     if (!files.length || !files.every((file) => typeof file === 'string' && file.trim())) fail('upload needs file, and the text or id of the button');

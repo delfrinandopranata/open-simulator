@@ -136,6 +136,12 @@ env: { NAME: Ada }
     see('Zoë 中文 🎉 и мир'),
     'clear',
     see('Your name'),
+    { type: { text: 'Bo', into: 'Your name', reveal: true } },
+    see('Bo'),
+    { type: { text: 'Cy', into: 'Bo', reveal: true } },
+    see('Cy'),
+    { assertNotVisible: 'Bo' },
+    'clear',
   ]);
   await passes('percent', [{ tap: 'Your name' }, { type: { text: '100%sure', reveal: true } }, see('100%sure'), 'clear', see('Your name')]);
   const unselected = await passes('clear-nothing', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), 'clear']);
