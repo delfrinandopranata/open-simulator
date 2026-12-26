@@ -94,6 +94,7 @@ struct Greeting: View {
     @State private var door = "Unlock"
     @State private var chosen: PhotosPickerItem?
     @State private var photo = "No photo"
+    @State private var alerts = false
 
     var body: some View {
         // The largest text does not fit on one screen.
@@ -137,7 +138,13 @@ struct Greeting: View {
                         }
                     }
                 Text(photo)
-                Button("Get news") { inbox.ask() }
+                HStack(spacing: 30) {
+                    Button("Get news") { inbox.ask() }
+                    Toggle("Alerts", isOn: $alerts).fixedSize()
+                    Button("Send") {}.disabled(!alerts)
+                }
+                // As low as a line of text, or the switch would push the buttons below it under the bar.
+                .frame(height: 20)
                 Text(inbox.text)
                 Button("Find me") { place.find() }
                 Text(place.text)

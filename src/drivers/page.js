@@ -84,7 +84,7 @@ function readElements(view) {
   };
   const ownTaps = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=switch],[role=checkbox],[onclick]';
   /** A point on the words of `el` itself, where its middle belongs to a link or a button inside it, as in "I agree to the Terms". */
-  const spotOn = (el, box) => {
+  const aimOn = (el, box) => {
     if (!el.matches(interactive) || el.matches(container)) return undefined;
     const taker = (x, y) => {
       const inner = hitAt(x, y)?.closest(ownTaps);
@@ -99,7 +99,7 @@ function readElements(view) {
       for (const r of range.getClientRects()) {
         const [left, top, right, bottom] = [Math.max(r.left, box.x), Math.max(r.top, box.y), Math.min(r.right, box.right), Math.min(r.bottom, box.bottom)];
         const [x, y] = [(left + right) / 2, (top + bottom) / 2];
-        if (right > left && bottom > top && inside(hitAt(x, y), el) && !taker(x, y)) return { x, y };
+        if (right > left && bottom > top && inside(hitAt(x, y), el) && !taker(x, y)) return { x: Math.round(x), y: Math.round(y) };
       }
     }
     return undefined;
@@ -248,7 +248,7 @@ function readElements(view) {
       if (line) ({ x, y, right, bottom } = line);
     }
     const coveredBy = cover(place, (x + right) / 2, (y + bottom) / 2);
-    const spot = coveredBy ? undefined : spotOn(place, { x, y, right, bottom });
+    const aim = coveredBy ? undefined : aimOn(place, { x, y, right, bottom });
     const width = right - x;
     const height = bottom - y;
     const states = statesOf(el);
@@ -261,7 +261,7 @@ function readElements(view) {
       y,
       width,
       height,
-      ...(spot && { spot }),
+      ...(aim && { aim }),
       ...(states.length && { states }),
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
@@ -465,9 +465,9 @@ async function readChild(child, parentView) {
     y: box.y + e.y * box.scale,
     width: e.width * box.scale,
     height: e.height * box.scale,
-    ...(e.spot && { spot: { x: box.x + e.spot.x * box.scale, y: box.y + e.spot.y * box.scale } }),
+    ...(e.aim && { aim: { x: Math.round(box.x + e.aim.x * box.scale), y: Math.round(box.y + e.aim.y * box.scale) } }),
   }));
-  const covers = await el.evaluate(coversOfFrame, elements.map((e) => (e.spot ? [e.spot.x, e.spot.y] : [e.x + e.width / 2, e.y + e.height / 2])));
+  const covers = await el.evaluate(coversOfFrame, elements.map((e) => (e.aim ? [e.aim.x, e.aim.y] : [e.x + e.width / 2, e.y + e.height / 2])));
   return elements.map((e, i) => (covers[i] ? { ...e, coveredBy: covers[i] } : e));
 }
 

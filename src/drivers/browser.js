@@ -783,7 +783,7 @@ export class BrowserDriver {
   /** On a zoomed page only a finger reaches every part. Returns whether anything moved. */
   async #pan(direction, on) {
     const { left, top, width, height } = await this.#glass(this.page);
-    const [from, to] = swipePoints({ width, height }, direction, on && { ...on, spot: undefined, x: on.x - left, y: on.y - top }).map(({ x, y }) => ({ x: x + left, y: y + top }));
+    const [from, to] = swipePoints({ width, height }, direction, on && { ...on, x: on.x - left, y: on.y - top }).map(({ x, y }) => ({ x: x + left, y: y + top }));
     if (on) return this.#slide(from, to);
     // Without a rest at the end, the page would go on moving by itself.
     // An enlarged picture can fill the screen, and moves although no element shows it.

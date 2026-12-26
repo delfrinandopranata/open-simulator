@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { center, distinctMatches, formatElements, isNamed, matchElements, PLACES, recall, seen, statesOf, wholeText } from './elements.js';
+import { aimAt, center, distinctMatches, formatElements, isNamed, matchElements, PLACES, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
 import { STATES } from './flow.js';
@@ -94,11 +94,11 @@ async function waitForState(driver, selector, { timeout = DEFAULT_TIMEOUT, signa
   for (;;) {
     const late = Date.now() >= deadline;
     const matches = matchElements(await driver.elements(), selector);
-    const states = matches.length ? statesOf(matches) : [];
+    const states = matches.length ? statesOf(matches, driver) : [];
     if (states.includes(selector.state)) return;
     if (late) {
       const shown = states.filter((state) => STATES.includes(state) && !['enabled', 'not selected'].includes(state)).join(', ');
-      throw new Error(`${describe(selector)} is not ${JSON.stringify(selector.state)} after ${timeout / 1000}s. ${shown ? `It is: ${shown}` : 'The page says nothing about its state'}`);
+      throw new Error(`${describe(selector)} is not ${JSON.stringify(selector.state)} after ${timeout / 1000}s. ${shown ? `It is: ${shown}` : 'The screen says nothing about its state'}`);
     }
     await sleep(Math.min(300, Math.max(deadline - Date.now(), 0)), signal);
   }
@@ -273,9 +273,9 @@ async function whyNot(driver, condition, signal) {
 
 /** Where to tap `found`. A mouse on its way can close a menu that hung open, and the page then moves. */
 async function approach(driver, selector, found) {
-  let at = center(found);
+  let at = aimAt(found);
   for (let attempt = 1; attempt <= 3 && (await driver.approach?.(at.x, at.y)); attempt++) {
-    const places = matchElements(await driver.elements(), selector).filter((e) => e.text === found.text && e.id === found.id).map(center);
+    const places = matchElements(await driver.elements(), selector).filter((e) => e.text === found.text && e.id === found.id).map(aimAt);
     if (!places.length || places.some((p) => p.x === at.x && p.y === at.y)) break;
     [at] = places;
   }
