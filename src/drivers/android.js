@@ -830,7 +830,7 @@ export class AndroidDriver {
   }
 
   async swipe(direction, on) {
-    const [from, to] = swipePoints(await this.screenSize(), direction, on);
+    const [from, to] = swipePoints({ ...(await this.screenSize()), floor: await this.#keyboardTop() }, direction, on);
     await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`);
   }
 

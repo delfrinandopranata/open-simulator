@@ -194,8 +194,17 @@ function strokeFrom({ start, length }, screen, forward, share, edge) {
 const SHORTEST_SWIPE = 40;
 
 /** Start and end of a swipe that moves the finger in `direction`, over the middle of the screen or over the element `on`.
- * With `on.inside` the finger stays inside it, so that a short list does not skip rows. */
-export function swipePoints({ width, height }, direction, on) {
+ * With `on.inside` the finger stays inside it, so that a short list does not skip rows. `floor` is where a keyboard begins:
+ * a finger that goes down on it scrolls nothing, and can type a word. */
+export function swipePoints({ width, height, floor }, direction, on) {
+  if (floor > 0 && floor < height) {
+    const [top, bottom] = [height * 0.25, floor * 0.85].map(Math.round);
+    const upright = direction === 'up' || direction === 'down';
+    // From as high up as without the keyboard, because a list seldom begins at the top. Turned sideways, too little is left for that.
+    if (on || !upright || bottom - top < height * 0.2) return swipePoints({ width, height: floor }, direction, on);
+    const ends = [top, bottom].map((y) => ({ x: Math.round(width / 2), y }));
+    return direction === 'up' ? ends.reverse() : ends;
+  }
   if (on?.inside) {
     const sideways = direction === 'left' || direction === 'right';
     const { x, y } = center(on);

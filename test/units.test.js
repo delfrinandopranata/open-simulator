@@ -42,6 +42,10 @@ test('a swipe over an element starts on it, goes far enough and stays on the scr
   const phone = { width: 400, height: 800 };
   const row = { x: 0, y: 300, width: 400, height: 60 };
   assert.deepEqual(swipePoints(phone, 'left', row), [{ x: 340, y: 330 }, { x: 60, y: 330 }]);
+  const typing = { ...phone, floor: 500 };
+  assert.deepEqual(swipePoints(typing, 'down'), [{ x: 200, y: 200 }, { x: 200, y: 425 }], 'above the keyboard, and as high up as without it');
+  assert.ok(swipePoints({ width: 800, height: 400, floor: 160 }, 'up').every(({ y }) => y < 160), 'turned sideways');
+  assert.ok(swipePoints(typing, 'up', { x: 0, y: 300, width: 400, height: 500, inside: true }).every(({ y }) => y < 500), 'a list that goes on under the keyboard');
   assert.deepEqual(swipePoints(phone, 'right', row), [{ x: 60, y: 330 }, { x: 340, y: 330 }]);
   assert.deepEqual(swipePoints(phone, 'left', { x: 16, y: 300, width: 60, height: 20 }), [{ x: 360, y: 310 }, { x: 80, y: 310 }], 'a short label at the edge stands for its row');
   assert.deepEqual(swipePoints(phone, 'down', { x: 100, y: 200, width: 100, height: 40 }), [{ x: 150, y: 206 }, { x: 150, y: 606 }]);

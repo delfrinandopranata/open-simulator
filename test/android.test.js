@@ -185,11 +185,15 @@ test('emptying a field tells when nothing was emptied', async () => {
   }
 });
 
-test('swipes stay on a screen that is turned sideways', async () => {
+test('swipes stay on a screen that is turned sideways, and above the keyboard', async () => {
   await setState({ devices: phones(), displays: '    init=1080x2400 420dpi cur=2400x1080 app=2400x1017 rng=1080x1017-2400x2337' });
   const driver = await createDriver('android', { serial: 'emulator-5580' });
   await driver.swipe('up');
   assert.ok((await calls()).some((args) => args[3] === 'input swipe 1200 810 1200 270 300'));
+  const keyboard = 'InsetsSource id=3 type=ime frame=[0,1500][1080,2400] visibleFrame=[0,1500][1080,2400] visible=true flags= sideHint=BOTTOM';
+  await setState({ devices: phones(), displays: `init=1080x2400 420dpi cur=1080x2400 app=1080x2337\n${keyboard}` });
+  await driver.swipe('up');
+  assert.ok((await calls()).some((args) => args[3] === 'input swipe 540 1275 540 600 300'), 'above the keyboard');
   await setState({ devices: phones() });
   assert.deepEqual(await driver.screenSize(), { width: 1080, height: 2400 }, 'without that answer, the upright size is used');
   await driver.stop();
