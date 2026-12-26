@@ -83,8 +83,6 @@ try {
   await passes('language', [{ language: 'id-ID' }, { timezone: 'Asia/Jakarta' }, { launch: APP }, see('Language: id-ID'), see('Zone: Asia/Jakarta')]);
   await passes('language-back', [{ language: 'en-US' }, { timezone: 'UTC' }, { launch: APP }, see('Language: en-US'), see('Zone: UTC')]);
 
-  await passes('fresh', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), see('Camera: not allowed')]);
-
   await passes('maestro', fromMaestro(`
 appId: ${APP}
 env: { NAME: Ada }
@@ -105,6 +103,8 @@ env: { NAME: Ada }
 - launchApp
 - assertVisible: { text: Newsletter, checked: false }
 `));
+
+  await passes('fresh', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), see('Camera: not allowed')]);
 
   // The tap itself works, so only the crash can fail this.
   const crash = await flow('crash', [{ tap: 'Crash' }]);

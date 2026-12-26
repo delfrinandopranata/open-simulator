@@ -32,6 +32,7 @@ onFlowStart:
 - runFlow: { when: { platform: iOS, notVisible: Menu }, commands: [back] }
 - scrollUntilVisible: { element: Total (3), direction: DOWN, timeout: 5000 }
 - swipe: { start: "90%,50%", end: "10%, 50%", duration: 300 }
+- swipe: { from: { text: Milk, point: "50%, 85%" }, direction: LEFT }
 - extendedWaitUntil: { visible: Done, timeout: 30000 }
 - assertVisible: { below: Terms, text: Agree, checked: true }
 - tapOn: { point: "50%,90%" }
@@ -57,6 +58,7 @@ onFlowStart:
     { action: 'back', when: [{ target: 'ios', notVisible: { matches: 'Menu' } }] },
     { action: 'scrollTo', matches: 'Total (3)', timeout: 5000 },
     { action: 'swipe', x: '90%', y: '50%', direction: 'left' },
+    { action: 'swipe', direction: 'left', matches: 'Milk' },
     { action: 'waitFor', matches: 'Done', timeout: 30000 },
     { action: 'assertVisible', matches: 'Agree', near: { matches: 'Terms' }, state: 'checked' },
     { action: 'tap', x: '50%', y: '90%' },

@@ -179,7 +179,9 @@ const COMMANDS = {
       return [{ swipe: { ...from, direction: Math.abs(dx) > Math.abs(dy) ? (dx > 0 ? 'right' : 'left') : dy > 0 ? 'down' : 'up' } }];
     }
     const direction = String(value.direction).toLowerCase();
-    return [{ swipe: { direction, ...(value.from !== undefined && selectorOf(value.from)) } }];
+    if (value.from === undefined) return [{ swipe: direction }];
+    const { point, ...from } = isObject(value.from) ? value.from : { text: value.from }; // ours starts inside the element as well
+    return [{ swipe: { direction, ...(point !== undefined && !Object.keys(from).length ? pointOf(point) : selectorOf(from)) } }];
   },
   scrollUntilVisible(value) {
     only(value, ['element', 'direction', 'timeout']);
