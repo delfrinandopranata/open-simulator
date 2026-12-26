@@ -255,6 +255,7 @@ const pages = (port) => ({
     <button onclick="out.textContent = [n, late, c, z, l, v, t, f].map((e) => e.value).join(', ')">Done</button><p id="out"></p>`),
   '/below': html(`<p>Top</p><div style="height: 100px; overflow: auto">${Array.from({ length: 50 }, (_, i) => `<p>Row ${i}</p>`).join('')}</div>
     <div style="height: 0; overflow: hidden"><p>Closed</p></div><div style="height: 3000px"></div><button>Send</button>`),
+  '/chips': html(`<div style="display:flex;overflow-x:auto">${Array.from({ length: 30 }, (_, i) => `<button style="flex:none;width:120px" onclick="out.textContent = 'Took ${i}'">Chip ${i}</button>`).join('')}</div><p id="out"></p>`),
   '/moment': html(`<button onclick="setTimeout(() => { q.hidden = false; q.focus(); }, 300)">Find</button><input id="q" value="tea" hidden onkeydown="if (event.key === 'Enter') out.textContent = 'Found ' + this.value">
     <button onclick="setTimeout(() => ask.showModal(), 300)">Ask</button><dialog id="ask" onclose="out.textContent = 'Asked'">Sure?</dialog>
     <button onclick="cover.hidden = false; setTimeout(() => (cover.hidden = true), 900)">Load</button><button onclick="cover.hidden = false">Block</button>
@@ -620,6 +621,16 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ select: { text: 'City', option: 'Rome', timeout: 300 } }), /^Error: "City" is covered by .*"Wait"$/);
         await run({ open: `${base}/moment` });
         await assert.rejects(run({ type: { text: 'Oslo', into: 'City' } }), (err) => /"City" is a list of options\. Pick one with a select step/.test(err.message) && !err.message.includes('Oslo'));
+      });
+      await t.test('a row that moves sideways at the top of the page', async () => {
+        await run({ open: `${base}/chips` });
+        await run({ scrollTo: { text: 'Chip 25', direction: 'right' } });
+        await run({ tap: 'Chip 25' });
+        await see('Took 25');
+        await run({ scrollTo: { text: 'Chip 2', exact: true, direction: 'left' } });
+        await run({ tap: { text: 'Chip 2', exact: true } });
+        await see('Took 2');
+        await assert.rejects(run({ scrollTo: { text: 'Chip 99', direction: 'right' } }), /not found after .* add direction: left/);
       });
       await t.test('what the page sent to the server', async () => {
         const sent = (address, more) => run({ assertSent: { address, timeout: 100, ...more } });
