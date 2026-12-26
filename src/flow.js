@@ -35,6 +35,7 @@ export const ACTIONS = {
   biometrics: 'state',
   language: 'language',
   timezone: 'zone',
+  clock: 'at',
   network: 'state',
   mock: 'address',
   cookie: 'name',
@@ -62,6 +63,21 @@ export const ACTIONS = {
   tree: null,
   logs: 'app',
 };
+
+const UNITS = { s: 1_000, m: 60_000, h: 3_600_000, d: 86_400_000 };
+
+/** The milliseconds in a text such as `10m`. Undefined for anything else, and for more than ten years. */
+export function millisecondsOf(text) {
+  const [, count, unit] = /^(\d+(?:\.\d+)?)\s?([smhd])$/.exec(text) ?? [];
+  const length = count * UNITS[unit];
+  return length > 0 && length <= 3_650 * UNITS.d ? length : undefined;
+}
+
+/** A date, maybe with a time and an offset, that exists. JavaScript itself takes February 30 for March 2. */
+function isTime(text) {
+  const [, day] = /^(\d{4}-\d\d-\d\d)(T\d\d:\d\d(:\d\d(\.\d+)?)?(Z|[+-]\d\d:\d\d)?)?$/.exec(text) ?? [];
+  return Boolean(day) && !Number.isNaN(Date.parse(text)) && new Date(`${day}T00:00Z`).toISOString().startsWith(day);
+}
 
 /** Every field an action accepts. Anything else is a mistake worth reporting. */
 const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'idMatches', 'nth', ...PLACES];
@@ -95,6 +111,7 @@ const FIELDS = {
   biometrics: ['state'],
   language: ['language'],
   timezone: ['zone'],
+  clock: ['at', 'forward'],
   network: ['state'],
   mock: ['address', 'method', 'status', 'body', 'off'],
   cookie: ['name', 'value', 'secret', 'address'],
@@ -125,7 +142,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
 const MISSING = {
@@ -432,6 +449,10 @@ export function normalizeStep(step, index = 0) {
     if (!TEXT_SIZES.includes(params.size)) fail(`textSize needs ${TEXT_SIZES.join(', ')}`);
   } else if (action === 'language') {
     params.language = languageCode(params.language) ?? fail('language needs a code such as id-ID, ar or zh-Hant-TW');
+  } else if (action === 'clock') {
+    if ((params.at === undefined) === (params.forward === undefined)) fail('clock needs a time such as 2026-12-31T23:59, now, or forward: 10m');
+    if (params.at !== undefined && params.at !== 'now' && !isTime(params.at)) fail('clock needs a time such as 2026-12-31 or 2026-12-31T23:59:30, or now');
+    if (params.forward !== undefined && !millisecondsOf(params.forward)) fail('forward must be a time such as 30s, 10m, 2h or 7d');
   } else if (action === 'timezone') {
     params.zone = zoneName(params.zone) ?? fail('timezone needs the name of a zone, such as Asia/Jakarta or UTC');
   } else if (action === 'dialog') {
