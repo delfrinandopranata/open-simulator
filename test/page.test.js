@@ -193,6 +193,17 @@ const pages = (port) => ({
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
   '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
     <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
+  // Things that take taps only after 700 ms. Until then a tap goes to what lies around them, or to a label without a field.
+  '/opening': html(`<style>.new { pointer-events: none } button { display: block }</style><p id="out">None</p>
+    <button onclick="menu.hidden = false; wake(menu)">Menu</button><button onclick="late.hidden = false; wake(late)">Attach</button><button onclick="unborn.hidden = false; setTimeout(() => (unborn.innerHTML += '<input type=file id=soon hidden onchange=sent(this)>'), 700)">Attach again</button>
+    <div id="menu" role="listbox" class="new" hidden><div role="option" onclick="out.textContent = 'City Oslo'; menu.hidden = true" style="width:200px;height:40px">Oslo</div></div>
+    <div id="late" class="new" hidden><label for="file">Browse</label><input type="file" id="file" hidden onchange="sent(this)"></div>
+    <div id="unborn" hidden><label for="soon">Pick</label></div>
+    <script>
+      const wake = (el) => setTimeout(() => (el.className = ''), 700);
+      const sent = (field) => (out.textContent = 'Sent ' + field.files[0].name);
+      onclick = (e) => { if (e.target === document.body || e.target === document.documentElement) menu.hidden = true; };
+    </script>`),
   '/files': html(`<button onclick="photo.click()">Choose photo</button><input type="file" id="photo" style="display:none" onchange="out.textContent = 'Got ' + this.files[0].name">
     <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><input type="file" id="many" multiple onchange="out.textContent = 'Many ' + [...this.files].map((f) => f.name)"><p id="out"></p><button>Nothing</button><div id="zone" style="height:40px">Drop files here</div>
     <iframe style="width:250px;height:60px" srcdoc="<p id=zone2>Drop in here</p><script>ondragover = (e) => e.preventDefault(); ondrop = (e) => (zone2.textContent = 'Inside ' + e.dataTransfer.files[0].name)</script>"></iframe><script>
@@ -1014,6 +1025,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/copy` });
         await run({ tap: 'Copy code' });
         await run({ assertCopied: 'SAVE20' });
+      });
+      await t.test('tapping a menu that is still opening', async () => {
+        await run({ open: `${base}/opening` });
+        await run({ tap: 'Menu' });
+        await run({ tap: 'Oslo' });
+        await see('City Oslo');
+        await run({ tap: 'Attach' });
+        await run({ upload: { text: 'Browse', file: 'package.json' } });
+        await see('Sent package.json');
+        await run({ tap: 'Attach again' });
+        await run({ upload: { text: 'Pick', file: 'README.md' } });
+        await see('Sent README.md');
       });
       await t.test('uploading a file', async () => {
         await run({ open: `${base}/files` });

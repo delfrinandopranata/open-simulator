@@ -59,7 +59,8 @@ const visibleTexts = (elements, privacy) =>
     ? SCREEN_HIDDEN
     : cleanElements(elements, privacy).map((e) => e.text.slice(0, 200)).filter(Boolean).slice(0, 15).join(' | ') || 'nothing';
 
-const saysOff = (e) => Boolean(e.states?.includes('disabled'));
+/** Off, but maybe only for a moment: by its own word, while a menu opens, or a label for a file whose field is not there yet. */
+const saysOff = (e, action) => Boolean(e.asleep || (e.loose && action === 'upload') || e.states?.includes('disabled'));
 
 async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
   const started = Date.now();
@@ -71,7 +72,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     const fits = matchElements(elements, selector);
     const matches = distinctMatches(/^(tap|doubleTap|longPress|hover|drag|select)$/.test(selector.action) ? forTaps(fits) : fits);
     // Of several, one that reacts. A disabled button often wakes up a moment later.
-    let found = (toTap && (matches.find((e) => !e.disabled && !saysOff(e)) ?? matches.find((e) => !e.disabled))) || matches[0];
+    let found = (toTap && (matches.find((e) => !e.disabled && !saysOff(e, selector.action)) ?? matches.find((e) => !e.disabled))) || matches[0];
     if (toTap && found) {
       const coveredBy = found.coveredBy ?? (await driver.coverOf?.(found));
       if (coveredBy && moves++ < 3 && (await driver.uncover?.(found))) continue;
@@ -84,7 +85,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     const disabled = toTap && selector.action !== 'hover' && found?.disabled;
     if (found && !ambiguous && !disabled) {
       // One that only says that it is off may still answer, for example with the reason. It gets a moment to wake up too.
-      const off = toTap && selector.action !== 'hover' && saysOff(found) && waited < Math.min(timeout, OFF_TIMEOUT);
+      const off = toTap && selector.action !== 'hover' && saysOff(found, selector.action) && waited < Math.min(timeout, OFF_TIMEOUT);
       if (!covered && !off) return { found, matches };
       if (covered && !selector.exact && waited >= Math.min(timeout, COVERED_TIMEOUT)) return { found, matches };
     }

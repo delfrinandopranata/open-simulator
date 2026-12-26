@@ -92,6 +92,12 @@ function readElements(view) {
     for (let e = el; e; e = parentOf(e)) if (e.inert) return true;
     return false;
   };
+  /** A choice in a menu, or a label, that takes no taps yet, because it is still opening. What is around it would get the tap and could close it. */
+  const isAsleep = (el, x, y) => {
+    if (!el.closest('label,[role=option],[role=listbox],[role=menu],[role^=menuitem],[role=treeitem],[role=tab]') || getComputedStyle(el).pointerEvents !== 'none') return false;
+    const hit = hitAt(x, y);
+    return Boolean(hit) && hit !== el && inside(el, hit) && !hit.closest('[role=option],[role^=menuitem],[role=treeitem],[role=tab],a,button,label,[onclick]');
+  };
   const ownTaps = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=switch],[role=checkbox],[onclick]';
   /** A point on the words of `el` itself, where its middle belongs to a link or a button inside it, as in "I agree to the Terms". */
   const aimOn = (el, box) => {
@@ -307,6 +313,8 @@ function readElements(view) {
       ...(states.length && { states }),
       ...(text && reacts(place) && { reacts: true }),
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
+      ...(el.closest('label')?.htmlFor && !el.closest('label').control && { loose: true }),
+      ...(isAsleep(el, (x + right) / 2, (y + bottom) / 2) && { asleep: true }),
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
       ...(names.has(el) && { names: true }),
       ...(takes && { takes }),
