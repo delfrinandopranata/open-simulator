@@ -786,13 +786,18 @@ export class BrowserDriver {
    * `toScroll` is for getting somewhere: a list then moves at once, without a finger that has to rest after each swipe.
    */
   async swipe(direction, on, { toScroll = false } = {}) {
-    if (this.#zoomed) return this.#pan(direction, on);
+    if (await this.#isEnlarged()) return this.#pan(direction, on);
     const [from, to] = swipePoints(this.screenSize(), direction, on);
     const scroll = () => scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
     if (!this.#hasFingers || (toScroll && !on)) return scroll();
     if (!on) return (await scroll()) || this.#movesBy(() => this.#slide(from, to));
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
     return (toScroll && (await scroll())) || this.#slide(from, to);
+  }
+
+  /** Whether the page is zoomed right now, and not only an earlier one or before two fingers made it small again. */
+  async #isEnlarged() {
+    return this.#zoomed && Math.abs((await this.#glass(this.page)).scale - 1) > 0.01;
   }
 
   /** On a zoomed page only a finger reaches every part. Returns whether anything moved. */
