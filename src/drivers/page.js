@@ -162,7 +162,8 @@ function readElements(view) {
     return [
       { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
       { true: 'pressed', false: 'not pressed', mixed: 'partly pressed' }[aria('pressed')],
-      aria('selected') === 'true' && 'selected',
+      // A menu, a list of pages or a row of steps marks where the person is. A calendar marks today the same way, which nobody chose.
+      (aria('selected') === 'true' || /^(page|step|location|true)$/.test(aria('current'))) && 'selected',
       { true: 'expanded', false: 'collapsed' }[aria('expanded')],
       valueOf(el),
       (el.matches(':disabled') || aria('disabled') === 'true') && 'disabled',

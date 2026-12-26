@@ -270,7 +270,7 @@ const pages = (port) => ({
   '/labels': html(`<style>td::before { content: attr(data-label) ': ' } td::after { content: 'Only on hover'; opacity: 0 }</style><table><tr><td data-label="Price">49 dollars</td></tr></table>`),
   '/controls': html(`<label><input type="checkbox" onchange="setTimeout(() => { late.disabled = false }, 500)"> <span>Newsletter</span></label>
     <input type="checkbox" id="terms" checked><label for="terms">Terms</label><button id="late" disabled>Send</button><p>Plain words</p>
-    <button aria-expanded="false" onclick="this.ariaExpanded = 'true'">Details</button><div role="tablist"><button role="tab" aria-selected="true">Day</button><button role="tab" aria-selected="false">Week</button></div>`),
+    <button aria-expanded="false" onclick="this.ariaExpanded = 'true'">Details</button><nav><a href="#home" aria-current="page">Home</a><a href="#shop">Shop</a><a href="#today" aria-current="date">Today</a></nav><div role="tablist"><button role="tab" aria-selected="true">Day</button><button role="tab" aria-selected="false">Week</button></div>`),
   '/count': html(`<p id="out"></p><script>name = Number(name) + 1; out.textContent = 'Load ' + name</script>`),
   '/leaves': html('<a href="/late" target="_blank">Slow tab</a>'),
   '/late': html(`<p>Came late</p><button onclick="this.textContent = 'Bought here'">Buy</button>`),
@@ -1246,6 +1246,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ waitFor: { text: 'Details', state: 'expanded' } });
         await is('Day', 'selected');
         await is('Week', 'not selected');
+        await is('Home', 'selected');
+        for (const other of ['Shop', 'Today']) await is(other, 'not selected');
         await assert.rejects(is('Plain words', 'checked', 0), /says nothing about its state/);
         await assert.rejects(is('Nowhere', 'checked', 0), /"Nowhere" not on screen/);
       });
