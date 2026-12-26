@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { center, distinctMatches, formatElements, isNamed, matchElements, statesOf } from './elements.js';
+import { center, distinctMatches, formatElements, isNamed, matchElements, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
 import { STATES } from './flow.js';
@@ -29,6 +29,13 @@ const sessions = new WeakMap();
 const privacyOf = (driver) => {
   if (!sessions.has(driver)) sessions.set(driver, new Privacy());
   return sessions.get(driver);
+};
+
+/** What `remember` steps read, for as long as the simulator runs. */
+const memories = new WeakMap();
+const memoryOf = (driver) => {
+  if (!memories.has(driver)) memories.set(driver, new Map());
+  return memories.get(driver);
 };
 
 const cleanElements = (elements, privacy) => elements.map((e) => ({ ...e, text: privacy.clean(e.text), id: privacy.clean(e.id) }));
@@ -238,7 +245,8 @@ async function placed(driver, step) {
 }
 
 /** Why the steps under this condition do not run, or nothing when they do. */
-async function whyNot(driver, { target, visible, notVisible }, signal) {
+async function whyNot(driver, condition, signal) {
+  const { target, visible, notVisible } = recall(condition, memoryOf(driver));
   if (target && target !== driver.target) return `this is not ${target}`;
   const timeout = driver.patience ? SLOW_OPTIONAL_TIMEOUT : OPTIONAL_TIMEOUT;
   if (visible && !(await isThere(driver, visible, { timeout, signal, ...(visible.timeout !== undefined && { timeout: visible.timeout }) }))) return `${describe(visible)} did not show`;
@@ -281,7 +289,7 @@ async function measure(driver, png) {
 
 /** Run one normalized step. Returns `{text?, png?}`. */
 export async function runStep(driver, given, { signal } = {}) {
-  const step = await placed(driver, given);
+  const step = await placed(driver, recall(given, memoryOf(driver)));
   const privacy = privacyOf(driver);
   switch (step.action) {
     case 'install': {
@@ -467,6 +475,15 @@ export async function runStep(driver, given, { signal } = {}) {
       }
       await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal });
       return {};
+    case 'remember': {
+      const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal });
+      if (!found.text) throw new Error(`${describe(step)} has no text to remember`);
+      const text = seen(found.text);
+      // Brackets in the pattern pick a part, such as the number in "Order #(\d+)".
+      const value = (step.matches && wholeText(step.matches).exec(text)?.[1]) || text;
+      memoryOf(driver).set(step.as, value);
+      return { text: privacy.screenHidden ? `remembered a text, which is ${SCREEN_HIDDEN}` : `remembered "${value}"` };
+    }
     case 'assertNotVisible':
       await waitForGone(driver, step, { timeout: step.timeout ?? driver.patience, signal });
       return {};

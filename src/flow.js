@@ -49,6 +49,7 @@ export const ACTIONS = {
   waitFor: 'text',
   assertVisible: 'text',
   assertNotVisible: 'text',
+  remember: 'as',
   assertAddress: 'address',
   assertCopied: 'text',
   assertNoErrors: null,
@@ -104,6 +105,7 @@ const FIELDS = {
   waitFor: [...TARGET, 'state'],
   assertVisible: [...TARGET, 'state'],
   assertNotVisible: SELECTOR,
+  remember: [...TARGET, 'as'],
   assertAddress: ['address', 'timeout'],
   assertCopied: ['text', 'timeout'],
   assertNoErrors: ['except'],
@@ -263,6 +265,9 @@ export function normalizeStep(step, index = 0) {
     params.near = mark;
   }
   if (['waitFor', 'assertVisible'].includes(action) && params.state !== undefined && !STATES.includes(params.state)) fail(`state must be ${STATES.join(', ')}`);
+  if (action === 'remember' && !(typeof params.as === 'string' && /^[a-z]\w{0,63}$/i.test(params.as))) {
+    fail('remember needs as, a name made of letters, digits and _, and the text, matches or id of what to read');
+  }
   if (action === 'select') {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
     params.option = String(params.option);

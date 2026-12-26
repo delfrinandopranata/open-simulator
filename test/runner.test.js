@@ -322,3 +322,22 @@ test('a pattern stands for the whole text, and percent for a part of the screen'
   assert.deepEqual(driver.calls.filter(([name]) => name === 'tap'), [['tap', x + width / 2, y + height / 2], ['tap', 200, 799]]);
   assert.match(report.steps[3].error, /^\/\\d\+\/ not on screen/);
 });
+
+test('a text from one screen is remembered for later steps', async () => {
+  const driver = fakeDriver({ elements: [box('Order #12 (new)', { id: 'order' }), box('Your order 12 is ready', { y: 50 })] });
+  const run = async (steps) => runFlow(driver, parseFlow(steps), { outDir: await newDir() });
+  const report = await run([
+    { remember: { matches: 'Order #(\\d+).*', as: 'number' } },
+    { remember: { id: 'order', as: 'whole' } },
+    { assertVisible: { text: 'Your order ${number} is ready', timeout: 0 } },
+    { assertVisible: { matches: '${whole}', timeout: 0 } }, // its brackets are no pattern
+    { type: '${number}, ${unknown}' },
+    { run: { when: { visible: 'order ${number}' }, steps: ['back'] } },
+  ]);
+  assert.deepEqual(report.steps.map((s) => s.error).filter(Boolean), []);
+  assert.equal(report.steps[0].output, 'remembered "12"');
+  assert.deepEqual(driver.calls, [['type', '12, ${unknown}'], ['back']]);
+  assert.match((await run([{ assertNotVisible: { text: 'order ${number}', timeout: 0 } }])).steps[0].error, /"order 12" is still on screen/);
+  driver.screen = [box('', { id: 'empty' })];
+  assert.match((await run([{ remember: { id: 'empty', as: 'x' } }])).steps[0].error, /has no text to remember/);
+});

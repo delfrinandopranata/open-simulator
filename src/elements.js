@@ -17,6 +17,17 @@ const label = (e) => plain(e.text);
 /** A pattern for a whole text, in capital letters or not. Throws where it is no regular expression. */
 export const wholeText = (pattern) => new RegExp(`^(?:${pattern})$`, 'is');
 
+/** A text as a pattern that fits nothing else. */
+export const literally = (text) => text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+
+/** The same step with remembered texts in the place of `${name}`. Names that nobody remembered stay as they are. */
+export function recall(value, remembered, field) {
+  if (Array.isArray(value)) return value.map((v) => recall(v, remembered, field));
+  if (value !== null && typeof value === 'object') return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, recall(v, remembered, k)]));
+  if (typeof value !== 'string') return value;
+  return value.replace(/\$\{(\w+)\}/g, (as, name) => (remembered.has(name) ? (field === 'matches' ? literally(remembered.get(name)) : remembered.get(name)) : as));
+}
+
 /** Whether a selector names an element, rather than a position. */
 export const isNamed = ({ text, id, matches }) => Boolean(text || id || matches);
 
