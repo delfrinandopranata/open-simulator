@@ -59,6 +59,8 @@ const GLIDE_TIME = 600;
 const MAX_NOTES = 10;
 /** A page can log errors without end. */
 const MAX_ERRORS = 500;
+/** How many requests `assertSent` can look back at. */
+const MAX_SENT = 2_000;
 // A page with many broken images must leave room for the dialogs and errors of the same step.
 const MAX_LOADING_NOTES = 6;
 
@@ -142,6 +144,9 @@ export class BrowserDriver {
   #listAt;
   /** What pages asked their servers for and still wait for. */
   #asked = new Set();
+  /** The last requests that pages made, and those that an `assertSent` counted already. */
+  #sent = [];
+  #counted = new WeakSet();
   /** Tabs that a tap opened and that are still on their way. */
   #comingTabs = new Set();
   #notes = [];
@@ -243,6 +248,11 @@ export class BrowserDriver {
     this.context.on('requestfailed', (request) => this.#unanswered(request));
     this.#asked.clear();
     this.context.on('request', (request) => /^(fetch|xhr)$/.test(request.resourceType()) && this.#asked.add(request));
+    this.context.on('request', (request) => {
+      if (/^data:|^blob:/.test(request.url())) return;
+      this.#sent.push(request);
+      if (this.#sent.length > MAX_SENT) this.#sent.shift();
+    });
     for (const end of ['requestfinished', 'requestfailed']) this.context.on(end, (request) => this.#asked.delete(request));
     this.#firstTab = await this.context.newPage();
     // A person's Chrome lets a "Copy" button work without asking. Playwright's own browser refuses it.
@@ -337,6 +347,21 @@ export class BrowserDriver {
     // Leaving a page stops what it was loading. An `open` that fails says so itself; a link that leads nowhere does not.
     if (/abort|cancel/i.test(reason) || (this.#opening && opensPage(request))) return;
     this.#wrong(`${request.method()} ${readable(request.url())} failed: ${reason}`, MAX_LOADING_NOTES);
+  }
+
+  /** What pages asked servers for, the oldest first. `count` takes a request out of the list. */
+  sent() {
+    return this.#sent
+      .filter((request) => !this.#counted.has(request))
+      .map((request) => ({
+        method: request.method(),
+        url: request.url(),
+        short: `${request.method()} ${readable(request.url())}`,
+        body: request.postDataBuffer()?.toString('utf8') ?? '',
+        type: request.headers()['content-type'] ?? '',
+        byScript: /^(fetch|xhr|ping|document|other)$/.test(request.resourceType()),
+        count: () => this.#counted.add(request),
+      }));
   }
 
   /** What the page did since the last call that a screenshot does not show. */

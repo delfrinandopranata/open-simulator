@@ -18,9 +18,12 @@ steps:
   - waitFor: Listening settled
   - upload: { text: Drop files here, file: test/fixtures/photo.png }
   - assertVisible: Dropped photo.png
+  - mock: { address: shop.example/count, status: 204 }
   - mock: { address: shop.example/api, method: POST, status: 503, body: { error: Try later } }
   - tap: Order
   - assertVisible: 'Answer 503: Try later'
+  - assertSent: { address: shop.example/api, method: POST, contains: { items: [{ name: Café }] } }
+  - assertSent: { address: shop.example/count, contains: { event: order } }
   - assertNoErrors
   - allow: notifications
   - tap: Remind me

@@ -51,7 +51,8 @@
   async function order() {
     const button = document.querySelector('[onclick="order()"]');
     try {
-      const answer = await fetch('https://shop.example/api/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: '{}' });
+      const answer = await fetch('https://shop.example/api/orders', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ items: [{ id: 7, name: 'Café' }] }) });
+      navigator.sendBeacon?.('https://shop.example/count', new URLSearchParams({ event: 'order' }));
       button.textContent = `Answer ${answer.status}: ${(await answer.json()).error}`;
     } catch (err) {
       button.textContent = `No answer: ${err.message}`;
