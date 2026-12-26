@@ -205,6 +205,7 @@ const pages = (port) => ({
   // A field that a page keeps closed until it has loaded, and one that opens up only after a tap.
   '/locked': html(`<input id="first" readonly placeholder="First" oninput="out.textContent = 'First ' + value"><input readonly placeholder="Last" onfocus="setTimeout(() => (this.readOnly = false), 300)" oninput="out.textContent = 'Last ' + value">
     <p id="out"></p><script>setTimeout(() => (first.readOnly = false), 1200)</script>`),
+  '/long': html(Array.from({ length: 1500 }, (_, i) => `<p style="height:40px">Item ${i + 1}</p>`).join('')),
   '/drawn-editor': html(`<div id="ed" role="textbox" tabindex="0" aria-label="Code" style="width:200px;height:40px"></div><p id="out">None</p><script>
     const text = new EditContext({ text: 'old' });
     const draw = () => (ed.textContent = text.text);
@@ -1073,6 +1074,12 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('First Ada');
         await run({ type: { text: 'Byron', into: 'Last', reveal: true } });
         await see('Last Byron');
+      });
+      await t.test('scrolling down a very long page', async () => {
+        await run({ open: `${base}/long` });
+        const { text } = await run({ scrollTo: 'Item 1400' });
+        assert.match(text, /^found after 1\d swipes$/);
+        await see('Item 1400');
       });
       await t.test('typing into an editor that draws its own text', async () => {
         await run({ open: `${base}/drawn-editor` });
