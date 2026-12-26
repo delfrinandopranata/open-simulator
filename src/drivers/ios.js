@@ -6,7 +6,7 @@ import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.j
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
-import { AxeServer, coverOf, holds, withOutside } from './ios-outside.js';
+import { AxeServer, coverOf, holds, inSightNear, withOutside } from './ios-outside.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -56,6 +56,8 @@ const BLOCKED_SETTLE_TIME = 20_000;
 const REDRAW_TIME = 1_000;
 /** How high the area is where a swipe goes home. Taps there get lost, although axe reports them as sent. */
 const HOME_BAR = 34;
+/** iOS takes a shorter move for a tap. */
+const SHORTEST_MOVE = 40;
 /** A screen that cannot scroll has to be told from one that moves late. */
 const MOVE_TIME = 10_000;
 /** iOS calls its default size large. */
@@ -826,13 +828,19 @@ export class IosDriver {
   /** Scroll an element out from under a bar at the edge of the screen. Returns whether the screen moved. */
   async uncover(element) {
     const cover = this.#cover;
-    const { width, height } = screenOf(this.#seen ?? (await this.elements()));
-    const { x, y } = center(element);
+    const { height } = screenOf(this.#seen ?? (await this.elements()));
+    const { y } = center(element);
     // Something in the middle of the screen, such as a question, is there to be answered first.
     const isBar = !cover?.frame || cover.frame.y + cover.frame.height < height * 0.2 || cover.frame.y > height * 0.8;
-    if (!cover || !isBar || x < 0 || x >= width) return false;
+    if (!cover || cover.stays || !isBar) return false;
     const before = await this.elements();
-    await this.swipe(y < height * 0.2 ? 'down' : 'up');
+    const from = await inSightNear(this.#tree, element, (point) => this.#reader().at(point)).catch(() => undefined);
+    if (!from) return false;
+    // A little further than needed, so that it does not end right at the edge.
+    const to = from.y + (from.y - y) + Math.sign(from.y - y) * 100;
+    const end = Math.round(Math.min(Math.max(to, height * 0.12), height * 0.88));
+    if (Math.abs(end - from.y) < SHORTEST_MOVE) return false;
+    await this.#drag(from, { x: from.x, y: end }, before);
     return this.#changed(before, Math.min(this.patienceToMove, 10_000));
   }
 

@@ -91,6 +91,7 @@ const nameOf = ({ type, AXLabel, AXValue, frame }) => JSON.stringify([type, AXLa
 
 const middleOf = (f) => ({ x: Math.round(f.x + f.width / 2), y: Math.round(f.y + f.height / 2) });
 const samePlace = (f, g) => ['x', 'y', 'width', 'height'].every((side) => Math.abs(f[side] - g[side]) < 1);
+const CONTROL = /^(Button|Link|RadioButton|CheckBox|PopUpButton|MenuButton)$/;
 /** What takes a tap away from the thing below it. */
 const BLOCKS = /^(Button|Link|RadioButton|CheckBox|PopUpButton|MenuButton|TextField|SecureTextField|TextArea|Group|Heading)$/;
 
@@ -113,19 +114,50 @@ export async function coverOf(tree, element, ask) {
   const [root] = [tree].flat();
   const path = root?.frame && pathTo(root, element);
   const target = path?.at(-1);
-  if (!target || target.pid !== root.pid || SHELLS.test(target.type) || target.type === 'Image') return undefined;
+  if (!target || target.pid !== root.pid || SHELLS.test(target.type)) return undefined;
+  // A picture on its own often lies under the button that it belongs to.
+  if (target.type === 'Image' && !path.some((node) => CONTROL.test(node.type))) return undefined;
   const point = element.aim ?? middleOf(element);
   if (point.x < 0 || point.y < 0 || point.x >= root.frame.width || point.y >= root.frame.height) return { by: 'the edge of the screen' };
   const answer = await ask(point);
   if (!answer) return { by: 'the edge of the part that scrolls' };
+  const known = all(root);
+  const isAnswer = (node) => node.type === answer.type && node.frame && answer.frame && samePlace(node.frame, answer.frame);
+  // iOS names the space key and gives the ground between the keys no name.
+  const space = known.find((node) => node.AXUniqueId === 'space' && node.type === 'Button' && node.frame);
+  if (space && answer.frame && !path.includes(space) && (isAnswer(space) || (!known.some(isAnswer) && holds(answer.frame, middleOf(space.frame))))) return { by: 'the keyboard', stays: true };
   if (!answer.frame || answer.pid !== root.pid) return undefined;
-  const isAnswer = (node) => node.type === answer.type && node.frame && samePlace(node.frame, answer.frame);
   if ([...path, ...all(target)].some(isAnswer)) return undefined;
   const [mine, other] = [element.text, String(answer.AXLabel ?? '').trim()];
   // A button without a name, or with the same one, often lies over a text to make it react.
-  if (!other || !BLOCKS.test(answer.type) || mine.includes(other) || other.includes(mine)) return undefined;
-  if (!all(root).some(isAnswer)) return undefined;
+  const reactsForIt = /^(Button|Link)$/.test(answer.type) && other.includes(mine);
+  if (!other || !BLOCKS.test(answer.type) || reactsForIt) return undefined;
+  if (!known.some(isAnswer)) return undefined;
   return { by: `${answer.type} ${JSON.stringify(other)}`, frame: answer.frame };
+}
+
+/**
+ * The nearest thing like `element` in the same column that is in sight, so that a finger there moves the list that
+ * holds both. `{x, y}`, or undefined.
+ */
+export async function inSightNear(tree, element, ask) {
+  const [root] = [tree].flat();
+  const path = pathTo(root, element) ?? [];
+  const target = middleOf(element);
+  const near = [];
+  // `shared` is how much of the path both have: a row of the same list comes before a button below the list.
+  const visit = (node, shared) => {
+    const f = node.frame;
+    if (f?.width > 0 && f.height > 0 && node.type === element.role) {
+      const { x, y } = middleOf(f);
+      if (Math.abs(x - target.x) < 40 && y !== target.y) near.push({ shared, far: Math.abs(y - target.y), at: { ...f, role: node.type, text: String(node.AXLabel ?? '') } });
+    }
+    for (const child of node.children ?? []) visit(child, path.includes(child) ? shared + 1 : shared);
+  };
+  visit(root, 0);
+  near.sort((a, b) => b.shared - a.shared || a.far - b.far);
+  for (const { at } of near.slice(0, 12)) if (!(await coverOf(tree, at, ask))) return middleOf(at);
+  return undefined;
 }
 
 /** The groups that say nothing about what they hold, one for each place, small before large. */

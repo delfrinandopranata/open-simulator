@@ -5,7 +5,7 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { findElement } from '../src/elements.js';
 import { IosDriver, parseAxe } from '../src/drivers/ios.js';
-import { coverOf, withOutside } from '../src/drivers/ios-outside.js';
+import { coverOf, inSightNear, withOutside } from '../src/drivers/ios-outside.js';
 
 const APP = 100;
 const OTHER = 200;
@@ -212,4 +212,26 @@ test('what lies over a row is named, and what belongs to it is not', async () =>
   assert.equal(await over('Row 5', 'StaticText'), undefined, 'the button that holds the words');
   assert.equal(await over('Card', 'StaticText'), undefined, 'a button without a name makes a card react');
   assert.equal(await over('Cart', 'RadioButton'), undefined);
+});
+
+test('the finger that scrolls a hidden button into sight starts in the same list', async () => {
+  const cut = (n, y) => node('Button', `Cut ${n}`, frame(180, y, 42, 20));
+  const list = node('Group', null, frame(100, 93, 200, 300), { children: [cut(6, 333), cut(7, 379), cut(8, 425), cut(9, 471)] });
+  const outside = node('Button', 'Outside', frame(171, 399, 59, 20));
+  const tree = screen(list, outside);
+  const ask = async (point) => [outside, ...list.children.slice(0, 2)].find((n) => holds(n.frame, point));
+  const target = parseAxe(tree).find((e) => e.text === 'Cut 9');
+  assert.deepEqual(await inSightNear(tree, target, ask), { x: 201, y: 389 });
+});
+
+test('a control behind the keyboard is covered by it', async () => {
+  const home = node('RadioButton', 'Home', frame(68, 795, 94, 54), { children: [node('Image', 'home', frame(98, 801, 33, 28))] });
+  const space = { ...node('Button', ' ', frame(103, 752, 197, 54)), AXUniqueId: 'space' };
+  const tree = screen(home, space);
+  const elements = parseAxe(tree);
+  const ground = node('GenericElement', null, frame(0, 583, 402, 291));
+  const over = async (role, answer) => (await coverOf(tree, elements.find((e) => e.role === role), async () => answer))?.by;
+  assert.equal(await over('RadioButton', ground), 'the keyboard');
+  assert.equal(await over('Image', space), 'the keyboard');
+  assert.equal(await over('Button', space), undefined);
 });

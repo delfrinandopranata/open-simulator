@@ -58,7 +58,7 @@ const visibleTexts = (elements, privacy) =>
 
 async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
   const started = Date.now();
-  let moved = false;
+  let moves = 0;
   for (;;) {
     // A slow Mac can take minutes for one look. What it shows is then too old to be the last word.
     const late = Date.now() - started >= timeout;
@@ -68,7 +68,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     let found = (toTap && matches.find((e) => !e.disabled)) || matches[0];
     if (toTap && found && !found.coveredBy) {
       const coveredBy = await driver.coverOf?.(found);
-      if (coveredBy && !moved && (moved = true) && (await driver.uncover(found))) continue;
+      if (coveredBy && moves++ < 3 && (await driver.uncover(found))) continue;
       if (coveredBy) found = { ...found, coveredBy };
     }
     const waited = Date.now() - started;
@@ -166,7 +166,11 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     const late = Date.now() - started >= timeout;
     // One swipe that changes nothing can mean that more is still loading. Two mean the end, unless a browser knows better.
     if ((still >= 2 && !(still < MAX_STILL && driver.loading?.())) || late) {
-      if (found) return swipes;
+      if (found) {
+        // A low list, of which only a part is in sight.
+        await driver.uncover?.(found);
+        return swipes;
+      }
       // It can be in a list beside the middle of the screen, or above.
       const anywhere = !late && !on && !selector.direction && !PLACES.some((place) => selector[place]);
       const shows = async () => matchElements(await driver.elements(), selector).some((e) => !e.coveredBy);
