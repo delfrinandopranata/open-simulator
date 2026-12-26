@@ -21,6 +21,7 @@ const NO_SOUND_CARD = 'Firefox plays no sound on a machine without a sound card,
 const ONE_FILE = 'this takes one file at a time';
 const NO_FILE = 'the page asked for a file; the upload step can pick one';
 /** How the three engines say that nobody they know has signed the certificate of a site. */
+const REFUSED = /ERR_CONNECTION_REFUSED|NS_ERROR_CONNECTION_REFUSED|Could not connect|Connection refused/i;
 const UNTRUSTED = /ERR_CERT_|SEC_ERROR_|SSL_ERROR_|MOZILLA_PKIX|certificate/i;
 /** What a browser does itself, unless the page has another use for these keys. Playwright's keys reach only the page. */
 const RELOADS = /^F5$|^(Control|Meta|ControlOrMeta)\+(Shift\+)?(R|r|F5)$/;
@@ -415,6 +416,7 @@ export class BrowserDriver {
           return this.open(url, { timeout, login });
         }
       }
+      if (isLocal(address) && REFUSED.test(err.message)) throw new Error(`nothing answers at ${new URL(address).host}. Start your app first, and check its port`, { cause: err });
       // The rest is a colored log for terminals.
       throw new Error(err.message.split('\nCall log:')[0], { cause: err });
     });

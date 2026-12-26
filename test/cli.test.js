@@ -1,6 +1,8 @@
 import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
+import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
@@ -37,6 +39,23 @@ test('run --json prints only the report, and a failed flow exits with 1', () => 
   const result = cli(['run', '- assertVisible: {text: Nothing, timeout: 0}', '--json', '--out', newDir()]);
   assert.equal(result.status, 1);
   assert.equal(JSON.parse(result.stdout).failedStep, 1);
+});
+
+test('an address or a page takes the place of a flow', async () => {
+  const cwd = newDir();
+  writeFileSync(join(cwd, 'shop.html'), '<button>Buy</button>');
+  const file = cli(['run', 'shop.html', '--json'], { cwd });
+  assert.equal(file.status, 0);
+  assert.match(JSON.parse(file.stdout).steps[1].output, /button "Buy"/);
+  const missing = cli(['run', 'none.html'], { cwd });
+  assert.deepEqual([missing.status, /no such flow file/.test(missing.stderr)], [2, true]);
+  const server = createServer().listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  const { port } = server.address(); // free again after this
+  await new Promise((done) => server.close(done));
+  const down = cli(['run', `localhost:${port}`, '--json'], { cwd });
+  assert.equal(down.status, 1);
+  assert.match(JSON.parse(down.stdout).steps[0].error, /^nothing answers at localhost:\d+\. Start your app first/);
 });
 
 test('a simulator that cannot start leaves a report that says so', { skip: process.platform === 'darwin' }, () => {
