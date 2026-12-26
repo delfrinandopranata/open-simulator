@@ -411,9 +411,11 @@ export async function runStep(driver, given, { signal } = {}) {
       if (step.secret && !step.reveal) privacy.screenHidden = true;
       if (step.into) {
         const tapped = await runStep(driver, { action: 'tap', field: 'text', ...step.into, ...(step.timeout !== undefined && { timeout: step.timeout }) }, { signal });
-        await driver.clear({ toType: true }).catch((err) => {
+        await driver.clear({ toType: true }).catch(async (err) => {
           const cover = tapped.text.match(/covered by .+(?=\)$)/)?.[0];
-          throw /^no text field is selected/.test(err.message) ? new Error(`${describe(step.into)} is ${cover ?? 'no text field'}`, { cause: err }) : err;
+          if (!/^no text field is selected/.test(err.message)) throw err;
+          const what = cover ?? ((await driver.openOptions?.())?.length ? 'a list of options. Pick one with a select step, which takes a text or id and an option' : 'no text field');
+          throw new Error(`${describe(step.into)} is ${what}`, { cause: err });
         });
       }
       const missing = await driver.type(text);
@@ -430,7 +432,10 @@ export async function runStep(driver, given, { signal } = {}) {
           await driver.select(x, y, step.option);
           return {};
         } catch (err) {
-          if (!/^the list has no option|cannot be chosen$/.test(err.message) || Date.now() >= until) throw err;
+          // Something that shows while a page loads can still lie over it.
+          const cover = /^this is not a list/.test(err.message) && (found.coveredBy ?? (await driver.coverOf?.(found)));
+          if (!cover && !/^the list has no option|cannot be chosen$/.test(err.message)) throw err;
+          if (Date.now() >= until) throw cover ? new Error(`${describe(step)} is covered by ${cover}`, { cause: err }) : err;
         }
         await sleep(200, signal);
       }
