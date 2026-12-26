@@ -33,6 +33,8 @@ test('mistakes are refused before anything starts', () => {
     ['- sms: " "', /needs the text of the message/],
     ['- sms: "a\\nsms send 1 b"', /on one line/],
     ['- sms: { text: a, from: Bank }', /from must be a phone number/],
+    ['- compare: home.jpg', /a png file/],
+    ['- compare: { file: home.png, allow: 100 }', /percentage of the screen/],
     ['- assertLabels: { except: [] }', /except must be a part of the lines/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
     ['- assertCopied: [a]', /takes one value/],

@@ -316,6 +316,20 @@ test('a borrowed device that went offline comes back online', async () => {
   await assert.rejects(far.network('offline'), /connected over the network/);
 });
 
+test('the status bar of a borrowed device is set once for pictures, and goes back', async () => {
+  const device = { serial: 'emulator-5580', state: 'device', emulator: true, settings: { sysui_demo_allowed: '0' } };
+  await setState({ devices: [device] });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  await driver.steadyStatusBar();
+  await driver.steadyStatusBar();
+  const demo = async () => (await calls()).map((args) => args.at(-1)).filter((command) => command.includes('systemui.demo'));
+  assert.equal((await demo()).filter((command) => command.endsWith('command enter')).length, 1);
+  assert.ok((await demo()).some((command) => command.endsWith('clock -e hhmm 0941')));
+  await driver.stop();
+  assert.ok((await demo()).at(-1).endsWith('command exit'));
+  assert.equal((await settings('emulator-5580')).sysui_demo_allowed, '0');
+});
+
 test('dark mode on a borrowed device goes back to what it was', async () => {
   await setState({ devices: [{ serial: 'emulator-5580', state: 'device', emulator: true, settings: { night: 'auto' } }] });
   const driver = await createDriver('android', { serial: 'emulator-5580' });

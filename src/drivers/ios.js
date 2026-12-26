@@ -177,6 +177,7 @@ export class IosDriver {
   #found = {};
   /** The same, also after it crashed. */
   #last;
+  #steady = false;
   /** What `simctl launch` gets for the language and the time zone of the flow. */
   #language = [];
   #zone;
@@ -294,6 +295,7 @@ export class IosDriver {
     // The simulator keeps it, also when it is off.
     for (const [option, value] of Object.entries(this.#found)) await this.simctl(['ui', this.udid, option, value], { check: false });
     this.#found = {};
+    if (this.#steady) await this.simctl(['status_bar', this.udid, 'clear'], { check: false });
     if (this.#sideways && !this.startedHere) await this.#hold('portrait').catch(() => {});
     if (this.#enrolledBefore === false) await this.#notify('-s', ENROLLED, '0', '-p', ENROLLED).catch(() => {});
     if (this.#turner) await rm(this.#turner, { recursive: true, force: true });
@@ -756,6 +758,13 @@ export class IosDriver {
       last = now;
     }
     return last;
+  }
+
+  /** The time that Apple's own pictures show, and a full battery, so that two pictures of one screen are the same. */
+  async steadyStatusBar() {
+    if (this.#steady) return;
+    this.#steady = true;
+    await this.simctl(['status_bar', this.udid, 'override', '--time', '9:41', '--dataNetwork', 'wifi', '--wifiMode', 'active', '--wifiBars', '3', '--cellularMode', 'active', '--cellularBars', '4', '--batteryState', 'charged', '--batteryLevel', '100']);
   }
 
   async screenshot() {

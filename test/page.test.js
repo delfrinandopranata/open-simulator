@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, readFile } from 'node:fs/promises';
+import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -589,6 +589,29 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run('assertNoErrors');
         await run({ mock: { address: '/api/Ada', off: true } });
         driver.takeNotes();
+      });
+      await t.test('comparing with a saved picture', async () => {
+        const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
+        const file = join(dir, 'home.png');
+        await run({ open: `${base}/named` });
+        const first = await run({ compare: file }).catch((err) => err);
+        assert.match(first.message, /^there is no picture .*home\.png yet\. If the screenshot of this step looks right, save it there$/);
+        await writeFile(file, first.png);
+        assert.ok((await run({ compare: file })).png);
+        // A screen that comes to rest in time is the same.
+        await driver.page.evaluate(() => {
+          document.body.style.background = 'red';
+          setTimeout(() => (document.body.style.background = ''), 700);
+        });
+        await run({ compare: file });
+        await driver.page.evaluate(() => document.body.insertAdjacentHTML('beforeend', '<i style="position:fixed;left:100px;top:200px;width:30px;height:10px;background:red"></i>'));
+        const changed = await run({ compare: { file, timeout: 0 } }).catch((err) => err);
+        const scale = await driver.page.evaluate(() => devicePixelRatio);
+        const [, percent, ...area] = changed.message.match(/^([\d.]+)% of the screen differs from .*home\.png, all of it between (\d+),(\d+) and (\d+),(\d+) in pixels/);
+        const near = (value, want) => assert.ok(Math.abs(value - want * scale) <= 1, `${value} is not ${want * scale}`);
+        [100, 200, 130, 210].forEach((want, i) => near(Number(area[i]), want));
+        await run({ compare: { file, allow: Number(percent) + 0.01, timeout: 0 } });
+        await rm(dir, { recursive: true });
       });
       await t.test('controls without a name', async () => {
         await run({ open: `${base}/named` });
