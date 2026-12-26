@@ -107,6 +107,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
   const onCheckout = createQueue();
   const closing = new AbortController();
   let driver;
+  let deviceName;
   let idle;
   let stoppedIdle = false;
   // Runs this server asked for, so that an id is enough to find one again.
@@ -176,6 +177,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         await stopDriver();
         stoppedIdle = false;
         driver = await createDriver(target, options, { signal });
+        deviceName = options.device;
         return say(`Ready: ${driver.device}`);
       });
     },
@@ -198,7 +200,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         checkRequest({ target: driver.target, steps: flow.steps });
         const outDir = await newDir();
         const onStep = (entry, i) => progress(`step ${i + 1} of ${flow.steps.length}: ${entry.action} ${entry.ok ? 'ok' : 'failed'}`);
-        return reply(await runFlow(driver, flow, { outDir, signal, onStep, tapScale: true }), outDir);
+        return reply(await runFlow(driver, flow, { outDir, signal, deviceName, onStep, tapScale: true }), outDir);
       });
     },
   );

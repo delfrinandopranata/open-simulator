@@ -491,6 +491,9 @@ async function crashOf(driver, privacy) {
   return `${crash.app} crashed${privacy.screenHidden ? `. The details are ${SCREEN_HIDDEN}` : `:\n${cutLines(privacy.clean(crash.text))}`}`;
 }
 
+/** A device as part of a file name: "iPad (gen 7)" is iPad-gen-7. */
+export const folderName = (device) => device.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'device';
+
 const slug = (s) => String(s).replace(/[^\w-]+/g, '-').slice(0, 60);
 const imageName = (i, { name, action }) => `${String(i + 1).padStart(2, '0')}-${slug(name ?? (action === 'compare' ? action : 'screen'))}.png`;
 const OWN_IMAGE = /^(\d{2,3}-[\w-]*|final)\.png$/;
@@ -554,11 +557,14 @@ function addNotes(entry, driver, privacy) {
 /**
  * Run every step, stopping at the first failure. A screenshot and the element
  * list are always saved at the end, so a failed run shows what was on screen.
+ * `deviceName` is what the user calls the device. It stands in for {device} in the file of a `compare` step.
  * `tapScale` asks for a final picture whose pixels are tap positions, where the simulator can draw one.
  */
-export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal, tapScale } = {}) {
+export async function runFlow(driver, { steps }, { outDir, deviceName = driver.target, onStep = () => {}, signal, tapScale } = {}) {
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
+  const own = (file) => file.replaceAll('{device}', folderName(deviceName));
+  const flow = { steps: steps.map((s) => (s.action === 'compare' ? { ...s, file: own(s.file) } : s)) };
   const privacy = privacyOf(driver);
   // Typed text is known before the first step, so even an early step cannot show it.
   for (const s of flow.steps) if (s.action === 'type' && s.text && !s.reveal) privacy.add(s.text);
