@@ -564,7 +564,7 @@ export const folderName = (device) => device.replace(/[^\w-]+/g, '-').replace(/^
 
 const slug = (s) => String(s).replace(/[^\w-]+/g, '-').slice(0, 60);
 const imageName = (i, { name, action }) => `${String(i + 1).padStart(2, '0')}-${slug(name ?? (action === 'compare' ? action : 'screen'))}.png`;
-const OWN_IMAGE = /^(\d{2,3}-[\w-]*|final)\.png$/;
+const OWN_IMAGE = /^(\d{2,4}-[\w-]*|final)\.png$/;
 
 /** Remove what an earlier run left in this folder, and only that. */
 export async function clearReport(dir) {
@@ -582,7 +582,7 @@ export async function clearReport(dir) {
 
 /** A step as the report shows it, without what was typed. */
 function shownStep(step, privacy) {
-  const { action, when: _, ...params } = step;
+  const { action, when: _, retry: __, ...params } = step;
   if (action === 'type' && params.text !== undefined && !params.reveal) params.text = HIDDEN;
   return { action, ...privacy.clean(params) };
 }
@@ -668,7 +668,26 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
     return undefined;
   };
 
-  for (const [i, step] of flow.steps.entries()) {
+  const tried = new Map();
+  /** After step `i` failed, the step to start again from, if it belongs to a group that has a try left. The innermost goes first. */
+  const again = (i) => {
+    const { retry = [] } = flow.steps[i];
+    const group = retry.findLast((g) => (tried.get(g) ?? 0) < g.times);
+    if (!group) return undefined;
+    tried.set(group, (tried.get(group) ?? 0) + 1);
+    const first = flow.steps.findIndex((s) => s.retry?.includes(group));
+    // What stands inside the group starts from new: other tries, and other answers to its conditions.
+    for (const s of flow.steps.slice(first, i + 1)) {
+      for (const inner of s.retry.slice(s.retry.indexOf(group) + 1)) tried.delete(inner);
+      for (const condition of s.when ?? []) if (!group.when.includes(condition)) answers.delete(condition);
+    }
+    report.planned += i + 1 - first;
+    return first;
+  };
+
+  for (let i = 0; i < flow.steps.length; i++) {
+    const step = flow.steps[i];
+    const place = report.steps.length;
     const stepStarted = Date.now();
     const entry = { ...shownStep(step, privacy), ok: true };
     try {
@@ -676,25 +695,31 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
       const skip = await skipped(step.when);
       const { text, png } = skip ? { text: skip } : await runStep(driver, step, { signal });
       if (text) entry.output = privacy.clean(text);
-      if (png) entry.screenshot = await save(imageName(i, entry), png);
+      if (png) entry.screenshot = await save(imageName(place, entry), png);
     } catch (err) {
       entry.ok = false;
       entry.error = privacy.clean(String(err?.message ?? err));
-      if (err?.png) entry.screenshot = await save(imageName(i, entry), err.png);
-      report.failedStep = i + 1;
+      if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
+      report.failedStep = place + 1;
     }
     const crash = await crashOf(driver, privacy);
     if (crash) {
       entry.error = entry.ok ? crash : `${crash}\n\n${entry.error}`;
       entry.ok = false;
-      report.failedStep = i + 1;
+      report.failedStep = place + 1;
+    }
+    const next = entry.ok || crash || signal?.aborted ? undefined : again(i);
+    if (next !== undefined) {
+      entry.retried = true;
+      delete report.failedStep;
     }
     addNotes(entry, driver, privacy);
     entry.ms = Date.now() - stepStarted;
     report.steps.push(entry);
     await saveProgress();
     onStep(entry, i);
-    if (!entry.ok) break;
+    if (next !== undefined) i = next - 1;
+    else if (!entry.ok) break;
   }
   const captureStarted = Date.now();
   const stepsMs = captureStarted - started;

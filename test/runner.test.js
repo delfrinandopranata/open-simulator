@@ -341,3 +341,35 @@ test('a text from one screen is remembered for later steps', async () => {
   driver.screen = [box('', { id: 'empty' })];
   assert.match((await run([{ remember: { id: 'empty', as: 'x' } }])).steps[0].error, /has no text to remember/);
 });
+
+test('a group of steps is tried again from its first one, and the report shows every try', async () => {
+  const flow = parseFlow([
+    { run: { retry: 2, when: { notVisible: 'Done' }, steps: [{ tap: 'Refresh' }, { run: { when: 'Error', steps: [{ tap: 'Close' }] } }, 'tree', { assertVisible: { text: 'Ready', timeout: 0 } }] } },
+    'back',
+  ]);
+  const start = async (readyAfter) => {
+    const outDir = await newDir();
+    let taps = 0;
+    const elements = [box('Refresh')];
+    const driver = fakeDriver({ elements });
+    driver.tap = async () => {
+      taps++;
+      elements.length = 1;
+      if (taps === 1) elements.push(box('Error', { y: 50 }), box('Close', { y: 90 }));
+      if (taps === readyAfter) elements.push(box('Ready', { y: 50 }));
+    };
+    return { report: await runFlow(driver, flow, { outDir }), html: async () => readFile(join(outDir, 'index.html'), 'utf8') };
+  };
+  const { report, html } = await start(3); // the second tap closes the error
+  assert.equal(report.ok, true);
+  assert.equal(report.failedStep, undefined);
+  assert.deepEqual(report.steps.map((s) => [s.action, s.ok, Boolean(s.retried)]), [
+    ['tap', true, false], ['tap', true, false], ['tree', true, false], ['assertVisible', false, true],
+    ['tap', true, false], ['tap', true, false], ['tree', true, false], ['assertVisible', true, false], ['back', true, false],
+  ]);
+  assert.match(report.steps[5].output, /^skipped, because "Error" did not show/);
+  assert.equal(report.planned, 9);
+  assert.doesNotMatch(await html(), /What failed/);
+  const never = (await start(99)).report;
+  assert.deepEqual([never.ok, never.failedStep, never.steps.length, never.planned], [false, 12, 12, 13]);
+});

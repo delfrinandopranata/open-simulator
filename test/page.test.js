@@ -1143,6 +1143,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.ok(asked > 0 && asked < 2000, `${asked} styles read for 6000 elements`);
       });
       await t.test('a swipe that moves nothing says so', async () => {
+        // A page that was enlarged before takes another way.
+        const fresh = await createDriver('browser', { device });
+        try {
+          const swipe = async (path) => {
+            await runStep(fresh, normalizeStep({ open: `${base}${path}` }));
+            return runStep(fresh, normalizeStep({ swipe: 'up' }));
+          };
+          assert.deepEqual(await swipe('/stuck'), { text: 'nothing moved' });
+          assert.deepEqual(await swipe('/long'), {});
+        } finally {
+          await fresh.stop();
+        }
         await run({ open: `${base}/stuck` });
         assert.deepEqual(await run({ swipe: 'up' }), { text: 'nothing moved' });
       });

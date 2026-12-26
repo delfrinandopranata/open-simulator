@@ -142,6 +142,7 @@ const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
 const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
 const MAX_STEPS = 500;
+const MAX_RETRIES = 10;
 const MAX_COORDINATE = 100_000;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
@@ -489,7 +490,7 @@ function conditionOf(when, fail) {
   return result;
 }
 
-/** The steps with those of each `run` step in it, read from its file. Those under a condition stay together, as `{run: {steps, when}}`. */
+/** The steps with those of each `run` step in it, read from its file. Those under a condition or tried again together stay so, as `{run: {steps, when, retry}}`. */
 function withFiles(steps, files = []) {
   const all = [];
   steps.forEach((step, i) => {
@@ -498,7 +499,8 @@ function withFiles(steps, files = []) {
       throw new UsageError(`step ${i + 1}: ${message}`);
     };
     const run = isObject(step.run) ? step.run : { file: step.run };
-    checkFields(`step ${i + 1}`, run, ['file', 'steps', 'when'], 'run');
+    checkFields(`step ${i + 1}`, run, ['file', 'steps', 'when', 'retry'], 'run');
+    if (run.retry !== undefined && !(Number.isInteger(run.retry) && run.retry >= 1 && run.retry <= MAX_RETRIES)) fail(`retry must be a number from 1 to ${MAX_RETRIES}`);
     if (run.when !== undefined) conditionOf(run.when, fail);
     let inner;
     if (run.steps !== undefined) {
@@ -517,21 +519,25 @@ function withFiles(steps, files = []) {
         throw err instanceof UsageError ? new UsageError(`${file}: ${err.message}`, { cause: err }) : err;
       }
     }
-    if (run.when === undefined) all.push(...inner);
-    else all.push({ run: { steps: inner, when: run.when } });
+    const { when, retry } = run;
+    if (when === undefined && retry === undefined) all.push(...inner);
+    else all.push({ run: { steps: inner, ...(when !== undefined && { when }), ...(retry && { retry }) } });
     if (all.length > MAX_STEPS) throw tooLong();
   });
   return all;
 }
 
-/** Every step in its full form, in one list. `when` holds the conditions around a step, the outermost first. */
-function flat(steps, when = []) {
+/** Every step in its full form, in one list. `when` holds the conditions around a step, and `retry` the groups that are tried again, the outermost first. */
+function flat(steps, when = [], retry = []) {
   const all = steps.flatMap((step, i) => {
-    if (!isRun(step)) return { ...normalizeStep(step, i), ...(when.length && { when }) };
-    const condition = conditionOf(step.run.when, (message) => {
-      throw new UsageError(`step ${i + 1}: ${message}`);
-    });
-    return flat(step.run.steps, [...when, condition]);
+    if (!isRun(step)) return { ...normalizeStep(step, i), ...(when.length && { when }), ...(retry.length && { retry }) };
+    const condition =
+      step.run.when !== undefined &&
+      conditionOf(step.run.when, (message) => {
+        throw new UsageError(`step ${i + 1}: ${message}`);
+      });
+    const inner = condition ? [...when, condition] : when;
+    return flat(step.run.steps, inner, step.run.retry ? [...retry, { times: step.run.retry, when: inner }] : retry);
   });
   if (all.length > MAX_STEPS) throw tooLong();
   return all;
