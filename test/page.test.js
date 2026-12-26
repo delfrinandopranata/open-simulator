@@ -209,6 +209,10 @@ const pages = (port) => ({
   // A page from a server that shows before its scripts work.
   '/asleep': html(`<button id="buy">Buy</button><a id="shop" href="/hidden">Shop</a><select id="city" aria-label="City"><option>Oslo</option><option>Rome</option></select><a href="/asleep">Again</a><p id="out">None</p>
     <script type="module">await import('/wake.js?' + Math.random())</script>`),
+  // Questions of the browser itself, which take all input in a full Chrome until a person answers.
+  '/questions': html(`<button style="display:block" onclick="tell(navigator.usb.requestDevice({ filters: [] }))">Device</button>
+    <button style="display:block" onclick="tell(navigator.credentials.get({ digital: { requests: [{ protocol: 'openid4vp', data: {} }] } }))">Show ID</button><button onclick="clicks.textContent = ++count + ' taps'">Tap</button><p id="clicks"></p><p id="out"></p>
+    <script>let count = 0; const tell = (asked) => asked.catch((err) => (out.textContent = err.name));</script>`),
   '/drawn-editor': html(`<div id="ed" role="textbox" tabindex="0" aria-label="Code" style="width:200px;height:40px"></div><p id="out">None</p><script>
     const text = new EditContext({ text: 'old' });
     const draw = () => (ed.textContent = text.text);
@@ -1100,6 +1104,16 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertVisible: 'None' });
         await run({ tap: 'Buy' });
         await see('Bought');
+      });
+      await t.test('going on after a question of the browser itself', async () => {
+        await run({ open: `${base.replace('127.0.0.1', 'localhost')}/questions` });
+        for (const [i, [button, answer]] of [['Device', 'NotFoundError'], ['Show ID', 'NotAllowedError']].entries()) {
+          await run({ tap: button });
+          await run({ wait: 300 });
+          await run({ tap: 'Tap' });
+          await see(`${i + 1} taps`);
+          await see(answer);
+        }
       });
       await t.test('typing into an editor that draws its own text', async () => {
         await run({ open: `${base}/drawn-editor` });

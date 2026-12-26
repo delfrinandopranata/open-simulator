@@ -765,24 +765,27 @@ export function stayOnPage() {
 }
 
 /**
- * In the page: say no, as a person would who closes the question, when the page wants a passkey or to record the screen.
+ * In the page: say no, as a person would who closes the question, when the page wants a passkey, to record the screen and the like.
  * A full Chrome waits for a person here, and takes no input meanwhile. Nobody can answer.
  */
 export function declineQuestions(mark) {
-  const decline = (owner, name, what, asks = () => true) => {
+  const decline = (owner, name, what, asks = () => true, error = 'NotAllowedError') => {
     const own = owner?.prototype[name];
     if (!own) return;
     owner.prototype[name] = function (...args) {
       if (!asks(...args)) return own.apply(this, args);
       console.debug(mark + what);
-      return Promise.reject(new DOMException('The question was closed.', 'NotAllowedError'));
+      return Promise.reject(new DOMException('The question was closed.', error));
     };
   };
   // With "conditional", passkeys only wait in the list below a field.
   const wantsPasskey = (options) => Boolean(options?.publicKey) && options.mediation !== 'conditional';
   decline(globalThis.CredentialsContainer, 'create', 'a passkey', wantsPasskey);
   decline(globalThis.CredentialsContainer, 'get', 'a passkey', wantsPasskey);
+  decline(globalThis.CredentialsContainer, 'get', 'a digital ID', (options) => Boolean(options?.digital));
   decline(globalThis.MediaDevices, 'getDisplayMedia', 'a recording of the screen');
+  decline(globalThis.USB, 'requestDevice', 'a USB device', undefined, 'NotFoundError');
+  decline(globalThis.Serial, 'requestPort', 'a serial port', undefined, 'NotFoundError');
   const ask = globalThis.MediaDevices?.prototype.getUserMedia;
   if (!ask) return;
   globalThis.MediaDevices.prototype.getUserMedia = function (want) {
