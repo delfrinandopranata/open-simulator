@@ -104,9 +104,8 @@ function readElements(view) {
   };
   /** What a person sees from the look of a control rather than from its text. */
   const statesOf = (el) => {
-    // A switch is often a label that is drawn instead of its box.
     const box = el.matches('label') && el.control;
-    if (box && isBox(box) && (!isSeen(box) || isForReaders(box))) return statesOf(box);
+    if (box && isBox(box)) return statesOf(box); // the label has the name, and is often drawn instead of the box
     const aria = (name) => el.getAttribute(`aria-${name}`);
     const checked = isBox(el) ? (el.indeterminate ? 'mixed' : String(el.checked)) : aria('checked');
     return [

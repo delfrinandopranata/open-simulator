@@ -62,7 +62,7 @@ const FIELDS = {
   install: ['path', 'grant'],
   launch: ['app', 'fresh', 'restart'],
   open: ['url', 'timeout', 'app', 'user', 'secret'],
-  tap: [...TARGET, 'x', 'y'],
+  tap: [...TARGET, 'x', 'y', 'optional'],
   doubleTap: [...TARGET, 'x', 'y'],
   longPress: [...TARGET, 'x', 'y'],
   hover: [...TARGET, 'x', 'y'],
@@ -97,8 +97,8 @@ const FIELDS = {
   back: [],
   home: [],
   wait: ['ms'],
-  waitFor: SELECTOR,
-  assertVisible: SELECTOR,
+  waitFor: [...SELECTOR, 'state'],
+  assertVisible: [...SELECTOR, 'state'],
   assertNotVisible: SELECTOR,
   assertAddress: ['address', 'timeout'],
   assertCopied: ['text', 'timeout'],
@@ -111,7 +111,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], allow: [], download: [], assertAddress: [], assertNoErrors: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], allow: [], download: [], assertAddress: [], assertNoErrors: [], open: ['user', 'secret'], waitFor: ['state'], assertVisible: ['state'] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -121,6 +121,8 @@ const MISSING = {
 const ORIENTATIONS = ['portrait', 'landscape'];
 const NETWORK = ['online', 'offline'];
 export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
+/** What a control can be. "not selected" and "enabled" hold for whatever does not say the opposite. */
+export const STATES = ['checked', 'not checked', 'partly checked', 'pressed', 'not pressed', 'expanded', 'collapsed', 'selected', 'not selected', 'disabled', 'enabled'];
 const MODES = ['light', 'dark'];
 const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
@@ -209,7 +211,7 @@ export function normalizeStep(step, index = 0) {
   checkFields(where, params, FIELDS[action], action);
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
-  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off']) {
+  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   for (const name of ['timeout', 'ms']) {
@@ -235,6 +237,7 @@ export function normalizeStep(step, index = 0) {
     const { action: _, ...mark } = normalizeStep({ tap: text }, index);
     params.near = mark;
   }
+  if (['waitFor', 'assertVisible'].includes(action) && params.state !== undefined && !STATES.includes(params.state)) fail(`state must be ${STATES.join(', ')}`);
   if (action === 'select') {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
     params.option = String(params.option);
@@ -276,6 +279,7 @@ export function normalizeStep(step, index = 0) {
     if (byPoint) {
       const valid = (v) => Number.isFinite(v) && v >= 0 && v <= MAX_COORDINATE;
       if (!valid(params.x) || !valid(params.y)) fail(`${action} needs both x and y, as numbers from 0 up`);
+      if (params.optional !== undefined) fail('optional needs text or id, because a position is always there');
       if (params.text || params.id || params.exact !== undefined || params.timeout !== undefined || params.near !== undefined) {
         fail(`${action} takes either x and y, or text and id, not both`);
       }

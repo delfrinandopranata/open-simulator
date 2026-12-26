@@ -1,9 +1,10 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { center, distinctMatches, formatElements, matchElements } from './elements.js';
+import { center, distinctMatches, formatElements, matchElements, statesOf } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
+import { STATES } from './flow.js';
 import { differences, readPicture } from './picture.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { writeReport } from './report.js';
@@ -12,6 +13,9 @@ import { VERSION } from './version.js';
 const DEFAULT_TIMEOUT = 15_000;
 // Long enough for a closing dialog, short enough not to slow a flow that always worked.
 const COVERED_TIMEOUT = 3_000;
+/** How long an optional tap waits for its target, in milliseconds. A look at an iPhone takes longer. */
+const OPTIONAL_TIMEOUT = 3_000;
+const SLOW_OPTIONAL_TIMEOUT = 10_000;
 const SCREEN_HIDDEN = 'hidden, because a secret was typed. Add reveal: true to that step to keep screenshots';
 
 const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', hover: 'pointed at', rightClick: 'right-clicked' };
@@ -59,9 +63,37 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
       }
       if (disabled) throw new Error(`${describe(selector)} is disabled ${limit}`);
       if (covered) throw new Error(`${describe(selector)} is covered by ${found.coveredBy} ${limit}`);
-      throw new Error(`${describe(selector)} not on screen ${limit}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
+      throw Object.assign(new Error(`${describe(selector)} not on screen ${limit}. Visible: ${visibleTexts(elements, privacyOf(driver))}`), { absent: true });
     }
     await sleep(Math.min(500, Math.max(timeout - waited, 0)), signal);
+  }
+}
+
+/** Wait until a control is, for example, checked. */
+async function waitForState(driver, selector, { timeout = DEFAULT_TIMEOUT, signal }) {
+  const deadline = Date.now() + timeout;
+  await waitForElement(driver, selector, { timeout, signal });
+  for (;;) {
+    const late = Date.now() >= deadline;
+    const matches = matchElements(await driver.elements(), selector);
+    const states = matches.length ? statesOf(matches) : [];
+    if (states.includes(selector.state)) return;
+    if (late) {
+      const shown = states.filter((state) => STATES.includes(state) && !['enabled', 'not selected'].includes(state)).join(', ');
+      throw new Error(`${describe(selector)} is not ${JSON.stringify(selector.state)} after ${timeout / 1000}s. ${shown ? `It is: ${shown}` : 'The page says nothing about its state'}`);
+    }
+    await sleep(Math.min(300, Math.max(deadline - Date.now(), 0)), signal);
+  }
+}
+
+/** Whether something shows that may be missing, such as a question about cookies. */
+async function isThere(driver, selector, options) {
+  try {
+    await waitForElement(driver, selector, options);
+    return true;
+  } catch (err) {
+    if (err.absent) return false;
+    throw err;
   }
 }
 
@@ -249,6 +281,9 @@ export async function runStep(driver, step, { signal } = {}) {
         await driver[step.action](step.x, step.y);
         return { text: `${done} ${step.x},${step.y}` };
       }
+      if (step.optional && !(await isThere(driver, step, { timeout: step.timeout ?? (driver.patience ? SLOW_OPTIONAL_TIMEOUT : OPTIONAL_TIMEOUT), signal }))) {
+        return { text: `skipped, because ${describe(step)} did not show` };
+      }
       const { found, matches } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
       const { x, y } = await approach(driver, step, found);
       await driver[step.action](x, y);
@@ -401,6 +436,10 @@ export async function runStep(driver, step, { signal } = {}) {
       return {};
     case 'waitFor':
     case 'assertVisible':
+      if (step.state) {
+        await waitForState(driver, step, { timeout: step.timeout ?? driver.patience, signal });
+        return {};
+      }
       await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal });
       return {};
     case 'assertNotVisible':

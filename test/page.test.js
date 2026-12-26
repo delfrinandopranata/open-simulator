@@ -211,6 +211,9 @@ const pages = (port) => ({
     list.onscroll = draw; draw();
   </script>`),
   '/labels': html(`<style>td::before { content: attr(data-label) ': ' } td::after { content: 'Only on hover'; opacity: 0 }</style><table><tr><td data-label="Price">49 dollars</td></tr></table>`),
+  '/controls': html(`<label><input type="checkbox" onchange="setTimeout(() => { late.disabled = false }, 500)"> <span>Newsletter</span></label>
+    <input type="checkbox" id="terms" checked><label for="terms">Terms</label><button id="late" disabled>Send</button><p>Plain words</p>
+    <button aria-expanded="false" onclick="this.ariaExpanded = 'true'">Details</button><div role="tablist"><button role="tab" aria-selected="true">Day</button><button role="tab" aria-selected="false">Week</button></div>`),
   '/leaves': html('<a href="/late" target="_blank">Slow tab</a>'),
   '/late': html(`<p>Came late</p><button onclick="this.textContent = 'Bought here'">Buy</button>`),
   '/shop': html(`<a href="/late" target="_blank">Details</a><button onclick="this.textContent = 'Bought there'">Buy</button>`),
@@ -894,6 +897,24 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ type: '99' }), /this range field does not take that value\. Example: 7/);
         await run({ scrollTo: 'Row 110' });
         await see('Row 110');
+      });
+      await t.test('the state of a control', async () => {
+        const is = (text, state, timeout = 3_000) => run({ assertVisible: { text, state, timeout } });
+        await run({ open: `${base}/controls` });
+        await is('Newsletter', 'not checked');
+        await assert.rejects(is('Newsletter', 'checked', 0), /"Newsletter" is not "checked" after 0s\. It is: not checked/);
+        await is('Terms', 'checked');
+        await is('Send', 'disabled');
+        await run({ tap: 'Newsletter' });
+        await is('Newsletter', 'checked');
+        await is('Send', 'enabled');
+        await is('Details', 'collapsed');
+        await run({ tap: 'Details' });
+        await run({ waitFor: { text: 'Details', state: 'expanded' } });
+        await is('Day', 'selected');
+        await is('Week', 'not selected');
+        await assert.rejects(is('Plain words', 'checked', 0), /says nothing about its state/);
+        await assert.rejects(is('Nowhere', 'checked', 0), /"Nowhere" not on screen/);
       });
       await t.test('a switched-off button beside one that works', async () => {
         for (const off of ['inert', 'faded']) {
