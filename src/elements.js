@@ -13,16 +13,22 @@ export const seen = (text) => text.normalize().replace(INVISIBLE, '').replace(/\
 export const plain = (text) => seen(text).toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[‐‑‒–—−]/g, '-');
 const label = (e) => plain(e.text);
 
+/** A pattern for a whole text, in capital letters or not. Throws where it is no regular expression. */
+export const wholeText = (pattern) => new RegExp(`^(?:${pattern})$`, 'is');
+
+/** Whether a selector names an element, rather than a position. */
+export const isNamed = ({ text, id, matches }) => Boolean(text || id || matches);
+
 /** All elements that fit, best first: whole text before part of it, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
 export function matchElements(elements, { near, ...selector }) {
   if (near) {
     const [mark] = matchElements(elements, near);
     return mark ? besideOrBelow(mark, matchElements(elements, selector).filter((e) => e !== mark)).slice(0, 1) : [];
   }
-  const { text, id, exact } = selector;
+  const { text, id, exact, matches } = selector;
   const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!id || matchesId(e.id, id)));
   const uncoveredFirst = (a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy);
-  if (!text) return candidates.sort(uncoveredFirst);
+  if (!text && !matches) return candidates.sort(uncoveredFirst);
   const tooltipLast = (a, b) => Boolean(a.tooltip) - Boolean(b.tooltip);
   const nameLast = (a, b) => Boolean(a.names) - Boolean(b.names);
   // A tap on the label of a list only moves the focus there. A tap on the list opens it.
@@ -31,6 +37,10 @@ export function matchElements(elements, { near, ...selector }) {
     const labelLast = (a, b) => (list.some(opens) ? (a.role === 'label') - (b.role === 'label') : 0);
     return list.sort((a, b) => uncoveredFirst(a, b) || tooltipLast(a, b) || nameLast(a, b) || labelLast(a, b) || area(a) - area(b));
   };
+  if (matches) {
+    const pattern = wholeText(matches);
+    return order(candidates.filter((e) => e.text && (pattern.test(seen(e.text)) || pattern.test(plain(e.text)))));
+  }
   if (exact) return order(candidates.filter((e) => seen(e.text) === seen(text)));
   const want = plain(text);
   const whole = order(candidates.filter((e) => label(e) === want));

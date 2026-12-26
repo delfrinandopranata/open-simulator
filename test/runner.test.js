@@ -298,3 +298,27 @@ test('what the page does after the last step is still reported', async () => {
   const report = await runFlow(driver, parseFlow([{ tap: { x: 1, y: 1 } }]), { outDir: await newDir() });
   assert.deepEqual(report.steps.at(-1).notes, ['POST /save answered 500']);
 });
+
+test('steps under a condition run together or not at all', async () => {
+  const run = async (when, screen = [box('Menu')]) => {
+    const driver = fakeDriver({ elements: screen, onType: (d) => (d.screen = [box('Closed')]) });
+    const report = await runFlow(driver, parseFlow([{ run: { when, steps: [{ type: 'a' }, 'back'] } }, { tap: { x: 1, y: 1 } }]), { outDir: await newDir() });
+    assert.equal(report.ok, true);
+    assert.equal(report.steps.length, 3);
+    return [driver.calls.map(([name]) => name).join(' '), report.steps[1].output];
+  };
+  // Typing closes the menu, and the next step runs all the same.
+  assert.deepEqual(await run('Menu'), ['type back tap', undefined]);
+  assert.deepEqual(await run({ visible: { text: 'Offer', timeout: 0 } }), ['tap', 'skipped, because "Offer" did not show']);
+  assert.deepEqual(await run({ notVisible: { text: 'Menu', timeout: 0 } }), ['tap', 'skipped, because "Menu" is on screen']);
+  assert.deepEqual(await run({ notVisible: 'Offer' }), ['type back tap', undefined]);
+  assert.deepEqual(await run({ target: 'ios' }), ['tap', 'skipped, because this is not ios']);
+});
+
+test('a pattern stands for the whole text, and percent for a part of the screen', async () => {
+  const driver = fakeDriver({ elements: [box('My order #12 is late'), { ...box('ORDER #12'), x: 40, y: 60 }], screenSize: () => ({ width: 400, height: 800 }) });
+  const report = await runFlow(driver, parseFlow([{ tap: { matches: 'Order #\\d+' } }, { tap: { x: '50%', y: '100%' } }, { assertNotVisible: { matches: 'order' } }, { waitFor: { matches: '\\d+', timeout: 0 } }]), { outDir: await newDir() });
+  const { x, y, width, height } = { ...box('ORDER #12'), x: 40, y: 60 };
+  assert.deepEqual(driver.calls.filter(([name]) => name === 'tap'), [['tap', x + width / 2, y + height / 2], ['tap', 200, 799]]);
+  assert.match(report.steps[3].error, /^\/\\d\+\/ not on screen/);
+});

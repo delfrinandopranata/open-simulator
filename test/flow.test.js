@@ -12,6 +12,13 @@ test('mistakes are refused before anything starts', () => {
     ['- tap: {action: type, text: a}', /no field "action"/],
     ['- {action: back, text: a}', /back has no field "text"/],
     ['- tap: {x: -1, y: 2}', /both x and y/],
+    ['- tap: {x: 101%, y: 2}', /parts of the screen, such as 50%/],
+    ['- tap: {matches: "a("}', /must be a regular expression/],
+    ['- tap: {matches: a, text: a}', /instead of text and exact/],
+    ['- click: Buy', /unknown action "click"\. Use tap$/],
+    ['- run: {steps: [back], file: a.yaml}', /either a file or a list of steps/],
+    ['- run: {steps: [back], when: {}}', /when needs a text on screen/],
+    ['- run: {steps: [back], when: {target: windows}}', /target must be/],
     ['- tap: {x: .inf, y: 2}', /both x and y/],
     ['- tap: {x: 1, y: 2, text: a}', /not both/],
     [`- waitFor: {text: a, timeout: ${MAX_TIMEOUT + 1}}`, /milliseconds/],
@@ -177,4 +184,13 @@ test('run puts the steps of a file in its place, and names that file in a mistak
   const [ten, all] = [file('ten.yaml', '- back\n'.repeat(10)), file('all.yaml', '')];
   writeFileSync(all, `- run: ${ten}\n`.repeat(51));
   assert.throws(() => parseFlow([{ run: all }]), /at most 500 steps/);
+});
+
+test('steps under a condition stay together, also for a machine without their files', () => {
+  const source = "- run: { when: { target: android }, steps: [{ sms: Hi }, { run: { when: Menu, steps: [back] } }] }\n- tap: Next";
+  const { steps } = parseFlow(source);
+  assert.deepEqual(steps.map((s) => [s.action, s.when?.length]), [['sms', 1], ['back', 2], ['tap', undefined]]);
+  assert.deepEqual(parseFlow(inOneFile(source)).steps, steps);
+  checkRequest({ target: 'ios', steps }); // the sms step does not run there
+  assert.throws(() => checkRequest({ target: 'browser', steps: parseFlow("- run: { when: Menu, steps: [{ sms: Hi }] }").steps }), /sms works on android only/);
 });
