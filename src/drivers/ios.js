@@ -827,7 +827,7 @@ export class IosDriver {
 
   /** Scroll an element out from under a bar at the edge of the screen. Returns whether the screen moved. */
   async uncover(element) {
-    const cover = this.#cover;
+    const cover = element.coveredBy ? undefined : this.#cover;
     const { height } = screenOf(this.#seen ?? (await this.elements()));
     const { y } = center(element);
     // Something in the middle of the screen, such as a question, is there to be answered first.

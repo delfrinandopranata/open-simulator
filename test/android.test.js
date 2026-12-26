@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { asBuilt, findUnnamed, parseCrashes, parseDevices, parseUiAutomator } from '../src/drivers/android.js';
+import { asBuilt, findUnnamed, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
 
 const savedPath = process.env.PATH;
@@ -541,4 +541,28 @@ test('controls that TalkBack could not name are those that Android marks', () =>
     '<node NAF="true" resource-id="a:id/gone" class="android.widget.Button" bounds="[0,0][0,0]" />',
   ].join('')}</hierarchy>`);
   assert.deepEqual(found.map((e) => [e.role, e.id, e.x, e.width]), [['ImageButton', 'a:id/cart', 10, 40]]);
+});
+
+test('a row under a bar that stays in place is covered, and a finger on its neighbour moves it clear', () => {
+  const node = (text, [x, y, right, bottom], inside = '', more = '') => `<node text="${text}" class="android.widget.TextView" content-desc="" bounds="[${x},${y}][${right},${bottom}]" ${more}>${inside}</node>`;
+  const tap = 'clickable="true"';
+  const row = (n, y) => node(`Row ${n}`, [0, y, 1080, y + 150], '', tap);
+  // As a Pixel 7 with Android 15 lists a page with a list, a round button and a bar.
+  const list = node('', [0, 360, 1080, 2400], [row(9, 1560), row(10, 1710), row(11, 1860), row(12, 2010), row(13, 2160), node('Just words', [0, 2310, 1080, 2400])].join(''), 'scrollable="true"');
+  const bar = node('', [0, 2080, 1080, 2400], node('Home', [0, 2080, 360, 2400], '', tap) + node('Cart', [360, 2080, 720, 2400], '', tap), tap);
+  const back = node('Map', [0, 0, 1080, 2400], '', tap);
+  const xml = `<hierarchy>${node('', [0, 0, 1080, 2400], back + list + node('Add', [390, 1740, 690, 1900], '', tap) + bar)}</hierarchy>`;
+  const elements = parseUiAutomator(xml);
+  const covers = Object.fromEntries(elements.filter((e) => e.text).map((e) => [e.text, e.coveredBy]));
+  assert.deepEqual(covers, { Map: undefined, 'Row 9': undefined, 'Row 10': 'TextView "Add"', 'Row 11': undefined, 'Row 12': 'TextView "Cart"', 'Row 13': 'TextView "Cart"', 'Just words': undefined, Add: undefined, Home: undefined, Cart: undefined });
+  const way = (text) => wayClear(xml, elements.find((e) => e.text === text), 2400);
+  assert.deepEqual(way('Row 12'), [{ x: 540, y: 1935 }, { x: 540, y: 1497 }]);
+  assert.equal(way('Cart'), undefined);
+  assert.deepEqual(wayClear(xml, elements.find((e) => e.text === 'Row 11'), 2400, 1700), [{ x: 540, y: 1635 }, { x: 540, y: 1047 }], 'not on the keys');
+});
+
+test('the place of the keyboard comes from the windows of Android 15', () => {
+  const bar = 'InsetsSource id=406f0001 type=navigationBars frame=[0,2337][1080,2400] visible=true flags=SUPPRESS_SCRIM sideHint=BOTTOM';
+  assert.equal(keyboardTop(`  InsetsSource id=3 type=ime frame=[0,1517][1080,2400] visibleFrame=[0,1517][1080,2400] visible=true flags= sideHint=BOTTOM\n  ${bar}`), 1517);
+  assert.equal(keyboardTop(`  InsetsSource id=3 type=ime frame=[0,0][0,0] visible=false flags= sideHint=NONE\n  ${bar}`), undefined);
 });

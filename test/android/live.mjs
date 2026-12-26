@@ -71,6 +71,11 @@ try {
   const unknown = await flow('unknown-link', [{ open: 'nobody-has-this://a' }]);
   assert.match(unknown.steps[0].error, /no app here opens this link/);
 
+  // Row 12 begins under the bar, and row 9 behind the keyboard.
+  const under = await passes('under-a-bar', [{ open: 'sample-rows://list' }, { tap: 'Row 12' }, see('Chosen: Row 12'), { tap: 'Cart' }, see('Chosen: Cart'), 'back']);
+  assert.doesNotMatch(under.steps[1].output, /covered/);
+  await passes('behind-the-keyboard', [{ open: 'sample-rows://list' }, { tap: 'Find a row' }, { wait: 3000 }, { tap: 'Row 9' }, see('Chosen: Row 9'), 'back', 'back', see('Link: ')]);
+
   const turned = await passes('turn', [{ rotate: 'landscape' }, see('Screen: sideways'), { zoom: { direction: 'in', x: 600, y: 500 } }, see('Zoom: in, left'), { zoom: { direction: 'out', x: 1700, y: 500 } }, see('Zoom: out, right'), { swipe: 'up' }, { rotate: 'portrait' }, see('Screen: upright')]);
   assert.equal(turned.steps[0].output, undefined);
 

@@ -12,6 +12,7 @@ import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
 import android.graphics.BitmapFactory;
+import android.graphics.Color;
 import android.hardware.biometrics.BiometricPrompt;
 import android.location.LocationManager;
 import android.net.ConnectivityManager;
@@ -29,8 +30,10 @@ import android.view.ScaleGestureDetector;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.ScrollView;
 import android.widget.Switch;
 import android.widget.TextView;
 import java.io.IOException;
@@ -245,5 +248,48 @@ public class Main extends Activity {
         view.setOnClickListener((v) -> work.run());
         list.addView(view);
         return view;
+    }
+
+    /** A long list that goes on under a bar and under the keyboard, as in many apps. */
+    public static class Rows extends Activity {
+        private TextView chosen;
+
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(0, 150, 0, 0);
+            page.setFocusableInTouchMode(true);
+            chosen = new TextView(this);
+            chosen.setText("Chosen: none");
+            page.addView(chosen, -1, 80);
+            EditText find = new EditText(this);
+            find.setHint("Find a row");
+            page.addView(find, -1, 130);
+            LinearLayout rows = new LinearLayout(this);
+            rows.setOrientation(LinearLayout.VERTICAL);
+            for (int i = 1; i <= 40; i++) rows.addView(choice("Row " + i), -1, 150);
+            ScrollView scroll = new ScrollView(this);
+            scroll.addView(rows);
+            page.addView(scroll, -1, -1);
+            LinearLayout bar = new LinearLayout(this);
+            bar.setBackgroundColor(Color.LTGRAY);
+            bar.setClickable(true);
+            for (String name : new String[] {"Start", "Cart", "Me"}) bar.addView(choice(name), new LinearLayout.LayoutParams(0, -1, 1));
+            FrameLayout all = new FrameLayout(this);
+            all.addView(page);
+            all.addView(bar, new FrameLayout.LayoutParams(-1, 320, Gravity.BOTTOM));
+            setContentView(all);
+            getWindow().setDecorFitsSystemWindows(false);
+        }
+
+        private TextView choice(String name) {
+            TextView view = new TextView(this);
+            view.setText(name);
+            view.setGravity(Gravity.CENTER);
+            view.setOnClickListener((v) -> chosen.setText("Chosen: " + name));
+            return view;
+        }
     }
 }

@@ -71,9 +71,9 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     const matches = distinctMatches(/^(tap|doubleTap|longPress|hover|drag|select)$/.test(selector.action) ? forTaps(fits) : fits);
     // Of several, one that reacts. A disabled button often wakes up a moment later.
     let found = (toTap && (matches.find((e) => !e.disabled && !saysOff(e)) ?? matches.find((e) => !e.disabled))) || matches[0];
-    if (toTap && found && !found.coveredBy) {
-      const coveredBy = await driver.coverOf?.(found);
-      if (coveredBy && moves++ < 3 && (await driver.uncover(found))) continue;
+    if (toTap && found) {
+      const coveredBy = found.coveredBy ?? (await driver.coverOf?.(found));
+      if (coveredBy && moves++ < 3 && (await driver.uncover?.(found))) continue;
       if (coveredBy) found = { ...found, coveredBy };
     }
     const waited = Date.now() - started;
