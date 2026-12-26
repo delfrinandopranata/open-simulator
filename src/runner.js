@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { center, distinctMatches, formatElements, matchElements } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
+import { differences, readPicture } from './picture.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { writeReport } from './report.js';
 import { VERSION } from './version.js';
@@ -74,6 +75,9 @@ const OPTION_TIMEOUT = 5_000;
 const ERRORS_SETTLE = 500;
 const MAX_ERRORS = 10;
 const MAX_UNNAMED = 20;
+/** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
+const ALLOWED = 0.01;
+const COMPARE_TIMEOUT = 10_000;
 
 const OTHER_WAY = { up: 'down', down: 'up', left: 'right', right: 'left' };
 
@@ -137,6 +141,41 @@ async function waitForAddress(driver, { address, timeout = driver.patience ?? DE
       throw new Error(`the address does not hold "${address}" after ${timeout / 1000}s. ${privacyOf(driver).screenHidden ? `It is ${SCREEN_HIDDEN}` : `It is ${now.short}`}`);
     }
     await sleep(Math.min(200, Math.max(deadline - Date.now(), 0)), signal);
+  }
+}
+
+/** Compare the screen with a saved picture, until they are the same. Without that picture, take the one to save. */
+async function compareScreen(driver, { file, allow = ALLOWED, timeout = COMPARE_TIMEOUT }, signal) {
+  const hidden = privacyOf(driver).screenHidden;
+  const saved = existsSync(file) && readPicture(await readFile(file), file);
+  if (!saved && hidden) throw new Error(`there is no picture ${file}, and the screen is ${SCREEN_HIDDEN}`);
+  await driver.steadyStatusBar?.();
+  const deadline = Date.now() + timeout;
+  let before;
+  for (;;) {
+    const png = await driver.screenshot();
+    const fail = (why) => {
+      throw Object.assign(new Error(why), hidden ? {} : { png });
+    };
+    const late = Date.now() >= deadline;
+    const now = readPicture(png, 'the screenshot');
+    if (!saved) {
+      // The next run would compare with a screen that still moved.
+      if (late || (before && before.width === now.width && before.height === now.height && !differences(before, now).percent)) {
+        fail(`there is no picture ${file} yet. If the screenshot of this step looks right, save it there`);
+      }
+      before = now;
+    } else if (saved.width !== now.width || saved.height !== now.height) {
+      if (late) fail(`${file} has ${saved.width} x ${saved.height} pixels and the screen ${now.width} x ${now.height}. Take the picture with the same device`);
+    } else {
+      const { percent, area } = differences(saved, now);
+      if (percent <= allow) return hidden ? {} : { png };
+      if (late) {
+        const where = hidden ? '' : `, all of it between ${area.left},${area.top} and ${area.right},${area.bottom} in pixels of the picture`;
+        fail(`${percent < 0.01 ? 'less than 0.01' : percent.toFixed(2)}% of the screen differs from ${file}${where}. If the change is meant, replace the picture with the screenshot of this step`);
+      }
+    }
+    await sleep(Math.min(300, Math.max(deadline - Date.now(), 0)), signal);
   }
 }
 
@@ -261,6 +300,8 @@ export async function runStep(driver, step, { signal } = {}) {
       if (!existsSync(step.file)) throw new Error(`no such file: ${step.file}`);
       await driver.addMedia(step.file);
       return {};
+    case 'compare':
+      return compareScreen(driver, step, signal);
     case 'camera':
     case 'microphone':
       if (!existsSync(step.file)) throw new Error(`no such file: ${step.file}`);
@@ -409,6 +450,7 @@ async function crashOf(driver, privacy) {
 }
 
 const slug = (s) => String(s).replace(/[^\w-]+/g, '-').slice(0, 60);
+const imageName = (i, { name, action }) => `${String(i + 1).padStart(2, '0')}-${slug(name ?? (action === 'compare' ? action : 'screen'))}.png`;
 const OWN_IMAGE = /^(\d{2,3}-[\w-]*|final)\.png$/;
 
 /** Remove what an earlier run left in this folder, and only that. */
@@ -507,10 +549,11 @@ export async function runFlow(driver, flow, { outDir, onStep = () => {}, signal,
       if (signal?.aborted) throw new CancelledError('cancelled');
       const { text, png } = await runStep(driver, step, { signal });
       if (text) entry.output = privacy.clean(text);
-      if (png) entry.screenshot = await save(`${String(i + 1).padStart(2, '0')}-${slug(entry.name ?? 'screen')}.png`, png);
+      if (png) entry.screenshot = await save(imageName(i, entry), png);
     } catch (err) {
       entry.ok = false;
       entry.error = privacy.clean(String(err?.message ?? err));
+      if (err?.png) entry.screenshot = await save(imageName(i, entry), err.png);
       report.failedStep = i + 1;
     }
     const crash = await crashOf(driver, privacy);

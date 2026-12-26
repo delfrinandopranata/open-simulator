@@ -1,5 +1,6 @@
 // Tests an app of our own on a real emulator, from installation to crash. Usage: node test/android/live.mjs <app.apk> [report folder]
 import assert from 'node:assert/strict';
+import { copyFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createDriver } from '../../src/drivers/index.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
@@ -106,11 +107,18 @@ try {
   const unselected = await passes('clear-nothing', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), 'clear']);
   assert.equal(unselected.steps.at(-1).output, 'no field was emptied');
   await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
-  const other = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
-  assert.equal(other.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
+  const wrong = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
+  assert.equal(wrong.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
   const nameless = await flow('labels', ['assertLabels']);
   assert.match(nameless.steps[0].error, /^1 control has no name that a screen reader could say:\nImageButton "android:id\/icon" at \d+,\d+\nGive each a contentDescription$/);
   await passes('labels-except', [{ assertLabels: { except: 'id/icon' } }]);
+  const picture = join(out, 'saved.png');
+  const none = await flow('compare-first', [{ launch: { app: APP, restart: true } }, see('Zoom: none'), { compare: picture }]);
+  assert.match(none.steps[2].error, /there is no picture .*saved\.png yet/);
+  await copyFile(join(out, 'compare-first', none.steps[2].screenshot), picture);
+  await passes('compare-same', ['home', { launch: { app: APP, restart: false } }, { compare: { file: picture, timeout: SLOW } }]);
+  const other = await flow('compare-other', [{ longPress: 'Hold me' }, see('Held'), { compare: { file: picture, timeout: 0 } }]);
+  assert.match(other.steps[2].error, /% of the screen differs from .*saved\.png, all of it between \d+,\d+ and \d+,\d+/);
   await passes('photo', [
     { addMedia: 'test/fixtures/photo.png' },
     { tap: 'Choose photo' },

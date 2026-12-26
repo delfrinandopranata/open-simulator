@@ -16,6 +16,7 @@ const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const KEYCODE_MOVE_END = 123;
 const KEYCODE_PASTE = 279;
 const CLIPBOARD_TIME = 1_000;
+const DEMO = 'am broadcast -a com.android.systemui.demo -e command';
 const PINCH_MOVES = 12;
 const PINCH_PAUSE = 25;
 const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
@@ -162,6 +163,7 @@ export class AndroidDriver {
   #borrowed;
   #language;
   #zone;
+  #steady = false;
   /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
   #apps = new Map();
   #app;
@@ -353,6 +355,7 @@ export class AndroidDriver {
     const borrowed = this.#borrowed;
     this.#borrowed = undefined;
     const problems = [];
+    if (borrowed && this.#steady) await this.shell(`${DEMO} exit`).catch((err) => problems.push(`the status bar: ${err.message}`));
     for (const [name, value] of Object.entries(borrowed ?? {})) {
       if (name === NIGHT) {
         await this.#night(value).catch((err) => problems.push(`dark mode (was ${value}): ${err.message}`));
@@ -781,6 +784,16 @@ export class AndroidDriver {
     const turned = (await this.shell('dumpsys window displays', { check: false })).stdout.match(/\bcur=(\d+)x(\d+)/);
     const [, width, height] = (turned ?? (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/)).map(Number);
     return { width, height };
+  }
+
+  /** Android's own demo mode: a set time, a full battery and no notifications, so that two pictures of one screen are the same. */
+  async steadyStatusBar() {
+    if (this.#steady) return;
+    await this.#change('global sysui_demo_allowed', 1);
+    this.#steady = true;
+    for (const command of ['enter', 'clock -e hhmm 0941', 'battery -e level 100 -e plugged false', 'network -e wifi show -e level 4 -e fully true', 'network -e mobile hide', 'notifications -e visible false', 'status -e location hide']) {
+      await this.shell(`${DEMO} ${command}`);
+    }
   }
 
   async screenshot() {

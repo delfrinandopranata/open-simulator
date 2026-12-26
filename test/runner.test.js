@@ -52,6 +52,23 @@ test('a secret is typed from the environment and hides the screen from then on',
   assert.match(shown.finalElements, /Hello •••/);
 });
 
+test('a comparison that fails leaves its picture in the report, unless a secret was typed', async (t) => {
+  process.env.OPEN_SIMULATOR_SECRET_LOGIN = 'synthetic-secret';
+  t.after(() => delete process.env.OPEN_SIMULATOR_SECRET_LOGIN);
+  const photo = await readFile('test/fixtures/photo.png');
+  const outDir = await newDir();
+  const driver = () => fakeDriver({ screenshot: async () => photo });
+  const first = await runFlow(driver(), parseFlow([{ compare: 'nothing/here.png' }]), { outDir });
+  assert.match(first.steps[0].error, /there is no picture nothing\/here\.png yet/);
+  assert.equal(first.steps[0].screenshot, '01-compare.png');
+  assert.deepEqual(await readFile(join(outDir, '01-compare.png')), photo);
+  const flow = parseFlow([{ type: { secret: 'login' } }, { compare: 'test/fixtures/photo.png' }, { compare: 'nothing/here.png' }]);
+  const hidden = await runFlow(driver(), flow, { outDir });
+  assert.deepEqual(hidden.steps.map((s) => s.ok), [true, true, false]);
+  assert.match(hidden.steps[2].error, /the screen is hidden/);
+  assert.deepEqual((await readdir(outDir)).filter((f) => f.endsWith('.png')), []);
+});
+
 test('one look that takes longer than the time limit is not the last', async () => {
   let looks = 0;
   const elements = async () => {

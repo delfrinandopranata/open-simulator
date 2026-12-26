@@ -19,6 +19,7 @@ export const ACTIONS = {
   upload: 'file',
   download: 'text',
   addMedia: 'file',
+  compare: 'file',
   camera: 'file',
   microphone: 'file',
   key: 'key',
@@ -73,6 +74,7 @@ const FIELDS = {
   upload: [...TARGET, 'file'],
   download: [...TARGET, 'contains'],
   addMedia: ['file'],
+  compare: ['file', 'allow', 'timeout'],
   camera: ['file'],
   microphone: ['file'],
   key: ['key'],
@@ -253,6 +255,10 @@ export function normalizeStep(step, index = 0) {
     params.contains = String(params.contains);
   }
   if (action === 'addMedia' && !MEDIA.test(params.file)) fail('addMedia needs a photo or video: a png, jpg, gif, webp, heic, mp4 or mov file');
+  if (action === 'compare') {
+    if (!/\.png$/i.test(params.file)) fail('compare needs the saved picture: a png file');
+    if (params.allow !== undefined && !(Number.isFinite(params.allow) && params.allow >= 0 && params.allow < 100)) fail('allow must be the percentage of the screen that may differ, such as 0.5');
+  }
   if (action === 'camera' && !PICTURE.test(params.file)) fail('camera needs the picture to show: a png, jpg, gif or webp file');
   if (action === 'microphone' && !SOUND.test(params.file)) fail('microphone needs the sound to hear: a wav, mp3, ogg or flac file');
   if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);
