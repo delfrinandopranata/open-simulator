@@ -263,6 +263,12 @@ const pages = (port) => ({
       can.textContent = 'files ' + yes({ files: [new File(['x'], 'cup.png')] }) + ', nothing ' + yes({}) + ', call ' + yes({ url: 'tel:1' });
       go({ text: 'Too early' });
     }</script>`),
+  '/drawn': html(`<p id="out">-</p>
+    <select multiple style="position:absolute;width:1px;height:1px;padding:0;border:0;overflow:hidden"><option>Rome</select><p><input type="search" aria-label="Search" placeholder="Cities" oninput="out.textContent = '1 ' + this.value"></p>
+    <p><span contenteditable role="textbox" aria-label="Tags input field" aria-placeholder="Add tags" style="display:inline-block;width:200px" oninput="out.textContent = '2 ' + this.textContent.replace(/\\W/g, '')">&#8203;</span></p>
+    <div style="width:40px;height:20px;background:#ccc" onclick="const box = this.firstElementChild; box.checked = !box.checked; out.textContent = '3 ' + (box.checked ? 'on' : 'off')"><input type="checkbox" role="switch" aria-label="Alerts" style="position:absolute;margin:0;width:0;height:0;opacity:0"></div>
+    <div style="width:40px;height:20px"><input type="checkbox" aria-label="Secret" style="display:none"></div>
+    <div style="position:relative;height:40px"><label for="street" style="position:absolute;left:9px;top:9px">Street</label><div style="position:absolute;inset:0"><input id="street" style="width:100%;height:100%;background:none" oninput="out.textContent = '4 ' + this.value"></div></div>`),
   '/moment': html(`<button onclick="setTimeout(() => { q.hidden = false; q.focus(); }, 300)">Find</button><input id="q" value="tea" hidden onkeydown="if (event.key === 'Enter') out.textContent = 'Found ' + this.value">
     <button onclick="setTimeout(() => ask.showModal(), 300)">Ask</button><dialog id="ask" onclose="out.textContent = 'Asked'">Sure?</dialog>
     <button onclick="cover.hidden = false; setTimeout(() => (cover.hidden = true), 900)">Load</button><button onclick="cover.hidden = false">Block</button>
@@ -815,6 +821,26 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await driver.page.evaluate(() => console.debug('open-simulator: the page shared {'));
         await run({ assertShared: 'cup.png' });
         assert.match(driver.takeNotes().join(), /the page shared its title, text, url\. /);
+      });
+      await t.test('fields and switches as Select2, Tagify, Element Plus and Vuetify draw them', async () => {
+        await run({ open: `${base}/drawn` });
+        const tree = (await run('tree')).text;
+        assert.match(tree, /^text "Cities" @/m);
+        assert.match(tree, /^text "Add tags" @/m);
+        assert.doesNotMatch(tree, /Rome|Secret|\u200b/); // the list itself is one dot, and the other box does not show at all
+        await run({ type: { text: 'Lima', into: 'Cities', reveal: true } });
+        await see('1 Lima');
+        await run({ assertNotVisible: 'Cities' });
+        await run({ type: { text: 'tea', into: 'Add tags', reveal: true } });
+        await see('2 tea');
+        await run({ tap: 'Alerts' });
+        await see('3 on');
+        await run({ assertVisible: { text: 'Alerts', state: 'checked' } });
+        const started = Date.now();
+        assert.doesNotMatch((await run({ tap: 'Street' })).text, /covered/);
+        assert.ok(Date.now() - started < 2_000, 'the box of its own field covers no label');
+        await run({ type: 'Main' });
+        await see('4 Main');
       });
       await t.test('checking what was copied', async () => {
         await run({ open: `${base}/copy` });
