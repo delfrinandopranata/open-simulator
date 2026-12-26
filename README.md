@@ -192,6 +192,7 @@ steps:
 | `assertLabels` | `assertLabels`, `assertLabels: { except: chat-widget }` (fails if a button, link or field has no name that a screen reader could say, such as a cart icon without a label, and lists each with its place. In a browser it checks the whole page, in an app what shows, without web pages inside it. On Android, empty text fields are not checked. `except` passes over lines that hold a text, or one of a list) |
 | `compare` | `compare: shots/home.png`, `compare: { file: shots/home.png, allow: 0.5 }` (compares the screen with a picture you saved, and says where it differs, to notice when a change breaks the layout. Without that picture the step fails, and its screenshot in the report is the one to save. It waits up to 10 seconds, or a `timeout`, for the screen to come to rest. `allow` is the percentage of the screen that may differ; default 0.01. With several devices, write `compare: 'shots/{device}.png'`: each then has a picture of its own, such as `shots/Pixel-9.png`. On a phone the status bar shows 9:41 and a full battery from then on. Take the picture where the flow runs later: another device or computer draws letters a little differently) |
 | `dialog` | `dialog: accept` (browsers only: how to answer `alert`, `confirm` and `prompt` from here on; default `dismiss`) |
+| `remember` | `remember: { matches: 'Order #(\d+)', as: order }`, `remember: { id: total, as: total }` (reads a text from the screen. Every later step can use it, such as `assertVisible: Your order ${order}` or `type: ${order}`. Brackets in `matches` pick a part of the text) |
 | `screenshot`, `tree` | `screenshot: home` |
 | `logs` | `logs`, `logs: com.example.myapp` (iOS and Android: the last 100 lines that the app logged; on iOS, only of the app launched last) |
 
@@ -220,7 +221,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 cloud .maestro/login.yaml --t
 
 An `appId` means Android unless you pass `--target ios`, and a `url` means a browser. `runFlow` with `file`, `when` and `env`, `repeat` with `times`, `scrollUntilVisible`, `extendedWaitUntil`, `index`, `below`, `rightOf` and points in percent all work. For a password, leave `${PASSWORD}` in `inputText` without a value under `env`, and it types the [secret](#keep-passwords-out-of-reports) `password`.
 
-JavaScript, the steps with AI, `copyTextFrom`, `childOf` and a few others do not work here. `validate` names the first such command before anything starts. A `swipe` with `start` and `end` goes from there in that direction, with a length of its own.
+JavaScript, the steps with AI, `childOf` and a few others do not work here. `validate` names the first such command before anything starts. A `swipe` with `start` and `end` goes from there in that direction, with a length of its own.
 
 ## Test your own Android app
 

@@ -15,6 +15,8 @@ test('mistakes are refused before anything starts', () => {
     ['- tap: {x: 101%, y: 2}', /parts of the screen, such as 50%/],
     ['- tap: {matches: "a("}', /must be a regular expression/],
     ['- tap: {matches: a, text: a}', /instead of text and exact/],
+    ['- remember: Total', /remember needs text or id/],
+    ['- remember: {text: Total}', /remember needs as/],
     ['- click: Buy', /unknown action "click"\. Use tap$/],
     ['- run: {steps: [back], file: a.yaml}', /either a file or a list of steps/],
     ['- run: {steps: [back], when: {}}', /when needs a text on screen/],

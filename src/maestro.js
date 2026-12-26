@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, relative, resolve } from 'node:path';
 import { parseAllDocuments } from 'yaml';
-import { wholeText } from './elements.js';
+import { literally, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 
 // Reads the test files of Maestro (https://docs.maestro.dev) as flows of ours.
@@ -18,6 +18,8 @@ const wrong = (message) => {
 
 /** What the finger does to see what lies in that direction. */
 const FINGER = { DOWN: 'up', UP: 'down', RIGHT: 'left', LEFT: 'right' };
+/** The name under which a flow of ours remembers what `copyTextFrom` read. */
+const COPIED = 'copiedText';
 const KEYS = { enter: 'enter', backspace: 'delete', tab: 'tab', escape: 'escape' };
 const PLATFORMS = { android: 'android', ios: 'ios', web: 'browser' };
 /** Settings that change how Maestro taps and names a step, and not what the step does. */
@@ -34,6 +36,7 @@ function fill(value, env) {
   if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, fill(v, env)]));
   if (typeof value !== 'string') return value;
   return value.replace(/\$\{([^}]*)\}/g, (_, code) => {
+    if (code.trim() === 'maestro.copiedText') return `\${${COPIED}}`;
     const [, name, , , other] = /^\s*([a-z_]\w*)\s*((?:\|\||\?\?)\s*(['"])(.*)\3\s*)?$/i.exec(code) ?? wrong(`the JavaScript in \${${code}} does not run here`);
     if (env[name] !== undefined && env[name] !== '') return String(env[name]);
     return other ?? wrong(`\${${name}} has no value. Give it one under env in this file`);
@@ -53,7 +56,7 @@ function patternOf(text) {
     wholeText(text);
     return text;
   } catch {
-    return text.replace(/[\\^$.*+?()[\]{}|]/g, '\\$&');
+    return literally(text);
   }
 }
 
@@ -169,6 +172,13 @@ const COMMANDS = {
     if (key === 'home' || key === 'back') return [key];
     return [{ key: KEYS[key] ?? wrong(`there is no key "${value}" here`) }];
   },
+  copyTextFrom(value) {
+    const selector = selectorOf(value);
+    // Brackets there group a pattern, and here they pick a part. A pair around it all picks everything.
+    if (selector.matches?.includes('(')) selector.matches = `(${selector.matches}|${literally(selector.matches)})`;
+    return [{ remember: { ...selector, as: COPIED } }];
+  },
+  pasteText: () => [{ type: `\${${COPIED}}` }],
   back: () => ['back'],
   scroll: () => [{ swipe: 'up' }],
   swipe(value) {
@@ -243,7 +253,7 @@ const COMMANDS = {
 };
 /** Names that a flow of ours can hold as well. */
 const SHARED = ['back', 'swipe', 'assertVisible', 'assertNotVisible', 'addMedia'];
-const NOT_HERE = ['assertNoDefectsWithAI', 'assertTrue', 'assertWithAI', 'copyTextFrom', 'evalScript', 'extractTextWithAI', 'pasteText', 'runScript', 'setClipboard', 'setPermissions', 'toggleAirplaneMode', 'toggleDarkMode', 'travel'];
+const NOT_HERE = ['assertNoDefectsWithAI', 'assertTrue', 'assertWithAI', 'evalScript', 'extractTextWithAI', 'runScript', 'setClipboard', 'setPermissions', 'toggleAirplaneMode', 'toggleDarkMode', 'travel'];
 
 const timeoutOf = (value) => (isObject(value) && value.timeout !== undefined ? { timeout: Number(value.timeout) } : {});
 

@@ -98,6 +98,8 @@ env: { NAME: Ada }
 - assertVisible: Ad
 - tapOn: { text: Newsletter, index: 0 }
 - assertVisible: { text: Newsletter, checked: true }
+- copyTextFrom: 'Zone: .*'
+- assertVisible: \${maestro.copiedText}
 - stopApp
 - assertNotVisible: Newsletter
 - launchApp

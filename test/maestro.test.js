@@ -37,6 +37,10 @@ onFlowStart:
 - assertVisible: { below: Terms, text: Agree, checked: true }
 - tapOn: { point: "50%,90%" }
 - tapOn: { text: Later, optional: true }
+- copyTextFrom: { id: total }
+- copyTextFrom: Total (a|b)
+- pasteText
+- assertVisible: Paid \${maestro.copiedText}
 - clearState
 - launchApp
 - launchApp: com.example.other
@@ -63,6 +67,10 @@ onFlowStart:
     { action: 'assertVisible', matches: 'Agree', near: { matches: 'Terms' }, state: 'checked' },
     { action: 'tap', x: '50%', y: '90%' },
     { action: 'tap', matches: 'Later', optional: true },
+    { action: 'remember', id: 'total', as: 'copiedText' },
+    { action: 'remember', matches: '(Total (a|b)|Total \\(a\\|b\\))', as: 'copiedText' },
+    { action: 'type', text: '${copiedText}' },
+    { action: 'assertVisible', matches: 'Paid ${copiedText}' },
     { action: 'launch', app: 'com.example.app', fresh: true },
     { action: 'launch', app: 'com.example.other', restart: true },
   ]);
