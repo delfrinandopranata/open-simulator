@@ -79,6 +79,10 @@ try {
   await passes('web-page', [{ open: 'sample-web://list' }, ...links, { tap: 'Bag' }, see('Picked: Bag'), 'back', see('Link: ')]);
   await passes('behind-the-keyboard', [{ open: 'sample-rows://list' }, { tap: 'Find a row' }, { wait: 3000 }, { tap: 'Row 9' }, see('Chosen: Row 9'), { scrollTo: 'Row 25' }, { swipe: 'down' }, see('Find a row'), 'back', 'back', see('Link: ')]);
 
+  const missing = await flow('missing-with-keyboard', [{ open: 'sample-rows://list' }, { tap: 'Find a row' }, { wait: 3000 }, { assertVisible: { text: 'Row 99', timeout: 100 } }]);
+  assert.match(missing.steps[3].error, /"Row 99" not on screen after 0.1s\. The keyboard is open/);
+  await passes('keyboard-closed', ['back', 'back', see('Link: ')]);
+
   const turned = await passes('turn', [{ rotate: 'landscape' }, see('Screen: sideways'), { zoom: { direction: 'in', x: 600, y: 500 } }, see('Zoom: in, left'), { zoom: { direction: 'out', x: 1700, y: 500 } }, see('Zoom: out, right'), { swipe: 'up' }, { rotate: 'portrait' }, see('Screen: upright')]);
   assert.equal(turned.steps[0].output, undefined);
 

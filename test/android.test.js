@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { asBuilt, findUnnamed, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
+import { runStep } from '../src/runner.js';
 import { createDriver } from '../src/drivers/index.js';
 
 const savedPath = process.env.PATH;
@@ -199,6 +200,19 @@ test('swipes stay on a screen that is turned sideways, and above the keyboard', 
   await setState({ devices: phones() });
   assert.deepEqual(await driver.screenSize(), { width: 1080, height: 2400 }, 'without that answer, the upright size is used');
   await driver.stop();
+});
+
+test('what is missing while the keyboard is open says so', async () => {
+  const keyboard = (visible) => `InsetsSource id=3 type=ime frame=[0,1500][1080,2400] visible=${visible} flags= sideHint=BOTTOM`;
+  const miss = async (displays) => {
+    await setState({ devices: phones(), displays: `init=1080x2400 420dpi cur=1080x2400\n${displays}` });
+    const driver = await createDriver('android', { serial: 'emulator-5580' });
+    const error = await runStep(driver, { action: 'assertVisible', text: 'Nowhere', timeout: 0 }).then(() => '', (err) => err.message);
+    await driver.stop();
+    return error;
+  };
+  assert.match(await miss(keyboard(true)), /"Nowhere" not on screen after 0s\. The keyboard is open and takes a part of the screen\. A `back` step closes it\. Visible: /);
+  assert.match(await miss(keyboard(false)), /"Nowhere" not on screen after 0s\. Visible: /);
 });
 
 const JAVA_CRASH = `--------- beginning of crash
