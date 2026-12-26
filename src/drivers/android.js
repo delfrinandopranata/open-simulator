@@ -15,6 +15,8 @@ import { openEmulator } from './android-emulator.js';
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const KEYCODE_MOVE_END = 123;
 const KEYCODE_PASTE = 279;
+/** A slow app takes the focus a moment after the tap, and loses what is typed before. */
+const FOCUS_TIME = 2_000;
 const CLIPBOARD_TIME = 1_000;
 const DEMO = 'am broadcast -a com.android.systemui.demo -e command';
 const PINCH_MOVES = 12;
@@ -790,11 +792,30 @@ export class AndroidDriver {
   }
 
   async type(text) {
-    if (!/^[\x20-\x7e]*$/.test(text)) return this.#paste(text);
-    await this.shell(`input text ${quote(text.replace(/ /g, '%s'))}`, { sensitive: true });
+    // Not a mistake where the app itself listens to keys, as a game does.
+    const lost = (await this.#fieldIsReady()) ? undefined : 'no text field was selected, so only the app itself got the keys';
+    if (!/^[\x20-\x7e]*$/.test(text)) await this.#paste(text);
+    else {
+      // `input` writes a space for every %s, also for one that is part of the text, so that one is sent in two halves.
+      const parts = text.split(/(?<=%)(?=s)/).map((part) => `input text ${quote(part.replace(/ /g, '%s'))}`);
+      await this.shell(parts.join(' && '), { sensitive: true });
+    }
+    return lost;
   }
 
   /** Android's `input` knows the keys of an English keyboard only. */
+  /** Wait until something on screen takes text. Returns false when nothing does. */
+  async #fieldIsReady() {
+    const deadline = Date.now() + FOCUS_TIME;
+    for (;;) {
+      const { stdout } = await this.shell('dumpsys input_method', { check: false, sensitive: true });
+      // Android versions that do not tell get the text as before.
+      if (!/^\s*mServedInputConnection=null/m.test(stdout)) return true;
+      if (Date.now() >= deadline) return false;
+      await sleep(200);
+    }
+  }
+
   async #paste(text) {
     const clipboard = await openEmulator(this.serial);
     if (!clipboard) throw new Error('only plain English letters, digits and signs can be typed here. Other text needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');

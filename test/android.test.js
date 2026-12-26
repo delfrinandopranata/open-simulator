@@ -82,6 +82,8 @@ if (args[0] === '-s') {
   else if (args[2] === 'push') state.pushed = args[4];
   else if (command.startsWith('content call')) state.scanned = state.pushed;
   else if (command.startsWith('content query')) console.log(state.scanned && command.includes("_data='" + state.scanned + "'") ? 'Row: 0 _id=31' : 'No result found.');
+  else if (command === 'dumpsys input_method') console.log(state.typing ? '  mServedInputConnection=' + (state.typing.busy-- > 0 ? 'null' : 'RemoteInputConnectionImpl{}') : '');
+  else if (state.typing && command.startsWith('input text')) state.typing.sent = command;
   else if (command.startsWith('dumpsys')) console.log('  topResumedActivity=ActivityRecord{1 u0 ' + state.front + ' t8}');
   else if (command.startsWith('uiautomator')) console.log('<hierarchy><node text="' + (state.field ?? '') + '" class="android.widget.EditText" bounds="[0,0][100,50]" /></hierarchy>');
   else if (command.includes('input keycombination')) state.field = state.selected ? '' : state.field;
@@ -569,4 +571,16 @@ test('the place of the keyboard comes from the windows of Android 15', () => {
   const bar = 'InsetsSource id=406f0001 type=navigationBars frame=[0,2337][1080,2400] visible=true flags=SUPPRESS_SCRIM sideHint=BOTTOM';
   assert.equal(keyboardTop(`  InsetsSource id=3 type=ime frame=[0,1517][1080,2400] visibleFrame=[0,1517][1080,2400] visible=true flags= sideHint=BOTTOM\n  ${bar}`), 1517);
   assert.equal(keyboardTop(`  InsetsSource id=3 type=ime frame=[0,0][0,0] visible=false flags= sideHint=NONE\n  ${bar}`), undefined);
+});
+
+test('typed text keeps its percent signs, waits for a slow field, and tells when no field took it', async () => {
+  const sent = async () => JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')).typing.sent;
+  await setState({ devices: phones(), typing: { busy: 2 } });
+  running = await createDriver('android', { serial: 'emulator-5580' });
+  assert.equal(await running.type('100%sure, 5 %d %%s'), undefined);
+  // Android's own command writes a space for each %s.
+  assert.equal(await sent(), "input text '100%' && input text 'sure,%s5%s%d%s%%' && input text 's'");
+  await setState({ devices: phones(), typing: { busy: 1000 } });
+  assert.equal(await running.type('lost'), 'no text field was selected, so only the app itself got the keys');
+  assert.equal(await sent(), "input text 'lost'", 'a game listens to keys without a field');
 });
