@@ -185,6 +185,7 @@ const pages = (port) => ({
     addEventListener('offline', () => (net.textContent = 'No connection')); addEventListener('online', () => (net.textContent = 'Connected'));
   </script>`),
   '/gone': html('Not here'),
+  ...Object.fromEntries([1, 2, 3].map((n) => [`/step${n}?`, html(`<p>Page ${n}</p><form action="/step${n + 1}"><input placeholder="Name"><button>Go on</button></form><a href="/late">Skip</a>`)])),
   '/leaves': html('<a href="/late" target="_blank">Slow tab</a>'),
   '/late': html('<p>Came late</p>'),
   '/stays': html('<button onclick="window.open(`/late`)">Own tab</button>'),
@@ -782,6 +783,21 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('It is dark');
         await run({ appearance: 'light' });
         await see('It is light');
+      });
+      await t.test('the next step while the next page is on its way', async () => {
+        for (let i = 0; i < 3; i++) {
+          await run({ open: `${base}/step1?` });
+          await run({ tap: 'Go on' });
+          await run({ tap: 'Name' });
+          await run({ key: 'enter' });
+          await run({ tap: { text: 'Page 3', timeout: 3_000 } });
+          await run('back');
+          await see('Page 2');
+          await run({ tap: 'Skip' });
+          await run('back');
+          await see('Page 2');
+          await run({ tap: 'Go on' });
+        }
       });
       await t.test('a tab that comes after the flow opened another page', async () => {
         await run({ open: `${base}/leaves` });

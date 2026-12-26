@@ -34,6 +34,8 @@ const DOWNLOAD_TIMEOUT = 30_000;
 /** How long after a download started a new empty tab still counts as opened for it, in milliseconds. */
 const TAB_AFTER_DOWNLOAD = 2_000;
 const STOP_TIMEOUT = 5_000;
+/** How long a tap waits at most for the page to react, in milliseconds. */
+const REACTION_TIME = 200;
 const INPUT_TIMEOUT = 15_000;
 const DRAG_MOVES = 15;
 const DRAG_PAUSE = 16;
@@ -319,6 +321,7 @@ export class BrowserDriver {
     // get the empty one.
     if (login) await this.context.setHTTPCredentials([{ ...login, origin: new URL(address).origin }, NOBODY]);
     const { page } = this;
+    if (this.#used) await this.#stopLoading(page); // what a tap just opened
     this.#opening = true;
     this.#openedAt = Date.now();
     this.#used = false;
@@ -327,7 +330,14 @@ export class BrowserDriver {
       if (frame === page.mainFrame() && this.#pages.includes(page)) this.#pages = [...this.#pages.filter((p) => p !== page), page];
     };
     page.on('framenavigated', toFront);
-    const opened = page.goto(address, { waitUntil: 'load', timeout }).finally(() => {
+    const goTo = (attempt = 1) =>
+      page.goto(address, { waitUntil: 'load', timeout }).catch(async (err) => {
+        // The page that a tap opened a moment ago arrives only now.
+        if (!/interrupted by another navigation/.test(err.message) || attempt === 5) throw err;
+        await sleep(200);
+        return goTo(attempt + 1);
+      });
+    const opened = goTo().finally(() => {
       this.#opening = false;
       page.off('framenavigated', toFront);
     });
@@ -371,6 +381,13 @@ export class BrowserDriver {
       const { scale, left, top } = this.engine === 'webkit' ? await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })) : { ...(await this.#glass(page)), scale: 1 };
       await page.touchscreen.tap((x - left) * scale, (y - top) * scale);
     });
+    await this.#react();
+  }
+
+  /** Let the page react to a tap. One that sends a form does so a moment later, and the next step would still use the page before. */
+  async #react() {
+    const page = this.#pages.at(-1);
+    if (page) await Promise.race([page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 30))).catch(() => {}), sleep(REACTION_TIME)]);
   }
 
   async doubleTap(x, y) {
@@ -619,6 +636,7 @@ export class BrowserDriver {
       if (!/Unknown key/.test(err.message)) throw err;
       throw new Error(`unknown key "${key}". Use a name such as enter, tab, escape, down, pageDown, f5 or ctrl+k`, { cause: err });
     });
+    if (names === 'Enter') await this.#react();
   }
 
   /** Scrolls what is under the finger. Returns whether anything moved, where that is known. */
@@ -782,14 +800,22 @@ export class BrowserDriver {
   /** Returns whether there was a page to go back to. */
   async back() {
     const { page } = this;
-    // A step before can have changed the address a moment ago. Hear of that first, or it would count as going back.
-    await Promise.race([page.evaluate(() => 0).catch(() => {}), sleep(1_000)]);
+    // A step before can have changed the address a moment ago, or the next page is still on its way. Hear of that first,
+    // or it would count as going back.
+    await this.#answerOf(() => page.evaluate(() => 0)).catch(() => {});
     let moved = false;
     const onMove = (frame) => (moved ||= frame === page.mainFrame());
     page.on('framenavigated', onMove);
     try {
       // The answer of goBack is empty both when nothing happened and when the page only changed its address.
-      const response = await page.goBack();
+      const goBack = (attempt = 1) =>
+        page.goBack().catch(async (err) => {
+          // The page before is just making room for the one that a tap opened.
+          if (!/Not attached to an active page|ERR_ABORTED/.test(err.message) || attempt === 10 || page.isClosed()) throw err;
+          await sleep(100);
+          return goBack(attempt + 1);
+        });
+      const response = await goBack();
       return moved || response !== null;
     } finally {
       page.off('framenavigated', onMove);
