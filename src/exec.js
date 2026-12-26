@@ -4,6 +4,7 @@ import { CancelledError, UnavailableError } from './errors.js';
 /**
  * Run a program without a shell. Rejects on a non-zero exit unless `check` is false.
  * With `idle`, a program that prints nothing for that long counts as stuck. It is stopped with everything it started.
+ * After `timeout` the error holds the last line it printed, which mostly says what it was waiting for.
  * With `sensitive`, the error leaves out the arguments and the output, which may hold what the user typed.
  * `safe` matches a message of the program that never holds it, and that part is kept.
  */
@@ -27,6 +28,9 @@ export function exec(cmd, args, { input, timeout = 60_000, check = true, binary 
     const timer = setTimeout(() => {
       timedOut = true;
       kill();
+      // Something it started can go on and keep the output open.
+      child.stdout.destroy();
+      child.stderr.destroy();
     }, timeout);
     let stuck = false;
     let quiet;
@@ -56,7 +60,10 @@ export function exec(cmd, args, { input, timeout = 60_000, check = true, binary 
       const stdout = binary ? Buffer.concat(out) : Buffer.concat(out).toString();
       const stderr = Buffer.concat(err).toString();
       if (stuck) return reject(Object.assign(new Error(`${[cmd, ...args.slice(0, 2)].join(' ')} got stuck: no output for ${idle / 1000}s`), { code: 'stuck' }));
-      if (timedOut) return reject(new Error(`${sensitive ? cmd : [cmd, ...args.slice(0, 2)].join(' ')} timed out after ${timeout / 1000}s`));
+      if (timedOut) {
+        const last = !sensitive && !binary && `${stderr}\n${stdout}`.trim().split(/[\r\n]+/).at(-1).slice(-300);
+        return reject(new Error(`${sensitive ? cmd : [cmd, ...args.slice(0, 2)].join(' ')} timed out after ${timeout / 1000}s${last ? `. The last it said: ${last}` : ''}`));
+      }
       if (check && code !== 0 && sensitive) {
         const reason = safe && stderr.match(safe)?.[0];
         return reject(new Error(`${cmd} failed (exit ${code})${reason ? `: ${reason}` : ''}`));
