@@ -17,7 +17,7 @@ function readElements(view) {
   /** Whether a person types into it or chooses from it. */
   const taking = (el) => {
     if (el.matches('select')) return 'option';
-    return el.matches(`textarea,${editor}`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|hidden)$/.test(el.type)) ? 'text' : undefined;
+    return el.editContext || el.matches(`textarea,${editor}`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|hidden)$/.test(el.type)) ? 'text' : undefined;
   };
   /** Whether a tap there is meant to do something, as far as a page tells. */
   const reacts = (el) => Boolean(el.closest(control)) || /^(pointer|grab|move)$/.test(getComputedStyle(el).cursor);
@@ -97,6 +97,19 @@ function readElements(view) {
     if (!el.closest('label,[role=option],[role=listbox],[role=menu],[role^=menuitem],[role=treeitem],[role=tab]') || getComputedStyle(el).pointerEvents !== 'none') return false;
     const hit = hitAt(x, y);
     return Boolean(hit) && hit !== el && inside(el, hit) && !hit.closest('[role=option],[role^=menuitem],[role=treeitem],[role=tab],a,button,label,[onclick]');
+  };
+  /** What slides or grows into its place right now, such as a sheet from the bottom. A tap would land where it was a moment ago. */
+  const slides = new Set(
+    document.getAnimations().flatMap(({ effect, playState, currentTime }) => {
+      if (playState !== 'running' || !effect?.target || effect.pseudoElement) return [];
+      const { progress, endTime } = effect.getComputedTiming();
+      const isShort = progress !== null && endTime - currentTime < 2000; // not a banner that moves on and on
+      return isShort && effect.getKeyframes().some((frame) => ['transform', 'translate', 'scale', 'top', 'right', 'bottom', 'left', 'height', 'marginTop', 'marginBottom', 'marginLeft'].some((p) => p in frame)) ? [effect.target] : [];
+    }),
+  );
+  const isSliding = (el) => {
+    for (let e = slides.size && el; e; e = parentOf(e)) if (slides.has(e)) return true;
+    return false;
   };
   const ownTaps = 'a[href],button,input,select,textarea,summary,[role=button],[role=link],[role=switch],[role=checkbox],[onclick]';
   /** A point on the words of `el` itself, where its middle belongs to a link or a button inside it, as in "I agree to the Terms". */
@@ -299,6 +312,7 @@ function readElements(view) {
     const width = right - x;
     const height = bottom - y;
     const states = statesOf(el);
+    const moving = isSliding(place) && { moving: true };
     const takes = taking((el.localName === 'label' && el.control) || el);
     out.push({
       text: String(text).trim().slice(0, 5000),
@@ -317,6 +331,7 @@ function readElements(view) {
       ...(isAsleep(el, (x + right) / 2, (y + bottom) / 2) && { asleep: true }),
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
       ...(names.has(el) && { names: true }),
+      ...moving,
       ...(takes && { takes }),
       ...(takes && (givenName || el.labels?.length) && { labelled: true }),
       ...(coveredBy && { coveredBy }),
@@ -326,8 +341,8 @@ function readElements(view) {
     // So is the text in an empty field that says what belongs there.
     const wanted = !visibleText && (el.matches(editor) ? placeholderOf(el) : el.matches(':placeholder-shown') && el.placeholder);
     const content = givenName && (el.matches('input,textarea,select') || differs || wanted) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value) || (wanted !== givenName && wanted));
-    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
-    if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
   const readBareText = () => {
@@ -986,7 +1001,7 @@ export async function textField(frame) {
   try {
     return await handle.evaluate((el) => {
       const noText = 'button,checkbox,radio,submit,reset,image,file,range'.split(',');
-      if (el?.isContentEditable) return { text: el.innerText, fixed: false };
+      if (el?.isContentEditable || el?.editContext) return { text: el.editContext?.text ?? el.innerText, fixed: false };
       if (!el?.matches('input,textarea') || noText.includes(el.type)) return null;
       return { text: el.value, fixed: el.readOnly || el.disabled, single: el.maxLength === 1 };
     });
@@ -1006,7 +1021,7 @@ export async function focusMoves(frame, ms) {
         while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
         return at;
       };
-      if (el?.isContentEditable || el?.matches(goal)) return;
+      if (el?.isContentEditable || el?.editContext || el?.matches(goal)) return;
       for (const end = performance.now() + until; performance.now() < end && inside() === el; ) await new Promise((resolve) => setTimeout(resolve, 20));
     }, ms);
   } finally {

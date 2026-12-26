@@ -193,6 +193,21 @@ const pages = (port) => ({
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
   '/save': html(`<button onclick="fetch('/api/Ada%20L?token=t0ken', { method: 'POST' }).then((r) => console.error('save failed at ' + r.url))">Save</button>
     <button onclick="fetch('http://127.0.0.1:1/x?token=t0ken').catch(() => {})">Sync</button><button onclick="history.pushState(null, '', '#menu')">Menu</button><input id="name"><a href="/gone">Old link</a> <a href="http://127.0.0.1:1/dead">Dead link</a> <a href="/gone" target="_blank">New tab</a>`),
+  // A sheet that slides in, and an editor that draws its own text, as the one of VS Code does.
+  '/sheet': html(`<style>@keyframes up { from { transform: translateY(100%) } } #sheet { position: fixed; inset: 100px 0 0; background: #eee; animation: up .3s ease-out }</style><p id="out">None</p>
+    <button onclick="sheet.hidden = false">Cart</button><div id="sheet" hidden><button onclick="out.textContent = 'Paid'">Pay</button></div>`),
+  '/drawn-editor': html(`<div id="ed" role="textbox" tabindex="0" aria-label="Code" style="width:200px;height:40px"></div><p id="out">None</p><script>
+    const text = new EditContext({ text: 'old' });
+    const draw = () => (ed.textContent = text.text);
+    ed.editContext = text;
+    draw();
+    text.updateSelection(3, 3);
+    text.ontextupdate = () => { draw(); out.textContent = 'Now ' + text.text; };
+    ed.onkeydown = (e) => {
+      if (e.key === 'a' && (e.ctrlKey || e.metaKey)) text.updateSelection(0, text.text.length);
+      if (e.key === 'Backspace') { text.updateText(text.selectionStart, text.selectionEnd, ''); text.updateSelection(0, 0); draw(); }
+    };
+  </script>`),
   // Things that take taps only after 700 ms. Until then a tap goes to what lies around them, or to a label without a field.
   '/opening': html(`<style>.new { pointer-events: none } button { display: block }</style><p id="out">None</p>
     <button onclick="menu.hidden = false; wake(menu)">Menu</button><button onclick="late.hidden = false; wake(late)">Attach</button><button onclick="unborn.hidden = false; setTimeout(() => (unborn.innerHTML += '<input type=file id=soon hidden onchange=sent(this)>'), 700)">Attach again</button>
@@ -1025,6 +1040,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/copy` });
         await run({ tap: 'Copy code' });
         await run({ assertCopied: 'SAVE20' });
+      });
+      await t.test('tapping what slides in', async () => {
+        await run({ open: `${base}/sheet` });
+        await run({ tap: 'Cart' });
+        await run({ tap: 'Pay' });
+        await see('Paid');
+      });
+      await t.test('typing into an editor that draws its own text', async () => {
+        await run({ open: `${base}/drawn-editor` });
+        await run({ type: { text: 'new', into: 'Code', reveal: true } });
+        await see('Now new');
       });
       await t.test('tapping a menu that is still opening', async () => {
         await run({ open: `${base}/opening` });
