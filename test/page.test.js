@@ -196,6 +196,11 @@ const pages = (port) => ({
   // A sheet that slides in, and an editor that draws its own text, as the one of VS Code does.
   '/sheet': html(`<style>@keyframes up { from { transform: translateY(100%) } } #sheet { position: fixed; inset: 100px 0 0; background: #eee; animation: up .3s ease-out }</style><p id="out">None</p>
     <button onclick="sheet.hidden = false">Cart</button><div id="sheet" hidden><button onclick="out.textContent = 'Paid'">Pay</button></div>`),
+  // The same moved by a script, and a button that is pushed down by what opens above it.
+  '/pushed': html(`<p id="out">None</p><button onclick="move((part) => (cart.style.transform = 'translateY(' + 600 * (1 - part) + 'px)'))">Cart</button>
+    <button onclick="move((part) => (more.style.height = 300 * part + 'px'))">More</button><div id="more" style="height:0"></div><button onclick="out.textContent = 'Sent'">Send</button>
+    <div id="cart" style="position:fixed;inset:120px 0 0;background:#eee;transform:translateY(600px)"><button onclick="out.textContent = 'Paid'; cart.hidden = true">Pay</button></div>
+    <script>const move = (draw) => { const start = performance.now(); const next = () => { const part = Math.min((performance.now() - start) / 400, 1); draw(part); if (part < 1) requestAnimationFrame(next); }; next(); };</script>`),
   '/drawn-editor': html(`<div id="ed" role="textbox" tabindex="0" aria-label="Code" style="width:200px;height:40px"></div><p id="out">None</p><script>
     const text = new EditContext({ text: 'old' });
     const draw = () => (ed.textContent = text.text);
@@ -1043,6 +1048,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
       });
       await t.test('tapping what slides in', async () => {
         await run({ open: `${base}/sheet` });
+        await run({ tap: 'Cart' });
+        await run({ tap: 'Pay' });
+        await see('Paid');
+      });
+      await t.test('tapping what a script moves', async () => {
+        await run({ open: `${base}/pushed` });
+        await run({ tap: 'More' });
+        await run({ tap: 'Send' });
+        await see('Sent');
         await run({ tap: 'Cart' });
         await run({ tap: 'Pay' });
         await see('Paid');
