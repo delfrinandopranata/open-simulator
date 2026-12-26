@@ -188,6 +188,7 @@ steps:
 | `assertAddress` | `assertAddress: /thanks` (browsers only: waits until the address of the page holds this text, to check where a sign-in or a payment leads) |
 | `assertCopied` | `assertCopied: SAVE20` (waits until the copied text holds this, to check a "Copy" button) |
 | `assertNoErrors` | `assertNoErrors`, `assertNoErrors: { except: analytics.example }` (browsers only: fails if a script broke, the page logged an error or a request failed since the start or the last `assertNoErrors`; `except` passes over errors that hold a text, or one of a list; answers of `mock` do not count) |
+| `assertLabels` | `assertLabels`, `assertLabels: { except: chat-widget }` (fails if a button, link or field has no name that a screen reader could say, such as a cart icon without a label, and lists each with its place. In a browser it checks the whole page, in an app what shows. On Android, empty text fields are not checked. `except` passes over lines that hold a text, or one of a list) |
 | `dialog` | `dialog: accept` (browsers only: how to answer `alert`, `confirm` and `prompt` from here on; default `dismiss`) |
 | `screenshot`, `tree` | `screenshot: home` |
 | `logs` | `logs`, `logs: com.example.myapp` (iOS and Android: the last 100 lines that the app logged; on iOS, only of the app launched last) |

@@ -2,7 +2,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { pinchPoints, swipePoints } from '../elements.js';
+import { describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
@@ -101,6 +101,19 @@ function textOf(node) {
   const value = String(node.AXValue || '');
   if (isField(node) && name && value && name !== value) return `${name}: ${value}`;
   return name || value || String(node.title || '');
+}
+
+const CONTROLS = /^(Button|Link|Slider|Switch|CheckBox|RadioButton|PopUpButton|MenuButton)$/;
+
+/** Controls and fields that VoiceOver could only call "button" or "text field". A field counts its placeholder as a name, and a switch not its "0" or "1". */
+export function findUnnamed(tree) {
+  const named = (node) => Boolean([node.AXLabel, node.title, isField(node) && node.AXValue].some((text) => String(text || '').trim()) || node.children?.some(named));
+  const visit = (node) => {
+    const { width = 0, height = 0 } = node.frame ?? {};
+    const own = (isField(node) || CONTROLS.test(node.type ?? '')) && width > 0 && height > 0 && !named(node);
+    return own ? [{ role: node.type, id: String(node.AXUniqueId || ''), ...node.frame }] : (node.children ?? []).flatMap(visit);
+  };
+  return [tree].flat().flatMap(visit);
 }
 
 const isDifferent = (before, after) => JSON.stringify(before) !== JSON.stringify(after);
@@ -760,6 +773,12 @@ export class IosDriver {
 
   async elements() {
     return (this.#seen = parseAxe(await this.#describe()));
+  }
+
+  nameWith = 'an accessibilityLabel';
+
+  async unnamed() {
+    return findUnnamed(await this.#ownTree()).map(describeUnnamed);
   }
 
   /** Only what the app in front draws itself, which is quicker to read. */

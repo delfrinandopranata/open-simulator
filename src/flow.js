@@ -46,6 +46,7 @@ export const ACTIONS = {
   assertAddress: 'address',
   assertCopied: 'text',
   assertNoErrors: null,
+  assertLabels: null,
   screenshot: 'name',
   tree: null,
   logs: 'app',
@@ -98,6 +99,7 @@ const FIELDS = {
   assertAddress: ['address', 'timeout'],
   assertCopied: ['text', 'timeout'],
   assertNoErrors: ['except'],
+  assertLabels: ['except'],
   screenshot: ['name'],
   tree: [],
   logs: ['app'],
@@ -324,7 +326,7 @@ export function normalizeStep(step, index = 0) {
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();
-    if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail('except must be a part of the errors to pass over, or a list of them');
+    if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail(`except must be a part of ${action === 'assertLabels' ? 'the lines' : 'the errors'} to pass over, or a list of them`);
   }
   if (action === 'launch' && params.fresh && params.restart === false) fail('launch with fresh always restarts the app; leave out restart');
   if (action === 'assertCopied') {

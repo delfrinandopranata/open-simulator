@@ -33,6 +33,7 @@ const FILE_TYPES = {
 const DOWNLOAD_TIMEOUT = 30_000;
 /** How long after a download started a new empty tab still counts as opened for it, in milliseconds. */
 const TAB_AFTER_DOWNLOAD = 2_000;
+const CONTROLS = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'checkbox', 'radio', 'switch', 'slider', 'spinbutton', 'tab', 'menuitem'];
 const STOP_TIMEOUT = 5_000;
 /** How long a tap waits at most for the page to react, in milliseconds. */
 const REACTION_TIME = 200;
@@ -95,6 +96,25 @@ function typeOf(text) {
 }
 
 const NOBODY = { username: '', password: '' };
+
+/** The controls of this role in a frame that have no name, each with its tag as the page wrote it and where a tap would go. */
+async function unnamedIn(frame, role) {
+  const all = await frame.getByRole(role).elementHandles();
+  if (!all.length) return [];
+  const named = await frame.getByRole(role, { name: /\S/ }).elementHandles();
+  const tags = await frame.evaluate(
+    ([all, named]) =>
+      all.map((el) => {
+        if (named.includes(el)) return undefined;
+        const own = ['id', 'name', 'class', 'type', 'href'].filter((name) => el.getAttribute(name));
+        // What follows ? or # in an address can be private.
+        return `<${[el.localName, ...own.map((name) => `${name}="${el.getAttribute(name).split(/[?#]/)[0].slice(0, 80)}"`)].join(' ')}>`;
+      }),
+    [all, named],
+  );
+  const found = await Promise.all(tags.map(async (tag, i) => tag && { role, tag, box: await all[i].boundingBox() }));
+  return found.filter((e) => e?.box?.width > 0 && e.box.height > 0).map(({ box, ...e }) => ({ ...e, at: center(box) }));
+}
 
 export class BrowserDriver {
   target = 'browser';
@@ -894,6 +914,19 @@ export class BrowserDriver {
         await sleep(200);
       }
     }
+  }
+
+  nameWith = 'a text, a label or an aria-label';
+
+  /** Controls anywhere on the page that a screen reader could only call "button" or "link". The browser's own rules say what counts as a name. */
+  async unnamed() {
+    return this.#answerOf(async (page) => {
+      const lists = await Promise.all(page.frames().flatMap((frame) => CONTROLS.map((role) => unnamedIn(frame, role))));
+      return lists
+        .flat()
+        .sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x)
+        .map(({ role, tag, at }) => `${role} ${tag} at ${at.x},${at.y}`);
+    });
   }
 
   #readPage() {

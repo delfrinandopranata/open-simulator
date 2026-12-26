@@ -67,6 +67,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
 /** How long `assertNoErrors` waits for errors that are on their way, in milliseconds, and how many it shows. */
 const ERRORS_SETTLE = 500;
 const MAX_ERRORS = 10;
+const MAX_UNNAMED = 20;
 
 const OTHER_WAY = { up: 'down', down: 'up', left: 'right', right: 'left' };
 
@@ -359,6 +360,13 @@ export async function runStep(driver, step, { signal } = {}) {
       if (privacy.screenHidden) throw new Error(`the page had ${count}. What they say is ${SCREEN_HIDDEN}`);
       const lines = privacy.clean(errors).map((line) => line.slice(0, MAX_NOTE));
       throw new Error(`the page had ${count}:\n${lines.slice(0, MAX_ERRORS).join('\n')}${lines.length > MAX_ERRORS ? '\n...' : ''}`);
+    }
+    case 'assertLabels': {
+      const unnamed = (await driver.unnamed()).filter((line) => !step.except?.some((text) => line.includes(text)));
+      if (!unnamed.length) return {};
+      const count = unnamed.length === 1 ? '1 control has' : `${unnamed.length} controls have`;
+      const more = unnamed.length > MAX_UNNAMED ? `\n... and ${unnamed.length - MAX_UNNAMED} more` : '';
+      throw new Error(`${count} no name that a screen reader could say:\n${privacy.clean(unnamed.slice(0, MAX_UNNAMED)).join('\n')}${more}\nGive each ${driver.nameWith}`);
     }
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
