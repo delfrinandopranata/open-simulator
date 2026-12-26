@@ -225,6 +225,14 @@ const pages = (port) => ({
       if (e.key === 'Backspace') { text.updateText(text.selectionStart, text.selectionEnd, ''); text.updateSelection(0, 0); draw(); }
     };
   </script>`),
+  // A list on pages that are drawn smaller or larger than they count themselves.
+  ...Object.fromEntries(Object.entries({ shrunk: 'transform: scale(0.6)', enlarged: 'transform: scale(2)', zoomed: 'zoom: 0.7' }).map(([name, style]) => [
+    `/${name}`,
+    html(`<p id="out">None</p><div style="${style}; transform-origin: 0 0; width: 180px"><div id="list" style="height: 120px; overflow: auto; border: 1px solid">
+      ${Array.from({ length: 40 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}!'">Row ${i + 1}</div>`).join('')}</div></div><div style="height: 2500px"></div>`),
+  ])),
+  '/bordered': html(`<p id="out">None</p><div style="height: 120px; overflow: auto; border: 6px solid">
+    ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}!'">Row ${i + 1}</div>`).join('')}</div>`),
   // Monaco, Ace, CodeMirror 5 and xterm.js type into a field that nobody sees.
   '/hidden-editor': html(`<style>.ed { position: relative; width: 250px; height: 60px; margin: 8px 0 } .ed textarea { position: absolute; border: 0; padding: 0 }</style><p id="out">None</p>
     <div class="ed"><textarea aria-label="Dot" style="width:1px;height:1px"></textarea><div>first text</div></div>
@@ -1133,6 +1141,23 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/drawn-editor` });
         await run({ type: { text: 'new', into: 'Code', reveal: true } });
         await see('Now new');
+      });
+      await t.test('a list on a page that is scaled or zoomed', async () => {
+        for (const page of ['shrunk', 'enlarged', 'zoomed']) {
+          for (const step of [{ text: 'Row 33' }, { text: 'Row 33', in: 'Row 2' }]) {
+            await run({ open: `${base}/${page}` });
+            await run({ scrollTo: step });
+            await run({ tap: 'Row 33' });
+            await see('Chose 33!');
+          }
+        }
+      });
+      await t.test('a row that lies under the border of its list', async () => {
+        await run({ open: `${base}/bordered` });
+        assert.equal((await driver.elements()).some((e) => e.text === 'Row 5'), false);
+        await run({ scrollTo: 'Row 5' });
+        await run({ tap: 'Row 5' });
+        await see('Chose 5!');
       });
       await t.test('typing into an editor whose field nobody sees', async () => {
         await run({ open: `${base}/hidden-editor` });
