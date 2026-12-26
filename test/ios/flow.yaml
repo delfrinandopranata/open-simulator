@@ -75,6 +75,9 @@ steps:
   - waitFor: 'Name: Zoë 中文 🎉'
   - type: { text: ' ok', reveal: true }
   - waitFor: 'Name: Zoë 中文 🎉 ok'
+  # The keyboard of an iPhone would make this “a” — the. Ok
+  - type: { text: ' "a" -- teh. ok', reveal: true }
+  - waitFor: 'Name: Zoë 中文 🎉 ok "a" -- teh. ok'
   - screenshot: typed
   - key: enter
   - assertVisible: { text: Alerts, state: not checked }
