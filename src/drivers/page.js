@@ -8,6 +8,8 @@ import { plain, seen } from '../elements.js';
 
 // A frame that is still loading must not hold up the rest of the screen.
 const FRAME_TIMEOUT = 2_000;
+/** Arrow keys that a drawn slider gets at most. */
+const MOST_SLIDER_KEYS = 2_000;
 
 /** In the page: the elements a person can see, in the coordinates of this frame. `view` is the part of the frame that shows. */
 function readElements(view) {
@@ -17,10 +19,12 @@ function readElements(view) {
   /** Whether a person types into it or chooses from it. */
   const taking = (el) => {
     if (el.matches('select')) return 'option';
-    return el.editContext || el.matches(`textarea,${editor}`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|hidden)$/.test(el.type)) ? 'text' : undefined;
+    return el.editContext || el.matches(`textarea,${editor},[role=slider][aria-valuenow]`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|hidden)$/.test(el.type)) ? 'text' : undefined;
   };
+  /** A label that someone forgot to tie to its field. A tap on it does nothing, so it is no more than words beside the field. */
+  const isUntied = (el) => el.matches('label:not([for],[onclick])') && !el.control;
   /** Whether a tap there is meant to do something, as far as a page tells. */
-  const reacts = (el) => Boolean(el.closest(control)) || /^(pointer|grab|move)$/.test(getComputedStyle(el).cursor);
+  const reacts = (el) => Boolean(el.closest(control) && !isUntied(el.closest(control))) || /^(pointer|grab|move)$/.test(getComputedStyle(el).cursor);
   // These hold other things, and can be far longer than what shows of them.
   const container = 'alertdialog,application,article,banner,complementary,contentinfo,dialog,document,feed,form,grid,group,list,listbox,main,menu,navigation,none,presentation,radiogroup,region,rowgroup,search,table,tabpanel,tree,treegrid'.replace(/[^,]+/g, '[role=$&]');
   const shown = view ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
@@ -137,6 +141,8 @@ function readElements(view) {
     return undefined;
   };
   const isBox = (el) => el.matches('input[type=checkbox],input[type=radio]');
+  /** A box or a switch that is a web component. Some tell only scripts whether they are checked. */
+  const isOwnBox = (el) => /-(checkbox|radio|switch)$/.test(el.localName) && typeof el.checked === 'boolean';
   const isSeen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   /** A transparent box or file input that takes the taps for a picture of it. Behind a label, the label is listed instead. */
   const isDrawnOver = (el, x, y) => {
@@ -159,9 +165,9 @@ function readElements(view) {
   /** What a person sees from the look of a control rather than from its text. */
   const statesOf = (el) => {
     const box = el.matches('label') && el.control;
-    if (box && isBox(box)) return statesOf(box); // the label has the name, and is often drawn instead of the box
+    if (box && (isBox(box) || isOwnBox(box))) return statesOf(box); // the label has the name, and is often drawn instead of the box
     const aria = (name) => el.getAttribute(`aria-${name}`);
-    const checked = isBox(el) ? (el.indeterminate ? 'mixed' : String(el.checked)) : aria('checked');
+    const checked = isBox(el) || (isOwnBox(el) && !aria('checked')) ? (el.indeterminate ? 'mixed' : String(el.checked)) : aria('checked');
     return [
       { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
       { true: 'pressed', false: 'not pressed', mixed: 'partly pressed' }[aria('pressed')],
@@ -344,7 +350,7 @@ function readElements(view) {
       height,
       ...(aim && { aim }),
       ...(states.length && { states }),
-      ...(text && reacts(place) && { reacts: true }),
+      ...(text && reacts(place) ? { reacts: true } : isUntied(el) && { untied: true }),
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('label')?.htmlFor && !el.closest('label').control && { loose: true }),
       ...(isAsleep(el, (x + right) / 2, (y + bottom) / 2) && { asleep: true }),
@@ -1061,7 +1067,7 @@ const VALUES = {
 export async function focusSlider(frame, point) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
-    await hit.evaluate((el) => el?.matches('input[type=range]') && el.focus());
+    await hit.evaluate((el) => el?.closest('input[type=range],[role=slider]')?.focus());
   } finally {
     await hit.dispose().catch(() => {});
   }
@@ -1159,11 +1165,56 @@ export async function clearSpecial(frame) {
   }
 }
 
+/** Where the slider with the focus stands, when a page draws it itself. Null for anything else. */
+async function drawnSlider(frame) {
+  const handle = await focused(frame);
+  try {
+    return await handle.evaluate(async (el) => {
+      if (!el?.matches('[role=slider][aria-valuenow]')) return null;
+      // A page can draw what a key did only in its next picture.
+      await Promise.race([new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))), new Promise((resolve) => setTimeout(resolve, 100))]);
+      const read = (name) => (el.hasAttribute(name) ? Number(el.getAttribute(name)) : undefined);
+      return { now: read('aria-valuenow'), min: read('aria-valuemin'), max: read('aria-valuemax') };
+    });
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
+}
+
+/** Move a slider that a page draws itself to a value, with the arrow keys. `press` presses one. Returns false when none has the focus. */
+export async function setDrawnSlider(frame, text, press) {
+  let at = await drawnSlider(frame);
+  if (!at) return false;
+  if (!VALUES.range.form.test(text)) throw new Error(`this slider does not take that value. Example: ${VALUES.range.example}`);
+  const goal = Number(text);
+  if (goal < at.min || goal > at.max) throw new Error(`this slider goes from ${at.min} to ${at.max}`);
+  const isThere = () => Math.abs(at.now - goal) < 1e-9;
+  let [more, less] = ['ArrowRight', 'ArrowLeft'];
+  let step;
+  for (let pressed = 0; !isThere() && pressed < MOST_SLIDER_KEYS; ) {
+    const before = at.now;
+    // The first key tells how far one goes, and which way.
+    const times = step ? Math.min(Math.floor(Math.abs(goal - before) / step + 1e-9), MOST_SLIDER_KEYS - pressed) : 1;
+    if (!times) throw new Error(`this slider moves in steps of ${step}, so it stops at ${before}`);
+    for (let i = 0; i < times; i++) await press(goal > before ? more : less);
+    pressed += times;
+    at = await drawnSlider(frame);
+    if (!at) return true; // the page took it away
+    const moved = Number((at.now - before).toFixed(9));
+    if (!moved) throw new Error(`this slider stays at ${before} when an arrow key is pressed`);
+    // From right to left, the left arrow means more.
+    if (moved > 0 !== goal > before) [more, less] = [less, more];
+    step = Math.abs(moved) / times;
+  }
+  if (!isThere()) throw new Error(`this slider is still at ${at.now} after ${MOST_SLIDER_KEYS} arrow keys`);
+  return true;
+}
+
 /** Whether the focus is on a color or a slider. They always have a value, so nothing can empty them. */
 export async function keepsValue(frame) {
   const special = await specialField(frame);
   await special?.field.dispose().catch(() => {});
-  return /^(color|range)$/.test(special?.type);
+  return /^(color|range)$/.test(special?.type) || Boolean(await drawnSlider(frame));
 }
 
 /** What to write instead, when a date or time has no value yet. */
