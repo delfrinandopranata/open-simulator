@@ -110,8 +110,9 @@ export function findUnnamed(tree) {
   const named = (node) => Boolean([node.AXLabel, node.title, isField(node) && node.AXValue].some((text) => String(text || '').trim()) || node.children?.some(named));
   const visit = (node) => {
     const { width = 0, height = 0 } = node.frame ?? {};
-    const own = (isField(node) || CONTROLS.test(node.type ?? '')) && width > 0 && height > 0 && !named(node);
-    return own ? [{ role: node.type, id: String(node.AXUniqueId || ''), ...node.frame }] : (node.children ?? []).flatMap(visit);
+    if (!isField(node) && !CONTROLS.test(node.type ?? '')) return (node.children ?? []).flatMap(visit);
+    // A named switch holds a second one without a name, which VoiceOver does not stop at.
+    return width > 0 && height > 0 && !named(node) ? [{ role: node.type, id: String(node.AXUniqueId || ''), ...node.frame }] : [];
   };
   return [tree].flat().flatMap(visit);
 }

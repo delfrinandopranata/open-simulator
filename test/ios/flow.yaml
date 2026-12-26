@@ -56,6 +56,7 @@ steps:
   - assertNotVisible: Hello
   - launch: { app: com.example.demo, restart: false }
   - waitFor: Hello
+  - assertLabels
   - swipe: { direction: left, text: Swipe me }
   - waitFor: Swiped left
   - doubleTap: Swiped left
