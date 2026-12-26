@@ -202,6 +202,15 @@ const pages = (port) => ({
     let count = 0; let asking = false; const add = () => { for (let i = 0; i < 40; i++) rows.append(Object.assign(document.createElement('p'), { textContent: 'Row ' + ++count })) }; add();
     onscroll = async () => { if (asking || count > 80 || innerHeight + scrollY < document.body.scrollHeight - 50) return; asking = true; await fetch('/more'); add(); asking = false }
   </script>`),
+  '/inert': html(`<div inert><button>Save</button><button>Delete</button></div><button onclick="out.textContent = 'Saved'">Save</button><p id="out"></p>`),
+  '/faded': html(`<style>.off { pointer-events: none; opacity: .6 }</style><button class="off">Save</button><a href="/late" class="off">Delete</a><p></p><button onclick="out.textContent = 'Saved'">Save</button><p id="out"></p>`),
+  // As lists with thousands of rows do it. Nothing outside the list scrolls.
+  '/window': html(`<div id="list" style="height: 180px; overflow: auto; position: relative"><div style="height: 4000px"></div></div><p id="out"></p><script>
+    const draw = () => { list.querySelectorAll('button').forEach((b) => b.remove()); const top = Math.floor(list.scrollTop / 40);
+      for (let i = top; i < Math.min(top + 6, 100); i++) list.append(Object.assign(document.createElement('button'), { textContent: 'Entry ' + (i + 1), style: 'position: absolute; left: 0; height: 40px; top: ' + i * 40 + 'px', onclick: () => { out.textContent = 'Chose ' + (i + 1) } })) };
+    list.onscroll = draw; draw();
+  </script>`),
+  '/labels': html(`<style>td::before { content: attr(data-label) ': ' } td::after { content: 'Only on hover'; opacity: 0 }</style><table><tr><td data-label="Price">49 dollars</td></tr></table>`),
   '/leaves': html('<a href="/late" target="_blank">Slow tab</a>'),
   '/late': html(`<p>Came late</p><button onclick="this.textContent = 'Bought here'">Buy</button>`),
   '/shop': html(`<a href="/late" target="_blank">Details</a><button onclick="this.textContent = 'Bought there'">Buy</button>`),
@@ -354,7 +363,9 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
       await t.test('a list beside the middle of the screen', async () => {
         await run({ open: `${base}/lists` });
         await assert.rejects(run({ scrollTo: 'City 99' }), /name it with in/);
+        const started = Date.now();
         assert.match((await run({ scrollTo: { text: 'City 30', in: { id: 'cities' } } })).text, /^found after \d+ swipes$/);
+        assert.ok(Date.now() - started < 8_000, 'a finger that rests after each swipe takes 25 seconds');
         await run({ scrollTo: { text: 'City 1', exact: true, direction: 'down', in: 'City 30' } });
         await assert.rejects(run({ scrollTo: { text: 'Nowhere', in: { id: 'cities' } } }), /"Nowhere" not found after \d+ swipes, at the end\. To look the other way, add direction: down\. Visible/);
         assert.match((await run('tree')).text, /^progress "" \(40 of 100\) @[^]*^input "Volume" \(3 of 10\) @[^]*^slider "Zoom" \(5 of 9\) @[^]*^button "" @/m);
@@ -883,6 +894,29 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ type: '99' }), /this range field does not take that value\. Example: 7/);
         await run({ scrollTo: 'Row 110' });
         await see('Row 110');
+      });
+      await t.test('a switched-off button beside one that works', async () => {
+        for (const off of ['inert', 'faded']) {
+          await run({ open: `${base}/${off}` });
+          await run({ tap: 'Save' });
+          await see('Saved');
+          await assert.rejects(run({ tap: { text: 'Delete', timeout: 300 } }), /"Delete" is disabled/);
+        }
+      });
+      await t.test('a long list above the middle of the screen that holds only the rows in sight', async () => {
+        await run({ open: `${base}/window` });
+        await run({ scrollTo: 'Entry 90' });
+        await run({ tap: 'Entry 90' });
+        await see('Chose 90');
+        await run({ open: `${base}/window` });
+        await assert.rejects(run({ scrollTo: 'Entry 500' }), /"Entry 500" not found after \d+ swipes, at the end/);
+        await see('Entry 1'); // where it was
+      });
+      await t.test('words that a style writes beside the text', async () => {
+        await run({ open: `${base}/labels` });
+        await see('Price');
+        await see('49 dollars');
+        await run({ assertNotVisible: 'Only on hover' });
       });
       await t.test('going back from a new tab to the page that opened it', async () => {
         await run({ open: `${base}/theme` });

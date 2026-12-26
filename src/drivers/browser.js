@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, keepOutOfApps, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, selectAt, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, keepOutOfApps, listsInSight, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -728,13 +728,17 @@ export class BrowserDriver {
     if (names === 'Enter') await this.#react();
   }
 
-  /** Scrolls what is under the finger. Returns whether anything moved, where that is known. */
-  async swipe(direction, on) {
+  /**
+   * Scrolls what is under the finger. Returns whether anything moved, where that is known.
+   * `toScroll` is for getting somewhere: a list then moves at once, without a finger that has to rest after each swipe.
+   */
+  async swipe(direction, on, { toScroll = false } = {}) {
     if (this.#zoomed) return this.#pan(direction, on);
     const [from, to] = swipePoints(this.screenSize(), direction, on);
+    const scroll = () => scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
+    if (!on || !this.#hasFingers) return scroll();
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
-    if (on && this.#hasFingers) return this.#slide(from, to);
-    return scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
+    return (toScroll && (await scroll())) || this.#slide(from, to);
   }
 
   /** On a zoomed page only a finger reaches every part. Returns whether anything moved. */
@@ -807,6 +811,25 @@ export class BrowserDriver {
   /** The list at a point, or null when only the page scrolls there. */
   async scrollArea(point, direction) {
     return scrollAreaAt(this.page.mainFrame(), point, direction === 'left' || direction === 'right');
+  }
+
+  /** Go down the lists beside the middle of the screen until `shows` is true. Those without it go back to where they were. */
+  async searchLists(shows, { until, signal }) {
+    const page = this.page;
+    const over = () => signal?.aborted || Date.now() >= until;
+    const lists = await listsInSight(page.mainFrame()).catch(() => []); // the page can go away meanwhile
+    for (const list of lists) {
+      const start = await list.evaluate((el) => el.scrollTop).catch(() => 0);
+      while (!over()) {
+        const moved = await list.evaluate(scrollList).catch(() => false);
+        if (moved && (await shows())) return true;
+        if (moved) continue;
+        if (!this.loading()) break;
+        await sleep(200, signal);
+      }
+      await list.evaluate((el, top) => el.scrollTo({ top, behavior: 'instant' }), start).catch(() => {});
+    }
+    return false;
   }
 
   /** Pick up what is at `from`, and drop it at `to`. */
