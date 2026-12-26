@@ -112,6 +112,7 @@ test('the target, its options and the steps must fit together', () => {
   for (const target of ['android', 'ios']) {
     assert.throws(check({ target, steps: parseFlow([{ open: { url: 'a.com', user: 'a', secret: 'b' } }]).steps }), /user in open works on browser only/);
     assert.throws(check({ target, steps: parseFlow([{ hover: 'a' }]).steps }), /hover works on browser only/);
+    assert.doesNotThrow(check({ target, steps: parseFlow([{ assertCopied: 'a' }]).steps }));
   }
   for (const target of ['browser', 'ios']) check({ target, steps: parseFlow([{ rotate: 'landscape' }]).steps })();
   check({ target: 'ios', steps: parseFlow([{ push: 'a' }]).steps })();

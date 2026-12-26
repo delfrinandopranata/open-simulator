@@ -2,6 +2,8 @@ package dev.opensimulator.sample;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.ClipData;
+import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
@@ -50,6 +52,7 @@ public class Main extends Activity {
         int visits = saved.getInt("visits", 0) + (state == null ? 1 : 0);
         saved.edit().putInt("visits", visits).commit();
         text("Visits: " + visits);
+        text("Copy code").setOnClickListener((v) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("code", "SAVE20 for Zo\u00eb")));
         TextView zoom = text("Zoom: none");
         fingers = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override
