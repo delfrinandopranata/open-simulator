@@ -240,6 +240,7 @@ const pages = (port) => ({
     const wide = matchMedia('(orientation: landscape)'); const show = () => (out.textContent = wide.matches ? 'It is wide' : 'It is tall'); wide.onchange = show; show();
   </script><button style="position:fixed;right:0;bottom:0" onclick="this.textContent = 'Reached'">Corner</button>`),
   '/stuck': html('<p>Short page</p>'),
+  '/far': html('<p>Start</p><div style="height: 20000px"></div><p>The far end</p>'),
 });
 
 let http;
@@ -1141,6 +1142,12 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await driver.elements();
         const asked = await driver.page.evaluate(() => window.asked);
         assert.ok(asked > 0 && asked < 2000, `${asked} styles read for 6000 elements`);
+      });
+      await t.test('a page after a zoomed one scrolls as fast as any', async () => {
+        await run({ open: `${base}/stuck` });
+        await run({ zoom: 'in' });
+        await run({ open: `${base}/far` });
+        await run({ scrollTo: { text: 'The far end', timeout: 10_000 } }); // about 2 s, and 40 s with a finger for each swipe
       });
       await t.test('a swipe that moves nothing says so', async () => {
         // A page that was enlarged before takes another way.
