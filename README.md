@@ -185,7 +185,7 @@ steps:
 | `location` | `location: { latitude: -6.2, longitude: 106.8 }` (where the phone or browser says it is. Pages may use it from then on; an app still needs its permission) |
 | `back`, `home` | `back` (in a browser, it also closes a new tab that has no page before this one) |
 | `wait` | `wait: 500` (milliseconds) |
-| `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome`, `assertVisible: { text: Newsletter, state: checked }` (`waitFor` and `assertVisible` in browsers: waits until the control is `checked`, `not checked`, `partly checked`, `pressed`, `not pressed`, `selected`, `not selected`, `expanded`, `collapsed`, `disabled` or `enabled`) |
+| `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome`, `assertVisible: { text: Newsletter, state: checked }` (`waitFor` and `assertVisible` in browsers and on Android: waits until the control is `checked`, `not checked`, `selected`, `not selected`, `disabled` or `enabled`, and in browsers also `partly checked`, `pressed`, `not pressed`, `expanded` or `collapsed`) |
 | `assertAddress` | `assertAddress: /thanks` (browsers only: waits until the address of the page holds this text, to check where a sign-in or a payment leads) |
 | `assertCopied` | `assertCopied: SAVE20` (waits until the copied text holds this, to check a "Copy" button) |
 | `assertNoErrors` | `assertNoErrors`, `assertNoErrors: { except: analytics.example }` (browsers only: fails if a script broke, the page logged an error or a request failed since the start or the last `assertNoErrors`; `except` passes over errors that hold a text, or one of a list; answers of `mock` do not count) |

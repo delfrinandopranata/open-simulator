@@ -45,6 +45,9 @@ try {
 
   await passes('long-press', [{ tap: 'Hold me' }, { assertVisible: 'Hold me' }, { longPress: 'Hold me' }, see('Held')]);
 
+  const is = (text, state) => ({ assertVisible: { text, state, timeout: SLOW } });
+  await passes('states', [is('Newsletter', 'not checked'), { tap: 'Newsletter' }, is('Newsletter', 'checked'), is('Alerts', 'not checked'), { tap: 'Alerts' }, is('Alerts', 'checked'), { tap: { text: 'Accept all', optional: true } }]);
+
   await passes('swipe', [{ swipe: { direction: 'left', text: 'Held' } }, see('Swiped left'), { swipe: { direction: 'right', text: 'Swiped left' } }, see('Swiped right')]);
 
   // It has to be held first: the app counts no other finger that goes down there.

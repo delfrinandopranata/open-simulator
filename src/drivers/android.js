@@ -62,20 +62,54 @@ export function asBuilt({ x, y }, { width, height }, turn) {
   return [{ x, y }, { x: height - 1 - y, y: x }, { x: width - 1 - x, y: height - 1 - y }, { x: y, y: width - 1 - x }][turn > 3 ? turn / 90 : turn];
 }
 
+/**
+ * What a person sees from the look of a control. In a row such as "Alerts" with a switch, the switch has no text of its
+ * own, so the words in the row stand for it. Two switches in one row could each belong to the words, so then none does.
+ */
+function statesOf(node) {
+  let switches = node.checkable ? [node] : [];
+  let row = node;
+  while (!switches.length && !row.clickable && row.parent && !row.parent.scrollable) {
+    row = row.parent;
+    if (row.checkable) switches = [row];
+    else if (row.clickable) switches = row.inside.filter((n) => n.checkable);
+  }
+  const [box] = switches.length === 1 ? switches : [];
+  return [box && (box.checked ? 'checked' : 'not checked'), (node.selected || row.selected) && 'selected', (node.disabled || row.disabled || box?.disabled) && 'disabled'].filter(Boolean);
+}
+
 export function parseUiAutomator(xml) {
-  return [...xml.matchAll(/<node\b[^>]*>/g)].flatMap(([node]) => {
-    const attr = (name) => decode(node.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? '');
+  const nodes = [];
+  let parent;
+  for (const [tag, start] of xml.matchAll(/<(\/?)node\b[^>]*>/g)) {
+    if (start) {
+      parent = parent?.parent;
+      continue;
+    }
+    const attr = (name) => decode(tag.match(new RegExp(`\\s${name}="([^"]*)"`))?.[1] ?? '');
+    const is = (name) => attr(name) === 'true';
+    const node = { attr, parent, inside: [], checkable: is('checkable'), checked: is('checked'), clickable: is('clickable'), scrollable: is('scrollable'), selected: is('selected'), disabled: attr('enabled') === 'false' };
+    for (let outer = parent; outer; outer = outer.parent) outer.inside.push(node);
+    nodes.push(node);
+    if (!tag.endsWith('/>')) parent = node;
+  }
+  return nodes.flatMap((node) => {
+    const { attr } = node;
     const bounds = attr('bounds').match(/^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/);
     if (!bounds) return [];
     const [x, y, right, bottom] = bounds.slice(1).map(Number);
+    const text = attr('text') || attr('content-desc');
+    // An empty box around others would only repeat what they say.
+    const states = text || node.checkable ? statesOf(node) : [];
     return {
-      text: attr('text') || attr('content-desc'),
+      text,
       id: attr('resource-id'),
       role: attr('class').split('.').pop(),
       x,
       y,
       width: right - x,
       height: bottom - y,
+      ...(states.length && { states }),
     };
   });
 }
@@ -85,7 +119,7 @@ export function parseUiAutomator(xml) {
  * An empty field is left out, because Android does not tell whether a text beside it is its label.
  */
 export function findUnnamed(xml) {
-  const marked = [...xml.matchAll(/<node\b[^>]*\sNAF="true"[^>]*>/g)].map(([node]) => node).join('');
+  const marked = [...xml.matchAll(/<node\b[^>]*\sNAF="true"[^>]*>/g)].map(([node]) => node.replace(/\/?>$/, '/>')).join('');
   return parseUiAutomator(marked).filter((e) => e.role !== 'EditText' && e.width > 0 && e.height > 0);
 }
 

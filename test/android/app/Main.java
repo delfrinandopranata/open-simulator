@@ -27,9 +27,11 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
+import android.widget.Switch;
 import android.widget.TextView;
 import java.io.IOException;
 import java.io.InputStream;
@@ -62,7 +64,21 @@ public class Main extends Activity {
         text("Copy code").setOnClickListener((v) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("code", "SAVE20 for Zo\u00eb")));
         ImageButton cart = new ImageButton(this); // without a description, as in many apps
         cart.setId(android.R.id.icon);
-        list.addView(cart, 80, 50);
+        LinearLayout controls = new LinearLayout(this);
+        controls.addView(cart, 80, 50);
+        CheckBox news = new CheckBox(this);
+        news.setText("Newsletter");
+        controls.addView(news, LinearLayout.LayoutParams.WRAP_CONTENT, 50);
+        LinearLayout row = new LinearLayout(this); // as in the settings of most apps
+        TextView title = new TextView(this);
+        title.setText("Alerts");
+        Switch alerts = new Switch(this);
+        alerts.setClickable(false);
+        row.addView(title);
+        row.addView(alerts, LinearLayout.LayoutParams.WRAP_CONTENT, 50);
+        row.setOnClickListener((v) -> alerts.toggle());
+        controls.addView(row, LinearLayout.LayoutParams.WRAP_CONTENT, 50);
+        list.addView(controls, LinearLayout.LayoutParams.WRAP_CONTENT, 50);
         TextView zoom = text("Zoom: none");
         fingers = new ScaleGestureDetector(this, new ScaleGestureDetector.SimpleOnScaleGestureListener() {
             @Override
