@@ -1013,7 +1013,7 @@ export class BrowserDriver {
 
   /** Whether an element is still on its way to its place, so that a tap would miss it. */
   async isMoving(element) {
-    return isMovingIn(this.page.mainFrame(), aimAt(element), { width: element.width, height: element.height }).catch(() => false); // the page can go away meanwhile
+    return isMovingIn(this.page.mainFrame(), aimAt(element), { x: element.x, y: element.y, width: element.width, height: element.height, whole: element.whole }).catch(() => false); // the page can go away meanwhile
   }
 
   /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */

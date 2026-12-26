@@ -8,6 +8,9 @@
  * from, and on their labels. `labelled` stands on such a field that has a name of its own.
  */
 const area = (e) => e.width * e.height;
+/** The size with the part that is out of sight. Otherwise the last row of a list, of which little shows, would be the smallest. */
+const size = (e) => e.whole ?? area(e);
+const isMostlyHidden = (e) => area(e) < size(e) / 2;
 // Marks that nobody sees: where a word may break, and which way text runs. iPhones put them around names.
 const INVISIBLE = /[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufeff]/g;
 /** Text as it looks. An é can be one sign or two. Prices and dates often hold a space that does not break, and a line break looks like a space too. */
@@ -67,7 +70,7 @@ export function matchElements(elements, { near, nth, ...selector }) {
   const opens = (e) => Boolean(e.states?.some((state) => state === 'collapsed' || state === 'expanded'));
   const order = (list) => {
     const labelLast = (a, b) => (list.some(opens) ? (a.role === 'label') - (b.role === 'label') : 0);
-    return list.sort((a, b) => uncoveredFirst(a, b) || tooltipLast(a, b) || nameLast(a, b) || labelLast(a, b) || area(a) - area(b));
+    return list.sort((a, b) => uncoveredFirst(a, b) || tooltipLast(a, b) || nameLast(a, b) || labelLast(a, b) || size(a) - size(b) || isMostlyHidden(a) - isMostlyHidden(b));
   };
   if (matches) {
     const pattern = wholeText(matches);

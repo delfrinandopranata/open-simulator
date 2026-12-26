@@ -67,6 +67,7 @@ const saysOff = (e, action) => Boolean(e.asleep || (e.loose && action === 'uploa
 async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
   const started = Date.now();
   let moves = 0;
+  let left;
   for (;;) {
     // A slow Mac can take minutes for one look. What it shows is then too old to be the last word.
     const late = Date.now() - started >= timeout;
@@ -93,7 +94,13 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
         await sleep(50, signal);
         continue;
       }
-      if (early && !covered && (found.moving || (!off && (await driver.isMoving?.(found))))) {
+      let moving = early && !covered && (found.moving || (!off && (await driver.isMoving?.(found))));
+      // It came to rest elsewhere after the look at the screen, so look again. Found at the same place, it only seemed so.
+      if (moving === 'left') {
+        moving = !(left?.x === found.x && left.y === found.y);
+        left = found;
+      }
+      if (moving) {
         await sleep(30, signal);
         continue;
       }
