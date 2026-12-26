@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { center, distinctMatches, formatElements, matchElements, statesOf } from './elements.js';
+import { center, distinctMatches, formatElements, isNamed, matchElements, statesOf } from './elements.js';
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
 import { STATES } from './flow.js';
@@ -22,7 +22,7 @@ const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', h
 const SCROLL_TIMEOUT = 60_000;
 const MAX_NOTE = 300;
 
-const describe = ({ text, id, near }) => [text && `"${text}"`, id && `id=${id}`, near && `near ${describe(near)}`].filter(Boolean).join(' ');
+const describe = ({ text, id, near, matches }) => [text && `"${text}"`, matches && `/${matches}/`, id && `id=${id}`, near && `near ${describe(near)}`].filter(Boolean).join(' ');
 const at = (e) => `${e.role || 'element'} at ${center(e).x},${center(e).y}`;
 
 const sessions = new WeakMap();
@@ -117,8 +117,8 @@ const OTHER_WAY = { up: 'down', down: 'up', left: 'right', right: 'left' };
 async function scrollToElement(driver, selector, { timeout, signal }) {
   let on;
   if (selector.in) {
-    const { text, id, x, y } = selector.in;
-    if (text || id) on = { ...(await waitForElement(driver, selector.in, { timeout: Math.min(timeout, driver.patience ?? DEFAULT_TIMEOUT), signal })).found, inside: true };
+    const { x, y } = selector.in;
+    if (isNamed(selector.in)) on = { ...(await waitForElement(driver, selector.in, { timeout: Math.min(timeout, driver.patience ?? DEFAULT_TIMEOUT), signal })).found, inside: true };
     else {
       await checkOnScreen(driver, selector.in);
       on = { x, y, width: 0, height: 0 };
@@ -146,7 +146,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
       // It can be in a list beside the middle of the screen, or above.
       const anywhere = !late && !on && !selector.direction && !selector.near;
       const shows = async () => matchElements(await driver.elements(), selector).some((e) => !e.coveredBy);
-      if (anywhere && (await driver.reveal?.(selector)) && matchElements(await driver.elements(), selector).length) return swipes;
+      if (anywhere && !selector.matches && (await driver.reveal?.(selector)) && matchElements(await driver.elements(), selector).length) return swipes;
       // Long lists hold only the rows in sight, so the others show up only on the way.
       if (anywhere && (await driver.searchLists?.(shows, { until: started + timeout, signal }))) return swipes;
       const where = late ? `in ${timeout / 1000}s` : 'at the end';
@@ -228,6 +228,30 @@ async function waitForCopied(driver, { text, timeout = driver.patience ?? DEFAUL
   }
 }
 
+/** The same step with positions such as "50%" as points of this screen. */
+async function placed(driver, step) {
+  if (![step.x, step.y, step.to?.x, step.to?.y, step.in?.x, step.in?.y].some((v) => typeof v === 'string')) return step;
+  const { width, height } = await driver.screenSize();
+  const point = (v, size) => (typeof v === 'string' ? Math.min(Math.round((parseFloat(v) / 100) * size), size - 1) : v);
+  const place = (at) => (at?.x === undefined ? at : { ...at, x: point(at.x, width), y: point(at.y, height) });
+  return { ...place(step), ...(step.to && { to: place(step.to) }), ...(step.in && { in: place(step.in) }) };
+}
+
+/** Why the steps under this condition do not run, or nothing when they do. */
+async function whyNot(driver, { target, visible, notVisible }, signal) {
+  if (target && target !== driver.target) return `this is not ${target}`;
+  const timeout = driver.patience ? SLOW_OPTIONAL_TIMEOUT : OPTIONAL_TIMEOUT;
+  if (visible && !(await isThere(driver, visible, { timeout, signal, ...(visible.timeout !== undefined && { timeout: visible.timeout }) }))) return `${describe(visible)} did not show`;
+  if (notVisible) {
+    const deadline = Date.now() + (notVisible.timeout ?? timeout);
+    while (matchElements(await driver.elements(), notVisible).length) {
+      if (Date.now() >= deadline) return `${describe(notVisible)} is on screen`;
+      await sleep(300, signal);
+    }
+  }
+  return undefined;
+}
+
 /** Where to tap `found`. A mouse on its way can close a menu that hung open, and the page then moves. */
 async function approach(driver, selector, found) {
   let at = center(found);
@@ -256,7 +280,8 @@ async function measure(driver, png) {
 }
 
 /** Run one normalized step. Returns `{text?, png?}`. */
-export async function runStep(driver, step, { signal } = {}) {
+export async function runStep(driver, given, { signal } = {}) {
+  const step = await placed(driver, given);
   const privacy = privacyOf(driver);
   switch (step.action) {
     case 'install': {
@@ -276,7 +301,7 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'hover':
     case 'rightClick': {
       const done = DONE[step.action];
-      if (!step.text && !step.id) {
+      if (!isNamed(step)) {
         await checkOnScreen(driver, step);
         await driver[step.action](step.x, step.y);
         return { text: `${done} ${step.x},${step.y}` };
@@ -351,7 +376,7 @@ export async function runStep(driver, step, { signal } = {}) {
     case 'drag': {
       const timeout = step.timeout ?? driver.patience;
       const place = async (selector, toTap) => {
-        if (selector.text || selector.id) return center((await waitForElement(driver, selector, { timeout, signal, toTap })).found);
+        if (isNamed(selector)) return center((await waitForElement(driver, selector, { timeout, signal, toTap })).found);
         await checkOnScreen(driver, selector);
         return { x: selector.x, y: selector.y };
       };
@@ -363,7 +388,7 @@ export async function runStep(driver, step, { signal } = {}) {
     }
     case 'swipe': {
       let on;
-      if (step.text || step.id) ({ found: on } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal }));
+      if (isNamed(step)) ({ found: on } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal }));
       else if (step.x !== undefined) {
         await checkOnScreen(driver, step);
         on = { x: step.x, y: step.y, width: 0, height: 0 };
@@ -373,7 +398,7 @@ export async function runStep(driver, step, { signal } = {}) {
     }
     case 'zoom': {
       let on;
-      if (step.text || step.id) ({ found: on } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal }));
+      if (isNamed(step)) ({ found: on } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal }));
       else if (step.x !== undefined) {
         await checkOnScreen(driver, step);
         on = { x: step.x, y: step.y, width: 0, height: 0 };
@@ -514,7 +539,7 @@ export async function clearReport(dir) {
 
 /** A step as the report shows it, without what was typed. */
 function shownStep(step, privacy) {
-  const { action, ...params } = step;
+  const { action, when: _, ...params } = step;
   if (action === 'type' && params.text !== undefined && !params.reveal) params.text = HIDDEN;
   return { action, ...privacy.clean(params) };
 }
@@ -590,12 +615,23 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
   // Before the first step, because an error page can show the address of a later one.
   for (const step of flow.steps) for (const password of passwordsIn(step.url ?? step.app ?? '')) privacy.add(password);
 
+  // Steps under one condition run together or not at all, so it is looked at once, before the first of them.
+  const answers = new Map();
+  const skipped = async (conditions = []) => {
+    for (const condition of conditions) {
+      if (!answers.has(condition)) answers.set(condition, await whyNot(driver, condition, signal));
+      if (answers.get(condition)) return `skipped, because ${answers.get(condition)}`;
+    }
+    return undefined;
+  };
+
   for (const [i, step] of flow.steps.entries()) {
     const stepStarted = Date.now();
     const entry = { ...shownStep(step, privacy), ok: true };
     try {
       if (signal?.aborted) throw new CancelledError('cancelled');
-      const { text, png } = await runStep(driver, step, { signal });
+      const skip = await skipped(step.when);
+      const { text, png } = skip ? { text: skip } : await runStep(driver, step, { signal });
       if (text) entry.output = privacy.clean(text);
       if (png) entry.screenshot = await save(imageName(i, entry), png);
     } catch (err) {

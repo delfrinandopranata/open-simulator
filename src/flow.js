@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
 import { parse } from 'yaml';
+import { wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, TARGETS } from './targets.js';
 
@@ -57,7 +58,7 @@ export const ACTIONS = {
 };
 
 /** Every field an action accepts. Anything else is a mistake worth reporting. */
-const SELECTOR = ['text', 'id', 'exact', 'timeout'];
+const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches'];
 /** For steps that act on one element, where several can look the same. */
 const TARGET = [...SELECTOR, 'near'];
 const FIELDS = {
@@ -185,6 +186,22 @@ function zoneName(text) {
   }
 }
 
+/** What other tools call our steps. */
+const OTHER_NAMES = {
+  click: 'tap',
+  press: 'tap for something on screen, or key for a key such as enter',
+  dblclick: 'doubleTap',
+  goto: 'open',
+  navigate: 'open',
+  visit: 'open',
+  fill: 'tap for the field, and then type',
+  input: 'tap for the field, and then type',
+  sleep: 'wait, with milliseconds',
+  scroll: 'scrollTo with the text to look for, or swipe: up',
+  expect: 'assertVisible',
+  see: 'assertVisible',
+};
+
 /** Turn `tap: Login`, `{tap: {id: x}}` or `back` into `{action, ...params}`. */
 export function normalizeStep(step, index = 0) {
   const where = `step ${index + 1}`;
@@ -205,6 +222,8 @@ export function normalizeStep(step, index = 0) {
   } else fail('must be an action name or an object');
 
   if (!Object.hasOwn(ACTIONS, action)) {
+    const meant = OTHER_NAMES[action.toLowerCase()];
+    if (meant) fail(`unknown action "${action}". Use ${meant}`);
     fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}, or run with a file of steps`);
   }
   const main = ACTIONS[action];
@@ -236,7 +255,7 @@ export function normalizeStep(step, index = 0) {
   if (params.near !== undefined) {
     const { near } = params;
     const text = isText(near) ? { text: near } : near;
-    if (!isObject(text) || Object.keys(text).some((name) => !['text', 'id', 'exact'].includes(name))) fail('near must be the text of something beside or above the element, or {id: ...}');
+    if (!isObject(text) || Object.keys(text).some((name) => !['text', 'id', 'exact', 'matches'].includes(name))) fail('near must be the text of something beside or above the element, or {id: ...}');
     const { action: _, ...mark } = normalizeStep({ tap: text }, index);
     params.near = mark;
   }
@@ -273,20 +292,28 @@ export function normalizeStep(step, index = 0) {
   const wholeScreen = ['swipe', 'zoom'].includes(action) && Object.keys(params).length === 1;
   if (FIELDS[action].includes('exact') && !wholeScreen) {
     const byPoint = params.x !== undefined || params.y !== undefined;
-    for (const name of ['text', 'id']) {
+    for (const name of ['text', 'id', 'matches']) {
       if (params[name] === undefined) continue;
       if (!isText(params[name])) fail(`${name} must be text`);
       params[name] = String(params[name]);
       if (!params[name].trim()) delete params[name];
     }
+    if (params.matches) {
+      if (params.text || params.exact !== undefined) fail('matches stands instead of text and exact');
+      try {
+        wholeText(params.matches);
+      } catch {
+        fail('matches must be a regular expression for the whole text, such as "Order #\\d+"');
+      }
+    }
     if (byPoint) {
-      const valid = (v) => Number.isFinite(v) && v >= 0 && v <= MAX_COORDINATE;
-      if (!valid(params.x) || !valid(params.y)) fail(`${action} needs both x and y, as numbers from 0 up`);
+      const valid = (v) => (Number.isFinite(v) && v >= 0 && v <= MAX_COORDINATE) || (typeof v === 'string' && /^\d{1,3}(\.\d+)?%$/.test(v) && parseFloat(v) <= 100);
+      if (!valid(params.x) || !valid(params.y)) fail(`${action} needs both x and y, as numbers from 0 up or as parts of the screen, such as 50%`);
       if (params.optional !== undefined) fail('optional needs text or id, because a position is always there');
-      if (params.text || params.id || params.exact !== undefined || params.timeout !== undefined || params.near !== undefined) {
+      if (params.text || params.id || params.matches || params.exact !== undefined || params.timeout !== undefined || params.near !== undefined) {
         fail(`${action} takes either x and y, or text and id, not both`);
       }
-    } else if (!params.text && !params.id) {
+    } else if (!params.text && !params.id && !params.matches) {
       fail(`${action} needs text or id${FIELDS[action].includes('x') ? ', or x and y' : ''}`);
     }
   } else if (action === 'wait') {
@@ -386,34 +413,72 @@ function readSource(source) {
 
 const tooLong = () => new UsageError(`a flow can have at most ${MAX_STEPS} steps`);
 
-/** The steps, with those of the file in the place of each `run: file`. `files` are the ones that led here. */
+const isRun = (step) => isObject(step) && Object.keys(step).length === 1 && Object.hasOwn(step, 'run');
+
+/** The condition of a `run` step as `{visible, notVisible, target}`. A text alone is something to see. */
+function conditionOf(when, fail) {
+  const condition = isText(when) ? { visible: when } : when;
+  if (!isObject(condition) || !Object.keys(condition).length) fail('when needs a text on screen, or visible, notVisible or target');
+  checkFields('when', condition, ['visible', 'notVisible', 'target'], 'it');
+  if (condition.target !== undefined && !TARGETS.includes(condition.target)) fail(`target must be ${TARGETS.join(', ')}`);
+  const result = { ...condition };
+  for (const name of ['visible', 'notVisible']) {
+    if (condition[name] === undefined) continue;
+    const { action: _, ...selector } = normalizeStep({ assertNotVisible: condition[name] });
+    result[name] = selector;
+  }
+  return result;
+}
+
+/** The steps with those of each `run` step in it, read from its file. Those under a condition stay together, as `{run: {steps, when}}`. */
 function withFiles(steps, files = []) {
   const all = [];
   steps.forEach((step, i) => {
-    if (!isObject(step) || Object.keys(step).length !== 1 || !Object.hasOwn(step, 'run')) all.push(step);
-    else {
-      const fail = (message) => {
-        throw new UsageError(`step ${i + 1}: ${message}`);
-      };
-      const file = step.run;
+    if (!isRun(step)) return void all.push(step);
+    const fail = (message) => {
+      throw new UsageError(`step ${i + 1}: ${message}`);
+    };
+    const run = isObject(step.run) ? step.run : { file: step.run };
+    checkFields(`step ${i + 1}`, run, ['file', 'steps', 'when'], 'run');
+    if (run.when !== undefined) conditionOf(run.when, fail);
+    let inner;
+    if (run.steps !== undefined) {
+      if (run.file !== undefined || !Array.isArray(run.steps) || !run.steps.length) fail('run takes either a file or a list of steps');
+      inner = withFiles(run.steps, files);
+    } else {
+      const { file } = run;
       if (typeof file !== 'string' || !/\.(ya?ml|json)$/i.test(file)) fail('run needs a file with steps, such as login.yaml');
       const path = resolve(file);
       if (files.includes(path)) fail(`${file} runs itself`);
       if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
       try {
-        const inner = withFiles(readSource(readFileSync(path, 'utf8')).steps, [...files, path]);
-        inner.forEach(normalizeStep); // a mistake is easier to find by its number in this file
-        all.push(...inner);
+        inner = withFiles(readSource(readFileSync(path, 'utf8')).steps, [...files, path]);
+        flat(inner); // a mistake is easier to find by its number in this file
       } catch (err) {
         throw err instanceof UsageError ? new UsageError(`${file}: ${err.message}`, { cause: err }) : err;
       }
     }
+    if (run.when === undefined) all.push(...inner);
+    else all.push({ run: { steps: inner, when: run.when } });
     if (all.length > MAX_STEPS) throw tooLong();
   });
   return all;
 }
 
-/** The same flow without `run` steps, as text that a machine without those files can read. */
+/** Every step in its full form, in one list. `when` holds the conditions around a step, the outermost first. */
+function flat(steps, when = []) {
+  const all = steps.flatMap((step, i) => {
+    if (!isRun(step)) return { ...normalizeStep(step, i), ...(when.length && { when }) };
+    const condition = conditionOf(step.run.when, (message) => {
+      throw new UsageError(`step ${i + 1}: ${message}`);
+    });
+    return flat(step.run.steps, [...when, condition]);
+  });
+  if (all.length > MAX_STEPS) throw tooLong();
+  return all;
+}
+
+/** The same flow without the files of `run` steps, as text that a machine without those files can read. */
 export function inOneFile(source) {
   const flow = readSource(source);
   const steps = withFiles(flow.steps);
@@ -426,7 +491,7 @@ export function parseFlow(source) {
   if (Array.isArray(flow.device) && (!flow.device.length || flow.device.some((name) => typeof name !== 'string' || !name.trim()))) {
     throw new UsageError('device must be a name or a list of names');
   }
-  return { ...flow, steps: withFiles(flow.steps).map(normalizeStep) };
+  return { ...flow, steps: flat(withFiles(flow.steps)) };
 }
 
 /** Check that the target, its options and the steps fit together, before anything boots. */
@@ -448,6 +513,7 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
   }
   const keys = { android: ANDROID_KEYS, ios: IOS_KEYS }[target];
   steps.forEach((step, i) => {
+    if (step.when?.some((condition) => condition.target && condition.target !== target)) return; // it does not run here
     if (step.action === 'install' && target === 'browser') {
       throw new UsageError(`step ${i + 1}: install works on ios and android only; use open for a browser`);
     }
