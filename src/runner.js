@@ -424,6 +424,9 @@ export async function runStep(driver, given, { signal } = {}) {
         await checkOnScreen(driver, step);
         on = { x: step.x, y: step.y, width: 0, height: 0 };
       }
+      // Near an end of a list, a swipe of full length would start beside the list and move the page.
+      const list = on && (await driver.scrollArea?.(center(on), step.direction));
+      if (list) on = { ...list, inside: true };
       // Only a browser can tell. A swipe at the end of a page is not a mistake, but it is worth knowing.
       return (await driver.swipe(step.direction, on)) === false ? { text: 'nothing moved' } : {};
     }

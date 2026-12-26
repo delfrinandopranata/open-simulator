@@ -18,6 +18,12 @@ test('mistakes are refused before anything starts', () => {
     ['- remember: Total', /remember needs text or id/],
     ['- remember: {text: Total}', /remember needs as/],
     ['- click: Buy', /unknown action "click"\. Use tap$/],
+    ['- tapOn: Buy', /unknown action "tapOn"\. Use tap$/],
+    ['- asertvisible: Buy', /Did you mean assertVisible\?$/],
+    ['- tap: {txt: Buy}', /has no field "txt"\. Did you mean text\?$/],
+    ['- tap: {color: red}', /has no field "color"\. Use text, id/],
+    ['- wait: 11m', /milliseconds/],
+    ['- wait: 601s', /milliseconds/],
     ['- run: {steps: [back], file: a.yaml}', /either a file or a list of steps/],
     ['- run: {steps: [back], when: {}}', /when needs a text on screen/],
     ['- run: {steps: [back], when: {target: windows}}', /target must be/],
@@ -200,4 +206,9 @@ test('steps under a condition stay together, also for a machine without their fi
   assert.deepEqual(parseFlow(inOneFile(source)).steps, steps);
   checkRequest({ target: 'ios', steps }); // the sms step does not run there
   assert.throws(() => checkRequest({ target: 'browser', steps: parseFlow("- run: { when: Menu, steps: [{ sms: Hi }] }").steps }), /sms works on android only/);
+});
+
+test('a time can be written in seconds', () => {
+  const { steps } = parseFlow('- wait: 1.5s\n- wait: 300 ms\n- waitFor: {text: a, timeout: 30s}\n- wait: 20');
+  assert.deepEqual(steps.map((step) => step.ms ?? step.timeout), [1500, 300, 30_000, 20]);
 });

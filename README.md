@@ -184,7 +184,7 @@ steps:
 | `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }`, `scrollTo: { text: Indonesia, in: { id: countries } }` (swipes until it shows or the end. In a browser it then looks in every list and above as well, also in long lists that hold only the rows in sight; `in` scrolls one list instead of the middle of the screen, and also takes a text in that list, or `x` and `y`) |
 | `location` | `location: { latitude: -6.2, longitude: 106.8 }` (where the phone or browser says it is. Pages may use it from then on; an app still needs its permission) |
 | `back`, `home` | `back` (in a browser, it also closes a new tab that has no page before this one) |
-| `wait` | `wait: 500` (milliseconds) |
+| `wait` | `wait: 500` (milliseconds), `wait: 2s` |
 | `waitFor`, `assertVisible`, `assertNotVisible` | `assertVisible: Welcome`, `assertVisible: { text: Newsletter, state: checked }` (`waitFor` and `assertVisible`: waits until the control is `checked`, `not checked`, `selected`, `not selected`, `disabled` or `enabled`. iOS says `selected` and `not selected` of tabs only. In browsers also `partly checked`, `pressed`, `not pressed`, `expanded` or `collapsed`) |
 | `assertAddress` | `assertAddress: /thanks` (browsers only: waits until the address of the page holds this text, to check where a sign-in or a payment leads) |
 | `assertCopied` | `assertCopied: SAVE20` (waits until the copied text holds this, to check a "Copy" button) |
@@ -196,7 +196,7 @@ steps:
 | `screenshot`, `tree` | `screenshot: home` |
 | `logs` | `logs`, `logs: com.example.myapp` (iOS and Android: the last 100 lines that the app logged; on iOS, only of the app launched last) |
 
-Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds.
+Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops at the first step that fails, and always saves the final screen. Steps that take a `timeout` accept up to 600000 milliseconds, or seconds such as `30s`.
 
 In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page or its console, downloads, a page that asks for a file, and requests that failed, such as `POST https://example.com/api/save answered 500`. What follows `?` in an address is left out.
 
