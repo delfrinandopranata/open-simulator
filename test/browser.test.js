@@ -1,8 +1,10 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync } from 'node:fs';
 import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { createServer as createHttp } from 'node:http';
+import { createServer as createHttps } from 'node:https';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
@@ -398,4 +400,31 @@ test('a phone turned before the first page stays turned, also in another languag
   } finally {
     await driver.stop();
   }
+});
+
+test('a server of your own opens with a certificate that nobody signed, and says so', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'os-cert-'));
+  const [key, cert] = [join(dir, 'key.pem'), join(dir, 'cert.pem')];
+  try {
+    execFileSync('openssl', ['req', '-x509', '-newkey', 'rsa:2048', '-nodes', '-keyout', key, '-out', cert, '-days', '2', '-subj', '/CN=localhost'], { stdio: 'ignore' });
+  } catch {
+    return t.skip('openssl makes the certificate');
+  }
+  const https = createHttps({ key: await readFile(key), cert: await readFile(cert) }, (_, res) => res.setHeader('content-type', 'text/html').end(PAGE));
+  await new Promise((resolve) => https.listen(0, '127.0.0.1', resolve));
+  t.after(() => https.close());
+  const own = `https://localhost:${https.address().port}/`;
+  const run = async (list) => {
+    const driver = await createDriver('browser', {});
+    try {
+      return await runFlow(driver, parseFlow(list), { outDir: dir });
+    } finally {
+      await driver.stop();
+    }
+  };
+  const report = await run([{ appearance: 'dark' }, { open: own }, { assertVisible: 'Greet' }, { open: url }, { open: own }]);
+  assert.ok(report.ok, JSON.stringify(report.steps));
+  assert.match(report.steps[1].notes.join(), /certificate of this address is not trusted/);
+  const later = await run([{ open: url }, { open: own }]);
+  assert.match(later.steps[1].error, /is not trusted\. .* works when the flow opens it before any other site/);
 });

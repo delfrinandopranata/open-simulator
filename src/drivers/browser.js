@@ -7,7 +7,7 @@ import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
-import { toAddress } from './address.js';
+import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
 import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, keepOutOfApps, listsInSight, missingValue, openMenuAt, openPicker, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
 
@@ -20,6 +20,10 @@ const PICKER_TIMEOUT = 5_000;
 const NO_SOUND_CARD = 'Firefox plays no sound on a machine without a sound card, so the page finds a microphone that stays silent. Use chromium or webkit to let it hear';
 const ONE_FILE = 'this takes one file at a time';
 const NO_FILE = 'the page asked for a file; the upload step can pick one';
+/** How the three engines say that nobody they know has signed the certificate of a site. */
+const UNTRUSTED = /ERR_CERT_|SEC_ERROR_|SSL_ERROR_|MOZILLA_PKIX|certificate/i;
+/** What a browser does itself, unless the page has another use for these keys. Playwright's keys reach only the page. */
+const RELOADS = /^F5$|^(Control|Meta|ControlOrMeta)\+(Shift\+)?(R|r|F5)$/;
 /** Every page and frame gets a copy of the sound. */
 const MAX_SOUND = 10 * 1024 * 1024;
 /** What pages ask about a dropped file most. A picker finds the type itself. */
@@ -139,6 +143,8 @@ export class BrowserDriver {
   #comingTabs = new Set();
   #notes = [];
   #errors = [];
+  /** Whether the flow has opened a page, whose data a new window would lose. */
+  #visited = false;
   #opening = false;
   /** When the last `open` began, and whether a step has used the page since. */
   #openedAt = 0;
@@ -394,10 +400,19 @@ export class BrowserDriver {
       this.#opening = false;
       page.off('framenavigated', toFront);
     });
-    await opened.catch(async (err) => {
+    const site = opened.then(() => (this.#visited = true));
+    await site.catch(async (err) => {
       // Chromium still opens its error page after this, which would interrupt the next `open`.
       if (this.engine === 'chromium' && /net::/.test(err.message)) await page.waitForURL(/^chrome-error:/, { timeout: 1_000 }).catch(() => {});
       if (err.name === 'TimeoutError') await this.#stopLoading(page);
+      if (UNTRUSTED.test(err.message) && isLocal(address)) {
+        if (this.#visited) throw new Error(`the certificate of ${new URL(address).host} is not trusted. That is usual for a server of your own, and works when the flow opens it before any other site`, { cause: err });
+        if (!this.#settings.ignoreHTTPSErrors) {
+          this.#note('the certificate of this address is not trusted, which is usual for a server of your own. A visitor would see a warning');
+          await this.#newWindow({ ignoreHTTPSErrors: true });
+          return this.open(url, { timeout, login });
+        }
+      }
       // The rest is a colored log for terminals.
       throw new Error(err.message.split('\nCall log:')[0], { cause: err });
     });
@@ -696,6 +711,10 @@ export class BrowserDriver {
   /** A browser takes these only for a new window. An open page would lose what the flow did in it. */
   async #startOver(step, settings) {
     if (this.#pages.some((page) => page.url() !== 'about:blank')) throw new Error(`in a browser, ${step} has to come before the first open`);
+    await this.#newWindow(settings);
+  }
+
+  async #newWindow(settings) {
     Object.assign(this.#settings, settings);
     await this.context.close();
     await this.#openContext();
@@ -721,11 +740,29 @@ export class BrowserDriver {
     // A single letter stays as it is: Playwright holds Shift for a capital one.
     const nameOf = (part) => BROWSER_KEYS[part.toLowerCase()] ?? (part.length > 1 ? part[0].toUpperCase() + part.slice(1) : part);
     const names = key.split(/(?<=.)\+/).map(nameOf).join('+');
+    if (RELOADS.test(names)) return this.#reload(names);
     await this.#input((page) => page.keyboard.press(names)).catch((err) => {
       if (!/Unknown key/.test(err.message)) throw err;
       throw new Error(`unknown key "${key}". Use a name such as enter, tab, escape, down, pageDown, f5 or ctrl+k`, { cause: err });
     });
     if (names === 'Enter') await this.#react();
+  }
+
+  /** Press a key that reloads the page, unless the page keeps it for itself. */
+  async #reload(names) {
+    const { page } = this;
+    const heard = await page.evaluateHandle(() => {
+      const heard = {};
+      addEventListener('keydown', function last(e) {
+        if (/^(Control|Shift|Meta)$/.test(e.key)) return;
+        removeEventListener('keydown', last);
+        heard.kept = e.defaultPrevented;
+      });
+      return heard;
+    });
+    await this.#input(() => page.keyboard.press(names));
+    const kept = await heard.evaluate((h) => h.kept).catch(() => true); // the page went on by itself
+    if (!kept) await page.reload();
   }
 
   /**
