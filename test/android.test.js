@@ -567,6 +567,13 @@ test('a row under a bar that stays in place is covered, and a finger on its neig
   assert.deepEqual(wayClear(xml, elements.find((e) => e.text === 'Row 11'), 2400, 1700), [{ x: 540, y: 1635 }, { x: 540, y: 1047 }], 'not on the keys');
 });
 
+test('a text with quotes in it is read as it is', () => {
+  // Android writes such a value between single quotes, and does not escape the double ones.
+  const [found, field] = parseUiAutomator(`<hierarchy><node index="0" text='No results for "it&apos;s &lt;milk&gt;"' class="android.widget.TextView" enabled="true" bounds="[0,0][500,50]" /><node index="1" text='say enabled="false"' class="android.widget.EditText" enabled="true" bounds="[0,60][500,110]" /></hierarchy>`);
+  assert.equal(found.text, 'No results for "it\'s <milk>"');
+  assert.deepEqual([field.text, field.states], ['say enabled="false"', undefined]);
+});
+
 test('a link under a bar of its own web page is covered', () => {
   const node = (text, role, [x, y, right, bottom], inside = '', more = '') => `<node text="${text}" class="android.${role}" content-desc="" bounds="[${x},${y}][${right},${bottom}]" ${more}>${inside}</node>`;
   const tap = 'clickable="true"';
