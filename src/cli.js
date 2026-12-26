@@ -29,7 +29,8 @@ const HELP = `open-simulator: free iOS, Android and browser simulators for codin
 <flow> is a YAML or JSON file, or the steps themselves. run, validate and setup also take a folder of such files.
 
   --target ios|android|browser  Default: the flow's target, then browser
-  --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or an Android profile such as pixel_7
+  --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or an Android profile such as pixel_7.
+                                run: "iPhone 17, Pixel 9" runs the flow on each, one after the other
   --engine <name>               chromium, webkit or firefox (browser only)
   --api <level>                 Android API level, default 35 (run only)
   --serial <id>                 run: use this connected Android device instead of a new emulator
@@ -93,17 +94,29 @@ function checkFiles(steps) {
   }
 }
 
-/** A report folder of its own for each flow, named after its file. */
-function foldersFor(flows) {
+const asName = (text) => text.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'flow';
+
+/** What to call a flow: after its file. */
+const labelOf = (flow, i) => (existsSync(flow) ? basename(flow, extname(flow)).replace(/[^\w-]+/g, '-') : `flow-${i + 1}`);
+
+/** A report folder of its own for each run. */
+function foldersFor(names) {
   const taken = new Set();
-  return flows.map((flow, i) => {
-    const name = existsSync(flow) ? basename(flow, extname(flow)).replace(/[^\w-]+/g, '-') : `flow-${i + 1}`;
+  return names.map((name) => {
     let folder = name;
     // Some disks do not tell capital letters apart.
     for (let n = 2; taken.has(folder.toLowerCase()); n++) folder = `${name}-${n}`;
     taken.add(folder.toLowerCase());
     return folder;
   });
+}
+
+/** The devices to run on, from the command line ("iPhone 17, Pixel 9") or else from the flow. */
+function devicesOf(option, flow) {
+  const named = option === undefined ? [flow.device].flat() : option.split(',').map((name) => name.trim()).filter(Boolean);
+  const devices = [...new Set(named)];
+  if (!devices.length) throw new UsageError('device must name at least one device');
+  return devices;
 }
 
 const say = (entry) =>
@@ -173,7 +186,7 @@ async function command(argv) {
   if (extra.length && !['run', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
   const flowArgs = ['run', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
   // A folder keeps the same layout of reports when only one file is in it.
-  const several = flowArgs.length > 1 || isFolder(arg);
+  const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const outDir = opt.out ?? 'open-simulator-out';
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
@@ -189,37 +202,50 @@ async function command(argv) {
     }
   };
 
-  /** The flow with the options from the command line, checked together. */
-  const request = async (from = arg) => {
+  /** The flow with the options from the command line, checked together: one request for each device. */
+  const requestsOf = async (from) => {
     const source = await readFlow(from);
     const flow = parseFlow(source);
     const target = opt.target ?? flow.target ?? 'browser';
     const steps = opt.app ? [{ action: 'install', path: opt.app }, ...flow.steps] : flow.steps;
-    const chosen = { target, device: opt.device ?? flow.device, engine: opt.engine ?? flow.engine, api: opt.api ?? flow.api };
-    checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
     if (opt.serial && target !== 'android') throw new UsageError('--serial works with the android target only');
-    if (target === 'browser') new BrowserDriver(chosen); // Checks the device name, and starts nothing.
-    return { source, flow: { ...flow, steps }, chosen };
+    const devices = devicesOf(opt.device, flow);
+    if (opt.serial && devices.length > 1) throw new UsageError('--serial is one device, so name only one');
+    return devices.map((device) => {
+      const chosen = { target, device, engine: opt.engine ?? flow.engine, api: opt.api ?? flow.api };
+      checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
+      if (target === 'browser') new BrowserDriver(chosen); // Checks the device name, and starts nothing.
+      return { source, flow: { ...flow, steps }, chosen };
+    });
   };
 
   /** Every flow is checked before the first one starts, and a mistake names its file. */
   const requests = async () => {
-    const folders = foldersFor(flowArgs.map(String));
+    const labels = foldersFor(flowArgs.map((from, i) => labelOf(String(from), i)));
     const checked = [];
     for (const [i, from] of flowArgs.entries()) {
       try {
-        const each = await request(from);
+        const found = await requestsOf(from);
         if (name === 'run') {
-          checkSecrets(each.flow.steps);
-          checkFiles(each.flow.steps);
+          checkSecrets(found[0].flow.steps);
+          checkFiles(found[0].flow.steps);
         }
-        checked.push({ ...each, name: folders[i] });
+        for (const each of found) {
+          const onDevice = found.length > 1 && asName(each.chosen.device);
+          checked.push({ ...each, name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
+        }
       } catch (err) {
-        if (several && err instanceof UsageError) throw new UsageError(`${existsSync(from) ? from : folders[i]}: ${err.message}`, { cause: err });
+        if (manyFlows && err instanceof UsageError) throw new UsageError(`${existsSync(from) ? from : labels[i]}: ${err.message}`, { cause: err });
         throw err;
       }
     }
-    return checked;
+    const folders = foldersFor(checked.map((each) => each.name));
+    return {
+      checked: checked.map((each, i) => ({ ...each, name: folders[i] })),
+      several: manyFlows || checked.length > 1,
+      // What the runs are, to count them.
+      noun: checked.length === flowArgs.length ? 'flows' : manyFlows ? 'runs' : 'devices',
+    };
   };
 
   const show = (report, where = '', dir = outDir) => {
@@ -256,14 +282,14 @@ async function command(argv) {
 
   switch (name) {
     case 'validate': {
-      const checked = await requests();
-      const flows = checked.map(({ name: label, flow, chosen }) => ({ ...(several && { flow: label }), target: chosen.target, steps: flow.steps.length }));
+      const { checked, several } = await requests();
+      const flows = checked.map(({ name: label, flow, chosen }) => ({ ...(several && { flow: label }), target: chosen.target, ...(several && chosen.device && { device: chosen.device }), steps: flow.steps.length }));
       for (const f of flows) log(`✅ ${several ? `${f.flow}: ` : ''}${f.steps} ${f.steps === 1 ? 'step' : 'steps'} for ${f.target}`);
       print({ ok: true, version: VERSION, ...(several ? { flows } : flows[0]) });
       return EXIT.ok;
     }
     case 'run': {
-      const checked = await requests();
+      const { checked, several, noun } = await requests();
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
       const runOne = async ({ flow, chosen, name: label }, signal) => {
         const dir = several ? join(outDir, label) : outDir;
@@ -317,9 +343,9 @@ async function command(argv) {
         }
         const passed = done.filter((d) => d.report.ok).length;
         const failed = done.filter((d) => !d.report.ok).map((d) => d.name);
-        log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} flows passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}. Report: ${join(outDir, 'index.html')}`);
+        log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}. Report: ${join(outDir, 'index.html')}`);
         await mkdir(outDir, { recursive: true });
-        await writeOverview(outDir, { flows: done, planned: checked.length });
+        await writeOverview(outDir, { flows: done, planned: checked.length, noun });
         print({ ok: passed === checked.length, version: VERSION, planned: checked.length, flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
         if (signal.aborted) return EXIT.cancelled;
         const codes = new Set(done.filter((d) => !d.report.ok).map((d) => d.code));
@@ -327,7 +353,8 @@ async function command(argv) {
       });
     }
     case 'cloud': {
-      const { source, chosen } = await request();
+      const [{ source, chosen }, another] = await requestsOf(arg);
+      if (another) throw new UsageError('a cloud run takes one device. Start one run for each, with --no-wait to have them at the same time');
       return (opt['no-wait'] ? cancellable : reporting)(async (signal) => {
         const run = await startCloudRun({
           ...opt,
@@ -365,9 +392,9 @@ async function command(argv) {
     }
     case 'setup': {
       let engines = [arg];
-      if (!arg) engines = [new BrowserDriver(opt).engine];
+      if (!arg) engines = new Set(devicesOf(opt.device, {}).map((device) => new BrowserDriver({ ...opt, device }).engine));
       else if (!ENGINES.includes(arg) && (existsSync(arg) || INLINE.test(arg))) {
-        const chosen = (await requests()).map((r) => r.chosen);
+        const chosen = (await requests()).checked.map((r) => r.chosen);
         const browsers = chosen.filter((c) => c.target === 'browser');
         if (!browsers.length) throw new UsageError(`this flow is for ${chosen[0].target}, which needs no browser`);
         engines = new Set(browsers.map((c) => new BrowserDriver(c).engine));

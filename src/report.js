@@ -121,12 +121,12 @@ ${report.finalElements ? `<details><summary>On screen at the end</summary><pre>$
 }
 
 /**
- * One page for several flows, with a link to the report of each.
+ * One page for several flows, or for one flow on several devices, with a link to the report of each.
  * `flows` holds `{name, report}` for each that was started, and `planned` counts all.
  */
-export async function writeOverview(dir, { flows, planned }) {
+export async function writeOverview(dir, { flows, planned, noun = 'flows' }) {
   const passed = flows.filter((f) => f.report.ok).length;
-  const title = `${passed} of ${planned} flows passed`;
+  const title = `${passed} of ${planned} ${noun} passed`;
   const rows = flows.map(({ name, report }) => {
     const status = report.ok ? 'Passed' : report.state === 'cancelled' ? 'Cancelled' : 'Failed';
     const link = (path, text) => `<a href="${esc(encodeURI(`${name}/${path}`))}">${text}</a>`;
@@ -138,7 +138,7 @@ ${reason ? `<pre>${esc(reason)}</pre>` : ''}${screen ? link('index.html', screen
   const missing = planned - flows.length;
   await writeFile(join(dir, 'index.html'), `${pageStart(`${title}: open-simulator report`)}<h1>${title}</h1>
 <ol>${rows.join('\n')}</ol>
-${missing > 0 ? `<p>${missing} later ${missing === 1 ? 'flow was' : 'flows were'} not run.</p>` : ''}
+${missing > 0 ? `<p>${missing} ${missing === 1 ? 'was' : 'were'} not run.</p>` : ''}
 </main></body></html>
 `);
 }
