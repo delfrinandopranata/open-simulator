@@ -83,6 +83,8 @@ const pages = (port) => ({
   '/icons': html(`<style>button { width: 40px; height: 40px }</style><h1 id="head">Basket</h1><button title="Close" onclick="out.textContent = 'Closed'"></button>
     <button aria-labelledby="head"></button><button><svg width="20" height="20"><title>Search</title><circle cx="9" cy="9" r="8"/></svg></button><input aria-labelledby="head"><p id="price"></p><p id="out"></p>
     <script>price.textContent = new Intl.NumberFormat('de-DE', { style: 'currency', currency: 'EUR' }).format(1250)</script>`),
+  '/named-beside': html(`<div role="form"><span id="much">Quantity</span><input aria-labelledby="much" oninput="out.textContent = 'Wants ' + this.value"></div>
+    <label id="who">Name</label><input aria-labelledby="who" value="Ada"><p id="out"></p>`),
   '/hold': html(`<button id="photo">Photo</button><p id="out">Nothing yet</p><script>
     let timer; let how;
     const start = (kind) => () => { how = kind; timer = setTimeout(() => (out.textContent = 'Held by ' + how), 700); };
@@ -882,6 +884,19 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Log in' });
         assert.deepEqual(await run({ type: 'ada' }), {});
         await see('User ada');
+      });
+      await t.test('a field with its name in a text of its own', async () => {
+        await run({ open: `${base}/named-beside` });
+        await run({ tap: 'Quantity' });
+        await run({ type: { text: '3', reveal: true } });
+        await see('Wants 3');
+        await run({ tap: 'Quantity' });
+        await run('clear');
+        await see('Wants');
+        await see('Ada');
+        await run({ tap: { text: 'Name', near: 'Quantity' } });
+        await run({ type: { text: ' L', reveal: true } });
+        await see('Ada L');
       });
       await t.test('an option that comes a moment later', async () => {
         await run({ open: `${base}/places` });

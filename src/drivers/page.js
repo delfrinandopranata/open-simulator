@@ -117,12 +117,12 @@ function readElements(view) {
       (el.matches(':disabled') || aria('disabled') === 'true') && 'disabled',
     ].filter(Boolean);
   };
+  const namesOf = (el) => (el.getAttribute('aria-labelledby')?.split(/\s+/) ?? []).map((id) => id && el.getRootNode().getElementById(id)).filter(Boolean);
+  const namedBy = (el) => namesOf(el).map((e) => e.textContent.trim()).filter(Boolean).join(' ');
+  /** Texts that name a field without being its label, so a tap on them does nothing. */
+  const names = new Set();
   /** The name of a control that shows only a picture. */
-  const hiddenName = (el) => {
-    const ids = el.getAttribute('aria-labelledby')?.split(/\s+/) ?? [];
-    const named = ids.map((id) => el.getRootNode().getElementById(id)?.textContent.trim()).filter(Boolean).join(' ');
-    return named || el.getAttribute('title') || el.querySelector('svg > title')?.textContent;
-  };
+  const hiddenName = (el) => namedBy(el) || el.getAttribute('title') || el.querySelector('svg > title')?.textContent;
   /** The field that a label stands for on screen, because the field itself does not show: a drawn switch, or a hidden file input. */
   const drawnFor = (el) => {
     const field = el.matches('label') && el.control;
@@ -182,6 +182,12 @@ function readElements(view) {
     }
   };
   const visit = (root) => {
+    for (const field of root.querySelectorAll('input[aria-labelledby],textarea[aria-labelledby],select[aria-labelledby]')) {
+      for (const el of namesOf(field)) {
+        const holder = el.closest(interactive);
+        if (!holder || holder.matches(container)) names.add(el);
+      }
+    }
     for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
       read(el);
       if (el.shadowRoot) visit(el.shadowRoot);
@@ -206,7 +212,9 @@ function readElements(view) {
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
     const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') || el.localName.includes('-') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
-    const text = el.getAttribute('aria-label') || visibleText || slottedText(el) || (!ownText && styled) || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
+    // A field with text in it keeps its name, as it does for a screen reader.
+    const givenName = el.getAttribute('aria-label') || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
+    const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
@@ -230,11 +238,12 @@ function readElements(view) {
       ...(states.length && { states }),
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
+      ...(names.has(el) && { names: true }),
       ...(coveredBy && { coveredBy }),
     });
     // A name for screen readers is not on screen, but the text in a field is, or the 15 of "Tuesday, December 15th" in a calendar.
     const differs = ownText && !isForReaders(el) && visibleText.trim() !== el.getAttribute('aria-label')?.trim();
-    const content = el.getAttribute('aria-label') && (el.matches('input,textarea,select') || differs) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value));
+    const content = givenName && (el.matches('input,textarea,select') || differs) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value));
     if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
     if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
