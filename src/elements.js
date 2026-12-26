@@ -20,7 +20,11 @@ export const wholeText = (pattern) => new RegExp(`^(?:${pattern})$`, 'is');
 export const isNamed = ({ text, id, matches }) => Boolean(text || id || matches);
 
 /** All elements that fit, best first: whole text before part of it, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
-export function matchElements(elements, { near, ...selector }) {
+export function matchElements(elements, { near, nth, ...selector }) {
+  if (nth) {
+    const all = distinctMatches(matchElements(elements, selector));
+    return all.sort((a, b) => a.y - b.y || a.x - b.x).slice(nth - 1, nth);
+  }
   if (near) {
     const [mark] = matchElements(elements, near);
     return mark ? besideOrBelow(mark, matchElements(elements, selector).filter((e) => e !== mark)).slice(0, 1) : [];
@@ -39,7 +43,8 @@ export function matchElements(elements, { near, ...selector }) {
   };
   if (matches) {
     const pattern = wholeText(matches);
-    return order(candidates.filter((e) => e.text && (pattern.test(seen(e.text)) || pattern.test(plain(e.text)))));
+    const itself = plain(matches); // "Total (3)" fits "Total (3)", although the brackets mean something else in a pattern
+    return order(candidates.filter((e) => e.text && (pattern.test(seen(e.text)) || pattern.test(plain(e.text)) || label(e) === itself)));
   }
   if (exact) return order(candidates.filter((e) => seen(e.text) === seen(text)));
   const want = plain(text);

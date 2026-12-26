@@ -22,7 +22,7 @@ const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', h
 const SCROLL_TIMEOUT = 60_000;
 const MAX_NOTE = 300;
 
-const describe = ({ text, id, near, matches }) => [text && `"${text}"`, matches && `/${matches}/`, id && `id=${id}`, near && `near ${describe(near)}`].filter(Boolean).join(' ');
+const describe = ({ text, id, near, matches, nth }) => [nth && `number ${nth} of`, text && `"${text}"`, matches && `/${matches}/`, id && `id=${id}`, near && `near ${describe(near)}`].filter(Boolean).join(' ');
 const at = (e) => `${e.role || 'element'} at ${center(e).x},${center(e).y}`;
 
 const sessions = new WeakMap();

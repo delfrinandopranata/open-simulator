@@ -1,8 +1,9 @@
 import { existsSync, readFileSync } from 'node:fs';
-import { resolve } from 'node:path';
+import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { wholeText } from './elements.js';
 import { UsageError } from './errors.js';
+import { fromMaestro } from './maestro.js';
 import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, TARGETS } from './targets.js';
 
 /** Every action a flow can use, with the type of its shorthand value. */
@@ -58,8 +59,8 @@ export const ACTIONS = {
 };
 
 /** Every field an action accepts. Anything else is a mistake worth reporting. */
-const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches'];
-/** For steps that act on one element, where several can look the same. */
+const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'nth'];
+/** For steps about one element, where several can look the same. */
 const TARGET = [...SELECTOR, 'near'];
 const FIELDS = {
   install: ['path', 'grant'],
@@ -100,8 +101,8 @@ const FIELDS = {
   back: [],
   home: [],
   wait: ['ms'],
-  waitFor: [...SELECTOR, 'state'],
-  assertVisible: [...SELECTOR, 'state'],
+  waitFor: [...TARGET, 'state'],
+  assertVisible: [...TARGET, 'state'],
   assertNotVisible: SELECTOR,
   assertAddress: ['address', 'timeout'],
   assertCopied: ['text', 'timeout'],
@@ -243,6 +244,7 @@ export function normalizeStep(step, index = 0) {
     }
   }
 
+  if (params.nth !== undefined && !(Number.isInteger(params.nth) && params.nth >= 1)) fail('nth must be a whole number, and 1 is the first from the top');
   if (action === 'scrollTo' && params.direction !== undefined && !DIRECTIONS.includes(params.direction)) {
     fail(`direction must be ${DIRECTIONS.join(', ')}`);
   }
@@ -253,6 +255,7 @@ export function normalizeStep(step, index = 0) {
     params.in = area;
   }
   if (params.near !== undefined) {
+    if (params.nth !== undefined) fail('near already picks one of several, so leave out nth');
     const { near } = params;
     const text = isText(near) ? { text: near } : near;
     if (!isObject(text) || Object.keys(text).some((name) => !['text', 'id', 'exact', 'matches'].includes(name))) fail('near must be the text of something beside or above the element, or {id: ...}');
@@ -310,7 +313,7 @@ export function normalizeStep(step, index = 0) {
       const valid = (v) => (Number.isFinite(v) && v >= 0 && v <= MAX_COORDINATE) || (typeof v === 'string' && /^\d{1,3}(\.\d+)?%$/.test(v) && parseFloat(v) <= 100);
       if (!valid(params.x) || !valid(params.y)) fail(`${action} needs both x and y, as numbers from 0 up or as parts of the screen, such as 50%`);
       if (params.optional !== undefined) fail('optional needs text or id, because a position is always there');
-      if (params.text || params.id || params.matches || params.exact !== undefined || params.timeout !== undefined || params.near !== undefined) {
+      if (params.text || params.id || params.matches || params.exact !== undefined || params.timeout !== undefined || params.near !== undefined || params.nth !== undefined) {
         fail(`${action} takes either x and y, or text and id, not both`);
       }
     } else if (!params.text && !params.id && !params.matches) {
@@ -452,7 +455,7 @@ function withFiles(steps, files = []) {
       if (files.includes(path)) fail(`${file} runs itself`);
       if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
       try {
-        inner = withFiles(readSource(readFileSync(path, 'utf8')).steps, [...files, path]);
+        inner = withFiles(readSource(fromMaestro(readFileSync(path, 'utf8'), dirname(path))).steps, [...files, path]);
         flat(inner); // a mistake is easier to find by its number in this file
       } catch (err) {
         throw err instanceof UsageError ? new UsageError(`${file}: ${err.message}`, { cause: err }) : err;
