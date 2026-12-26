@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, isDraggableAt, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -44,6 +44,8 @@ const STOP_TIMEOUT = 5_000;
 const TAB_TIME = 10_000;
 /** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
 const FOCUS_TIME = 1_500;
+/** How long a key waits after a tap for the field or dialog that the tap brings, in milliseconds. A page may well bring none. */
+const KEY_FOCUS_TIME = 700;
 const TYPING_TIME = 3_000;
 /** What the browser says about a page that is just going away. */
 const MOVING = /context was destroyed|navigat|has been closed|Target closed|Cannot find context|detached/i;
@@ -161,6 +163,8 @@ export class BrowserDriver {
   #used = false;
   /** When a tap or the Enter key last could have changed the page. */
   #touchedAt = 0;
+  /** Until when the next key waits for the focus to move. */
+  #keyWaits = 0;
   /** Tells the upload step that the page opened a picker of its own. */
   #uploading;
   /** Gets the next download, also one of a tab that opens for it. */
@@ -485,6 +489,7 @@ export class BrowserDriver {
     await this.#react();
     if (this.profile.hasTouch) this.#tapped = { x, y };
     this.#listAt = { x, y };
+    this.#keyWaits = this.#touchedAt + KEY_FOCUS_TIME;
   }
 
   /** The options of the list that the last tap opened. It is the browser's own, so no page shows them. */
@@ -815,6 +820,9 @@ export class BrowserDriver {
   }
 
   async key(key) {
+    const wait = this.#keyWaits - Date.now();
+    this.#keyWaits = 0;
+    if (wait > 0) await Promise.race([focusMoves(this.page.mainFrame(), wait).catch(() => {}), sleep(wait)]);
     if (this.#tapped) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not
     // A single letter stays as it is: Playwright holds Shift for a capital one.
     const nameOf = (part) => BROWSER_KEYS[part.toLowerCase()] ?? (part.length > 1 ? part[0].toUpperCase() + part.slice(1) : part);

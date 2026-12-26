@@ -938,6 +938,25 @@ export async function textField(frame) {
   }
 }
 
+/** Wait until the focus moves on, for `ms` at most. Returns at once where it is already in a text field, a dialog or a menu. */
+export async function focusMoves(frame, ms) {
+  const handle = await focused(frame);
+  try {
+    await handle.evaluate(async (el, until) => {
+      const goal = 'input:not([type=button],[type=submit],[type=reset],[type=image],[type=file],[type=checkbox],[type=radio]),textarea,select,iframe,dialog,dialog *,[role$=dialog] *,[role=menu] *,[role=listbox] *';
+      const inside = () => {
+        let at = document.activeElement;
+        while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+        return at;
+      };
+      if (el?.isContentEditable || el?.matches(goal)) return;
+      for (const end = performance.now() + until; performance.now() < end && inside() === el; ) await new Promise((resolve) => setTimeout(resolve, 20));
+    }, ms);
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
+}
+
 /** What has the focus, when it is one of `VALUES` and can be changed. */
 async function specialField(frame) {
   const handle = await focused(frame);

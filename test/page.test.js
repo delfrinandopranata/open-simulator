@@ -255,6 +255,11 @@ const pages = (port) => ({
     <button onclick="out.textContent = [n, late, c, z, l, v, t, f].map((e) => e.value).join(', ')">Done</button><p id="out"></p>`),
   '/below': html(`<p>Top</p><div style="height: 100px; overflow: auto">${Array.from({ length: 50 }, (_, i) => `<p>Row ${i}</p>`).join('')}</div>
     <div style="height: 0; overflow: hidden"><p>Closed</p></div><div style="height: 3000px"></div><button>Send</button>`),
+  '/moment': html(`<button onclick="setTimeout(() => { q.hidden = false; q.focus(); }, 300)">Find</button><input id="q" value="tea" hidden onkeydown="if (event.key === 'Enter') out.textContent = 'Found ' + this.value">
+    <button onclick="setTimeout(() => ask.showModal(), 300)">Ask</button><dialog id="ask" onclose="out.textContent = 'Asked'">Sure?</dialog>
+    <button onclick="cover.hidden = false; setTimeout(() => (cover.hidden = true), 900)">Load</button><button onclick="cover.hidden = false">Block</button>
+    <p><label>City <select onchange="out.textContent = 'Chose ' + this.value"><option>Rome<option>Oslo</select></label></p><p id="out"></p>
+    <div id="cover" hidden style="position:fixed;inset:0;background:#fff9">Wait</div>`),
   '/send': html(`<form action="/sent" method="post" accept-charset="utf-8"><label>Name <input name="who"></label><input type="hidden" name="n" value="2"><button>Send</button></form>
     <form action="/sent" method="post" enctype="multipart/form-data"><input type="hidden" name="note" value="two words"><input type="file" name="photo"><button>Attach</button></form>
     <button onclick="fetch('/api/cart?from=page', { method: 'POST', body: JSON.stringify({ items: [{ id: 7, qty: 2 }, { id: 8 }], ok: true }) }).catch(() => {})">Add</button>`),
@@ -599,6 +604,22 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Load' });
         await see('GET 500');
         driver.takeNotes();
+      });
+      await t.test('a field, a dialog and a list that are ready only a moment later', async () => {
+        await run({ open: `${base}/moment` });
+        await run({ tap: 'Find' });
+        await run({ key: 'enter' });
+        await see('Found tea');
+        await run({ tap: 'Ask' });
+        await run({ key: 'escape' });
+        await see('Asked');
+        await run({ tap: 'Load' });
+        await run({ select: { text: 'City', option: 'Oslo' } });
+        await see('Chose Oslo');
+        await run({ tap: 'Block' });
+        await assert.rejects(run({ select: { text: 'City', option: 'Rome', timeout: 300 } }), /^Error: "City" is covered by .*"Wait"$/);
+        await run({ open: `${base}/moment` });
+        await assert.rejects(run({ type: { text: 'Oslo', into: 'City' } }), (err) => /"City" is a list of options\. Pick one with a select step/.test(err.message) && !err.message.includes('Oslo'));
       });
       await t.test('what the page sent to the server', async () => {
         const sent = (address, more) => run({ assertSent: { address, timeout: 100, ...more } });
