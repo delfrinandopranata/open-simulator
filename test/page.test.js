@@ -197,6 +197,11 @@ const pages = (port) => ({
   '/focused?': html(`<input autofocus oninput="out.textContent = 'User ' + this.value"><p id="out"></p>`),
   '/places': html(`<select aria-label="Country" onchange="city.replaceChildren(); city.disabled = true; setTimeout(() => { city.replaceChildren(new Option('Pick'), new Option('Jakarta')); city.disabled = false }, 700)"><option>None</option><option>Indonesia</option></select>
     <select id="city" aria-label="City" disabled onchange="out.textContent = 'Off to ' + this.value"></select><p id="out"></p>`),
+  // A list without end, whose server takes its time.
+  '/endless': html(`<input type="range" min="0" max="10" value="2" aria-label="Volume" oninput="out.textContent = 'Volume at ' + this.value"><p id="out"></p><div id="rows"></div><script>
+    let count = 0; let asking = false; const add = () => { for (let i = 0; i < 40; i++) rows.append(Object.assign(document.createElement('p'), { textContent: 'Row ' + ++count })) }; add();
+    onscroll = async () => { if (asking || count > 80 || innerHeight + scrollY < document.body.scrollHeight - 50) return; asking = true; await fetch('/more'); add(); asking = false }
+  </script>`),
   '/leaves': html('<a href="/late" target="_blank">Slow tab</a>'),
   '/late': html(`<p>Came late</p><button onclick="this.textContent = 'Bought here'">Buy</button>`),
   '/shop': html(`<a href="/late" target="_blank">Details</a><button onclick="this.textContent = 'Bought there'">Buy</button>`),
@@ -219,6 +224,7 @@ before(async () => {
     const name = req.url.match(/^\/file\/(.*)/)?.[1];
     if (req.url === '/soon') return void setTimeout(() => res.end(), 30);
     if (req.url === '/focused?') return void setTimeout(answer, 300, req, res);
+    if (req.url === '/more') return void setTimeout(() => res.end(), 2_500);
     if (req.url === '/late') return void setTimeout(answer, 400, req, res);
     if (!name) return void answer(req, res);
     const half = name === 'half.csv';
@@ -845,6 +851,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ select: { text: 'City', option: 'Jakarta' } });
         await see('Off to Jakarta');
         await assert.rejects(run({ select: { text: 'City', option: 'Atlantis', timeout: 500 } }), /has no option "Atlantis". It has: Pick \| Jakarta/);
+      });
+      await t.test('a list without end on a slow server, and a slider', async () => {
+        await run({ open: `${base}/endless` });
+        await run({ tap: 'Volume' });
+        assert.deepEqual(await run({ type: '7' }), {});
+        await see('Volume at 7');
+        await assert.rejects(run({ type: '99' }), /this range field does not take that value\. Example: 7/);
+        await run({ scrollTo: 'Row 110' });
+        await see('Row 110');
       });
       await t.test('going back from a new tab to the page that opened it', async () => {
         await run({ open: `${base}/theme` });
