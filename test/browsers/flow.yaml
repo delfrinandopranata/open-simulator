@@ -53,8 +53,17 @@ steps:
       address: shop.example/account
       body: |
         <!doctype html><p></p><script>document.querySelector('p').textContent = document.cookie + ' and ' + localStorage.getItem('cart')</script>
+        <button id="share" hidden onclick="navigator.share({ title: 'Tea', url: '/tea' }).then(() => (this.textContent = 'Shared'), (err) => (this.textContent = err.message))">Share tea</button>
+        <script>share.hidden = !('ontouchstart' in window)</script>
   - open: https://shop.example/account
   - assertVisible: 'session=abc and {"items":2}'
+  # Phones have a share menu, and the simulated desktops have none.
+  - run:
+      when: Share tea
+      steps:
+        - tap: Share tea
+        - assertVisible: Shared
+        - assertShared: https://shop.example/tea
   - open: https://shop.example/login
   - tap: Use a passkey
   - assertVisible: Signed in

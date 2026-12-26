@@ -288,15 +288,16 @@ async function compareScreen(driver, { file, allow = ALLOWED, timeout = COMPARE_
   }
 }
 
-async function waitForCopied(driver, { text, timeout = driver.patience ?? DEFAULT_TIMEOUT }, signal) {
+/** Wait until this was copied or shared. `what` is the word for it. */
+async function waitForHanded(driver, what, { text, timeout = driver.patience ?? DEFAULT_TIMEOUT }, signal) {
   const deadline = Date.now() + timeout;
   for (;;) {
-    const copied = await driver.copied();
-    if (copied.includes(text)) return;
+    const handed = (await driver[what]()) ?? '';
+    if (handed.includes(text)) return;
     if (Date.now() >= deadline) {
-      // What was copied can be a password or a key, and reports can be public.
-      const instead = copied ? `another text, ${copied.length} characters long, was` : 'no text was';
-      throw new Error(`"${text}" was not copied after ${timeout / 1000}s: ${instead}`);
+      // It can be a password or a key, and reports can be public.
+      const instead = handed ? `another text, ${handed.length} characters long, was` : 'no text was';
+      throw new Error(`"${text}" was not ${what} after ${timeout / 1000}s: ${instead}`);
     }
     await sleep(Math.min(200, Math.max(deadline - Date.now(), 0)), signal);
   }
@@ -594,7 +595,10 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertSent':
       return waitForSent(driver, step, signal);
     case 'assertCopied':
-      await waitForCopied(driver, step, signal);
+      await waitForHanded(driver, 'copied', step, signal);
+      return {};
+    case 'assertShared':
+      await waitForHanded(driver, 'shared', step, signal);
       return {};
     case 'assertNoErrors': {
       // What the last step started can still go wrong.

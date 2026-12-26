@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, SHARED, shareHere, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -186,6 +186,8 @@ export class BrowserDriver {
   #mocked = new WeakSet();
   /** The connection to Chrome itself, for what Playwright has no function for. */
   #chrome;
+  /** What a page shared last: its title, text, url and the names of its files. */
+  #shared;
   /** The page that shows what was copied. */
   #clipboard;
 
@@ -227,6 +229,7 @@ export class BrowserDriver {
     await this.context.addInitScript(declineQuestions, ASKED);
     if (this.engine === 'chromium') await this.context.addInitScript(pickHere, ASKED);
     if (this.engine === 'chromium' && this.profile.hasTouch) await this.context.addInitScript(stayOnPage);
+    if (this.profile.hasTouch) await this.context.addInitScript(shareHere, SHARED);
     if (this.#mocks.length) await this.#answerMocked();
     if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
@@ -321,6 +324,15 @@ export class BrowserDriver {
   #logged(message) {
     if (message.text().startsWith(OTHER_APP)) {
       this.#note(`the page tried to open another app with a ${message.text().slice(OTHER_APP.length)} link, and no app is here`);
+      return;
+    }
+    if (message.text().startsWith(SHARED)) {
+      try {
+        this.#shared = JSON.parse(message.text().slice(SHARED.length));
+      } catch {
+        return; // a page can log anything
+      }
+      this.#note(`the page shared its ${Object.keys(this.#shared).join(', ')}. An assertShared step can check it`);
       return;
     }
     if (message.text().startsWith(ASKED)) {
@@ -1047,6 +1059,12 @@ export class BrowserDriver {
     await field.fill('');
     await field.press('ControlOrMeta+V');
     return field.inputValue();
+  }
+
+  /** What a page shared last, as one text. Undefined when it shared nothing. */
+  shared() {
+    if (!this.profile.hasTouch) throw new UsageError(`assertShared needs a phone or a tablet, such as the device "iPhone 17". ${this.name} has no share menu`);
+    return this.#shared && Object.values(this.#shared).join('\n');
   }
 
   /** The address of the page as a person reads it, and without what reports leave out. A `#/cart` names a page, so it stays. */

@@ -55,6 +55,7 @@ export const ACTIONS = {
   assertAddress: 'address',
   assertSent: 'address',
   assertCopied: 'text',
+  assertShared: 'text',
   assertNoErrors: null,
   assertLabels: null,
   screenshot: 'name',
@@ -114,6 +115,7 @@ const FIELDS = {
   assertAddress: ['address', 'timeout'],
   assertSent: ['address', 'method', 'contains', 'timeout'],
   assertCopied: ['text', 'timeout'],
+  assertShared: ['text', 'timeout'],
   assertNoErrors: ['except'],
   assertLabels: ['except'],
   screenshot: ['name'],
@@ -123,7 +125,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertNoErrors: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
 const MISSING = {
@@ -487,8 +489,8 @@ export function normalizeStep(step, index = 0) {
     if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail(`except must be a part of ${action === 'assertLabels' ? 'the lines' : 'the errors'} to pass over, or a list of them`);
   }
   if (action === 'launch' && params.fresh && params.restart === false) fail('launch with fresh always restarts the app; leave out restart');
-  if (action === 'assertCopied') {
-    if (!isText(params.text) || !String(params.text).trim()) fail('assertCopied needs a text that was copied, or a part of it');
+  if (action === 'assertCopied' || action === 'assertShared') {
+    if (!isText(params.text) || !String(params.text).trim()) fail(`${action} needs a text that was ${action === 'assertCopied' ? 'copied' : 'shared'}, or a part of it`);
     params.text = String(params.text);
   }
   if (action === 'sms') {
