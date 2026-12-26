@@ -115,7 +115,7 @@ const FIELDS = {
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], allow: [], download: [], assertAddress: [], assertNoErrors: [], open: ['user', 'secret'] };
-const NOT_ON_IOS = { network: [], waitFor: ['state'], assertVisible: ['state'] };
+const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],

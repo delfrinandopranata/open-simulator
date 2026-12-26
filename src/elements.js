@@ -2,7 +2,8 @@
  * Every driver reports the screen as a flat list of
  * `{text, id, role, x, y, width, height}` in the units its own taps use.
  * A driver that can tell also sets `coveredBy` on an element that something else hides, `disabled` on one that
- * ignores taps, `names` on a text that only names a field, and `states`, a list of words such as "checked".
+ * ignores taps, `names` on a text that only names a field, `states`, a list of words such as "checked", and
+ * `aim`, where a tap has to go if not to the middle.
  */
 const area = (e) => e.width * e.height;
 // Marks that nobody sees: where a word may break, and which way text runs. iPhones put them around names.
@@ -76,12 +77,13 @@ export function distinctMatches(matches) {
 }
 
 /** The states of the best match, with those of what lies at the same place, such as a box and its label. */
-export function statesOf(matches) {
+export function statesOf(matches, { target } = {}) {
   const [best] = matches;
   const same = matches.filter((e) => holds(e, center(best)) || holds(best, center(e)));
   const states = new Set(same.flatMap((e) => [...(e.states ?? []), ...(e.disabled ? ['disabled'] : [])]));
   if (!states.has('disabled')) states.add('enabled');
-  if (!states.has('selected')) states.add('not selected');
+  // iOS says it of tabs only, so that a chosen row looks like any other.
+  if (!states.has('selected') && target !== 'ios') states.add('not selected');
   return [...states];
 }
 
