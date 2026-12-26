@@ -107,7 +107,8 @@ test('a page that answers with the nearest thing needs few questions', async () 
     return far(near.frame, point) < 150 ? near : undefined;
   };
   const elements = await read(screen(node('Group', null, frame(0, 62, 402, 778))), ask);
-  assert.deepEqual(elements.slice(-4).map((e) => e.text), things.map((e) => e.AXLabel));
+  // A question just below a thing gets that thing for an answer. It must not count as lying further down.
+  assert.deepEqual(elements.slice(-4).map((e) => [e.text, e.x, e.y]), things.map((e) => [e.AXLabel, e.frame.x, e.frame.y]));
   assert.ok(count < 120, `${count} questions`);
 });
 
