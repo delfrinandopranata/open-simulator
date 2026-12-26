@@ -105,6 +105,8 @@ const pages = (port) => ({
     <label><input type="checkbox" data-testid="news" onchange="out.textContent = 'News ' + this.checked"></label><p id="out">Neither</p>`),
   '/signup': html(`<label><input type="checkbox" onchange="out.textContent = 'Agreed ' + this.checked"> I agree to the <a href="#" onclick="out.textContent = 'Terms opened'; return false">Terms of service and everything in them</a></label>
     <div onclick="out.textContent = 'Card opened'" style="width:300px;line-height:3;text-align:center">Tea<br><button onclick="out.textContent = 'Liked'; event.stopPropagation()">Like</button><br>From Java</div><p id="out"></p>`),
+  '/low-list': html(`<div id="list" style="height:300px;overflow:auto">${Array.from({ length: 40 }, (_, i) => `<p>Row ${i}</p>`).join('')}</div><div style="height:2000px">Rest</div>`),
+  '/long': html(`<table>${Array.from({ length: 2000 }, (_, i) => `<tr><td><span>Row</span><b>${i}</b>`).join('')}</table>`),
   '/pieces': html(`<h1>${[...'Welcome'].map((letter) => `<span>${letter}</span>`).join('')}</h1><p><span>$</span><span>19</span><sup>.99</sup></p>
     <select aria-label="Size" onchange="out.textContent = 'Size ' + this.value"><option>S<option>M<option>L</select>
     <table>${['Ann', 'Bob'].map((name) => `<tr><td>${name}<td><button onclick="out.textContent = 'Edits ${name}'">Edit</button>`).join('')}</table>
@@ -1122,6 +1124,23 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Bread');
         await assert.rejects(run({ swipe: { direction: 'left', text: 'Butter', timeout: 100 } }), /"Butter" not on screen/);
         await assert.rejects(run({ swipe: { direction: 'left', x: 5000, y: 10 } }), /outside the screen/);
+      });
+      await t.test('a swipe over a row near the end of its list', async () => {
+        await run({ open: `${base}/low-list` });
+        await run({ swipe: { direction: 'up', text: 'Row 1', exact: true } });
+        const moved = await driver.page.evaluate(() => [document.querySelector('#list').scrollTop > 100, scrollY]);
+        assert.deepEqual(moved, [true, 0], 'the list moves and not the page');
+      });
+      await t.test('the part of a long page that is out of sight takes little time', async () => {
+        await run({ open: `${base}/long` });
+        await driver.page.evaluate(() => {
+          const real = window.getComputedStyle;
+          window.asked = 0;
+          window.getComputedStyle = (...args) => (window.asked++, real(...args));
+        });
+        await driver.elements();
+        const asked = await driver.page.evaluate(() => window.asked);
+        assert.ok(asked > 0 && asked < 2000, `${asked} styles read for 6000 elements`);
       });
       await t.test('a swipe that moves nothing says so', async () => {
         await run({ open: `${base}/stuck` });

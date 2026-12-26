@@ -232,7 +232,13 @@ function readElements(view) {
     if (pieces.some((e) => !/^(span|b|i|em|strong|sup|sub|small|bdi|font|mark)$/.test(e.localName) || e.matches(interactive) || !/^inline(-block)?$/.test(getComputedStyle(e).display))) return '';
     return el.innerText.trim();
   };
+  /** Most of a long page is out of sight, and its styles take time to read. */
+  const isElsewhere = (el) => {
+    const { left, top, right, bottom } = el.getBoundingClientRect();
+    return right > left && bottom > top && (right <= shown.left || left >= shown.right || bottom <= shown.top || top >= shown.bottom);
+  };
   const read = (el) => {
+    if (isElsewhere(el) && !el.parentElement?.closest(interactive)) return;
     // A web component shows its own text only where it has a slot for it.
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
     if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);

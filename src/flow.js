@@ -147,10 +147,30 @@ const MAX_COORDINATE = 100_000;
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => ['string', 'number', 'boolean'].includes(typeof v);
 
+/** How many letters differ, up to three. */
+function distance(a, b) {
+  if (Math.abs(a.length - b.length) > 2) return 3;
+  let row = Array.from({ length: b.length + 1 }, (_, i) => i);
+  for (let i = 1; i <= a.length; i++) {
+    const next = [i];
+    for (let j = 1; j <= b.length; j++) next[j] = Math.min(row[j] + 1, next[j - 1] + 1, row[j - 1] + (a[i - 1] !== b[j - 1]));
+    row = next;
+  }
+  return Math.min(row[b.length], 3);
+}
+
+/** The name that somebody who wrote `name` most likely meant, or nothing. */
+function closest(name, names) {
+  const near = names.map((other) => [distance(name.toLowerCase(), other.toLowerCase()), other]).sort(([a], [b]) => a - b);
+  const [letters, other] = near[0] ?? [];
+  return letters <= 2 && letters * 2 < name.length ? other : undefined;
+}
+
 function checkFields(where, object, allowed, what) {
   const unknown = Object.keys(object).filter((k) => !allowed.includes(k));
   if (unknown.length) {
-    const hint = allowed.length ? `Use ${allowed.join(', ')}` : 'It takes none';
+    const meant = closest(unknown[0], allowed);
+    const hint = meant ? `Did you mean ${meant}?` : allowed.length ? `Use ${allowed.join(', ')}` : 'It takes none';
     throw new UsageError(`${where}: ${what} has no field "${unknown[0]}". ${hint}`);
   }
 }
@@ -203,6 +223,24 @@ const OTHER_NAMES = {
   scroll: 'scrollTo with the text to look for, or swipe: up',
   expect: 'assertVisible',
   see: 'assertVisible',
+  asserttext: 'assertVisible',
+  assertexists: 'assertVisible',
+  waituntil: 'waitFor',
+  waitforselector: 'waitFor with id or text',
+  clickon: 'tap',
+  // Maestro's, for one that stands among ours
+  tapon: 'tap',
+  doubletapon: 'doubleTap',
+  longpresson: 'longPress',
+  inputtext: 'type',
+  erasetext: 'clear',
+  launchapp: 'launch',
+  openlink: 'open',
+  presskey: 'key',
+  takescreenshot: 'screenshot',
+  scrolluntilvisible: 'scrollTo',
+  extendedwaituntil: 'waitFor',
+  runflow: 'run, with a file of steps',
 };
 
 /** Turn `tap: Login`, `{tap: {id: x}}` or `back` into `{action, ...params}`. */
@@ -227,6 +265,8 @@ export function normalizeStep(step, index = 0) {
   if (!Object.hasOwn(ACTIONS, action)) {
     const meant = OTHER_NAMES[action.toLowerCase()];
     if (meant) fail(`unknown action "${action}". Use ${meant}`);
+    const similar = closest(action, Object.keys(ACTIONS));
+    if (similar) fail(`unknown action "${action}". Did you mean ${similar}?`);
     fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}, or run with a file of steps`);
   }
   const main = ACTIONS[action];
@@ -240,6 +280,8 @@ export function normalizeStep(step, index = 0) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   for (const name of ['timeout', 'ms']) {
+    const [, count, unit] = /^(\d+(?:\.\d+)?)\s*(ms|s)$/.exec(params[name]) ?? []; // "2s" and "500ms" say what is meant
+    if (count) params[name] = Math.round(count * (unit === 's' ? 1_000 : 1));
     const v = params[name];
     if (v !== undefined && !(Number.isFinite(v) && v >= 0 && v <= MAX_TIMEOUT)) {
       fail(`${action} needs milliseconds from 0 to ${MAX_TIMEOUT}${name === 'ms' ? '' : ` for ${name}`}`);
