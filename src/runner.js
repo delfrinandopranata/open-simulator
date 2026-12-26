@@ -121,6 +121,21 @@ async function waitForState(driver, selector, { timeout = DEFAULT_TIMEOUT, signa
   }
 }
 
+/** Wait until exactly so many different things show that fit. */
+async function waitForCount(driver, selector, { timeout = DEFAULT_TIMEOUT, signal }) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const late = Date.now() >= deadline;
+    const matches = distinctMatches(matchElements(await driver.elements(), selector).filter((e) => !e.coveredBy));
+    if (matches.length === selector.count) return;
+    if (late) {
+      const shown = matches.length ? `${matches.length}: ${matches.slice(0, 10).map(at).join('; ')}` : 'none';
+      throw new Error(`${describe(selector)} should show ${selector.count} ${selector.count === 1 ? 'time' : 'times'} on the screen, but after ${timeout / 1000}s it shows ${shown}`);
+    }
+    await sleep(Math.min(300, Math.max(deadline - Date.now(), 0)), signal);
+  }
+}
+
 /** Whether something shows that may be missing, such as a question about cookies. */
 async function isThere(driver, selector, options) {
   try {
@@ -575,6 +590,10 @@ export async function runStep(driver, given, { signal } = {}) {
       return {};
     case 'waitFor':
     case 'assertVisible':
+      if (step.count) {
+        await waitForCount(driver, step, { timeout: step.timeout ?? driver.patience, signal });
+        return {};
+      }
       if (step.state) {
         await waitForState(driver, step, { timeout: step.timeout ?? driver.patience, signal });
         return {};
