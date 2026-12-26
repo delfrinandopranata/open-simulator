@@ -5,7 +5,7 @@ import { mkdir } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir } from 'node:os';
 import { basename, join } from 'node:path';
-import { describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
+import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
@@ -78,7 +78,7 @@ function statesOf(node) {
   return [box && (box.checked ? 'checked' : 'not checked'), (node.selected || row.selected) && 'selected', (node.disabled || row.disabled || box?.disabled) && 'disabled'].filter(Boolean);
 }
 
-export function parseUiAutomator(xml) {
+function readNodes(xml) {
   const nodes = [];
   let parent;
   for (const [tag, start] of xml.matchAll(/<(\/?)node\b[^>]*>/g)) {
@@ -90,26 +90,78 @@ export function parseUiAutomator(xml) {
     const is = (name) => attr(name) === 'true';
     const node = { attr, parent, inside: [], checkable: is('checkable'), checked: is('checked'), clickable: is('clickable'), scrollable: is('scrollable'), selected: is('selected'), disabled: attr('enabled') === 'false' };
     for (let outer = parent; outer; outer = outer.parent) outer.inside.push(node);
+    const bounds = attr('bounds').match(/^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/);
+    if (bounds) {
+      const [x, y, right, bottom] = bounds.slice(1).map(Number);
+      node.box = { x, y, width: right - x, height: bottom - y };
+    }
+    node.text = attr('text') || attr('content-desc');
     nodes.push(node);
     if (!tag.endsWith('/>')) parent = node;
   }
+  return nodes;
+}
+
+const nearest = (node, fits) => {
+  for (let at = node; at; at = at.parent) if (fits(at)) return at;
+  return undefined;
+};
+const listOf = (node) => nearest(node.parent, (n) => n.scrollable);
+const contains = (outer, inner) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
+
+/**
+ * What takes the tap away from a row in a list: a bar or a round button that stays in place while the list scrolls.
+ * Android does not tell what lies on top, so this counts only what is outside the list and smaller than it.
+ */
+function coverOf(node, nodes) {
+  const list = listOf(node);
+  const control = nearest(node, (n) => n.clickable);
+  if (!list?.box || !node.box || !control || control === list || list.inside.every((n) => n !== control)) return undefined;
+  const middle = { ...center(node.box), width: 0, height: 0 };
+  const covers = nodes.filter((n) => {
+    if (!n.clickable || !n.box || n === list || list.inside.includes(n) || !contains(n.box, middle) || contains(n.box, list.box)) return false;
+    const own = listOf(n);
+    return !own || own.inside.includes(list);
+  });
+  const nameOf = (n) => n.text || n.inside.find((part) => part.text)?.text;
+  // The smallest is the button itself, and not the bar that holds it.
+  covers.sort((a, b) => a.box.width * a.box.height - b.box.width * b.box.height);
+  const cover = covers.find(nameOf);
+  return cover && `${cover.attr('class').split('.').pop()} ${JSON.stringify(nameOf(cover))}`;
+}
+
+/** Where a finger that moves the list has to go down and up, so that a covered row of it comes into the clear. */
+export function wayClear(xml, element, height) {
+  const nodes = readNodes(xml);
+  const same = (n) => n.box && n.text === element.text && ['x', 'y', 'width', 'height'].every((side) => n.box[side] === element[side]);
+  const node = nodes.find(same);
+  const list = node && listOf(node);
+  if (!list) return undefined;
+  const target = center(node.box);
+  const free = list.inside.filter((n) => n.box?.width > 0 && n.box.height > 0 && nearest(n, (at) => at.clickable) !== nearest(node, (at) => at.clickable) && listOf(n) === list && n.clickable && !coverOf(n, nodes));
+  const [from] = free.map((n) => center(n.box)).filter(({ y }) => y !== target.y).sort((a, b) => Math.abs(a.y - target.y) - Math.abs(b.y - target.y));
+  if (!from) return undefined;
+  // A little further than needed, so that it does not end right at the edge of what covered it.
+  const to = from.y * 2 - target.y + Math.sign(from.y - target.y) * height * 0.12;
+  const end = Math.round(Math.min(Math.max(to, height * 0.12), height * 0.88));
+  return Math.abs(end - from.y) < height * 0.04 ? undefined : [from, { x: from.x, y: end }];
+}
+
+export function parseUiAutomator(xml) {
+  const nodes = readNodes(xml);
   return nodes.flatMap((node) => {
-    const { attr } = node;
-    const bounds = attr('bounds').match(/^\[(-?\d+),(-?\d+)\]\[(-?\d+),(-?\d+)\]$/);
-    if (!bounds) return [];
-    const [x, y, right, bottom] = bounds.slice(1).map(Number);
-    const text = attr('text') || attr('content-desc');
+    const { attr, box, text } = node;
+    if (!box) return [];
+    const coveredBy = coverOf(node, nodes);
     // An empty box around others would only repeat what they say.
     const states = text || node.checkable ? statesOf(node) : [];
     return {
       text,
       id: attr('resource-id'),
       role: attr('class').split('.').pop(),
-      x,
-      y,
-      width: right - x,
-      height: bottom - y,
+      ...box,
       ...(states.length && { states }),
+      ...(coveredBy && { coveredBy }),
     };
   });
 }
@@ -201,6 +253,8 @@ export class AndroidDriver {
   /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
   #apps = new Map();
   #app;
+  /** The last look at the screen, as Android told it. */
+  #screen;
   #oldCrashes = new Set();
   #booting = new AbortController();
 
@@ -836,7 +890,17 @@ export class AndroidDriver {
   }
 
   async elements() {
-    return parseUiAutomator(await this.#dump());
+    return parseUiAutomator((this.#screen = await this.#dump()));
+  }
+
+  /** Scroll a row out from under a bar. Returns whether the screen moved. */
+  async uncover(element) {
+    const way = this.#screen && wayClear(this.#screen, element, (await this.screenSize()).height);
+    if (!way) return false;
+    const before = JSON.stringify(parseUiAutomator(this.#screen));
+    const [from, to] = way;
+    await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 600`);
+    return JSON.stringify(await this.elements()) !== before;
   }
 
   nameWith = 'a contentDescription';
