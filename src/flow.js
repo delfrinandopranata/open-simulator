@@ -51,6 +51,7 @@ export const ACTIONS = {
   assertNotVisible: 'text',
   remember: 'as',
   assertAddress: 'address',
+  assertSent: 'address',
   assertCopied: 'text',
   assertNoErrors: null,
   assertLabels: null,
@@ -107,6 +108,7 @@ const FIELDS = {
   assertNotVisible: SELECTOR,
   remember: [...TARGET, 'as'],
   assertAddress: ['address', 'timeout'],
+  assertSent: ['address', 'method', 'contains', 'timeout'],
   assertCopied: ['text', 'timeout'],
   assertNoErrors: ['except'],
   assertLabels: ['except'],
@@ -117,7 +119,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], allow: [], download: [], assertAddress: [], assertNoErrors: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], allow: [], download: [], assertAddress: [], assertSent: [], assertNoErrors: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
 const MISSING = {
@@ -240,6 +242,8 @@ const OTHER_NAMES = {
   asserttext: 'assertVisible',
   assertexists: 'assertVisible',
   waituntil: 'waitFor',
+  waitforrequest: 'assertSent',
+  assertrequest: 'assertSent',
   waitforselector: 'waitFor with id or text',
   clickon: 'tap',
   // Maestro's, for one that stands among ours
@@ -445,11 +449,19 @@ export function normalizeStep(step, index = 0) {
   }
   // Every address holds a slash, so that alone would check nothing.
   if (action === 'assertAddress' && !/[\p{L}\p{N}]/u.test(params.address)) fail('assertAddress needs a part of the address, such as /thanks');
-  if (action === 'mock') {
-    if (!isText(params.address) || !/[\p{L}\p{N}]/u.test(params.address)) fail('mock needs a part of the address to answer for, such as /api/cart');
+  if (['mock', 'assertSent'].includes(action)) {
+    if (!isText(params.address) || !/[\p{L}\p{N}]/u.test(params.address)) fail(`${action} needs a part of the address ${action === 'mock' ? 'to answer for' : 'that the page sent something to'}, such as /api/cart`);
     params.address = String(params.address);
     if (params.method !== undefined && !/^[a-z]+$/i.test(params.method)) fail('method must be one such as GET or POST');
     if (params.method) params.method = params.method.toUpperCase();
+  }
+  if (action === 'assertSent' && params.contains !== undefined) {
+    const { contains } = params;
+    if (isText(contains) ? !String(contains).trim() : !isObject(contains) && !Array.isArray(contains)) fail('contains must be a text that was sent, or fields with their values, such as {quantity: 2}');
+    if (!isText(contains) && !Object.keys(contains).length) fail('contains is empty; leave it out to check only that something was sent');
+    if (isText(contains)) params.contains = String(contains);
+  }
+  if (action === 'mock') {
     if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');
     if (!params.off && params.status === undefined && params.body === undefined) fail('mock needs the answer: status, body or both, or off: true for the real server');
   }

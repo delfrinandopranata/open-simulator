@@ -8,6 +8,7 @@ import { STATES } from './flow.js';
 import { differences, readPicture } from './picture.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { writeReport } from './report.js';
+import { sentHolds, sentNames } from './sent.js';
 import { VERSION } from './version.js';
 
 const DEFAULT_TIMEOUT = 15_000;
@@ -212,6 +213,41 @@ async function waitForAddress(driver, { address, timeout = driver.patience ?? DE
     if (now.whole.includes(address)) return;
     if (Date.now() >= deadline) {
       throw new Error(`the address does not hold "${address}" after ${timeout / 1000}s. ${privacyOf(driver).screenHidden ? `It is ${SCREEN_HIDDEN}` : `It is ${now.short}`}`);
+    }
+    await sleep(Math.min(200, Math.max(deadline - Date.now(), 0)), signal);
+  }
+}
+
+const decoded = (url) => {
+  try {
+    return decodeURIComponent(url);
+  } catch {
+    return url;
+  }
+};
+
+/** Wait until the page sent this to a server. Each request counts for one step, so two steps need two requests. */
+async function waitForSent(driver, { address, method, contains, timeout = driver.patience ?? DEFAULT_TIMEOUT }, signal) {
+  const privacy = privacyOf(driver);
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const all = driver.sent();
+    const there = all.filter((r) => (r.url.includes(address) || decoded(r.url).includes(address)) && (method ?? r.method) === r.method);
+    const found = there.find((r) => contains === undefined || sentHolds(r, contains));
+    if (found) {
+      found.count();
+      return privacy.screenHidden ? {} : { text: found.short };
+    }
+    if (Date.now() >= deadline) {
+      const what = `"${address}"${method ? ` with ${method}` : ''}`;
+      const last = there.at(-1);
+      const line = (r) => privacy.clean(r.short).slice(0, MAX_NOTE);
+      if (last) {
+        const names = privacy.clean(sentNames(last)).slice(0, 20).map((name) => name.slice(0, 50)).join(', ');
+        throw new Error(`what was sent to ${what} does not hold what contains asks for, after ${timeout / 1000}s. ${privacy.screenHidden ? `What was sent is ${SCREEN_HIDDEN}` : `${line(last)} sent ${names || 'no fields'}`}`);
+      }
+      const others = [...new Set(all.filter((r) => r.byScript).map(line))].slice(-5);
+      throw new Error(`nothing was sent to ${what} within ${timeout / 1000}s, or an assertSent before this one counted it. ${privacy.screenHidden ? `What was sent is ${SCREEN_HIDDEN}` : `Sent: ${others.join(' | ') || 'nothing'}`}`);
     }
     await sleep(Math.min(200, Math.max(deadline - Date.now(), 0)), signal);
   }
@@ -543,6 +579,8 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertAddress':
       await waitForAddress(driver, step, signal);
       return {};
+    case 'assertSent':
+      return waitForSent(driver, step, signal);
     case 'assertCopied':
       await waitForCopied(driver, step, signal);
       return {};

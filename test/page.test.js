@@ -255,6 +255,10 @@ const pages = (port) => ({
     <button onclick="out.textContent = [n, late, c, z, l, v, t, f].map((e) => e.value).join(', ')">Done</button><p id="out"></p>`),
   '/below': html(`<p>Top</p><div style="height: 100px; overflow: auto">${Array.from({ length: 50 }, (_, i) => `<p>Row ${i}</p>`).join('')}</div>
     <div style="height: 0; overflow: hidden"><p>Closed</p></div><div style="height: 3000px"></div><button>Send</button>`),
+  '/send': html(`<form action="/sent" method="post" accept-charset="utf-8"><label>Name <input name="who"></label><input type="hidden" name="n" value="2"><button>Send</button></form>
+    <form action="/sent" method="post" enctype="multipart/form-data"><input type="hidden" name="note" value="two words"><input type="file" name="photo"><button>Attach</button></form>
+    <button onclick="fetch('/api/cart?from=page', { method: 'POST', body: JSON.stringify({ items: [{ id: 7, qty: 2 }, { id: 8 }], ok: true }) }).catch(() => {})">Add</button>`),
+  '/sent': html('<p>Got it</p>'),
   '/stuck': html('<p>Short page</p>'),
   '/far': html('<p>Start</p><div style="height: 20000px"></div><p>The far end</p>'),
 });
@@ -594,6 +598,28 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ mock: { address: '/api/Ada', off: true } });
         await run({ tap: 'Load' });
         await see('GET 500');
+        driver.takeNotes();
+      });
+      await t.test('what the page sent to the server', async () => {
+        const sent = (address, more) => run({ assertSent: { address, timeout: 100, ...more } });
+        await run({ open: `${base}/send` });
+        await run({ mock: { address: '/api/cart', body: {} } });
+        await assert.rejects(sent('/api/cart'), /nothing was sent to "\/api\/cart" within 0.1s, .* Sent: .*GET http:.*\/send$/);
+        await run({ tap: 'Add' });
+        await assert.rejects(sent('/api/cart', { method: 'PUT' }), /nothing was sent to "\/api\/cart" with PUT/);
+        await assert.rejects(sent('/api/cart', { contains: { items: [{ id: 8, qty: 2 }] } }), /does not hold what contains asks for, after 0.1s. POST http:.*\/api\/cart sent from, items, ok$/);
+        assert.match((await sent('/api/cart', { method: 'post', contains: { from: 'page', items: [{ id: 7 }], ok: true } })).text, /^POST http:.*\/api\/cart$/);
+        await assert.rejects(sent('/api/cart'), /or an assertSent before this one counted it/);
+        await run({ type: 'Zoë & Ann', into: 'Name' });
+        await run({ tap: 'Send' });
+        await see('Got it');
+        await assert.rejects(sent('/sent', { contains: 'Bob' }), (err) => /sent who, n$/.test(err.message) && !err.message.includes('Ann'));
+        await sent('/sent', { contains: { who: 'Zoë & Ann', n: 2 } });
+        await run({ open: `${base}/send` });
+        await run({ tap: 'Attach' });
+        await see('Got it');
+        await sent('/sent', { method: 'POST', contains: { note: 'two words' } });
+        await run({ mock: { address: '/api/cart', off: true } });
         driver.takeNotes();
       });
       await t.test('controls as Material UI draws them', async () => {
