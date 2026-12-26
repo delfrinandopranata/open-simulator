@@ -83,6 +83,12 @@ function ownFields(tree) {
   return root ? visit(root) : [];
 }
 
+/** The slider at a point, without scroll bars and wheels. */
+function sliderAt(tree, point) {
+  const visit = (node) => [...(node.type === 'Slider' && typeof node.AXValue === 'number' && node.frame && !node.covered && holds(node.frame, point) ? [node] : []), ...(node.children ?? []).flatMap(visit)];
+  return [tree ?? []].flat().flatMap(visit).find((node) => node.AXUniqueId || node.AXLabel);
+}
+
 /**
  * How many characters of `text` reached a field, from the values of all fields before and after.
  * Undefined when that is not clear: typing on could then repeat a part.
@@ -138,6 +144,8 @@ function statesOf({ type, subrole, AXValue, enabled }) {
 /** A filled field shows its name and its content, so that both can be found. */
 function textOf(node) {
   const name = String(node.AXLabel || '');
+  // A slider says how far along it is. Larger numbers come from wheels, and mean nothing to a person.
+  if (node.type === 'Slider' && typeof node.AXValue === 'number') return name && node.AXValue >= 0 && node.AXValue <= 1 ? `${name}: ${Math.round(node.AXValue * 100)}%` : name;
   // The value of a switch is its state, "0" or "1", which nobody reads on the screen.
   const value = SWITCH.test(node.type) ? '' : String(node.AXValue || '');
   if (isField(node) && name && value && name !== value) return `${name}: ${value}`;
@@ -217,7 +225,7 @@ export class IosDriver {
   /** The same as axe told it. */
   #tree;
   #cover;
-  /** Where the last tap went, until the next input other than typing. `own` tells that it was a field which the app draws itself. */
+  /** Where the last tap went, until the next input other than typing. `own` tells that it was a field which the app draws itself, and `slider` which slider it was. */
   #tapped;
   /** Whether the text that comes next replaces what a field held, and nothing showed yet that the field was emptied. */
   #replaces = false;
@@ -510,13 +518,15 @@ export class IosDriver {
     // An iPhone switch ignores a finger that is gone at once.
     const onSwitch = this.#seen?.some((e) => e.role === 'CheckBox' && holds(e, { x, y }));
     const own = Boolean(this.#seen) && ownFields(this.#tree).some((f) => holds(f, { x, y }));
+    const slider = this.#seen && sliderAt(this.#tree, { x, y });
     await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]);
-    this.#tapped = { x, y, own };
+    this.#tapped = { x, y, own, slider };
     this.#replaces = false;
   }
 
   async doubleTap(x, y) {
-    await this.#touch(['tap', '-x', String(x), '-y', String(y), '--count', '2']);
+    // iOS wants the second tap within 0.35 seconds. With the usual gap it came too late in 9 of 45 tries on a free cloud Mac.
+    await this.#touch(['gesture', 'double-tap', '-x', String(x), '-y', String(y), '--interval', '0.02']);
   }
 
   async longPress(x, y) {
@@ -536,6 +546,7 @@ export class IosDriver {
 
   /** axe presses the keys of an English keyboard. Other text is pasted, with Command+V. */
   async type(text) {
+    if (this.#tapped?.slider) return this.#slide(this.#tapped.slider, text);
     if (/^[\x20-\x7e]*$/.test(text)) {
       const safe = new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`);
       return this.#enter(text, (rest) => this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe }));
@@ -549,6 +560,12 @@ export class IosDriver {
     } finally {
       await copy(before);
     }
+  }
+
+  async #slide({ AXUniqueId, AXLabel }, text) {
+    const percent = Number(text.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*$/)?.[1] ?? NaN);
+    if (!(percent <= 100)) throw new Error('a slider on iOS takes how far along it is, from 0% to 100%');
+    await this.axe(['slider', ...(AXUniqueId ? ['--id', AXUniqueId] : ['--label', AXLabel]), '--value', String(percent)]);
   }
 
   /** The text on the clipboard. */
@@ -633,6 +650,7 @@ export class IosDriver {
    * the text that comes next, this waits only a moment for a change, because `type` then sees whether something was left.
    */
   async clear({ toType = false, text } = {}) {
+    if (toType && this.#tapped?.slider) return true;
     const own = this.#tapped?.own;
     const before = await this.#look(own);
     // The same text again would look as if none arrived.

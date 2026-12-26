@@ -234,16 +234,29 @@ test('old text that was not removed is told from a placeholder and from what an 
   assert.equal(isAppended([''], ['Ada'], 'Ada'), false);
 });
 
+test('a slider is set to a percentage, and shows it', async (t) => {
+  const slider = (more) => ({ type: 'Slider', AXLabel: 'Volume', AXValue: 0.8, frame: frame(16, 300, 370, 31), ...more });
+  const { driver, calls } = await withAxe(t, [], { toggle: slider() });
+  assert.ok((await driver.elements()).some((e) => e.text === 'Volume: 80%'));
+  await runStep(driver, { action: 'type', text: '33 %', into: { text: 'Volume' } });
+  assert.deepEqual(await calls(), ['tap -x 201 -y 316', 'slider --label Volume --value 33']);
+  for (const text of ['7', '101%', 'loud']) await assert.rejects(runStep(driver, { action: 'type', text, into: { text: 'Volume' } }), /from 0% to 100%/);
+  const named = await withAxe(t, [], { toggle: slider({ AXUniqueId: 'volume' }) });
+  await runStep(named.driver, { action: 'type', text: '0%', into: { id: 'volume' } });
+  assert.equal((await named.calls()).at(-1), 'slider --id volume --value 0');
+  assert.deepEqual(parseAxe([slider({ AXLabel: null, AXValue: 5003 }), slider({ AXLabel: 'Color', AXValue: 0 })]).map((e) => e.text), ['', 'Color: 0%'], 'a wheel says nothing');
+});
+
 test('a long press holds the finger down', async (t) => {
   const { driver, calls } = await withAxe(t, []);
   await driver.longPress(5, 6);
   assert.deepEqual(await calls(), ['tap -x 5 -y 6 --hold 1']);
 });
 
-test('a double tap is one command, because a second one would start too late', async (t) => {
+test('a double tap is one command with a short gap, because a second one would come too late', async (t) => {
   const { driver, calls } = await withAxe(t, []);
   await driver.doubleTap(5, 6);
-  assert.deepEqual(await calls(), ['tap -x 5 -y 6 --count 2']);
+  assert.deepEqual(await calls(), ['gesture double-tap -x 5 -y 6 --interval 0.02']);
 });
 
 test('two fingers start inside the element and stay on the screen', async (t) => {
