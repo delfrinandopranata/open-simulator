@@ -2,9 +2,12 @@ package dev.opensimulator.sample;
 
 import android.Manifest;
 import android.app.Activity;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
+import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
 import android.content.res.Configuration;
@@ -16,6 +19,8 @@ import android.net.Network;
 import android.os.Bundle;
 import android.os.CancellationSignal;
 import android.provider.MediaStore;
+import android.provider.Telephony;
+import android.telephony.SmsMessage;
 import android.util.Log;
 import android.view.GestureDetector;
 import android.view.Gravity;
@@ -35,6 +40,7 @@ import java.util.TimeZone;
 public class Main extends Activity {
     private LinearLayout list;
     private TextView link;
+    private BroadcastReceiver messages;
     private TextView camera;
     private ConnectivityManager.NetworkCallback watch;
     private TextView photoText;
@@ -95,6 +101,14 @@ public class Main extends Activity {
         };
         connection.registerDefaultNetworkCallback(watch);
         link = text("");
+        messages = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                SmsMessage sms = Telephony.Sms.Intents.getMessagesFromIntent(intent)[0];
+                link.setText("Message from " + sms.getOriginatingAddress() + ": " + sms.getMessageBody());
+            }
+        };
+        registerReceiver(messages, new IntentFilter(Telephony.Sms.Intents.SMS_RECEIVED_ACTION), Manifest.permission.BROADCAST_SMS, null);
         camera = text("Camera: " + (allowed() ? "allowed" : "not allowed"));
         EditText name = new EditText(this);
         name.setHint("Your name");
@@ -163,6 +177,7 @@ public class Main extends Activity {
     @Override
     protected void onDestroy() {
         getSystemService(ConnectivityManager.class).unregisterNetworkCallback(watch);
+        unregisterReceiver(messages);
         super.onDestroy();
     }
 

@@ -280,14 +280,17 @@ test('an app comes back as it was left, or starts again', async () => {
   assert.ok(await sent("am force-stop 'com.example'"));
 });
 
-test('the location goes to the emulator, longitude first, and a refusal is told', async () => {
+test('the location and text messages go to the emulator, and a refusal is told', async () => {
   const device = { serial: 'emulator-5580', state: 'device', emulator: true, settings: {} };
   await setState({ devices: [device] });
   const driver = (running = await createDriver('android', { serial: 'emulator-5580' }));
   await driver.setLocation(-6.2, 106.8);
   assert.match(await readFile(join(dir, 'calls'), 'utf8'), /"emu","geo","fix","106.8","-6.2"/);
+  await driver.sms('Your code is 7', '5551234');
+  assert.match(await readFile(join(dir, 'calls'), 'utf8'), /"emu","sms","send","5551234","Your code is 7"/);
   await setState({ devices: [device], emu: 'KO: bad argument' });
   await assert.rejects(driver.setLocation(1, 2), /works on emulators only: KO: bad argument/);
+  await assert.rejects(driver.sms('a', '1'), /works on emulators only: KO: bad argument/);
 });
 
 test('turning a borrowed device puts its rotation back', async () => {
