@@ -874,8 +874,8 @@ export class BrowserDriver {
   }
 
   /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */
-  async reveal({ text, id, exact }) {
-    return revealIn(this.page.mainFrame(), { text, id, exact }).catch(() => false); // the page can go away meanwhile
+  async reveal({ text, id, exact }, { onlyAsk = false } = {}) {
+    return revealIn(this.page.mainFrame(), { text, id, exact, onlyAsk }).catch(() => false); // the page can go away meanwhile
   }
 
   /** The list at a point, or null when only the page scrolls there. */

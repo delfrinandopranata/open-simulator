@@ -417,7 +417,14 @@ function reveal(at, wanted) {
       const now = middle(el.getBoundingClientRect());
       return now.x >= 0 && now.x <= innerWidth && now.y >= 0 && now.y <= innerHeight;
     };
-    if (reached()) return true;
+    const start = middle(el.getBoundingClientRect());
+    const hit = wanted?.onlyAsk && document.elementFromPoint(start.x, start.y);
+    if (hit && (el.contains(hit) || hit.contains(el))) return false; // it already shows
+    if (reached()) {
+      if (!wanted?.onlyAsk) return true;
+      for (const [area, left, top] of moved.reverse()) area.scrollTo({ left, top, behavior: 'instant' });
+      return true;
+    }
     for (const [area, left, top] of moved.reverse()) area.scrollTo({ left, top, behavior: 'instant' });
     return false;
   };
@@ -454,10 +461,11 @@ function reveal(at, wanted) {
     .some(({ el }) => show(el));
 }
 
-/** Scroll to an element that no swipe over the middle of the screen reaches, also in a frame. */
+/** Scroll to an element that no swipe over the middle of the screen reaches, also in a frame. With `onlyAsk`, the page stays where it is, and the answer is whether scrolling helps. */
 export async function revealIn(frame, wanted) {
   const root = await frame.evaluateHandle(() => document);
   if (await root.evaluate(reveal, wanted)) {
+    if (wanted.onlyAsk) return true;
     for (let inner = frame; inner.parentFrame(); inner = inner.parentFrame()) {
       if (!(await (await inner.frameElement()).evaluate(reveal))) return false;
     }

@@ -94,7 +94,10 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
       }
       if (disabled) throw new Error(`${describe(selector)} is disabled ${limit}`);
       if (covered) throw new Error(`${describe(selector)} is covered by ${found.coveredBy} ${limit}`);
-      throw Object.assign(new Error(`${describe(selector)} not on screen ${limit}. Visible: ${visibleTexts(elements, privacyOf(driver))}`), { absent: true });
+      const { optional, matches: pattern, idMatches } = selector;
+      const elsewhere = !optional && !pattern && !idMatches && !PLACES.some((place) => selector[place]) && (await driver.reveal?.(selector, { onlyAsk: true }));
+      const hint = elsewhere ? '. It is on another part of the page, so put a scrollTo step first' : '';
+      throw Object.assign(new Error(`${describe(selector)} not on screen ${limit}${hint}. Visible: ${visibleTexts(elements, privacyOf(driver))}`), { absent: true });
     }
     await sleep(Math.min(500, Math.max(timeout - waited, 0)), signal);
   }

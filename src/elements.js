@@ -94,8 +94,11 @@ function fieldsOf(matches, elements, what) {
   return fields.length ? fields : undefined;
 }
 
-/** The field that words without any tie to it seem to name: to the right of them on the same line, or right below them. */
+/** The field that words without any tie to it seem to name: to the right of them on the same line, or right below them. A box around both counts too. */
 function fieldBeside(words, elements, what) {
+  // One box around the words and their field.
+  const within = elements.filter((e) => takes(e, what) && !e.labelled && holds(words, center(e)));
+  if (within.length === 1) return within[0];
   let best;
   for (const e of elements) {
     if (!takes(e, what) || e.role === 'label' || e.labelled) continue;
