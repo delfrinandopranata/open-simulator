@@ -181,7 +181,7 @@ steps:
 | `timezone` | `timezone: Asia/Jakarta` (the same way. On Android for the whole phone) |
 | `push` | `push: Your order is on its way`, `push: { title: Order, body: On its way, data: { order: 7 }, app: com.example.myapp }` (iOS: sends a push notification, by default to the app launched last) |
 | `sms` | `sms: Your code is 123456`, `sms: { text: Your code is 123456, from: '+15551234567' }` (Android emulators: a text message arrives, to test sign-in codes that an app reads by itself. A step after it can also type the code) |
-| `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }`, `scrollTo: { text: Indonesia, in: { id: countries } }` (swipes until it shows or the end. In a browser it then looks in every list and above as well; `in` scrolls one list instead of the middle of the screen, and also takes a text in that list, or `x` and `y`) |
+| `scrollTo` | `scrollTo: Terms`, `scrollTo: { id: terms, direction: down }`, `scrollTo: { text: Indonesia, in: { id: countries } }` (swipes until it shows or the end. In a browser it then looks in every list and above as well, also in long lists that hold only the rows in sight; `in` scrolls one list instead of the middle of the screen, and also takes a text in that list, or `x` and `y`) |
 | `location` | `location: { latitude: -6.2, longitude: 106.8 }` (where the phone or browser says it is. Pages may use it from then on; an app still needs its permission) |
 | `back`, `home` | `back` (in a browser, it also closes a new tab that has no page before this one) |
 | `wait` | `wait: 500` (milliseconds) |
@@ -199,7 +199,7 @@ Taps wait up to 15 seconds for their target, or 2 minutes on iOS. A flow stops a
 
 In a browser, a step also notes what a screenshot does not show: dialogs and how they were answered, errors in the page or its console, downloads, a page that asks for a file, and requests that failed, such as `POST https://example.com/api/save answered 500`. What follows `?` in an address is left out.
 
-A tap in a browser waits for a disabled button and fails if it stays disabled. A `tree` shows what is `checked`, `selected`, `expanded` or `disabled`.
+A tap in a browser waits for a disabled button, also one that a style or `inert` switches off, and fails if it stays disabled. A `tree` shows what is `checked`, `selected`, `expanded` or `disabled`.
 
 A tap picks the whole label before part of one, then what nothing covers, then the smallest. If the screen shows the same label twice, add `exact: true`: the tap then needs one clear match with the same capital letters, and otherwise fails with the position of each match.
 

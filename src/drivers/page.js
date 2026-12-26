@@ -73,6 +73,15 @@ function readElements(view) {
     const label = el.closest('label');
     return Boolean(el.closest('button:disabled,input:disabled,select:disabled,textarea:disabled') || label?.control?.matches(':disabled'));
   };
+  /** A button or link that is switched off by its style or by `inert`, so that a tap goes to what is behind it. */
+  const letsThrough = (el, x, y) => {
+    if (!el.matches('button,a[href],[role=button],[role=link]')) return false;
+    const hit = hitAt(x, y);
+    if (!hit || hit === el || !inside(el, hit) || hit.closest('a,button,label,summary,[role=button],[role=link],[onclick]')) return false;
+    if (getComputedStyle(el).pointerEvents === 'none') return true;
+    for (let e = el; e; e = parentOf(e)) if (e.inert) return true;
+    return false;
+  };
   const isBox = (el) => el.matches('input[type=checkbox],input[type=radio]');
   const isSeen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   /** A transparent box or file input that takes the taps for a picture of it. Behind a label, the label is listed instead. */
@@ -136,13 +145,18 @@ function readElements(view) {
     const isCut = (e) => e.clientHeight && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && styleOf(e).clips;
     return inner.length < 200 && ![el, ...inner].some(isCut);
   };
-  /** Words that a style writes into an element that is empty otherwise, as in "Nothing here yet" or a badge. Not the signs of icon fonts. */
-  const styledText = (el) => {
-    if (el.firstElementChild || el.shadowRoot || el.textContent.trim() || el.matches('input,select,textarea,img,svg *,canvas,video,iframe,br')) return '';
+  /**
+   * Words that a style writes into an element that is empty otherwise, as in "Nothing here yet" or a badge, or beside the
+   * text of one, as the names of the columns in a table made for phones. Not the signs of icon fonts.
+   */
+  const styledText = (el, hasText) => {
+    if ((!hasText && (el.firstElementChild || el.shadowRoot || el.textContent.trim())) || el.matches('input,select,textarea,img,svg *,canvas,video,iframe,br')) return '';
     const { left, top, right, bottom } = el.getBoundingClientRect();
     if (right <= left || right <= shown.left || left >= shown.right || bottom <= shown.top || top >= shown.bottom) return ''; // styles take time to read
     const words = ['::before', '::after'].map((part) => {
-      const [content] = getComputedStyle(el, part).content.split(/ \/ (?=")/); // what follows is for screen readers
+      const style = getComputedStyle(el, part);
+      if (hasText && (style.display === 'none' || style.visibility !== 'visible' || style.opacity === '0' || /icon|symbol/i.test(style.fontFamily))) return '';
+      const [content] = style.content.split(/ \/ (?=")/); // what follows is for screen readers
       const strings = content.replace(/attr\(([\w-]+)\)/g, (_, name) => JSON.stringify(el.getAttribute(name) ?? '')).match(/"(\\.|[^"\\])*"/g) ?? [];
       return strings.map((quoted) => quoted.slice(1, -1).replace(/\\(.)/g, '$1')).join('');
     });
@@ -178,7 +192,7 @@ function readElements(view) {
     // A web component shows its own text only where it has a slot for it.
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
     if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);
-    const styled = styledText(el);
+    const styled = styledText(el, ownText);
     if (!ownText && !styled && !el.matches(interactive) && !el.matches('img[alt]') && !el.id) return;
     // Such text is somewhere beside what it names, so a tap belongs on the control around it.
     const place = (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
@@ -193,7 +207,7 @@ function readElements(view) {
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
     const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') || el.localName.includes('-') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
-    const text = el.getAttribute('aria-label') || visibleText || slottedText(el) || styled || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
+    const text = el.getAttribute('aria-label') || visibleText || slottedText(el) || (!ownText && styled) || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
@@ -215,7 +229,7 @@ function readElements(view) {
       width,
       height,
       ...(states.length && { states }),
-      ...(isDisabled(el) && { disabled: true }),
+      ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
       ...(coveredBy && { coveredBy }),
     });
@@ -223,6 +237,7 @@ function readElements(view) {
     const differs = ownText && !isForReaders(el) && visibleText.trim() !== el.getAttribute('aria-label')?.trim();
     const content = el.getAttribute('aria-label') && (el.matches('input,textarea,select') || differs) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value));
     if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
   const readBareText = () => {
@@ -442,6 +457,46 @@ export async function scrollAreaAt(frame, point, sideways) {
   } finally {
     await hit.dispose().catch(() => {});
   }
+}
+
+/** In the page: the lists in sight that can still move down, the largest first. */
+function movableLists() {
+  const lists = [];
+  const visit = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      if (el.shadowRoot) visit(el.shadowRoot);
+      if (el.scrollTop + el.clientHeight >= el.scrollHeight - 1 || el === document.body || el === document.documentElement || el.matches('textarea')) continue;
+      if (!/auto|scroll/.test(getComputedStyle(el).overflowY)) continue;
+      const r = el.getBoundingClientRect();
+      const [left, top] = [Math.max(r.left, 0), Math.max(r.top, 0)];
+      const [width, height] = [Math.min(r.right, innerWidth) - left, Math.min(r.bottom, innerHeight) - top];
+      if (width < 20 || height < 20) continue;
+      // A person cannot scroll what something else covers.
+      let hit = root.elementFromPoint(left + width / 2, top + height / 2);
+      while (hit && hit !== el) hit = hit.assignedSlot ?? hit.parentElement ?? hit.getRootNode().host;
+      if (hit) lists.push({ el, size: width * height });
+    }
+  };
+  visit(document);
+  return lists.sort((a, b) => b.size - a.size).map(({ el }) => el);
+}
+
+export async function listsInSight(frame) {
+  const found = await frame.evaluateHandle(movableLists);
+  const lists = [...(await found.getProperties()).values()].map((list) => list.asElement()).filter(Boolean);
+  await found.dispose();
+  return lists;
+}
+
+/** In the page: move a list on by most of what shows of it, and let it draw. Returns whether it moved. */
+export function scrollList(el) {
+  const before = el.scrollTop;
+  el.scrollBy({ top: el.clientHeight * 0.7, behavior: 'instant' });
+  if (Math.abs(el.scrollTop - before) < 1) return false;
+  return new Promise((resolve) => {
+    setTimeout(resolve, 200, true); // a tab in the background draws nothing
+    requestAnimationFrame(() => requestAnimationFrame(() => resolve(true)));
+  });
 }
 
 /** Scroll what is at `point`, from the inside out, as a finger does. Returns whether anything moved. */
