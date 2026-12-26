@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, isDraggableAt, keepOutOfApps, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusSlider, isDraggableAt, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, stayOnPage, textField } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -563,9 +563,11 @@ export class BrowserDriver {
     return missingValue(this.page.mainFrame()).catch(() => undefined);
   }
 
-  /** Returns false when the text is still there. */
-  async clear() {
-    const before = await this.#findField(textField);
+  /** Returns false when the text is still there. `toType` leaves alone what cannot be empty but takes a new value. */
+  async clear({ toType = false } = {}) {
+    if (toType && this.#tapped) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not
+    const before = await this.#findField(async (frame) => (toType && (await keepsValue(frame)) ? { keeps: true } : textField(frame)));
+    if (before?.keeps) return true;
     if (!before) throw new Error('no text field is selected. Tap one first');
     if (before.fixed) throw new Error('this field cannot be changed');
     if (await clearSpecial(this.page.mainFrame())) return true;

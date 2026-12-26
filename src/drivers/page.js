@@ -14,8 +14,11 @@ function readElements(view) {
   const editor = '[contenteditable]:not([contenteditable=false])';
   const interactive = `a,button,input,select,textarea,summary,label,progress,meter,[role],[onclick],${editor}`;
   const control = 'a[href],button,input,select,textarea,summary,label,[onclick],[draggable=true],' + 'button,checkbox,combobox,link,menuitem,menuitemcheckbox,menuitemradio,option,radio,searchbox,slider,spinbutton,switch,tab,textbox,treeitem'.replace(/[^,]+/g, '[role=$&]');
-  const isField = (el) => el.matches(`textarea,${editor}`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|range|color|hidden)$/.test(el.type));
-  const takesText = (el) => isField(el) || (el.localName === 'label' && Boolean(el.control) && isField(el.control));
+  /** Whether a person types into it or chooses from it. */
+  const taking = (el) => {
+    if (el.matches('select')) return 'option';
+    return el.matches(`textarea,${editor}`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|hidden)$/.test(el.type)) ? 'text' : undefined;
+  };
   /** Whether a tap there is meant to do something, as far as a page tells. */
   const reacts = (el) => Boolean(el.closest(control)) || /^(pointer|grab|move)$/.test(getComputedStyle(el).cursor);
   // These hold other things, and can be far longer than what shows of them.
@@ -280,6 +283,7 @@ function readElements(view) {
     const width = right - x;
     const height = bottom - y;
     const states = statesOf(el);
+    const takes = taking((el.localName === 'label' && el.control) || el);
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: el.id || testIdOf(el) || field?.id || testIdOf(field) || '',
@@ -295,14 +299,14 @@ function readElements(view) {
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('[role=tooltip]') && { tooltip: true }),
       ...(names.has(el) && { names: true }),
-      ...(takesText(el) && { takesText: true }),
-      ...(isField(el) && (givenName || el.labels?.length) && { labelled: true }),
+      ...(takes && { takes }),
+      ...(takes && (givenName || el.labels?.length) && { labelled: true }),
       ...(coveredBy && { coveredBy }),
     });
     // A name for screen readers is not on screen, but the text in a field is, or the 15 of "Tuesday, December 15th" in a calendar.
     const differs = ownText && !isForReaders(el) && visibleText.trim() !== el.getAttribute('aria-label')?.trim();
     const content = givenName && (el.matches('input,textarea,select') || differs) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value));
-    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(takesText(el) && { takesText: true, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
     if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
@@ -967,6 +971,13 @@ export async function clearSpecial(frame) {
   } finally {
     await special.field.dispose().catch(() => {});
   }
+}
+
+/** Whether the focus is on a color or a slider. They always have a value, so nothing can empty them. */
+export async function keepsValue(frame) {
+  const special = await specialField(frame);
+  await special?.field.dispose().catch(() => {});
+  return /^(color|range)$/.test(special?.type);
 }
 
 /** What to write instead, when a date or time has no value yet. */

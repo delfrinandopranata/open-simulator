@@ -167,7 +167,7 @@ steps:
 | `type` | `type: { text: Ann, into: Name }` (taps that field and replaces what is in it; words right above a field or to its left count as its name too), `type: hello` (types into the selected field, after what is there), `type: { text: hello, reveal: true }`, `type: { secret: login_password }`. In a browser, write a date as `2026-12-25`, a time as `14:30`, a color as `#ff0000` and the value of a slider as `7` |
 | `drag` | `drag: { text: Milk, to: Done }`, `drag: { id: card, to: { x: 100, y: 200 } }` (holds the first element and drops it on the second; both have to be on screen) |
 | `clear` | `clear` (empties the field you tapped) |
-| `select` | `select: { id: country, option: Indonesia }` (browsers only: a dropdown list; two taps, on the list and on the option, work as well) |
+| `select` | `select: { text: Country, option: Indonesia }`, `select: { id: country, option: Indonesia }` (browsers only: a dropdown list; two taps, on the list and on the option, work as well) |
 | `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file, or drops it on an area that opens no picker; also in editors that open files with `showOpenFilePicker`; for several at once, `file: [a.png, b.png]`) |
 | `download` | `download: Export`, `download: { text: Export, contains: Ada }` (browsers only: taps the button, waits for the file and says its name and size. Fails if the file is empty, or does not hold the text. The file itself is not kept) |
 | `addMedia` | `addMedia: photo.png` (iOS and Android: puts a photo or video on the phone, where it stays. In the app, open the photo picker and tap it: on Android `tap: Photo taken on`, on iOS `tap: Photo,`, which finds the newest) |
