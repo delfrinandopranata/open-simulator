@@ -173,7 +173,7 @@ test('services are switched off on GitHub machines only, and never over a list t
 
 test('a place to type is a field, and not a button or a title with the same words', () => {
   const at = (role, text, x, y, more) => ({ role, text, id: '', x, y, width: 100, height: 20, ...more });
-  const find = (elements, selector) => matchElements(elements, { field: true, ...selector })[0];
+  const find = (elements, selector) => matchElements(elements, { field: 'text', ...selector })[0];
   const button = at('Button', 'Search', 0, 0);
   const field = at('TextField', 'Search', 0, 50);
   const second = at('TextField', 'Search', 0, 90);
@@ -187,8 +187,11 @@ test('a place to type is a field, and not a button or a title with the same word
   assert.equal(find([button], { text: 'Search' }), button, 'it may open the field');
 
   const link = at('link', 'Email', 0, 0, { reacts: true });
-  const address = at('input', 'Email address', 0, 50, { takesText: true });
+  const address = at('input', 'Email address', 0, 50, { takes: 'text' });
   assert.equal(find([link, address], { text: 'Email' }), address);
+
+  const list = at('select', 'Peru', 0, 50, { takes: 'option' });
+  assert.equal(matchElements([at('span', 'Country', 0, 28), address, list], { field: 'option', text: 'Country' })[0], list);
 
   // Words without a tie to the field that they name, as on Android.
   const city = at('TextView', 'City', 0, 100);

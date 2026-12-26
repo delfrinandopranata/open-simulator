@@ -249,8 +249,10 @@ const pages = (port) => ({
     <script>setTimeout(() => (go.disabled = false), 700)</script>`),
   '/into': html(`<h1 style="font-size: 12px; display: inline">Name</h1><br><label>Name <input id="n" value="Old"></label><p>Plain</p>
     <button onclick="out.textContent = 'wrong'">City</button><input aria-label="City" id="c"><div>Zip</div><div><input id="z"></div>
+    <button onclick="out.textContent = 'wrong'">Land</button><span>Land</span> <select id="l"><option>Peru<option>Chad</select>
+    <label>Volume <input type="range" max="10" id="v"></label><label>Tint <input type="color" id="t"></label>
     <button onclick="setTimeout(() => { late.hidden = false; late.focus() }, 300)">Search</button><input id="late" hidden>
-    <button onclick="out.textContent = [n, late, c, z].map((e) => e.value).join(', ')">Done</button><p id="out"></p>`),
+    <button onclick="out.textContent = [n, late, c, z, l, v, t].map((e) => e.value).join(', ')">Done</button><p id="out"></p>`),
   '/stuck': html('<p>Short page</p>'),
   '/far': html('<p>Start</p><div style="height: 20000px"></div><p>The far end</p>'),
 });
@@ -1170,14 +1172,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ key: 'ArrowRight' });
         await see('6 eggs');
       });
-      await t.test('typing into a field by its name replaces what is in it', async () => {
+      await t.test('typing into a field by its name replaces what is in it, and lists are found by theirs', async () => {
         await run({ open: `${base}/into` });
         await run({ type: { text: 'Ann', into: 'Name' } });
         await run({ type: { text: 'tea', into: 'Search' } }); // a field that opens a moment after the tap
         await run({ type: { text: 'Bonn', into: 'City' } }); // and not the button
         await run({ type: { text: '53111', into: 'Zip' } }); // words above a field, without a tie to it
+        await run({ select: { text: 'Land', option: 'Chad' } });
+        await run({ type: { text: '7', into: 'Volume' } }); // these two are never empty
+        await run({ type: { text: '#ff0000', into: 'Tint' } });
         await run({ tap: 'Done' });
-        await see('Ann, tea, Bonn, 53111');
+        await see('Ann, tea, Bonn, 53111, Chad, 7, #ff0000');
         await assert.rejects(run({ type: { text: 'x', into: 'Plain' } }), /^Error: "Plain" is no text field$/);
         await assert.rejects(run({ type: { text: 'x', into: 'Nowhere', timeout: 100 } }), /"Nowhere" not on screen after 0.1s/);
       });

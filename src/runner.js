@@ -371,8 +371,8 @@ export async function runStep(driver, given, { signal } = {}) {
       if (step.secret || !step.reveal) privacy.add(text);
       if (step.secret && !step.reveal) privacy.screenHidden = true;
       if (step.into) {
-        await runStep(driver, { action: 'tap', field: true, ...step.into, ...(step.timeout !== undefined && { timeout: step.timeout }) }, { signal });
-        await driver.clear().catch((err) => {
+        await runStep(driver, { action: 'tap', field: 'text', ...step.into, ...(step.timeout !== undefined && { timeout: step.timeout }) }, { signal });
+        await driver.clear({ toType: true }).catch((err) => {
           throw /^no text field is selected/.test(err.message) ? new Error(`${describe(step.into)} is no text field`, { cause: err }) : err;
         });
       }
@@ -384,7 +384,7 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'select': {
       // A list that depends on another one gets its options a moment later.
       for (const until = Date.now() + (step.timeout ?? OPTION_TIMEOUT); ; ) {
-        const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal });
+        const { found } = await waitForElement(driver, { ...step, field: 'option' }, { timeout: step.timeout ?? driver.patience, signal });
         const { x, y } = center(found);
         try {
           await driver.select(x, y, step.option);
