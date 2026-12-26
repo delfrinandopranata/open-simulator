@@ -95,6 +95,7 @@ struct Greeting: View {
     @State private var chosen: PhotosPickerItem?
     @State private var photo = "No photo"
     @State private var alerts = false
+    @State private var loudness = 0.5
 
     var body: some View {
         // The largest text does not fit on one screen.
@@ -137,7 +138,10 @@ struct Greeting: View {
                             photo = "Photo: \(Int(image.size.width * image.scale)) x \(Int(image.size.height * image.scale))"
                         }
                     }
-                Text(photo)
+                HStack(spacing: 30) {
+                    Text(photo)
+                    Slider(value: $loudness) { Text("Loudness") }.frame(width: 120)
+                }
                 HStack(spacing: 30) {
                     Button("Get news") { inbox.ask() }
                     Toggle("Alerts", isOn: $alerts).fixedSize()

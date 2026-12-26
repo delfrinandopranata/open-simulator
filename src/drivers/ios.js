@@ -83,6 +83,17 @@ function ownFields(tree) {
   return root ? visit(root) : [];
 }
 
+/** How wide the knob of a slider is on iOS 26, in points. */
+const KNOB_WIDTH = 38;
+/** How far a finger moves before the knob follows, in points: measured on sliders of 80 to 370 points. From there it goes from 0% to 100% over the full width. */
+const DRAG_START = 10;
+
+/** The slider at a point, without scroll bars and wheels. */
+function sliderAt(tree, point) {
+  const visit = (node) => [...(node.type === 'Slider' && typeof node.AXValue === 'number' && node.frame && !node.covered && holds(node.frame, point) ? [node] : []), ...(node.children ?? []).flatMap(visit)];
+  return [tree ?? []].flat().flatMap(visit).find((node) => node.AXUniqueId || node.AXLabel);
+}
+
 /**
  * How many characters of `text` reached a field, from the values of all fields before and after.
  * Undefined when that is not clear: typing on could then repeat a part.
@@ -138,6 +149,8 @@ function statesOf({ type, subrole, AXValue, enabled }) {
 /** A filled field shows its name and its content, so that both can be found. */
 function textOf(node) {
   const name = String(node.AXLabel || '');
+  // A slider says how far along it is. Larger numbers come from wheels, and mean nothing to a person.
+  if (node.type === 'Slider' && typeof node.AXValue === 'number') return name && node.AXValue >= 0 && node.AXValue <= 1 ? `${name}: ${Math.round(node.AXValue * 100)}%` : name;
   // The value of a switch is its state, "0" or "1", which nobody reads on the screen.
   const value = SWITCH.test(node.type) ? '' : String(node.AXValue || '');
   if (isField(node) && name && value && name !== value) return `${name}: ${value}`;
@@ -217,7 +230,7 @@ export class IosDriver {
   /** The same as axe told it. */
   #tree;
   #cover;
-  /** Where the last tap went, until the next input other than typing. `own` tells that it was a field which the app draws itself. */
+  /** Where the last tap went, until the next input other than typing. `own` tells that it was a field which the app draws itself, and `slider` which slider it was. */
   #tapped;
   /** Whether the text that comes next replaces what a field held, and nothing showed yet that the field was emptied. */
   #replaces = false;
@@ -510,13 +523,17 @@ export class IosDriver {
     // An iPhone switch ignores a finger that is gone at once.
     const onSwitch = this.#seen?.some((e) => e.role === 'CheckBox' && holds(e, { x, y }));
     const own = Boolean(this.#seen) && ownFields(this.#tree).some((f) => holds(f, { x, y }));
-    await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]);
-    this.#tapped = { x, y, own };
+    const slider = this.#seen && sliderAt(this.#tree, { x, y });
+    await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]).catch((err) => {
+      if (!slider || !CUT_SHORT.test(err.message)) throw err; // a tap does nothing to a slider, so nothing is lost
+    });
+    this.#tapped = { x, y, own, slider };
     this.#replaces = false;
   }
 
   async doubleTap(x, y) {
-    await this.#touch(['tap', '-x', String(x), '-y', String(y), '--count', '2']);
+    // iOS wants the second tap within 0.35 seconds. With the usual gap it came too late in 9 of 45 tries on a free cloud Mac.
+    await this.#touch(['gesture', 'double-tap', '-x', String(x), '-y', String(y), '--interval', '0.02']);
   }
 
   async longPress(x, y) {
@@ -536,6 +553,7 @@ export class IosDriver {
 
   /** axe presses the keys of an English keyboard. Other text is pasted, with Command+V. */
   async type(text) {
+    if (this.#tapped?.slider) return this.#slide(text);
     if (/^[\x20-\x7e]*$/.test(text)) {
       const safe = new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`);
       return this.#enter(text, (rest) => this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe }));
@@ -548,6 +566,34 @@ export class IosDriver {
       await this.#enter(text, () => this.axe(['key-combo', '--modifiers', '227', '--key', '25']));
     } finally {
       await copy(before);
+    }
+  }
+
+  /** Drag the knob of the slider that was tapped, and look where it got to. `axe slider` drags once, and stops up to 10% too early on a short one. */
+  async #slide(text) {
+    const percent = Number(text.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*$/)?.[1] ?? NaN);
+    if (!(percent <= 100)) throw new Error('a slider on iOS takes how far along it is, from 0% to 100%');
+    const { x, y } = this.#tapped;
+    for (let attempt = 1; ; attempt++) {
+      const { width } = screenOf(await this.elements());
+      const slider = sliderAt(this.#tree, { x, y });
+      if (!slider) throw new Error('the slider went away while it was set');
+      const { frame, AXValue: at } = slider;
+      if (Math.round(at * 100) === Math.round(percent)) return;
+      const missing = (percent / 100 - at) * frame.width;
+      if (attempt === 5) {
+        if (Math.abs(missing) <= 1) return; // a finger cannot be more exact
+        throw new Error(`the slider stops at ${Math.round(at * 100)}%, not at ${percent}%. One with steps stops at its steps only`);
+      }
+      const from = frame.x + KNOB_WIDTH / 2 + at * (frame.width - KNOB_WIDTH);
+      // Past the end does no harm, and gets there for sure.
+      const more = percent === 0 || percent === 100 ? KNOB_WIDTH : DRAG_START;
+      const to = Math.min(width - 1, Math.max(1, from + missing + Math.sign(missing) * more));
+      try {
+        await this.axe(['drag', '--hold', '0.2', '--start-x', from.toFixed(1), '--start-y', String(y), '--end-x', to.toFixed(1), '--end-y', String(y)]);
+      } catch (err) {
+        if (!CUT_SHORT.test(err.message)) throw err; // the next look tells how far it got
+      }
     }
   }
 
@@ -633,6 +679,7 @@ export class IosDriver {
    * the text that comes next, this waits only a moment for a change, because `type` then sees whether something was left.
    */
   async clear({ toType = false, text } = {}) {
+    if (toType && this.#tapped?.slider) return true;
     const own = this.#tapped?.own;
     const before = await this.#look(own);
     // The same text again would look as if none arrived.
