@@ -1308,14 +1308,31 @@ async function focusedPiece(frame) {
   return null;
 }
 
+/** The parts of a date or time such as 2026-12-25, 14:30 or both, in the order in which a field shows its pieces. `most` has the highest number of each. */
+export function inTheirOrder(text, most) {
+  const [, date, time] = text.trim().match(/^(\d{4}-\d\d-\d\d)?[T ]?(\d\d:\d\d)?$/) ?? [];
+  if (!date && !time) return undefined;
+  const [year, month, day] = date?.split('-') ?? [];
+  const [hour, minute] = time?.split(':') ?? [];
+  const kinds = most.map((max, i) => (max === 59 ? 'minute' : most[i + 1] === 59 ? 'hour' : max > 1900 ? 'year' : max >= 28 ? 'day' : max === 12 ? 'month' : 'half'));
+  const byHalves = kinds.includes('half');
+  const parts = { year, month, day, hour: hour && byHalves ? String(hour % 12 || 12) : hour, minute, half: hour && (hour < 12 ? 'a' : 'p') };
+  const words = kinds.map((kind) => parts[kind]);
+  const given = words.filter(Boolean);
+  // Each part once, and none left over: a date alone also fits the beginning of a field for a date and a time.
+  const isFit = new Set(kinds).size === kinds.length && given.length === (date ? 3 : 0) + (time ? 2 + byHalves : 0) && words.slice(0, given.length).every(Boolean);
+  return isFit ? given : undefined;
+}
+
 /** Type a date or time such as 1/8/2026 into a field in pieces. They go on by themselves only after a number that cannot get longer. Returns false in any other field. */
 export async function typeInPieces(frame, text, { type, press }) {
-  const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
+  let words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
   const start = words.length > 1 && (await focusedPiece(frame));
   if (!start) return false;
-  const isOneOfMore = await start.evaluate((el) => el.closest('[role=group]')?.querySelectorAll('[role=spinbutton]').length > 1);
+  const most = await start.evaluate((el) => [...(el.closest('[role=group]')?.querySelectorAll('[role=spinbutton]') ?? [])].map((e) => Number(e.getAttribute('aria-valuemax'))));
   await start.dispose().catch(() => {});
-  if (!isOneOfMore) return false;
+  if (most.length < 2) return false;
+  words = inTheirOrder(text, most) ?? words;
   for (const [i, word] of words.entries()) {
     const piece = await focusedPiece(frame);
     if (!piece) break;

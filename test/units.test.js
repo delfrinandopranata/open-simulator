@@ -5,12 +5,26 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseForeground, parseUiAutomator, quote } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
+import { inTheirOrder } from '../src/drivers/page.js';
 import { parseAxe } from '../src/drivers/ios.js';
 import { mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices, UNNEEDED } from '../src/drivers/ios-start.js';
 import { toAddress } from '../src/drivers/address.js';
 import { matchElements, center, findElement, forTaps, pinchPoints, swipePoints } from '../src/elements.js';
 import { parseFlow } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
+
+test('a date or time as in 2026-12-25 fits a field in pieces, whatever their order', () => {
+  const [year, month, day, hour, minute, half] = [9999, 12, 31, 12, 59, 1];
+  assert.deepEqual(inTheirOrder('2026-07-18', [month, day, year]), ['07', '18', '2026']);
+  assert.deepEqual(inTheirOrder('2026-07-18', [day, month, year]), ['18', '07', '2026']);
+  assert.deepEqual(inTheirOrder('2026-07-18', [month, day, year, hour, minute, half]), ['07', '18', '2026'], 'the time stays');
+  assert.deepEqual(inTheirOrder('2026-07-18T14:30', [month, day, year, hour, minute, half]), ['07', '18', '2026', '2', '30', 'p']);
+  assert.deepEqual(inTheirOrder('00:05', [hour, minute, half]), ['12', '05', 'a']);
+  assert.deepEqual(inTheirOrder('14:30', [23, minute]), ['14', '30']);
+  for (const [text, most] of [['7/18/2026', [month, day, year]], ['2026-07-18', [month, year]], ['14:30', [month, day, year]], ['4242-42-42', [9999, 9999, 9999]], ['', [month, day, year]]]) {
+    assert.equal(inTheirOrder(text, most), undefined, `${text} in ${most}`);
+  }
+});
 
 test('flow shorthand, objects and bare names normalize to the same shape', () => {
   const { target, steps } = parseFlow('target: ios\nsteps:\n  - tap: Log in\n  - tap: {id: go}\n  - back\n  - {action: type, text: 5}');
