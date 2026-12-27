@@ -409,7 +409,7 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
   };
   if (!isOpen) await driver.tap(list.x, list.y);
   let opened = Date.now();
-  let shownBefore = isOpen ? [] : start.filter((e) => e.role === 'option' && !e.coveredBy).map(placeOf);
+  let shownBefore = isOpen ? [] : start.filter((e) => (e.role === 'option' || (list.unmarked && e.reacts && seen(e.text) === seen(option))) && !e.coveredBy).map(placeOf);
   let looked = false;
   let last;
   let stood;
@@ -559,9 +559,10 @@ export async function runStep(driver, given, { signal } = {}) {
           await driver.select(x, y, step.option);
           return {};
         } catch (err) {
-          if (err.drawn) return await chooseDrawn(driver, step, err.drawn, { until, signal });
+          if (err.drawn && !err.drawn.unmarked) return await chooseDrawn(driver, step, err.drawn, { until, signal });
           // Something that shows while a page loads can still lie over it.
           const cover = /^this is not a list/.test(err.message) && (found.coveredBy ?? (await driver.coverOf?.(found)));
+          if (err.drawn && !cover) return await chooseDrawn(driver, step, err.drawn, { until, signal });
           if (!cover && !/^the list has no option|cannot be chosen$/.test(err.message)) throw err;
           if (Date.now() >= until) throw cover ? new Error(`${describe(step)} is covered by ${cover}`, { cause: err }) : err;
         }

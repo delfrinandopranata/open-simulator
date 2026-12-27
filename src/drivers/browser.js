@@ -635,7 +635,7 @@ export class BrowserDriver {
   /** Returns what is still missing, if anything. */
   async type(text) {
     if (this.#tapped) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {});
-    if (await setDrawnSlider(this.page.mainFrame(), text, (key) => this.page.keyboard.press(key))) return undefined;
+    if (await setDrawnSlider(this.page.mainFrame(), text, (key) => this.page.keyboard.press(key), (from, to) => this.#slide(from, to))) return undefined;
     const editing = await this.#findField(async (frame) => ((await fillSpecial(frame, text)) ? { filled: true } : textField(frame)));
     if (editing?.filled) return undefined;
     // Some pages handle a letter only after a moment, and lose the next one until then. Boxes for one digit each pass
@@ -935,8 +935,12 @@ export class BrowserDriver {
     if (await this.#isEnlarged()) return this.#pan(direction, on);
     const [from, to] = swipePoints(this.screenSize(), direction, on);
     const scroll = () => scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
+    // The stroke for a low row begins beside it where the screen ends too soon.
+    const middle = on && (on.at ?? center(on));
     if (!this.#hasFingers && on && !this.profile.hasTouch) {
-      if ((await scroll()) || (await this.#movesBy(() => this.#wheel(from, { x: from.x - to.x, y: from.y - to.y })))) return true;
+      // Some scripts go further than the wheel asks, and rows in between would never show.
+      const share = toScroll ? 0.6 : 1;
+      if ((await scroll()) || (await this.#movesBy(() => this.#wheel(middle, { x: (from.x - to.x) * share, y: (from.y - to.y) * share })))) return true;
       // Some rows of pictures and rows of a list move to the side for a mouse that pulls them.
       if (toScroll || from.y !== to.y) return false;
       const stroke = await this.#besideButtons(from, to, on);
@@ -945,7 +949,13 @@ export class BrowserDriver {
     if (!this.#hasFingers || (toScroll && !on)) return scroll();
     if (!on) return (await scroll()) || this.#movesBy(() => this.#slide(from, to));
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
-    return (toScroll && (await scroll())) || this.#slide(...(await this.#besideButtons(from, to, on)));
+    const slide = async () => this.#slide(...(await this.#besideButtons(from, to, on)));
+    if (!toScroll) return slide();
+    if ((await scroll()) || (await this.#movesBy(slide))) return true;
+    // A list that a script moves, and that lies all beside that stroke: a short one from the row itself.
+    const { width, height } = this.screenSize();
+    const end = { up: { y: 0.04 * height }, down: { y: 0.96 * height }, left: { x: 0.1 * width }, right: { x: 0.9 * width } }[direction];
+    return this.#movesBy(() => this.#slide(middle, { ...middle, ...end }));
   }
 
   /** The same stroke, a bit to the side where it would begin on a button that lies over the row, such as an arrow to the next picture. */
