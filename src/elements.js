@@ -252,7 +252,8 @@ export function swipePoints({ width, height, floor }, direction, on) {
   }
   if (on?.inside) {
     const sideways = direction === 'left' || direction === 'right';
-    const { x, y } = center(on);
+    // At the height of what was named, and not on something else in the middle of the list.
+    const { x, y } = on.at ?? center(on);
     const [start, length, screen] = sideways ? [on.x, on.width, width] : [on.y, on.height, height];
     // Clear of the edges, where phones go back or home. Not further, or nothing is left of a list at the top.
     const edge = screen * (sideways ? 0.1 : 0.04);

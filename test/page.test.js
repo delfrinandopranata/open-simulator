@@ -376,6 +376,22 @@ const pages = (port) => ({
       el.onclick = () => (name === 'active' ? document.querySelectorAll('x-tab').forEach((e) => (e.active = e === el)) : (el.selected = !el.selected));
     }
     </script>`),
+  // As Swiper does it: a script moves the row for a finger or a mouse, but not for one that begins on the arrow over it.
+  '/pulled-row': html(`<style>#frame { position: relative; width: 300px; height: 150px; overflow: hidden } #row { display: flex; height: 150px; touch-action: pan-y; user-select: none } #row div { flex: none; width: 300px } #next { position: absolute; right: 4px; top: 53px; width: 44px; height: 44px; background: #ccc; cursor: pointer }</style><p id="out">None</p>
+    <div id="frame"><div id="row"><div><p style="margin: 65px 0 0">One</p></div><div><button onclick="out.textContent = 'Bought two'">Buy two</button></div></div><div id="next"></div></div><script>
+    const out = document.getElementById('out');
+    const row = document.getElementById('row');
+    let from;
+    row.onpointerdown = (e) => (from = e.clientX);
+    addEventListener('pointerup', (e) => {
+      if (from - e.clientX > 100) row.style.transform = 'translateX(-300px)';
+      from = undefined;
+    });
+    document.getElementById('next').onclick = () => (out.textContent = 'Arrow');
+    </script>`),
+  '/picture-map': html(`<p id="out">None</p><img usemap="#rooms" width="300" height="200" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><map name="rooms">
+    <area shape="poly" coords="0,0,300,0,300,40,40,40,40,200,0,200" href="#" alt="Hall" onclick="out.textContent = 'In the hall'">
+    <area shape="circle" coords="200,130,40" href="#" alt="Kitchen" onclick="out.textContent = 'In the kitchen'"></map>`),
   '/drawn-lists': html(`<p id="out">None</p><p>Rome</p><label for="city">City</label><button id="city" role="combobox" aria-expanded="false" onclick="show(this, ['Oslo', 'Rome', 'Lima'], 1)">Oslo</button>
     <br><label id="yearname">Year</label><div role="button" tabindex="0" aria-haspopup="listbox" aria-labelledby="yearname" onclick="show(this, Array.from({ length: 200 }, (_, i) => String(1900 + i)), 0)">Pick</div>
     <br><button onclick="out.textContent = 'Paid'">Pay</button><script>
@@ -1406,6 +1422,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertVisible: { text: 'Agree', state: 'not checked' } });
         await run({ tap: 'Agree' });
         await run({ assertVisible: { text: 'Agree', state: 'checked' } });
+      });
+      await t.test('a row of pictures with an arrow over it, and places in a picture', async () => {
+        await run({ open: `${base}/pulled-row` });
+        await run({ swipe: { direction: 'left', text: 'One' } });
+        await run({ tap: 'Buy two' });
+        await see('Bought two');
+        await run({ open: `${base}/picture-map` });
+        await run({ tap: 'Hall' });
+        await see('In the hall');
+        await run({ tap: 'Kitchen' });
+        await see('In the kitchen');
       });
       await t.test('choosing a second option in a list that stays open', async () => {
         await run({ open: `${base}/several` });
