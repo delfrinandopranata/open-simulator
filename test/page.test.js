@@ -359,6 +359,23 @@ const pages = (port) => ({
     list.onclick = ({ target }) => { document.getElementById('out').textContent = 'Chose ' + target.textContent; list.hidden = true; };
     document.getElementById('city').onclick = () => { list.hidden = false; draw(0); };
     </script>`),
+  // As Material Web, PrimeVue, Tom Select and Choices do it.
+  '/see-through': html(`<style>p { margin: 5px } div { position: relative; width: 200px; height: 30px; margin: 10px; background: #ddd } .over { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0 } .knob { display: block; width: 20px; height: 20px; background: #00f } .knob input { display: block; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none }
+    .tiny { position: absolute; width: 1px; height: 1px; padding: 0; border: 0 } x-tab, x-switch { display: inline-block; width: 60px; height: 30px }</style><p id="out">None</p>
+    <div>Pick a size<select aria-label="Size" class="over" onchange="out.textContent = 'Size ' + this.value"><option>Small<option>Large</select></div>
+    <div><input type="range" aria-label="Loud" class="over" oninput="out.textContent = 'Loud ' + this.value"></div>
+    <p>Bass</p><div><span class="knob"><input type="range" oninput="out.textContent = 'Bass ' + this.value"></span></div>
+    <select class="tiny"><option>Choose</select><button onclick="out.textContent = 'Opened'">Choose</button>
+    <label for="toppings">Toppings</label> <select id="toppings" multiple size="3" onchange="out.textContent = 'With ' + [...this.selectedOptions].map((o) => o.value)"><option>Ham<option>Egg<option>Corn</select>
+    <x-tab>Mail</x-tab><x-tab>Films</x-tab><label>Agree <x-switch></x-switch></label><script>
+    const out = document.getElementById('out');
+    customElements.define('x-switch', class extends HTMLElement { static formAssociated = true; });
+    for (const el of document.querySelectorAll('x-tab,x-switch')) {
+      const [name, value] = el.localName === 'x-tab' ? ['active', el.textContent === 'Mail'] : ['selected', false];
+      el[name] = value;
+      el.onclick = () => (name === 'active' ? document.querySelectorAll('x-tab').forEach((e) => (e.active = e === el)) : (el.selected = !el.selected));
+    }
+    </script>`),
   '/drawn-lists': html(`<p id="out">None</p><p>Rome</p><label for="city">City</label><button id="city" role="combobox" aria-expanded="false" onclick="show(this, ['Oslo', 'Rome', 'Lima'], 1)">Oslo</button>
     <br><label id="yearname">Year</label><div role="button" tabindex="0" aria-haspopup="listbox" aria-labelledby="yearname" onclick="show(this, Array.from({ length: 200 }, (_, i) => String(1900 + i)), 0)">Pick</div>
     <br><button onclick="out.textContent = 'Paid'">Pay</button><script>
@@ -1369,6 +1386,26 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/shifting-list` });
         await run({ select: { text: 'City', option: 'City 150' } });
         await see('Chose City 150');
+      });
+      await t.test('see-through sliders and lists, two choices in one list, and states that only scripts see', async () => {
+        await run({ open: `${base}/see-through` });
+        await run({ select: { text: 'Size', option: 'Large' } });
+        await see('Size Large');
+        await run({ type: { into: 'Loud', text: '35' } });
+        await see('Loud 35');
+        await run({ type: { into: 'Bass', text: '70' } });
+        await see('Bass 70');
+        await run({ tap: 'Choose' });
+        await see('Opened');
+        await run({ select: { text: 'Toppings', option: 'Ham' } });
+        await run({ select: { text: 'Toppings', option: 'Corn' } });
+        await see('With Ham,Corn');
+        await run({ assertVisible: { text: 'Mail', state: 'selected' } });
+        await run({ tap: 'Films' });
+        await run({ assertVisible: { text: 'Films', state: 'selected' } });
+        await run({ assertVisible: { text: 'Agree', state: 'not checked' } });
+        await run({ tap: 'Agree' });
+        await run({ assertVisible: { text: 'Agree', state: 'checked' } });
       });
       await t.test('choosing a second option in a list that stays open', async () => {
         await run({ open: `${base}/several` });

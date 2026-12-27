@@ -144,12 +144,14 @@ function readElements(view) {
   };
   const isBox = (el) => el.matches('input[type=checkbox],input[type=radio]');
   /** A box or a switch that is a web component. Some tell only scripts whether they are checked. */
-  const isOwnBox = (el) => /-(checkbox|radio|switch)$/.test(el.localName) && typeof el.checked === 'boolean';
+  const isOwnBox = (el) => /-(checkbox|radio|switch)$/.test(el.localName) && [el.checked, el.selected].some((is) => typeof is === 'boolean');
   const isSeen = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true });
-  /** A transparent box or file input that takes the taps for a picture of it. Behind a label, the label is listed instead. */
+  /** A transparent control that takes the taps for a picture of it. Behind a label, the label of a box or a file input is listed instead. */
   const isDrawnOver = (el, x, y) => {
-    const picture = el.matches('input[type=checkbox],input[type=radio],input[type=file]') && !el.closest('label') && el.checkVisibility({ visibilityProperty: true }) && parentOf(el);
-    return Boolean(picture) && isSeen(picture) && hitAt(x, y) === el;
+    const picture = el.matches('input,select') && !(el.matches('input[type=checkbox],input[type=radio],input[type=file]') && el.closest('label')) && el.checkVisibility({ visibilityProperty: true }) && parentOf(el);
+    if (!picture || !isSeen(picture)) return false;
+    const hit = hitAt(x, y);
+    return hit === el || (el.type === 'range' && hit === picture); // a slider inside its knob can leave the taps to it
   };
   /** Text for screen readers only, cut down to a dot, as beside the × that closes something. */
   const isForReaders = (el) => {
@@ -169,12 +171,12 @@ function readElements(view) {
     const box = el.matches('label') && el.control;
     if (box && (isBox(box) || isOwnBox(box))) return statesOf(box); // the label has the name, and is often drawn instead of the box
     const aria = (name) => el.getAttribute(`aria-${name}`);
-    const checked = isBox(el) || (isOwnBox(el) && !aria('checked')) ? (el.indeterminate ? 'mixed' : String(el.checked)) : aria('checked');
+    const checked = isBox(el) || (isOwnBox(el) && !aria('checked')) ? (el.indeterminate ? 'mixed' : String(el.checked ?? el.selected)) : aria('checked');
     return [
       { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
       { true: 'pressed', false: 'not pressed', mixed: 'partly pressed' }[aria('pressed')],
       // A menu, a list of pages or a row of steps marks where the person is. A calendar marks today the same way, which nobody chose.
-      (aria('selected') === 'true' || /^(page|step|location|true)$/.test(aria('current'))) && 'selected',
+      (aria('selected') === 'true' || (/-tab$/.test(el.localName) && !aria('selected') && el.active === true) || /^(page|step|location|true)$/.test(aria('current'))) && 'selected',
       { true: 'expanded', false: 'collapsed' }[aria('expanded')],
       valueOf(el),
       (el.matches(':disabled') || aria('disabled') === 'true') && 'disabled',
@@ -323,7 +325,7 @@ function readElements(view) {
     const place = around || (holder && !holder.matches(container) && holder) || el;
     const part = visiblePart(place);
     let { left: x, top: y, right, bottom } = part;
-    if (el.localName === 'option' && (right - x <= 1 || bottom - y <= 1)) return; // of a list that a drawn one stands in for
+    if (el.matches('option,select') && (right - x <= 1 || bottom - y <= 1)) return; // of a list that a drawn one stands in for
     if (right <= x || bottom <= y || !(around || isSeen(el) || isDrawnOver(el, (x + right) / 2, (y + bottom) / 2))) return;
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
@@ -1094,7 +1096,11 @@ const VALUES = {
 export async function focusSlider(frame, point) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
-    await hit.evaluate((el) => el?.closest('input[type=range],[role=slider]')?.focus());
+    await hit.evaluate((el) => {
+      // Some draw a knob, with the slider itself inside it that takes only keys.
+      const inner = el?.querySelectorAll('input[type=range]');
+      (el?.closest('input[type=range],[role=slider]') ?? (inner?.length === 1 ? inner[0] : null))?.focus();
+    });
   } finally {
     await hit.dispose().catch(() => {});
   }
@@ -1331,7 +1337,9 @@ export async function selectAt(frame, point, option) {
     const index = [(o) => seen(o.label) === seen(option), (o) => plain(o.label) === plain(option), (o) => o.value === option].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
     if (index === undefined) throw new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
     if (options[index].off || (await el.isDisabled())) throw new Error(`the option "${options[index].label}" cannot be chosen`);
-    await el.selectOption({ index });
+    // Where several can be chosen, those from before stay, as on a phone and in a list that a page draws.
+    const chosen = await el.evaluate((e) => (e.multiple ? [...e.options].flatMap((o, i) => (o.selected ? [i] : [])) : []));
+    await el.selectOption([...new Set([...chosen, index])].map((i) => ({ index: i })));
   } finally {
     await Promise.all([hit, list].map((h) => h.dispose().catch(() => {})));
   }
