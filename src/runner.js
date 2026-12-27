@@ -412,12 +412,20 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
   let shownBefore = isOpen ? [] : start.filter((e) => e.role === 'option' && !e.coveredBy).map(placeOf);
   let looked = false;
   let last;
+  let stood;
+  let moves = 0;
   for (;;) {
     const { elements, found } = await find();
     // A list takes a moment to open, and until then a key could go to the page.
     const texts = JSON.stringify(elements.map(placeOf));
     const isSettled = texts === last && Date.now() - opened >= LIST_TIME;
     last = texts;
+    // After scrolling, a list that holds only the rows in sight can still put them in their places.
+    if (found && looked && placeOf(found) !== stood && ++moves < 20) {
+      stood = placeOf(found);
+      await sleep(100, signal);
+      continue;
+    }
     if (found && !found.moving && !(await driver.isMoving?.(found))) {
       if (found.disabled || found.states?.includes('disabled')) throw new Error(`the option "${option}" cannot be chosen`);
       const { x, y } = aimAt(found);
