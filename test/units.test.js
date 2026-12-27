@@ -59,6 +59,7 @@ test('scrolling a part of the screen keeps the finger inside it', () => {
   const phone = { width: 400, height: 800 };
   const list = { x: 0, y: 600, width: 200, height: 100, inside: true };
   assert.deepEqual(swipePoints(phone, 'up', list), [{ x: 100, y: 685 }, { x: 100, y: 615 }]);
+  assert.deepEqual(swipePoints(phone, 'up', { ...list, at: { x: 60, y: 640 } }), [{ x: 60, y: 685 }, { x: 60, y: 615 }], 'over what was named in the list');
   assert.deepEqual(swipePoints(phone, 'down', list), [{ x: 100, y: 615 }, { x: 100, y: 685 }]);
   assert.deepEqual(swipePoints(phone, 'left', list), [{ x: 170, y: 650 }, { x: 40, y: 650 }]);
   assert.deepEqual(swipePoints(phone, 'up', { ...list, height: 20 }), [{ x: 100, y: 617 }, { x: 100, y: 217 }], 'one row is too low to scroll in');

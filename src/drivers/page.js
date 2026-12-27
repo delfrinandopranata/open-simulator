@@ -310,7 +310,35 @@ function readElements(view) {
     const { left, top, right, bottom } = el.getBoundingClientRect();
     return right > left && bottom > top && (right <= shown.left || left >= shown.right || bottom <= shown.top || top >= shown.bottom);
   };
+  /** A place in a picture that is a link of its own. Such an `<area>` has no box, only numbers that count from the corner of the picture. */
+  const readArea = (el) => {
+    const { name: map } = el.closest('map') ?? {};
+    const picture = map && [...el.getRootNode().querySelectorAll('img[usemap]')].find((img) => img.useMap === `#${map}`);
+    if (!picture || !isSeen(picture)) return;
+    const { left, top, width: across, height: down } = picture.getBoundingClientRect();
+    const [scaleX, scaleY] = [across / picture.offsetWidth || 1, down / picture.offsetHeight || 1];
+    const at = el.coords.split(/[\s,;]+/).map(parseFloat).filter((n) => !Number.isNaN(n));
+    const [xs, ys] = [0, 1].map((side) => at.filter((_, i) => i % 2 === side));
+    const box = { circle: [at[0] - at[2], at[1] - at[2], at[0] + at[2], at[1] + at[2]], default: [0, 0, picture.offsetWidth, picture.offsetHeight] }[el.shape] ?? [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
+    if (!box.every(Number.isFinite)) return;
+    const { left: x, top: y, right, bottom } = visiblePart(picture, { left: left + box[0] * scaleX, top: top + box[1] * scaleY, right: left + box[2] * scaleX, bottom: top + box[3] * scaleY });
+    if (right <= x || bottom <= y) return;
+    // The middle of a crooked place, such as a country, can belong to its neighbour.
+    const spots = [0.5, 0.3, 0.7, 0.15, 0.85].flatMap((v, _, all) => all.map((u) => [x + (right - x) * u, y + (bottom - y) * v]));
+    const holds = (u, v) =>
+      el.shape !== 'poly' ||
+      xs.reduce((within, x1, i) => {
+        const [y1, x2, y2] = [ys[i], xs.at(i - 1), ys.at(i - 1)];
+        return y1 > v !== y2 > v && u < ((x2 - x1) * (v - y1)) / (y2 - y1) + x1 ? !within : within;
+      }, false);
+    const spot = spots.find(([u, v]) => holds((u - left) / scaleX, (v - top) / scaleY) && [el, picture].includes(hitAt(u, v))); // not every browser tells the place
+    const hit = hitAt(...spots[0]);
+    const coveredBy = spot || !hit || hit === picture || hit.matches('area') ? undefined : name(hit);
+    const text = el.getAttribute('aria-label') || el.alt || el.title;
+    out.push({ text, id: el.id || testIdOf(el) || '', role: el.getAttribute('role') || 'area', x, y, width: right - x, height: bottom - y, reacts: true, ...(spot && spot !== spots[0] && { aim: { x: Math.round(spot[0]), y: Math.round(spot[1]) } }), ...(coveredBy && { coveredBy }) });
+  };
   const read = (el) => {
+    if (el.localName === 'area') return readArea(el);
     const around = drawnAround(el);
     if (!around && isElsewhere(el) && !el.parentElement?.closest(interactive)) return;
     // A web component shows its own text only where it has a slot for it.
@@ -434,6 +462,24 @@ function frameBox(el, view) {
     bottom: Math.min(el.clientHeight - parseFloat(style.paddingTop) - parseFloat(style.paddingBottom), (shown.bottom - y) / scale),
   };
   return box.right > box.left && box.bottom > box.top ? { x, y, scale, view: box } : null;
+}
+
+/** In the page: how far to move a stroke from `from` to the side, so that it does not begin on a button beside what `at` lies in. */
+export function clearSide([from, at, sides]) {
+  const hitAt = ({ x, y }) => {
+    let hit = document.elementFromPoint(x, y);
+    for (let inner; (inner = hit?.shadowRoot?.elementFromPoint(x, y)) && inner !== hit; ) hit = inner;
+    return hit;
+  };
+  const own = hitAt(at);
+  const isForTaps = (el) => getComputedStyle(el).cursor === 'pointer';
+  const isOther = (hit) => {
+    const button = hit?.closest('button,a[href],input,select,textarea,[role=button],[role=link],[role=slider]') ?? (hit && isForTaps(hit) && !(own && isForTaps(own)) ? hit : null);
+    return Boolean(button) && !button.contains(own);
+  };
+  // Browsers give a finger that comes down close to a button to that button.
+  const isFree = ({ x, y }) => [[0, 0], [0, 12], [0, -12], [12, 0], [-12, 0]].every(([u, v]) => !isOther(hitAt({ x: from.x + x + u, y: from.y + y + v })));
+  return sides.find(isFree) ?? { x: 0, y: 0 };
 }
 
 /** In the page: what covers the frame element at each point, or null. */
@@ -840,7 +886,7 @@ export const openMenuAt = (frame, point) => actAt(frame, point, openMenu);
 
 export const ASKED = 'open-simulator: the page asked for ';
 
-/** In the page: keep a full Chrome from going back a page when a finger moves right over something that does not scroll. */
+/** In the page: keep a full Chrome from going back a page when a finger or a wheel moves right over something that does not scroll. */
 export function stayOnPage() {
   const sheet = new CSSStyleSheet();
   sheet.replaceSync(':root { overscroll-behavior-x: none }');

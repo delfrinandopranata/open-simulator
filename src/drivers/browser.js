@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, isMovingIn, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, isMovingIn, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -239,7 +239,7 @@ export class BrowserDriver {
     await this.context.addInitScript(keepOutOfApps, OTHER_APP);
     await this.context.addInitScript(declineQuestions, ASKED);
     if (this.engine === 'chromium') await this.context.addInitScript(pickHere, ASKED);
-    if (this.engine === 'chromium' && this.profile.hasTouch) await this.context.addInitScript(stayOnPage);
+    if (this.engine === 'chromium') await this.context.addInitScript(stayOnPage);
     if (this.profile.hasTouch) await this.context.addInitScript(shareHere, SHARED);
     if (this.#mocks.length) await this.#answerMocked();
     if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
@@ -935,11 +935,29 @@ export class BrowserDriver {
     if (await this.#isEnlarged()) return this.#pan(direction, on);
     const [from, to] = swipePoints(this.screenSize(), direction, on);
     const scroll = () => scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
-    if (!this.#hasFingers && on && !this.profile.hasTouch) return (await scroll()) || this.#movesBy(() => this.#wheel(from, { x: from.x - to.x, y: from.y - to.y }));
+    if (!this.#hasFingers && on && !this.profile.hasTouch) {
+      if ((await scroll()) || (await this.#movesBy(() => this.#wheel(from, { x: from.x - to.x, y: from.y - to.y })))) return true;
+      // Some rows of pictures and rows of a list move to the side for a mouse that pulls them.
+      if (toScroll || from.y !== to.y) return false;
+      const stroke = await this.#besideButtons(from, to, on);
+      return this.#movesBy(() => this.#slide(...stroke, 0, true));
+    }
     if (!this.#hasFingers || (toScroll && !on)) return scroll();
     if (!on) return (await scroll()) || this.#movesBy(() => this.#slide(from, to));
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
-    return (toScroll && (await scroll())) || this.#slide(from, to);
+    return (toScroll && (await scroll())) || this.#slide(...(await this.#besideButtons(from, to, on)));
+  }
+
+  /** The same stroke, a bit to the side where it would begin on a button that lies over the row, such as an arrow to the next picture. */
+  async #besideButtons(from, to, on) {
+    if (!on.width || !on.height) return [from, to];
+    const isUpright = from.x === to.x;
+    const { x: across, y: down } = from;
+    const at = isUpright ? on.x + on.width / 2 - across : on.y + on.height / 2 - down;
+    const reach = (isUpright ? on.width : on.height) * 0.4;
+    const by = [0, at - reach / 2, at + reach / 2, at - reach, at + reach].map((move) => (isUpright ? { x: Math.round(move), y: 0 } : { x: 0, y: Math.round(move) }));
+    const side = await this.page.mainFrame().evaluate(clearSide, [from, on.at ?? center(on), by]);
+    return [from, to].map(({ x, y }) => ({ x: x + side.x, y: y + side.y }));
   }
 
   /** Turn the wheel, for a row or a map that a script moves. */
@@ -959,7 +977,7 @@ export class BrowserDriver {
   /** On a zoomed page only a finger reaches every part. Returns whether anything moved. */
   async #pan(direction, on) {
     const { left, top, width, height } = await this.#glass(this.page);
-    const [from, to] = swipePoints({ width, height }, direction, on && { ...on, x: on.x - left, y: on.y - top }).map(({ x, y }) => ({ x: x + left, y: y + top }));
+    const [from, to] = swipePoints({ width, height }, direction, on && { ...on, x: on.x - left, y: on.y - top, ...(on.at && { at: { x: on.at.x - left, y: on.at.y - top } }) }).map(({ x, y }) => ({ x: x + left, y: y + top }));
     if (on) return this.#slide(from, to);
     // Without a rest at the end, the page would go on moving by itself.
     return this.#movesBy(() => this.#slide(from, to, PAN_REST));
