@@ -53,7 +53,7 @@ function readElements(view) {
       if (style.clips) {
         const r = e.getBoundingClientRect();
         // A row that is just out of sight lies under the border, where a tap does not reach it. Drawings have no borders.
-        const [across, down] = [r.width / e.offsetWidth || 0, r.height / e.offsetHeight || 0];
+        const [across, down] = [e.offsetWidth && r.width / e.offsetWidth, e.offsetHeight && r.height / e.offsetHeight];
         const [x, y] = [r.left + e.clientLeft * across, r.top + e.clientTop * down];
         box.left = Math.max(box.left, x);
         box.top = Math.max(box.top, y);
@@ -321,7 +321,7 @@ function readElements(view) {
     const rect = place.getBoundingClientRect();
     const size = rect.width * rect.height;
     const cut = size > (right - x) * (bottom - y) * 1.01 && { whole: size };
-    const holdsMore = !ownText && el.matches(container) && !el.matches('a,button,label,summary,[onclick]') && !showsAll(el, part);
+    const holdsMore = !ownText && (el.matches(container) || (el.matches('[role=treeitem]') && el.querySelector('[role=group]'))) && !el.matches('a,button,label,summary,[onclick]') && !showsAll(el, part);
     const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').replace(/^[\s\u200b\u2060]+|[\s\u200b\u2060]+$/g, ''); // a drawing has no innerText, and some editors keep a sign without a width in an empty field
     // Web components name their value for scripts, and show it in a field of their own.
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
@@ -661,7 +661,7 @@ function areaAround(el, sideways) {
     if (sideways ? e.scrollWidth <= e.clientWidth : e.scrollHeight <= e.clientHeight) continue;
     // On a zoomed or scaled page the box is drawn larger or smaller than it counts itself.
     const { left, top, width, height } = e.getBoundingClientRect();
-    const [across, down] = [width / e.offsetWidth || 1, height / e.offsetHeight || 1];
+    const [across, down] = [(e.offsetWidth && width / e.offsetWidth) || 1, (e.offsetHeight && height / e.offsetHeight) || 1];
     const area = { x: left + e.clientLeft * across, y: top + e.clientTop * down, width: e.clientWidth * across, height: e.clientHeight * down };
     if (scrolls) return area;
     clipping = area;
@@ -1279,15 +1279,17 @@ export async function missingValue(frame) {
   }
 }
 
-/** In the page: where to tap for the list that the page draws itself and that `el` belongs to or names. Null when there is none. */
+/** In the page: where to tap for the list that the page draws itself and that `el` belongs to or names, and whether it is open. Null when there is none. */
 function drawnListAt(el, { x, y }) {
   const list = '[role=combobox],[aria-haspopup=listbox]';
   const within = (e) => (e.matches(list) ? [e] : [...e.querySelectorAll(list)]);
   const middle = (e) => {
     const { left, top, right, bottom } = e.getBoundingClientRect();
-    return { x: (left + right) / 2, y: (top + bottom) / 2 };
+    return { x: (left + right) / 2, y: (top + bottom) / 2, open: isOpen(e) };
   };
-  if (el.closest(`${list},[aria-haspopup=menu],[aria-haspopup=true]`)) return { x, y };
+  const isOpen = (e) => e.ariaExpanded === 'true';
+  const around = el.closest(`${list},[aria-haspopup=menu],[aria-haspopup=true]`);
+  if (around) return { x, y, open: isOpen(around) };
   // A tap on the label only moves the focus to the list.
   const label = el.closest('label,[id]');
   const named = label?.control ?? (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
@@ -1295,7 +1297,7 @@ function drawnListAt(el, { x, y }) {
   if (own) return middle(own);
   for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const inner = within(e);
-    if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { x, y };
+    if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { x, y, open: isOpen(inner[0]) };
   }
   return null;
 }
@@ -1309,7 +1311,7 @@ export async function selectAt(frame, point, option) {
     const box = child && (await hit.evaluate(frameBox));
     if (box) {
       return await selectAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, option).catch((err) => {
-        if (err.drawn) err.drawn = { x: box.x + err.drawn.x * box.scale, y: box.y + err.drawn.y * box.scale };
+        if (err.drawn) err.drawn = { ...err.drawn, x: box.x + err.drawn.x * box.scale, y: box.y + err.drawn.y * box.scale };
         throw err;
       });
     }

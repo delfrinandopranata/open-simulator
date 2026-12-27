@@ -235,6 +235,26 @@ const pages = (port) => ({
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}'">Rome</div>`).join('')}</div>`),
   '/bordered': html(`<p id="out">None</p><div style="height: 120px; overflow: auto; border: 6px solid">
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}!'">Row ${i + 1}</div>`).join('')}</div>`),
+  // As in Vuetify: a list that takes a moment to open, a tree whose row grows, a panel that has just begun to open, and a slider whose knob is far from its name.
+  '/slow-list': html(`<p id="out">None</p><p id="keys">0 keys</p><p id="cityname">City</p><div id="city" role="combobox" tabindex="0" aria-labelledby="cityname">Pick</div>
+    <ul role="tree" style="margin:0;padding:0;width:200px;list-style:none"><li role="treeitem"><div style="height:40px" onclick="out.textContent = 'Europe'; setTimeout(() => (inner.style.height = 'auto'), 700)">Europe</div>
+      <ul id="inner" role="group" style="padding:0;height:1px;overflow:hidden"><li role="treeitem" style="height:40px" onclick="event.stopPropagation(); out.textContent = 'Italy'">Italy</li></ul></li></ul>
+    <div style="height:0.3px;overflow:hidden"><button>About to open</button></div>
+    <div style="display:flex;width:350px"><label>Volume</label><div id="knob" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="50" style="width:20px;height:20px;background:#88f;margin-left:200px"></div></div><script>
+      let count = 0;
+      onkeydown = () => (keys.textContent = ++count + ' keys');
+      knob.onkeydown = (e) => { const by = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1 }[e.key]; if (by) { knob.ariaValueNow = Number(knob.ariaValueNow) + by; out.textContent = 'Volume ' + knob.ariaValueNow; } };
+      city.onclick = () => {
+        const box = document.createElement('div');
+        box.style = 'position:fixed;left:0;top:200px;width:200px;background:#eee';
+        box.textContent = 'Loading';
+        document.body.append(box);
+        setTimeout(() => {
+          box.innerHTML = '<div role="option">Oslo</div><div role="option">Rome</div>';
+          box.onclick = (e) => { out.textContent = 'Chose ' + e.target.textContent; box.remove(); };
+        }, 300);
+      };
+    </script>`),
   // Lists that stay open for a second choice: under City a layer keeps taps from the rest, as in MUI, and the options under Color have no role.
   '/several': html(`<p id="out">None</p><style>.pop{position:fixed;left:0;top:220px;width:200px;background:#eee}.pop div{height:24px}</style>
     <p id="cityname">City</p><div id="city" role="combobox" tabindex="0" aria-labelledby="cityname" aria-expanded="false" onclick="open1()">Pick</div>
@@ -1284,6 +1304,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ scrollTo: 'Row 5' });
         await run({ tap: 'Row 5' });
         await see('Chose 5!');
+      });
+      await t.test('a list that opens slowly, a growing tree and a knob far from its name', async () => {
+        await run({ open: `${base}/slow-list` });
+        await run({ select: { text: 'City', option: 'Rome' } });
+        await see('Chose Rome');
+        await see('0 keys');
+        await run({ tap: 'Europe' });
+        await run({ tap: 'Italy' });
+        await see('Italy');
+        await run({ type: { into: 'Volume', text: '53' } });
+        await see('Volume 53');
       });
       await t.test('choosing a second option in a list that stays open', async () => {
         await run({ open: `${base}/several` });
