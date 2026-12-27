@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, isMovingIn, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, fillSpecial, focusLabelled, focusMoves, focusSlider, isDraggableAt, isMovingIn, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -657,10 +657,16 @@ export class BrowserDriver {
     let before = await find();
     // A page can keep a field closed until it has loaded, or for a moment after the tap.
     for (const until = Date.now() + UNLOCK_TIME; before?.fixed && Date.now() < until; before = await find()) await sleep(100);
+    if (!before && toType && this.#tapped) {
+      await focusLabelled(this.page.mainFrame(), this.#tapped).catch(() => {});
+      before = await find();
+    }
     if (before?.keeps) return true;
     if (!before) throw new Error('no text field is selected. Tap one first');
     if (before.fixed) throw new Error('this field cannot be changed');
     if (await clearSpecial(this.page.mainFrame())) return true;
+    // In an empty field beside chips, such a key goes to the last chip.
+    if (before.isLine && !before.text) return true;
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.press('Backspace');
     // Some pages put a text back, such as the 0 of an amount. Only one that is all there was not emptied.

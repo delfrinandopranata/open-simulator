@@ -452,6 +452,35 @@ const pages = (port) => ({
     table.ontouchstart = (e) => (from = e.touches[0].clientY);
     table.ontouchend = (e) => go(Math.sign(from - e.changedTouches[0].clientY) * 4);
     draw();</script>`),
+  // As in Angular Material: a label that sends the focus to a chip, a list that fades away, a cut-off row of tabs, and panels named by tabs.
+  '/fading-lists': html(`<style>#row { width: 300px; overflow: hidden } #tabs { display: flex; width: max-content } #tabs button { width: 100px } #cover { position: fixed; inset: 0 } #panel { position: fixed; top: 200px; background: #eee }</style><p id="out">None</p>
+    <label for="tag" id="tagname">Tags</label><span id="chip" tabindex="-1">Tea</span><input id="tag">
+    <br><label id="cityname">City</label><div id="city" role="combobox" tabindex="0" aria-expanded="false" aria-labelledby="cityname" style="width: 200px">Pick</div>
+    <div id="cover" hidden></div><div id="panel" role="listbox" hidden><div role="option">Rome</div><div role="option">Oslo</div></div>
+    <div id="row"><div id="tabs" role="tablist">${Array.from({ length: 12 }, (_, i) => `<button role="tab" id="t${i}" onclick="out.textContent = this.textContent + '.'">Part ${i + 1}</button>`).join('')}</div></div>
+    ${Array.from({ length: 12 }, (_, i) => `<div role="tabpanel" id="p${i}" aria-labelledby="t${i}" style="height: 1px">${i ? '' : 'Hello'}</div>`).join('')}<script>
+    const out = document.getElementById('out');
+    const tag = document.getElementById('tag');
+    document.getElementById('tagname').onclick = (e) => (e.preventDefault(), document.getElementById('chip').focus());
+    tag.onkeydown = (e) => {
+      if (e.key === 'Backspace' && !tag.value) document.getElementById('chip').focus();
+    };
+    tag.oninput = () => (out.textContent = 'Tag ' + tag.value);
+    const city = document.getElementById('city');
+    const panel = document.getElementById('panel');
+    const cover = document.getElementById('cover');
+    let taken = true;
+    city.onclick = () => {
+      city.ariaExpanded = 'true';
+      cover.hidden = panel.hidden = taken = false;
+    };
+    panel.onclick = (e) => {
+      if (taken) return;
+      taken = true;
+      out.textContent = 'To ' + e.target.textContent;
+      setTimeout(() => (city.ariaExpanded = 'false'), 60);
+      setTimeout(() => (cover.hidden = panel.hidden = true), 200);
+    };</script>`),
   '/drawn-lists': html(`<p id="out">None</p><p>Rome</p><label for="city">City</label><button id="city" role="combobox" aria-expanded="false" onclick="show(this, ['Oslo', 'Rome', 'Lima'], 1)">Oslo</button>
     <br><label id="yearname">Year</label><div role="button" tabindex="0" aria-haspopup="listbox" aria-labelledby="yearname" onclick="show(this, Array.from({ length: 200 }, (_, i) => String(1900 + i)), 0)">Pick</div>
     <br><button onclick="out.textContent = 'Paid'">Pay</button><script>
@@ -1565,6 +1594,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Town 15' });
         await see('Picked Town 15');
         await run({ scrollTo: { text: 'Row 58', exact: true, in: { text: 'Row 2', exact: true } } });
+      });
+      await t.test('chips, lists that fade away, and long rows of tabs', async () => {
+        await run({ open: `${base}/fading-lists` });
+        await run({ type: { into: 'Tags', text: 'Milk' } });
+        await see('Tag Milk');
+        await run({ select: { text: 'City', option: 'Rome' } });
+        await run({ select: { text: 'City', option: 'Oslo' } });
+        await see('To Oslo');
+        await run({ scrollTo: { text: 'Part 11', direction: 'right' } });
+        await run({ tap: 'Part 11' });
+        await see('Part 11.');
       });
       await t.test('setting a slider that a page draws itself', async () => {
         await run({ open: `${base}/drawn-sliders` });

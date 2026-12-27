@@ -388,7 +388,7 @@ function readElements(view) {
     const field = drawnFor(el);
     // A field with text in it keeps its name, as it does for a screen reader.
     const givenName = el.getAttribute('aria-label') || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
-    const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
+    const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && !el.matches('[role=tabpanel]') && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
@@ -570,8 +570,9 @@ function reveal(at, wanted) {
         if ((overflowX === 'visible' && overflowY === 'visible') || /^(inline|contents)$/.test(display)) continue;
         const [from, r] = [middle(el.getBoundingClientRect()), e.getBoundingClientRect()];
         const to = middle(r);
-        // Nobody can scroll what is only cut off, such as a menu that waits outside the screen.
-        move(e, /auto|scroll/.test(overflowX) ? from.x - to.x : 0, /auto|scroll/.test(overflowY) ? from.y - to.y : 0);
+        // Nobody can scroll what is only cut off, such as a menu that waits outside the screen. A long row of tabs has arrows for that.
+        const isTabs = overflowX === 'hidden' && el.closest('[role=tab]') && e.querySelector('[role=tablist]');
+        move(e, isTabs || /auto|scroll/.test(overflowX) ? from.x - to.x : 0, /auto|scroll/.test(overflowY) ? from.y - to.y : 0);
         const { x, y } = middle(el.getBoundingClientRect());
         if (x < r.left || x > r.right || y < r.top || y > r.bottom) return false;
       }
@@ -1197,7 +1198,7 @@ export async function textField(frame) {
       const noText = 'button,checkbox,radio,submit,reset,image,file,range'.split(',');
       if (el?.isContentEditable || el?.editContext) return { text: el.editContext?.text ?? el.innerText, fixed: false };
       if (!el?.matches('input,textarea') || noText.includes(el.type)) return null;
-      return { text: el.value, fixed: el.readOnly || el.disabled, single: el.maxLength === 1 };
+      return { text: el.value, fixed: el.readOnly || el.disabled, single: el.maxLength === 1, isLine: el.localName === 'input' && !el.validity.badInput };
     });
   } finally {
     await handle.dispose().catch(() => {});
@@ -1263,6 +1264,19 @@ export async function clearSpecial(frame) {
     return true;
   } finally {
     await special.field.dispose().catch(() => {});
+  }
+}
+
+/** Put the focus into the field whose label is at `point`. Some pages send a tap on the label elsewhere, as Angular Material does beside chips. */
+export async function focusLabelled(frame, point) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    await hit.evaluate((el) => {
+      const field = el?.closest('label')?.control;
+      if (field?.matches('input,textarea')) field.focus();
+    });
+  } finally {
+    await hit.dispose().catch(() => {});
   }
 }
 
