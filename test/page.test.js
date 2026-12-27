@@ -396,6 +396,8 @@ const pages = (port) => ({
   '/bare-widgets': html(`<style>.menu { display: none; background: #eee } .open > .menu { display: block } .box { position: relative } .box input { position: absolute; opacity: 0; z-index: -1 }
     #frame { height: 120px; overflow: hidden; touch-action: none } #wheel div { height: 40px } #table { height: 100px; overflow: hidden } #table div { height: 20px }
     #track { width: 200px; height: 20px; background: #ddd } #bar { height: 20px; background: #88f; display: flex; justify-content: end } #knob { width: 20px; height: 20px; margin-right: -10px; background: #004 }</style><p id="out">None</p>
+    <span role="radio" aria-checked="true" aria-labelledby="cash">o</span><span id="cash">Cash</span> <span role="radio" aria-checked="false" aria-labelledby="card">o</span><span id="card">Card</span>
+    <div id="tags" style="display: flex; align-items: center; width: 300px; height: 40px; background: #eee"><input role="combobox" aria-label="Tags" aria-expanded="false" style="flex: none; width: 1px; border: 0; padding: 0"></div><div id="all" hidden><div role="option">Red</div><div role="option">Green</div></div>
     <label>Gender</label><div class="list" id="gender"><div class="now">Pick one</div><div class="menu"><div class="item">Female</div><div class="item">Male</div></div></div>
     <div><div class="list" id="color"><input readonly value="Choose"><div class="menu"><div class="item">Red</div><div class="item">Blue</div></div></div><label>Color</label></div>
     <div class="box"><input type="checkbox"><label onclick="this.previousElementSibling.click()">Alerts</label></div>
@@ -407,6 +409,18 @@ const pages = (port) => ({
     for (const list of document.querySelectorAll('.list')) list.onclick = (e) => {
       list.classList.toggle('open');
       if (e.target.matches('.item')) out.textContent = list.id + ' ' + e.target.textContent;
+    };
+    // The sign that takes a choice away reaches over the narrow field beside it.
+    const tags = document.getElementById('tags');
+    const all = document.getElementById('all');
+    tags.onclick = (e) => {
+      if (e.target.matches('b')) e.target.parentElement.remove();
+      all.hidden = !all.hidden;
+    };
+    all.onclick = (e) => {
+      all.hidden = true;
+      tags.lastElementChild.insertAdjacentHTML('beforebegin', '<span style="flex: none; background: #ccc">' + e.target.textContent + '<b style="position: relative; left: 3px; padding: 0 5px">x</b></span>');
+      out.textContent = 'Tags ' + [...tags.querySelectorAll('span')].map((tag) => tag.firstChild.data);
     };
     const track = document.getElementById('track');
     const knob = document.getElementById('knob');
@@ -1532,6 +1546,11 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/bare-widgets` });
         await run({ select: { text: 'Gender', option: 'Male' } });
         await see('gender Male');
+        await run({ select: { text: 'Tags', option: 'Red' } });
+        await run({ select: { text: 'Tags', option: 'Green' } });
+        await see('Tags Red,Green');
+        await run({ assertVisible: { text: 'Cash', state: 'checked' } });
+        await run({ assertVisible: { text: 'Card', state: 'not checked' } });
         await run({ select: { text: 'Color', option: 'Blue' } });
         await see('color Blue');
         await assert.rejects(run({ select: { text: 'Color', option: 'Pink', timeout: 900 } }), /tapping this opened no list with "Pink"/);

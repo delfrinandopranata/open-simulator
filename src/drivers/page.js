@@ -173,6 +173,8 @@ function readElements(view) {
     const box = el.matches('label') && el.control;
     if (box && (isBox(box) || isOwnBox(box))) return statesOf(box); // the label has the name, and is often drawn instead of the box
     const aria = (name) => el.getAttribute(`aria-${name}`);
+    // The words beside a box or a switch that a page draws, when it says that they are its name.
+    if (boxNamedBy.get(el)) return statesOf(boxNamedBy.get(el));
     // The number in a badge belongs to the tab too, so its title alone would say nothing about it.
     const holder = !el.matches(interactive) && el.closest('[role=tab],[role=option],[role=radio],[role=checkbox],[role=switch]');
     if (holder && holder.innerText?.trim() !== el.innerText?.trim()) return statesOf(holder);
@@ -196,6 +198,8 @@ function readElements(view) {
   const names = new Set();
   /** Texts that name a field in pieces, such as a date with a box each for month, day and year, and the first of its pieces. */
   const piecesOf = new Map();
+  /** Texts that name one drawn box, radio button or switch, and that one. Null for a text that names several. */
+  const boxNamedBy = new Map();
   /** The name of a control that shows only a picture. */
   const hiddenName = (el) => namedBy(el) || el.getAttribute('title') || el.querySelector('svg > title')?.textContent || (el.matches('[role=slider]') && trackName(el));
   /** The name of a slider that the page gave to the track around the knob. */
@@ -293,6 +297,9 @@ function readElements(view) {
         const holder = el.closest(interactive);
         if (!holder || holder.matches(container)) names.add(el);
       }
+    }
+    for (const box of root.querySelectorAll('[role=checkbox][aria-labelledby],[role=radio][aria-labelledby],[role=switch][aria-labelledby]')) {
+      for (const el of namesOf(box)) if (el !== box && !box.contains(el)) boxNamedBy.set(el, boxNamedBy.has(el) ? null : box);
     }
     for (const group of root.querySelectorAll('[role=group][aria-labelledby]')) {
       const piece = group.querySelector('[role=spinbutton][contenteditable]:not([contenteditable=false])');
@@ -1410,6 +1417,17 @@ function drawnListAt(el, { x, y }) {
   };
   const isOpen = (e) => e.ariaExpanded === 'true';
   const opener = `${list},[aria-haspopup=menu],[aria-haspopup=true],[aria-haspopup=dialog]`;
+  // Beside the choices so far, the field is often too narrow to hit, and the sign that takes a choice away lies right there.
+  const freeSpot = (field, holder) => {
+    if (field.offsetWidth >= 10) return { x, y };
+    const { left, top, width, height } = holder.getBoundingClientRect();
+    const spots = [0.6, 0.75, 0.9, 0.45].map((share) => ({ x: left + width * share, y: top + height / 2 }));
+    const isFree = (spot) => {
+      const hit = holder.getRootNode().elementFromPoint(spot.x, spot.y);
+      return holder.contains(hit) && !hit.closest('button,a,[role=button]');
+    };
+    return (width > 60 && spots.find(isFree)) || { x, y };
+  };
   const around = el.closest(opener);
   if (around) return { x, y, open: isOpen(around) };
   // A tap on the label only moves the focus to the list.
@@ -1419,7 +1437,7 @@ function drawnListAt(el, { x, y }) {
   if (own) return middle(own);
   for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const inner = within(e);
-    if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { x, y, open: isOpen(inner[0]) };
+    if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { ...freeSpot(inner[0], e), open: isOpen(inner[0]) };
   }
   // Many pages draw a list and say so nowhere. Its label is beside it, before or after.
   const free = el.closest('label');
