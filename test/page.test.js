@@ -323,6 +323,42 @@ const pages = (port) => ({
       });
     </script>`),
   // Lists as component libraries draw them. The label only moves the focus, the options come a moment later, and the long list holds only the rows in sight.
+  // As Ionic draws its apps: the page scrolls inside a web component, and tabs and lists leave the taps to the component around them.
+  '/app-frame': html(`<style>body { margin: 0 } x-page { position: fixed; inset: 0 } x-tab { display: inline-block; width: 100px; height: 40px }
+    x-sheet { position: fixed; inset: 0; contain: strict } .sheet { position: absolute; left: 0; right: 0; bottom: 0; transform: translateY(100%) } .sheet button { display: block; width: 100%; height: 40px }</style>
+    <x-page role="main"><p id="out">None</p><x-tab>Mail</x-tab><x-tab>Films</x-tab><x-pick></x-pick><div style="height: 2500px"></div><button onclick="out.textContent = 'Deep'; area.scrollTop = 0">Send it</button></x-page><script>
+    const out = document.getElementById('out');
+    let area;
+    const define = (name, inner, done) => customElements.define(name, class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = inner; done(this); } });
+    define('x-page', '<div style="height: 100%; overflow: auto"><slot></slot></div>', (e) => (area = e.shadowRoot.firstChild));
+    define('x-tab', '<button role="tab" style="width: 100%; height: 100%; pointer-events: none"><slot></slot></button>', (e) => (e.onclick = () => (out.textContent = 'Tab ' + e.textContent)));
+    define('x-pick', '<label><span>City</span><button aria-label="City" aria-haspopup="dialog" aria-expanded="false" style="width: 100px; height: 30px"></button></label>', (e) => (e.shadowRoot.querySelector('button').onclick = () => {
+      const sheet = document.createElement('x-sheet');
+      sheet.setAttribute('role', 'dialog');
+      sheet.innerHTML = '<div class="sheet"><button>Oslo</button><button>Rome</button><button>Lima</button></div>';
+      sheet.onclick = ({ target }) => { sheet.remove(); out.textContent = target.localName === 'button' ? 'Chose ' + target.textContent : 'Closed'; };
+      document.body.append(sheet);
+      setTimeout(() => (sheet.firstChild.style.transform = 'none'), 600);
+    }));
+    </script>`),
+  // A list with only the rows in sight, which learns how high they are after it has drawn them.
+  '/shifting-list': html(`<p id="out">None</p><button id="city" role="combobox" aria-label="City" aria-expanded="false">-</button><div id="list" role="listbox" hidden style="position: relative; width: 200px; height: 200px; overflow: auto"><div style="height: 6000px"></div></div><script>
+    const list = document.getElementById('list');
+    const draw = (shift) => {
+      const first = Math.floor(list.scrollTop / 30);
+      list.querySelectorAll('[role=option]').forEach((e) => e.remove());
+      for (let i = first; i < Math.min(first + 9, 200); i++) list.insertAdjacentHTML('beforeend', '<div role="option" style="position: absolute; left: 0; right: 0; height: 30px; top: ' + (i * 30 - shift) + 'px">City ' + i + '</div>');
+    };
+    let timer;
+    list.onscroll = () => {
+      draw(0);
+      clearInterval(timer);
+      let turns = 0;
+      timer = setInterval(() => (draw(++turns % 4 * 30), turns > 15 && clearInterval(timer)), 40);
+    };
+    list.onclick = ({ target }) => { document.getElementById('out').textContent = 'Chose ' + target.textContent; list.hidden = true; };
+    document.getElementById('city').onclick = () => { list.hidden = false; draw(0); };
+    </script>`),
   '/drawn-lists': html(`<p id="out">None</p><p>Rome</p><label for="city">City</label><button id="city" role="combobox" aria-expanded="false" onclick="show(this, ['Oslo', 'Rome', 'Lima'], 1)">Oslo</button>
     <br><label id="yearname">Year</label><div role="button" tabindex="0" aria-haspopup="listbox" aria-labelledby="yearname" onclick="show(this, Array.from({ length: 200 }, (_, i) => String(1900 + i)), 0)">Pick</div>
     <br><button onclick="out.textContent = 'Paid'">Pay</button><script>
@@ -1315,6 +1351,24 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Italy');
         await run({ type: { into: 'Volume', text: '53' } });
         await see('Volume 53');
+      });
+      await t.test('an app of web components, with a sheet that slides in', async () => {
+        await run({ open: `${base}/app-frame` });
+        await run({ tap: 'Films' });
+        await see('Tab Films');
+        await run({ tap: 'City' });
+        await run({ tap: 'Rome' });
+        await see('Chose Rome');
+        await run({ select: { text: 'City', option: 'Lima' } });
+        await see('Chose Lima');
+        await run({ scrollTo: 'Send it' });
+        await run({ tap: 'Send it' });
+        await see('Deep');
+      });
+      await t.test('a long list that still moves its rows after scrolling', async () => {
+        await run({ open: `${base}/shifting-list` });
+        await run({ select: { text: 'City', option: 'City 150' } });
+        await see('Chose City 150');
       });
       await t.test('choosing a second option in a list that stays open', async () => {
         await run({ open: `${base}/several` });

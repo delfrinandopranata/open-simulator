@@ -90,12 +90,14 @@ function readElements(view) {
     const label = el.closest('label');
     return Boolean(el.closest('button:disabled,input:disabled,select:disabled,textarea:disabled') || label?.control?.matches(':disabled'));
   };
+  /** Whether `el` is what the web component `host` draws of itself, which then takes the taps for it. */
+  const isDrawnBy = (host, el) => el.getRootNode().host === host && host.offsetWidth * host.offsetHeight <= 2 * el.offsetWidth * el.offsetHeight;
   /** A button or link that is switched off by its style or by `inert`, so that a tap goes to what is behind it. */
   const letsThrough = (el, x, y) => {
     if (!el.matches('button,a[href],[role=button],[role=link]')) return false;
     const hit = hitAt(x, y);
     if (!hit || hit === el || !inside(el, hit) || hit.closest('a,button,label,summary,[role=button],[role=link],[onclick]')) return false;
-    if (getComputedStyle(el).pointerEvents === 'none') return true;
+    if (getComputedStyle(el).pointerEvents === 'none') return !isDrawnBy(hit, el);
     for (let e = el; e; e = parentOf(e)) if (e.inert) return true;
     return false;
   };
@@ -103,7 +105,7 @@ function readElements(view) {
   const isAsleep = (el, x, y) => {
     if (!el.closest('label,[role=option],[role=listbox],[role=menu],[role^=menuitem],[role=treeitem],[role=tab]') || getComputedStyle(el).pointerEvents !== 'none') return false;
     const hit = hitAt(x, y);
-    return Boolean(hit) && hit !== el && inside(el, hit) && !hit.closest('[role=option],[role^=menuitem],[role=treeitem],[role=tab],a,button,label,[onclick]');
+    return Boolean(hit) && hit !== el && inside(el, hit) && !isDrawnBy(hit, el) && !hit.closest('[role=option],[role^=menuitem],[role=treeitem],[role=tab],a,button,label,[onclick]');
   };
   /** What slides or grows into its place right now, such as a sheet from the bottom. A tap would land where it was a moment ago. */
   const slides = new Set(
@@ -221,9 +223,15 @@ function readElements(view) {
   const showsAll = (el, part) => {
     const { left, top, right, bottom } = el.getBoundingClientRect();
     if (part.left > left + 1 || part.top > top + 1 || part.right < right - 1 || part.bottom < bottom - 1) return false;
-    const inner = el.getElementsByTagName('*');
+    const inner = [el];
+    // With what web components draw, and what the page puts into them.
+    for (let i = 0; i < inner.length && inner.length < 200; i++) {
+      const e = inner[i];
+      inner.push(...e.children, ...(e.shadowRoot?.children ?? []), ...(e.assignedElements?.() ?? []).filter((own) => !inner.includes(own)));
+    }
     const isCut = (e) => (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && styleOf(e).clips;
-    return inner.length < 200 && ![el, ...inner].some(isCut);
+    const isWord = (e) => [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
+    return inner.length < 200 && !inner.some((e) => isCut(e) || (isWord(e) && isElsewhere(e) && isSeen(e)));
   };
   /**
    * Words that a style writes into an element that is empty otherwise, as in "Nothing here yet" or a badge, or beside the
@@ -311,7 +319,8 @@ function readElements(view) {
     const joined = !ownText && !el.matches(interactive) && joinedText(el);
     if (!ownText && !styled && !joined && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !testIdOf(el)) return;
     // Text for screen readers is somewhere beside what it names, so a tap belongs on the control around it.
-    const place = around || (!el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive)) || el;
+    const holder = !around && !el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive);
+    const place = around || (holder && !holder.matches(container) && holder) || el;
     const part = visiblePart(place);
     let { left: x, top: y, right, bottom } = part;
     if (el.localName === 'option' && (right - x <= 1 || bottom - y <= 1)) return; // of a list that a drawn one stands in for
@@ -1288,12 +1297,13 @@ function drawnListAt(el, { x, y }) {
     return { x: (left + right) / 2, y: (top + bottom) / 2, open: isOpen(e) };
   };
   const isOpen = (e) => e.ariaExpanded === 'true';
-  const around = el.closest(`${list},[aria-haspopup=menu],[aria-haspopup=true]`);
+  const opener = `${list},[aria-haspopup=menu],[aria-haspopup=true],[aria-haspopup=dialog]`;
+  const around = el.closest(opener);
   if (around) return { x, y, open: isOpen(around) };
   // A tap on the label only moves the focus to the list.
   const label = el.closest('label,[id]');
   const named = label?.control ?? (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
-  const [own] = named ? within(named) : [];
+  const [own] = named?.matches(opener) ? [named] : named ? within(named) : [];
   if (own) return middle(own);
   for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const inner = within(e);
