@@ -235,6 +235,34 @@ const pages = (port) => ({
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}'">Rome</div>`).join('')}</div>`),
   '/bordered': html(`<p id="out">None</p><div style="height: 120px; overflow: auto; border: 6px solid">
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}!'">Row ${i + 1}</div>`).join('')}</div>`),
+  // Dates as component libraries draw them: a box each, which goes on by itself only after a number that cannot get longer. Deleting spoils the year, as in React Aria.
+  '/date-pieces': html(`<p id="out">None</p><span id="born" style="position:absolute;left:0;top:80px;width:160px;pointer-events:none">Birthday</span>
+    <div role="group" aria-labelledby="born" style="position:absolute;left:0;top:70px;width:200px;height:40px;font:20px monospace"></div><script>
+      const group = document.querySelector('[role=group]');
+      const pieces = [['Month', 12, 6], ['Day', 31, 10], ['Year', 9999, 2026]].map(([name, max, value]) => {
+        const piece = document.createElement('span');
+        Object.assign(piece, { contentEditable: 'true', role: 'spinbutton', ariaLabel: name, textContent: value, style: 'display:inline-block;margin:8px' });
+        let typed = '';
+        let spoiled = false;
+        const go = (by) => pieces[pieces.indexOf(piece) + by]?.focus();
+        piece.onfocus = () => (typed = '');
+        piece.onkeydown = (e) => {
+          if (e.key === 'Tab') return;
+          e.preventDefault();
+          if (e.key === 'Backspace') spoiled = true;
+          if (e.key === 'ArrowRight') go(1);
+          if (!/^\\d$/.test(e.key)) return;
+          typed += e.key;
+          piece.textContent = spoiled ? Number(typed) % 100 : Number(typed);
+          out.textContent = 'Born ' + pieces.map((p) => p.textContent).join('-');
+          if (Number(typed + '0') <= max && typed.length < String(max).length) return;
+          typed = '';
+          go(1);
+        };
+        group.append(piece);
+        return piece;
+      });
+    </script>`),
   // Lists as component libraries draw them. The label only moves the focus, the options come a moment later, and the long list holds only the rows in sight.
   '/drawn-lists': html(`<p id="out">None</p><p>Rome</p><label for="city">City</label><button id="city" role="combobox" aria-expanded="false" onclick="show(this, ['Oslo', 'Rome', 'Lima'], 1)">Oslo</button>
     <br><label id="yearname">Year</label><div role="button" tabindex="0" aria-haspopup="listbox" aria-labelledby="yearname" onclick="show(this, Array.from({ length: 200 }, (_, i) => String(1900 + i)), 0)">Pick</div>
@@ -1217,6 +1245,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ scrollTo: 'Row 5' });
         await run({ tap: 'Row 5' });
         await see('Chose 5!');
+      });
+      await t.test('typing a date into a field with a box for each part', async () => {
+        await run({ open: `${base}/date-pieces` });
+        await run({ type: { into: 'Birthday', text: '1/8/2031' } });
+        await see('Born 1-8-2031');
+        await run({ type: { into: 'Birthday', text: '12/25/1999' } });
+        await see('Born 12-25-1999');
+        await run({ type: { into: 'Year', text: '2027' } });
+        await see('Born 12-25-2027');
+        const started = Date.now();
+        await run({ tap: 'Birthday' });
+        assert.ok(Date.now() - started < 2500, 'waited for the boxes to go away');
       });
       await t.test('choosing from a list that a page draws itself', async () => {
         await run({ open: `${base}/drawn-lists` });

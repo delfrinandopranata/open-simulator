@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, isMovingIn, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSpecial, declineQuestions, dropAt, fillSpecial, focusMoves, focusSlider, isDraggableAt, isMovingIn, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -640,6 +640,8 @@ export class BrowserDriver {
     if (editing?.filled) return undefined;
     // Some pages handle a letter only after a moment, and lose the next one until then. Boxes for one digit each pass
     // the focus on.
+    const inPieces = { type: (word) => this.#input((page) => page.keyboard.type(word, { delay: 20 })), press: (key) => this.#input((page) => page.keyboard.press(key)) };
+    if (editing && (await typeInPieces(this.page.mainFrame(), text, inPieces))) return undefined;
     const delay = editing ? Math.min(editing.single ? 80 : 20, TYPING_TIME / text.length) : 0;
     await this.#input((page) => page.keyboard.type(text, { delay }), null); // a long text takes its time
     // Not a mistake where the page itself listens to keys, as a game does.

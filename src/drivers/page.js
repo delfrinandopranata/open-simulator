@@ -182,6 +182,8 @@ function readElements(view) {
   const namedBy = (el) => namesOf(el).map((e) => e.textContent.trim()).filter(Boolean).join(' ');
   /** Texts that name a field without being its label, so a tap on them does nothing. */
   const names = new Set();
+  /** Texts that name a field in pieces, such as a date with a box each for month, day and year, and the first of its pieces. */
+  const piecesOf = new Map();
   /** The name of a control that shows only a picture. */
   const hiddenName = (el) => namedBy(el) || el.getAttribute('title') || el.querySelector('svg > title')?.textContent;
   /** The field that a label stands for on screen, because the field itself does not show: a drawn switch, or a hidden file input. */
@@ -269,6 +271,10 @@ function readElements(view) {
         if (!holder || holder.matches(container)) names.add(el);
       }
     }
+    for (const group of root.querySelectorAll('[role=group][aria-labelledby]')) {
+      const piece = group.querySelector('[role=spinbutton][contenteditable]:not([contenteditable=false])');
+      if (piece) for (const el of namesOf(group)) piecesOf.set(el, { group, piece });
+    }
     for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
       read(el);
       if (el.shadowRoot) visit(el.shadowRoot);
@@ -332,13 +338,18 @@ function readElements(view) {
         .find((p) => p.right > p.x && p.bottom > p.y && inside(hitAt((p.x + p.right) / 2, (p.y + p.bottom) / 2), place));
       if (line) ({ x, y, right, bottom } = line);
     }
-    const coveredBy = cover(place, (x + right) / 2, (y + bottom) / 2);
-    const aim = coveredBy ? undefined : aimOn(place, { x, y, right, bottom });
+    // A tap on the name of a field in pieces belongs on the first of them, which can also lie over the name.
+    const { group, piece } = piecesOf.get(el) ?? {};
+    const at = piece && visiblePart(piece); // also where it shows only once the field has the focus
+    const first = at && at.right > at.left && at.bottom > at.top && { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
+    const isFree = first && inside(hitAt(first.x, first.y), piece);
+    const coveredBy = isFree && inside(hitAt((x + right) / 2, (y + bottom) / 2), group) ? undefined : cover(place, (x + right) / 2, (y + bottom) / 2);
+    const aim = coveredBy ? undefined : isFree ? first : aimOn(place, { x, y, right, bottom });
     const width = right - x;
     const height = bottom - y;
     const states = statesOf(el);
     const moving = isSliding(place) && { moving: true };
-    const takes = taking((el.localName === 'label' && el.control) || el);
+    const takes = isFree ? 'text' : taking((el.localName === 'label' && el.control) || el);
     const opens = el.matches('[role=combobox],[aria-haspopup=listbox]') && { opens: true };
     out.push({
       text: String(text).trim().slice(0, 5000),
@@ -1216,7 +1227,39 @@ export async function setDrawnSlider(frame, text, press) {
 export async function keepsValue(frame) {
   const special = await specialField(frame);
   await special?.field.dispose().catch(() => {});
-  return /^(color|range)$/.test(special?.type) || Boolean(await drawnSlider(frame));
+  if (/^(color|range)$/.test(special?.type)) return true;
+  // The pieces of a date take a new number as it is, and some go wrong when the old one is deleted first.
+  const piece = await focusedPiece(frame);
+  await piece?.dispose().catch(() => {});
+  return Boolean(piece ?? (await drawnSlider(frame)));
+}
+
+/** The piece of a date or time that has the focus, in a field with a box each for month, day and year. */
+async function focusedPiece(frame) {
+  const handle = await focused(frame);
+  if (await handle.evaluate((el) => Boolean(el?.isContentEditable && el.matches('[role=spinbutton]')))) return handle;
+  await handle.dispose().catch(() => {});
+  return null;
+}
+
+/** Type a date or time such as 1/8/2026 into a field in pieces. They go on by themselves only after a number that cannot get longer. Returns false in any other field. */
+export async function typeInPieces(frame, text, { type, press }) {
+  const words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
+  const start = words.length > 1 && (await focusedPiece(frame));
+  if (!start) return false;
+  const isOneOfMore = await start.evaluate((el) => el.closest('[role=group]')?.querySelectorAll('[role=spinbutton]').length > 1);
+  await start.dispose().catch(() => {});
+  if (!isOneOfMore) return false;
+  for (const [i, word] of words.entries()) {
+    const piece = await focusedPiece(frame);
+    if (!piece) break;
+    await type(word);
+    if (i < words.length - 1 && (await piece.evaluate((el) => el === el.getRootNode().activeElement).catch(() => false))) {
+      await press((await piece.evaluate((el) => getComputedStyle(el.closest('[role=group]') ?? el).direction)) === 'rtl' ? 'ArrowLeft' : 'ArrowRight');
+    }
+    await piece.dispose().catch(() => {});
+  }
+  return true;
 }
 
 /** What to write instead, when a date or time has no value yet. */
