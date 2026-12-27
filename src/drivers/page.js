@@ -26,7 +26,7 @@ function readElements(view) {
   /** Whether a tap there is meant to do something, as far as a page tells. */
   const reacts = (el) => Boolean(el.closest(control) && !isUntied(el.closest(control))) || /^(pointer|grab|move)$/.test(getComputedStyle(el).cursor);
   // These hold other things, and can be far longer than what shows of them.
-  const container = 'alertdialog,application,article,banner,complementary,contentinfo,dialog,document,feed,form,grid,group,list,listbox,main,menu,navigation,none,presentation,radiogroup,region,rowgroup,search,table,tabpanel,tree,treegrid'.replace(/[^,]+/g, '[role=$&]');
+  const container = 'alertdialog,application,article,banner,complementary,contentinfo,dialog,document,feed,form,grid,group,list,listbox,main,menu,menubar,navigation,none,presentation,radiogroup,region,rowgroup,search,table,tablist,tabpanel,toolbar,tree,treegrid'.replace(/[^,]+/g, '[role=$&]');
   const shown = view ?? { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
   const parentOf = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host;
   const inside = (el, outer) => {
@@ -222,7 +222,7 @@ function readElements(view) {
     const { left, top, right, bottom } = el.getBoundingClientRect();
     if (part.left > left + 1 || part.top > top + 1 || part.right < right - 1 || part.bottom < bottom - 1) return false;
     const inner = el.getElementsByTagName('*');
-    const isCut = (e) => e.clientHeight && (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && styleOf(e).clips;
+    const isCut = (e) => (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && styleOf(e).clips;
     return inner.length < 200 && ![el, ...inner].some(isCut);
   };
   /**
@@ -650,18 +650,23 @@ async function readChild(child, parentView) {
   return elements.map((e, i) => (covers[i] ? { ...e, coveredBy: covers[i] } : e));
 }
 
-/** In the page: the box of the innermost area around `el` that scrolls this way, if it is not the page itself. */
+/** In the page: the box of the innermost area around `el` that scrolls this way, if it is not the page itself. Sideways also one that only cuts off its content, as a row that a script moves. */
 function areaAround(el, sideways) {
+  let clipping = null;
   for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const { overflowX, overflowY } = getComputedStyle(e);
-    if (!/auto|scroll/.test(sideways ? overflowX : overflowY)) continue;
+    const scrolls = /auto|scroll/.test(sideways ? overflowX : overflowY);
+    const clips = sideways && !clipping && /hidden|clip/.test(overflowX) && e.scrollWidth > e.clientWidth + 20;
+    if (!scrolls && !clips) continue;
     if (sideways ? e.scrollWidth <= e.clientWidth : e.scrollHeight <= e.clientHeight) continue;
     // On a zoomed or scaled page the box is drawn larger or smaller than it counts itself.
     const { left, top, width, height } = e.getBoundingClientRect();
     const [across, down] = [width / e.offsetWidth || 1, height / e.offsetHeight || 1];
-    return { x: left + e.clientLeft * across, y: top + e.clientTop * down, width: e.clientWidth * across, height: e.clientHeight * down };
+    const area = { x: left + e.clientLeft * across, y: top + e.clientTop * down, width: e.clientWidth * across, height: e.clientHeight * down };
+    if (scrolls) return area;
+    clipping = area;
   }
-  return null;
+  return clipping;
 }
 
 /** What `ask`, a function for the page, says about the innermost element at `point`. */

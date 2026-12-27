@@ -390,21 +390,22 @@ async function approach(driver, selector, found) {
 }
 
 /** Open a list that the page draws itself, and tap the option. What has the same words but was there before is not the option. */
-async function chooseDrawn(driver, { option }, list, { until, signal }) {
-  const isOption = (e) => /^(option|menuitem|menuitemradio|menuitemcheckbox|treeitem)$/.test(e.role);
+async function chooseDrawn(driver, { option }, list, { until, signal, within }) {
+  const isInside = ({ x, y }) => !within || (x >= within.x && x <= within.x + within.width && y >= within.y && y <= within.y + within.height);
+  const isOption = (e) => /^(option|menuitem|menuitemradio|menuitemcheckbox|treeitem)$/.test(e.role) && isInside(center(e));
   const placeOf = (e) => `${e.text} ${Math.round(e.x)} ${Math.round(e.y)}`;
   const start = await driver.elements();
   const before = new Set(start.map(placeOf));
-  const fresh = (elements) => elements.filter((e) => e.text && !e.part && !e.coveredBy && (isOption(e) || !before.has(placeOf(e))));
+  // It can be open from the choice before.
+  const isOpen = start.some((e) => e.opens && e.states?.includes('expanded') && Math.abs(center(e).x - list.x) <= e.width / 2 + 1 && Math.abs(center(e).y - list.y) <= e.height / 2 + 1);
+  const fresh = (elements) => elements.filter((e) => e.text && !e.part && !e.coveredBy && (isOption(e) || isOpen || !before.has(placeOf(e))));
   const find = async () => {
     const elements = fresh(await driver.elements());
     const named = elements.filter((e) => seen(e.text) === seen(option));
     const fits = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
-    return { elements, found: fits.find(isOption) ?? fits[0] };
+    return { elements, found: fits.find(isOption) ?? fits.at(isOpen ? -1 : 0) };
   };
-  if (!start.some((e) => isOption(e) && !e.coveredBy)) {
-    await driver.tap(list.x, list.y);
-  }
+  if (!isOpen && !start.some((e) => isOption(e) && !e.coveredBy)) await driver.tap(list.x, list.y);
   let looked = false;
   for (;;) {
     const { elements, found } = await find();
@@ -525,6 +526,9 @@ export async function runStep(driver, given, { signal } = {}) {
       for (const until = Date.now() + (step.timeout ?? OPTION_TIMEOUT); ; ) {
         const { found } = await waitForElement(driver, { ...step, field: 'option' }, { timeout: step.timeout ?? driver.patience, signal });
         const { x, y } = center(found);
+        // Where several can be chosen, the list stays open after the first, and can keep taps from all else.
+        if (found.opens && found.coveredBy && found.states?.includes('expanded')) return await chooseDrawn(driver, step, { x, y }, { until, signal });
+        if (found.role === 'listbox' && !found.coveredBy) return await chooseDrawn(driver, step, { x, y }, { until, signal, within: found });
         try {
           await driver.select(x, y, step.option);
           return {};
