@@ -51,7 +51,7 @@ const pages = (port) => ({
     <a href="#" onclick="this.hidden = true; out.textContent = 'Closed'"><span aria-hidden="true">×</span><span class="gone" style="top:300px">Dismiss</span></a>
     <div contenteditable="true" data-placeholder="Write something"></div><div contenteditable="true" aria-label="Notes"></div>
     <input aria-label="City" value="Jakarta"><select aria-label="Size"><option>Small</select><input type="password" aria-label="Pin" value="hunter2">
-    <svg width="100" height="30"><style>text { fill: red }</style><text x="5" y="20">March <tspan>42%</tspan></text></svg><p id="out"></p>`),
+    <svg width="100" height="30"><style>text { fill: red }</style><text x="5" y="20">March <tspan>42%</tspan></text></svg><svg style="display: block" width="100" height="30"><g id="bars"><rect width="50" height="20"/></g><text x="5" y="20">April</text></svg><p id="out"></p>`),
   '/lists': html(`<div id="cities" style="height:90px;width:150px;overflow:auto">${Array.from({ length: 40 }, (_, i) => `<p>City ${i + 1}</p>`).join('')}</div>
     <progress value="40" max="100"></progress><input type="range" aria-label="Volume" max="10" value="3"><p role="slider" aria-label="Zoom" aria-valuenow="5" aria-valuemax="9" style="height:9px"></p><button><i style="display:block;width:20px;height:20px"></i></button>`),
   '/gap': html('<header style="position:sticky;top:0">Shop</header><div style="height:5000px"></div><p>Contact</p>'),
@@ -342,7 +342,7 @@ const pages = (port) => ({
     }));
     </script>`),
   // A list with only the rows in sight, which learns how high they are after it has drawn them.
-  '/shifting-list': html(`<p id="out">None</p><button id="city" role="combobox" aria-label="City" aria-expanded="false">-</button><div id="list" role="listbox" hidden style="position: relative; width: 200px; height: 200px; overflow: auto"><div style="height: 6000px"></div></div><script>
+  '/shifting-list': html(`<p id="out">None</p><label for="city">City</label><p><span id="city" role="combobox" tabindex="0" aria-expanded="false" style="display: inline-block; width: 80px">-</span></p><div id="list" role="listbox" hidden style="position: relative; width: 200px; height: 200px; overflow: auto"><div style="height: 6000px"></div></div><script>
     const list = document.getElementById('list');
     const draw = (shift) => {
       const first = Math.floor(list.scrollTop / 30);
@@ -650,7 +650,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Notes' });
         await run({ type: 'Second line' });
         await see('Second line');
-        for (const text of ['Jakarta', 'Small', 'March 42%', '42%']) await run({ assertVisible: { text, exact: true, timeout: 500 } });
+        for (const text of ['Jakarta', 'Small', 'March 42%', '42%', 'April']) await run({ assertVisible: { text, exact: true, timeout: 500 } });
         await run({ assertNotVisible: 'hunter2' });
         assert.match((await run({ tap: { text: 'Dismiss', exact: true } })).text, /^tapped \d+,\d+$/);
         await see('Closed');

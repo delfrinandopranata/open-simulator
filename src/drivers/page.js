@@ -52,8 +52,8 @@ function readElements(view) {
       if (escapes) continue;
       if (style.clips) {
         const r = e.getBoundingClientRect();
-        // A row that is just out of sight lies under the border, where a tap does not reach it. Drawings have no borders.
-        const [across, down] = [e.offsetWidth && r.width / e.offsetWidth, e.offsetHeight && r.height / e.offsetHeight];
+        // A row that is just out of sight lies under the border, where a tap does not reach it. Drawings have no borders, and no `offsetWidth` either.
+        const [across, down] = [e.offsetWidth ? r.width / e.offsetWidth : 0, e.offsetHeight ? r.height / e.offsetHeight : 0];
         const [x, y] = [r.left + e.clientLeft * across, r.top + e.clientTop * down];
         box.left = Math.max(box.left, x);
         box.top = Math.max(box.top, y);
@@ -1302,8 +1302,8 @@ function drawnListAt(el, { x, y }) {
   if (around) return { x, y, open: isOpen(around) };
   // A tap on the label only moves the focus to the list.
   const label = el.closest('label,[id]');
-  const named = label?.control ?? (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
-  const [own] = named?.matches(opener) ? [named] : named ? within(named) : [];
+  const named = label?.control || (label?.htmlFor && label.getRootNode().getElementById(label.htmlFor)) || (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
+  const [own] = named && named.matches(opener) ? [named] : named ? within(named) : [];
   if (own) return middle(own);
   for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const inner = within(e);
