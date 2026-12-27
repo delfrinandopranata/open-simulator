@@ -822,7 +822,6 @@ export class AndroidDriver {
     return lost;
   }
 
-  /** Android's `input` knows the keys of an English keyboard only. */
   /** Wait until something on screen takes text. Returns false when nothing does. */
   async #fieldIsReady() {
     const deadline = Date.now() + FOCUS_TIME;
@@ -835,6 +834,7 @@ export class AndroidDriver {
     }
   }
 
+  /** Android's `input` knows the keys of an English keyboard only. */
   async #paste(text) {
     const clipboard = await openEmulator(this.serial);
     if (!clipboard) throw new Error('only plain English letters, digits and signs can be typed here. Other text needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
@@ -944,6 +944,11 @@ export class AndroidDriver {
 
   async #keyboardTop() {
     return keyboardTop((await this.shell('dumpsys window displays', { check: false })).stdout);
+  }
+
+  /** Why something may be missing from the screen. Most apps move into the space above the keyboard, and what no longer fits is gone from the list. */
+  async whyAbsent() {
+    if ((await this.#keyboardTop()) !== undefined) return 'The keyboard is open and takes a part of the screen. A `back` step closes it';
   }
 
   /** What lies over an element and is not part of the app, as text. */
