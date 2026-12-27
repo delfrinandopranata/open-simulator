@@ -10,6 +10,8 @@ import { plain, seen } from '../elements.js';
 const FRAME_TIMEOUT = 2_000;
 /** Arrow keys that a drawn slider gets at most. */
 const MOST_SLIDER_KEYS = 2_000;
+const MOST_PULLS = 6;
+const KNOB_TIME = 300; // for the knob to slide to its place
 
 /** In the page: the elements a person can see, in the coordinates of this frame. `view` is the part of the frame that shows. */
 function readElements(view) {
@@ -171,6 +173,12 @@ function readElements(view) {
     const box = el.matches('label') && el.control;
     if (box && (isBox(box) || isOwnBox(box))) return statesOf(box); // the label has the name, and is often drawn instead of the box
     const aria = (name) => el.getAttribute(`aria-${name}`);
+    // The number in a badge belongs to the tab too, so its title alone would say nothing about it.
+    const holder = !el.matches(interactive) && el.closest('[role=tab],[role=option],[role=radio],[role=checkbox],[role=switch]');
+    if (holder && holder.innerText?.trim() !== el.innerText?.trim()) return statesOf(holder);
+    // A label that is not tied to the box that it draws, as in Semantic UI.
+    const [hiddenBox, another] = el.matches('label') && !box && el.parentElement ? el.parentElement.querySelectorAll('input[type=checkbox],input[type=radio]') : [];
+    if (hiddenBox && !another && !el.contains(hiddenBox) && !isSeen(hiddenBox)) return statesOf(hiddenBox);
     const checked = isBox(el) || (isOwnBox(el) && !aria('checked')) ? (el.indeterminate ? 'mixed' : String(el.checked ?? el.selected)) : aria('checked');
     return [
       { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
@@ -189,7 +197,12 @@ function readElements(view) {
   /** Texts that name a field in pieces, such as a date with a box each for month, day and year, and the first of its pieces. */
   const piecesOf = new Map();
   /** The name of a control that shows only a picture. */
-  const hiddenName = (el) => namedBy(el) || el.getAttribute('title') || el.querySelector('svg > title')?.textContent;
+  const hiddenName = (el) => namedBy(el) || el.getAttribute('title') || el.querySelector('svg > title')?.textContent || (el.matches('[role=slider]') && trackName(el));
+  /** The name of a slider that the page gave to the track around the knob. */
+  const trackName = (el) => {
+    const track = el.parentElement?.closest('[aria-label]:not([role])');
+    return track?.querySelectorAll(interactive).length === 1 ? track.getAttribute('aria-label') : undefined;
+  };
   /** The field that a label stands for on screen, because the field itself does not show: a drawn switch, or a hidden file input. */
   const drawnFor = (el) => {
     const field = el.matches('label') && el.control;
@@ -710,10 +723,12 @@ async function readChild(child, parentView) {
 /** In the page: the box of the innermost area around `el` that scrolls this way, if it is not the page itself. Sideways also one that only cuts off its content, as a row that a script moves. */
 function areaAround(el, sideways) {
   let clipping = null;
+  let isMoved = false; // by a script, which writes the place into the style, as in a wheel to pick from
   for (let e = el; e && e !== document.body && e !== document.documentElement; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const { overflowX, overflowY } = getComputedStyle(e);
     const scrolls = /auto|scroll/.test(sideways ? overflowX : overflowY);
-    const clips = sideways && !clipping && /hidden|clip/.test(overflowX) && e.scrollWidth > e.clientWidth + 20;
+    const clips = !clipping && (sideways ? /hidden|clip/.test(overflowX) && e.scrollWidth > e.clientWidth + 20 : isMoved && /hidden|clip/.test(overflowY) && e.scrollHeight > e.clientHeight + 20);
+    isMoved ||= /translate|matrix/.test(e.style?.transform);
     if (!scrolls && !clips) continue;
     if (sideways ? e.scrollWidth <= e.clientWidth : e.scrollHeight <= e.clientHeight) continue;
     // On a zoomed or scaled page the box is drawn larger or smaller than it counts itself.
@@ -1253,15 +1268,42 @@ async function drawnSlider(frame) {
       // A page can draw what a key did only in its next picture.
       await Promise.race([new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))), new Promise((resolve) => setTimeout(resolve, 100))]);
       const read = (name) => (el.hasAttribute(name) ? Number(el.getAttribute(name)) : undefined);
-      return { now: read('aria-valuenow'), min: read('aria-valuemin'), max: read('aria-valuemax') };
+      const { x, y, width, height } = el.getBoundingClientRect();
+      const isUpright = el.ariaOrientation === 'vertical';
+      const lengthOf = (e) => e.getBoundingClientRect()[isUpright ? 'height' : 'width'];
+      let track = el.parentElement;
+      while (track && lengthOf(track) < Math.max(width, height) * 2) track = track.parentElement;
+      // Places in a frame count from its own corner.
+      const pull = window === top && track && { x: x + width / 2, y: y + height / 2, length: lengthOf(track), isUpright };
+      return { now: read('aria-valuenow'), min: read('aria-valuemin') ?? 0, max: read('aria-valuemax') ?? 100, pull };
     });
   } finally {
     await handle.dispose().catch(() => {});
   }
 }
 
-/** Move a slider that a page draws itself to a value, with the arrow keys. `press` presses one. Returns false when none has the focus. */
-export async function setDrawnSlider(frame, text, press) {
+/** Pull the knob of a slider that takes no keys, as in Vant. How far it has to go shows only after the first pull. */
+async function pullSlider(frame, goal, at, drag) {
+  let perUnit = at.pull && at.pull.length / (at.max - at.min);
+  for (let pulls = 0; at?.pull && at.now !== goal && pulls < MOST_PULLS; pulls++) {
+    const { x, y, isUpright } = at.pull;
+    const way = (goal - at.now) * perUnit;
+    const by = Math.abs(way) < 1 ? Math.sign(way) : way;
+    await drag({ x, y }, isUpright ? { x, y: y - by } : { x: x + by, y });
+    await new Promise((resolve) => setTimeout(resolve, KNOB_TIME));
+    const before = at.now;
+    at = await drawnSlider(frame);
+    if (at && at.now !== before) perUnit = Math.abs(by / (at.now - before));
+    else if (at) perUnit *= 1.5;
+  }
+  return !at || at.now === goal;
+}
+
+/**
+ * Move a slider that a page draws itself to a value, with the arrow keys. `press` presses one, and `drag` pulls the knob where
+ * keys do nothing. Returns false when none has the focus.
+ */
+export async function setDrawnSlider(frame, text, press, drag) {
   let at = await drawnSlider(frame);
   if (!at) return false;
   if (!VALUES.range.form.test(text)) throw new Error(`this slider does not take that value. Example: ${VALUES.range.example}`);
@@ -1280,6 +1322,7 @@ export async function setDrawnSlider(frame, text, press) {
     at = await drawnSlider(frame);
     if (!at) return true; // the page took it away
     const moved = Number((at.now - before).toFixed(9));
+    if (!moved && !step && (await pullSlider(frame, goal, at, drag))) return true;
     if (!moved) throw new Error(`this slider stays at ${before} when an arrow key is pressed`);
     // From right to left, the left arrow means more.
     if (moved > 0 !== goal > before) [more, less] = [less, more];
@@ -1357,7 +1400,7 @@ export async function missingValue(frame) {
   }
 }
 
-/** In the page: where to tap for the list that the page draws itself and that `el` belongs to or names, and whether it is open. Null when there is none. */
+/** In the page: where to tap for the list that the page draws itself and that `el` belongs to or names, and whether it is open. Null when there is none. `unmarked` when only a tap can tell that it is a list. */
 function drawnListAt(el, { x, y }) {
   const list = '[role=combobox],[aria-haspopup=listbox]';
   const within = (e) => (e.matches(list) ? [e] : [...e.querySelectorAll(list)]);
@@ -1378,7 +1421,13 @@ function drawnListAt(el, { x, y }) {
     const inner = within(e);
     if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { x, y, open: isOpen(inner[0]) };
   }
-  return null;
+  // Many pages draw a list and say so nowhere. Its label is beside it, before or after.
+  const free = el.closest('label');
+  const beside = free && !free.control && !free.htmlFor && [free.nextElementSibling, free.previousElementSibling].find((e) => e?.checkVisibility({ visibilityProperty: true }) && e.offsetWidth && e.offsetHeight);
+  if (beside) return { ...middle(beside), open: false, unmarked: true };
+  // A tap on one of these can send, pay or change something, so it has to say that it opens a list. A field takes text.
+  if (el.closest('a,button,[role=button],input:not([readonly]),textarea,[contenteditable],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=slider]')) return null;
+  return { x, y, open: false, unmarked: true };
 }
 
 /** Choose an option of the list at `point`, or of the list whose label is there. */

@@ -392,6 +392,52 @@ const pages = (port) => ({
   '/picture-map': html(`<p id="out">None</p><img usemap="#rooms" width="300" height="200" src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///yH5BAEAAAAALAAAAAABAAEAAAIBRAA7"><map name="rooms">
     <area shape="poly" coords="0,0,300,0,300,40,40,40,40,200,0,200" href="#" alt="Hall" onclick="out.textContent = 'In the hall'">
     <area shape="circle" coords="200,130,40" href="#" alt="Kitchen" onclick="out.textContent = 'In the kitchen'"></map>`),
+  // As in Semantic UI, Materialize and Vant: nothing says that these are lists, boxes and sliders.
+  '/bare-widgets': html(`<style>.menu { display: none; background: #eee } .open > .menu { display: block } .box { position: relative } .box input { position: absolute; opacity: 0; z-index: -1 }
+    #frame { height: 120px; overflow: hidden; touch-action: none } #wheel div { height: 40px } #table { height: 100px; overflow: hidden } #table div { height: 20px }
+    #track { width: 200px; height: 20px; background: #ddd } #bar { height: 20px; background: #88f; display: flex; justify-content: end } #knob { width: 20px; height: 20px; margin-right: -10px; background: #004 }</style><p id="out">None</p>
+    <label>Gender</label><div class="list" id="gender"><div class="now">Pick one</div><div class="menu"><div class="item">Female</div><div class="item">Male</div></div></div>
+    <div><div class="list" id="color"><input readonly value="Choose"><div class="menu"><div class="item">Red</div><div class="item">Blue</div></div></div><label>Color</label></div>
+    <div class="box"><input type="checkbox"><label onclick="this.previousElementSibling.click()">Alerts</label></div>
+    <div role="tablist"><div role="tab" aria-selected="true"><i>3</i><p>Orders</p></div><div role="tab" aria-selected="false"><i>4</i><p>Refunds</p></div></div>
+    <div id="track" aria-label="Volume"><div id="bar" style="width: 20%"><div id="knob" role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20"></div></div></div>
+    <div id="frame"><div id="wheel" style="transform: translateY(0px)">${Array.from({ length: 20 }, (_, i) => `<div onclick="out.textContent = 'Picked ' + this.textContent">Town ${i + 1}</div>`).join('')}</div></div>
+    <div id="table"></div><script>
+    const out = document.getElementById('out');
+    for (const list of document.querySelectorAll('.list')) list.onclick = (e) => {
+      list.classList.toggle('open');
+      if (e.target.matches('.item')) out.textContent = list.id + ' ' + e.target.textContent;
+    };
+    const track = document.getElementById('track');
+    const knob = document.getElementById('knob');
+    let held;
+    knob.onpointerdown = (e) => (held = e.clientX, knob.setPointerCapture(e.pointerId));
+    knob.onpointerup = () => (held = undefined);
+    knob.style.touchAction = 'none';
+    knob.onpointermove = (e) => {
+      if (held === undefined) return;
+      const now = Math.round(Math.min(Math.max((e.clientX - track.getBoundingClientRect().left) / 2, 0), 100));
+      knob.ariaValueNow = now;
+      document.getElementById('bar').style.width = now + '%';
+      out.textContent = 'Volume ' + now + '.';
+    };
+    const wheel = document.getElementById('wheel');
+    let from;
+    let at = 0;
+    const move = (by) => (wheel.style.transform = 'translateY(' + (at = Math.min(Math.max(at + by, -680), 0)) + 'px)');
+    const frame = document.getElementById('frame');
+    frame.ontouchstart = (e) => (from = e.touches[0].clientY);
+    frame.ontouchmove = (e) => (move(e.touches[0].clientY - from), (from = e.touches[0].clientY));
+    frame.onwheel = (e) => move(-e.deltaY);
+    // Holds only the rows in sight, and goes further than the wheel asks.
+    const table = document.getElementById('table');
+    let first = 0;
+    const draw = () => (table.innerHTML = Array.from({ length: 5 }, (_, i) => '<div>Row ' + (first + i + 1) + '</div>').join(''));
+    const go = (rows) => ((first = Math.min(Math.max(first + rows, 0), 95)), draw());
+    table.onwheel = (e) => go(Math.sign(e.deltaY) * 4);
+    table.ontouchstart = (e) => (from = e.touches[0].clientY);
+    table.ontouchend = (e) => go(Math.sign(from - e.changedTouches[0].clientY) * 4);
+    draw();</script>`),
   '/drawn-lists': html(`<p id="out">None</p><p>Rome</p><label for="city">City</label><button id="city" role="combobox" aria-expanded="false" onclick="show(this, ['Oslo', 'Rome', 'Lima'], 1)">Oslo</button>
     <br><label id="yearname">Year</label><div role="button" tabindex="0" aria-haspopup="listbox" aria-labelledby="yearname" onclick="show(this, Array.from({ length: 200 }, (_, i) => String(1900 + i)), 0)">Pick</div>
     <br><button onclick="out.textContent = 'Paid'">Pay</button><script>
@@ -1481,6 +1527,25 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ select: { text: 'City', option: 'Paris', timeout: 900 } }), /the list has no option "Paris"\. It shows: Oslo \| Rome \| Lima/);
         await assert.rejects(run({ select: { text: 'City', option: 'Lima' } }), /the option "Lima" cannot be chosen/);
         await assert.rejects(run({ select: { text: 'Pay', option: 'Lima' } }), /this is not a list of options/);
+      });
+      await t.test('lists, boxes, tabs and sliders that say little about themselves', async () => {
+        await run({ open: `${base}/bare-widgets` });
+        await run({ select: { text: 'Gender', option: 'Male' } });
+        await see('gender Male');
+        await run({ select: { text: 'Color', option: 'Blue' } });
+        await see('color Blue');
+        await assert.rejects(run({ select: { text: 'Color', option: 'Pink', timeout: 900 } }), /tapping this opened no list with "Pink"/);
+        await run({ assertVisible: { text: 'Alerts', state: 'not checked' } });
+        await run({ tap: 'Alerts' });
+        await run({ assertVisible: { text: 'Alerts', state: 'checked' } });
+        await run({ assertVisible: { text: 'Orders', state: 'selected' } });
+        await run({ assertVisible: { text: 'Refunds', state: 'not selected' } });
+        await run({ type: { into: 'Volume', text: '70' } });
+        await see('Volume 70.');
+        await run({ scrollTo: { text: 'Town 15', in: 'Town 1' } });
+        await run({ tap: 'Town 15' });
+        await see('Picked Town 15');
+        await run({ scrollTo: { text: 'Row 58', exact: true, in: { text: 'Row 2', exact: true } } });
       });
       await t.test('setting a slider that a page draws itself', async () => {
         await run({ open: `${base}/drawn-sliders` });
