@@ -88,9 +88,16 @@ const KNOB_WIDTH = 38;
 /** How far a finger moves before the knob follows, in points: measured on sliders of 80 to 370 points. From there it goes from 0% to 100% over the full width. */
 const DRAG_START = 10;
 
+/** About how wide the knob of a slider on a web page is, in points. Pages can draw their own. */
+const WEB_KNOB_WIDTH = 28;
+/** How long the slider of a page may take to show what a touch did, before the touch counts as lost. */
+const SLIDE_TIME = 5_000;
+/** An app says how far along a slider is, from 0 to 1. A web page says its value as text, such as "50.00", and not between which ends. */
+const isWebSlider = (node) => typeof node.AXValue === 'string' && /^-?\d+(\.\d+)?$/.test(node.AXValue);
+
 /** The slider at a point, without scroll bars and wheels. */
 function sliderAt(tree, point) {
-  const visit = (node) => [...(node.type === 'Slider' && typeof node.AXValue === 'number' && node.frame && !node.covered && holds(node.frame, point) ? [node] : []), ...(node.children ?? []).flatMap(visit)];
+  const visit = (node) => [...(node.type === 'Slider' && (typeof node.AXValue === 'number' || isWebSlider(node)) && node.frame && !node.covered && holds(node.frame, point) ? [node] : []), ...(node.children ?? []).flatMap(visit)];
   return [tree ?? []].flat().flatMap(visit).find((node) => node.AXUniqueId || node.AXLabel);
 }
 
@@ -202,7 +209,8 @@ export function parseAxe(json) {
     out.push({
       text: textOf(node),
       id: String(node.AXUniqueId || ''),
-      role: String(node.type || ''),
+      // Safari shows the words of a page's question in a text area, right above the field for the answer.
+      role: holder?.isWords && node.type === 'TextArea' ? 'StaticText' : String(node.type || ''),
       x: f.x ?? 0,
       y: f.y ?? 0,
       width: f.width ?? 0,
@@ -211,7 +219,7 @@ export function parseAxe(json) {
       ...(states.length && { states }),
       ...(aim && { aim }),
     });
-    (node.children ?? []).forEach((child) => visit(child, { aim }));
+    (node.children ?? []).forEach((child) => visit(child, { aim, isWords: node.type === 'StaticText' }));
   };
   [json].flat().forEach((node) => visit(node));
   return out;
@@ -609,7 +617,8 @@ export class IosDriver {
   async #slide(text) {
     const percent = Number(text.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*$/)?.[1] ?? NaN);
     if (!(percent <= 100)) throw new Error('a slider on iOS takes how far along it is, from 0% to 100%');
-    const { x, y } = this.#tapped;
+    const { x, y, slider: tapped } = this.#tapped;
+    if (isWebSlider(tapped)) return this.#slideOnPage(tapped, percent);
     for (let attempt = 1; ; attempt++) {
       const { width } = screenOf(await this.elements());
       const slider = sliderAt(this.#tree, { x, y });
@@ -630,6 +639,47 @@ export class IosDriver {
       } catch (err) {
         if (!CUT_SHORT.test(err.message)) throw err; // the next look tells how far it got
       }
+    }
+  }
+
+  /** The slider of a page jumps to the finger. A tap at each end tells its smallest and its largest value. */
+  async #slideOnPage({ frame, AXValue }, percent) {
+    const y = frame.y + frame.height / 2;
+    let value = Number(AXValue);
+    const read = async () => {
+      const { stdout } = await this.axe(['describe-ui', '--point', `${Math.round(frame.x + frame.width / 2)},${Math.round(y)}`]);
+      const slider = sliderAt(JSON.parse(stdout), { x: frame.x + frame.width / 2, y });
+      if (!slider) throw new Error('the slider went away while it was set');
+      return Number(slider.AXValue);
+    };
+    const press = async (x) => {
+      const before = value;
+      // A busy Mac can lose a tap, also when axe reports success. The same tap again does no harm.
+      for (let attempt = 1; attempt <= 2 && value === before; attempt++) {
+        await this.#touch(['tap', '-x', x.toFixed(1), '-y', y.toFixed(1)]).catch((err) => {
+          if (!CUT_SHORT.test(err.message)) throw err; // the next look tells where it got to
+        });
+        for (const until = Date.now() + Math.min(SLIDE_TIME, this.patienceToMove); (value = await read()) === before && Date.now() < until; ) await sleep(300);
+      }
+      return value;
+    };
+    const smallest = await press(frame.x + 1);
+    const largest = await press(frame.x + frame.width - 1);
+    if (smallest === largest) throw new Error(`the slider stays at ${value}`);
+    const way = frame.width - WEB_KNOB_WIDTH;
+    let at = frame.x + WEB_KNOB_WIDTH / 2 + (percent / 100) * way;
+    for (let attempt = 1; ; attempt++) {
+      const share = (value - smallest) / (largest - smallest);
+      if (Math.round(share * 100) === Math.round(percent)) return;
+      const missing = (percent / 100 - share) * way;
+      if (attempt > 1 && Math.abs(missing) <= 1) return; // a finger cannot be more exact
+      if (attempt === 5) throw new Error(`the slider stops at ${Math.round(share * 100)}%, not at ${percent}%. One with steps stops at its steps only`);
+      if (attempt > 1) {
+        at += missing;
+        // A finger on the knob does not move it, so it goes to the far end first.
+        await press(share < 0.5 ? frame.x + frame.width - 1 : frame.x + 1);
+      }
+      await press(Math.min(frame.x + frame.width - 1, Math.max(frame.x + 1, at)));
     }
   }
 
