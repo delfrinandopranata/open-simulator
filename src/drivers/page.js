@@ -23,8 +23,8 @@ function readElements(view) {
     if (el.matches('select')) return 'option';
     return el.editContext || el.matches(`textarea,${editor},[role=slider][aria-valuenow]`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|hidden)$/.test(el.type)) ? 'text' : undefined;
   };
-  /** A label that someone forgot to tie to its field. A tap on it does nothing, so it is no more than words beside the field. */
-  const isUntied = (el) => el.matches('label:not([for],[onclick])') && !el.control;
+  /** A label that someone forgot to tie to its field, or tied to an id that is not there. A tap on it does nothing, so it is no more than words beside the field. */
+  const isUntied = (el) => el.matches('label:not([onclick])') && !el.control && !(el.htmlFor && el.getRootNode().getElementById(el.htmlFor));
   /** Whether a tap there is meant to do something, as far as a page tells. */
   const reacts = (el) => Boolean(el.closest(control) && !isUntied(el.closest(control))) || /^(pointer|grab|move)$/.test(getComputedStyle(el).cursor);
   // These hold other things, and can be far longer than what shows of them.
@@ -94,9 +94,10 @@ function readElements(view) {
   };
   /** Whether `el` is what the web component `host` draws of itself, which then takes the taps for it. */
   const isDrawnBy = (host, el) => el.getRootNode().host === host && host.offsetWidth * host.offsetHeight <= 2 * el.offsetWidth * el.offsetHeight;
-  /** A button or link that is switched off by its style or by `inert`, so that a tap goes to what is behind it. */
-  const letsThrough = (el, x, y) => {
-    if (!el.matches('button,a[href],[role=button],[role=link]')) return false;
+  /** A button or link, or the words in one, that is switched off by its style or by `inert`, so that a tap goes to what is behind it. Some dialogs do so while they open. */
+  const letsThrough = (words, x, y) => {
+    const el = words.closest('button,a[href],[role=button],[role=link]');
+    if (!el) return false;
     const hit = hitAt(x, y);
     if (!hit || hit === el || !inside(el, hit) || hit.closest('a,button,label,summary,[role=button],[role=link],[onclick]')) return false;
     if (getComputedStyle(el).pointerEvents === 'none') return !isDrawnBy(hit, el);
@@ -196,7 +197,7 @@ function readElements(view) {
   const namedBy = (el) => namesOf(el).map((e) => e.textContent.trim()).filter(Boolean).join(' ');
   /** Texts that name a field without being its label, so a tap on them does nothing. */
   const names = new Set();
-  /** Texts that name a field in pieces, such as a date with a box each for month, day and year, and the first of its pieces. */
+  /** A field in pieces, such as a date with a box each for month, day and year, and texts that name it, with the first of its pieces. */
   const piecesOf = new Map();
   /** Texts that name one drawn box, radio button or switch, and that one. Null for a text that names several. */
   const boxNamedBy = new Map();
@@ -298,12 +299,13 @@ function readElements(view) {
         if (!holder || holder.matches(container)) names.add(el);
       }
     }
-    for (const box of root.querySelectorAll('[role=checkbox][aria-labelledby],[role=radio][aria-labelledby],[role=switch][aria-labelledby]')) {
+    for (const box of root.querySelectorAll('[role=checkbox],[role=radio],[role=switch],input[type=checkbox],input[type=radio]')) {
       for (const el of namesOf(box)) if (el !== box && !box.contains(el)) boxNamedBy.set(el, boxNamedBy.has(el) ? null : box);
     }
-    for (const group of root.querySelectorAll('[role=group][aria-labelledby]')) {
-      const piece = group.querySelector('[role=spinbutton][contenteditable]:not([contenteditable=false])');
-      if (piece) for (const el of namesOf(group)) piecesOf.set(el, { group, piece });
+    for (const group of root.querySelectorAll('[role=group][aria-labelledby],[role=group][aria-label]')) {
+      // Or a code with a box for each digit.
+      const piece = group.querySelector('[role=spinbutton][contenteditable]:not([contenteditable=false]),input[maxlength="1"]');
+      if (piece) for (const el of [group, ...namesOf(group)]) piecesOf.set(el, { group, piece });
     }
     for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
       read(el);
@@ -1168,7 +1170,10 @@ export async function focusSlider(frame, point) {
     await hit.evaluate((el) => {
       // Some draw a knob, with the slider itself inside it that takes only keys.
       const inner = el?.querySelectorAll('input[type=range]');
-      (el?.closest('input[type=range],[role=slider]') ?? (inner?.length === 1 ? inner[0] : null))?.focus();
+      const slider = el?.closest('input[type=range],[role=slider]') ?? (inner?.length === 1 ? inner[0] : null);
+      // A knob that only a finger moves cannot have the focus, as in antd-mobile.
+      if (slider?.matches('[role=slider]:not([tabindex],input)')) slider.tabIndex = -1;
+      slider?.focus();
     });
   } finally {
     await hit.dispose().catch(() => {});
@@ -1407,6 +1412,16 @@ export async function typeInPieces(frame, text, { type, press }) {
     await piece.dispose().catch(() => {});
   }
   return true;
+}
+
+/** Whether a field that shows a date in one line, such as yyyy-MM-dd, went on to its next part by itself. The `sign` between the two would then skip that part, as in rsuite. */
+export async function isPast(frame, sign) {
+  const handle = await focused(frame);
+  try {
+    return await handle.evaluate((el, sign) => Boolean(el?.matches('input') && el.selectionStart > 0 && el.selectionEnd > el.selectionStart && el.value[el.selectionStart - 1] === sign), sign);
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
 }
 
 /** What to write instead, when a date or time has no value yet. */

@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, fillSpecial, focusLabelled, focusMoves, focusSlider, isDraggableAt, isMovingIn, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, fillSpecial, focusLabelled, focusMoves, focusSlider, isDraggableAt, isMovingIn, isPast, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -643,7 +643,11 @@ export class BrowserDriver {
     const inPieces = { type: (word) => this.#input((page) => page.keyboard.type(word, { delay: 20 })), press: (key) => this.#input((page) => page.keyboard.press(key)) };
     if (editing && (await typeInPieces(this.page.mainFrame(), text, inPieces))) return undefined;
     const delay = editing ? Math.min(editing.single ? 80 : 20, TYPING_TIME / text.length) : 0;
-    await this.#input((page) => page.keyboard.type(text, { delay }), null); // a long text takes its time
+    // A date or a time goes in part by part.
+    for (const part of editing && /^\d+([-/.: ]\d+)+( [ap]m)?\n?$/i.test(text) ? text.split(/(?<=\d)(?=[-/.: ])/) : [text]) {
+      const skipped = part !== text && (await isPast(this.page.mainFrame(), part[0]).catch(() => false));
+      await this.#input((page) => page.keyboard.type(skipped ? part.slice(1) : part, { delay }), null); // a long text takes its time
+    }
     // Not a mistake where the page itself listens to keys, as a game does.
     if (!editing) return 'no text field was selected, so only the page itself got the keys';
     // Typing can also open another page.

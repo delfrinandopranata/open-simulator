@@ -454,6 +454,47 @@ const pages = (port) => ({
     table.ontouchend = (e) => go(Math.sign(from - e.changedTouches[0].clientY) * 4);
     draw();</script>`),
   // As in Angular Material: a label that sends the focus to a chip, a list that fades away, a cut-off row of tabs, and panels named by tabs.
+  '/shy-fields': html(`<style>#code input { width: 30px; height: 30px } #code { width: 180px; display: flex; gap: 12px } #track { width: 200px; height: 6px; margin: 20px; background: #ccc; position: relative; touch-action: none } #knob { position: absolute; left: 0; top: -9px; width: 24px; height: 24px; background: #06c } #ask { position: fixed; inset: 0; background: #0004 } #ask div { margin: 300px 40px; background: #fff; pointer-events: none }</style><p id="out">None</p>
+    <button onclick="ask.hidden = false; setTimeout(() => box.style.pointerEvents = 'auto', 500)">Delete it</button><div id="ask" hidden><div id="box"><button onclick="ask.hidden = true; say('Gone')"><span>Yes, delete</span></button></div></div>
+    <label><input type="radio" name="see" aria-labelledby="t1" style="opacity: 0"><b id="t1">Private</b> <i>Only you</i></label><label><input type="radio" name="see" aria-labelledby="t2" style="opacity: 0"><b id="t2">Public</b> <i>Everyone</i></label>
+    <div role="group" aria-label="Code" id="code"><input aria-label="Digit 1" maxlength="1"><input aria-label="Digit 2" maxlength="1"><input aria-label="Digit 3" maxlength="1"><input aria-label="Digit 4" maxlength="1"></div>
+    <div><label for="lost">Guests</label><div><button>-</button><input value="0" oninput="say('Guests ' + this.value)"><button>+</button></div></div>
+    <div id="track"><div id="knob" role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"></div></div>
+    <label>Day <input id="day" value="yyyy-MM-dd"></label>
+    <script>
+      const say = (text) => { out.textContent = text; };
+      const digits = [...code.children];
+      digits.forEach((d, i) => { d.oninput = () => { digits[i + 1]?.focus(); if (digits.every((e) => e.value)) say('Code ' + digits.map((e) => e.value).join('')); }; });
+      let from;
+      knob.onpointerdown = (e) => { from = { x: e.clientX, left: knob.offsetLeft }; knob.setPointerCapture(e.pointerId); };
+      knob.onpointermove = (e) => {
+        if (!from) return;
+        const now = Math.round(Math.min(Math.max(from.left + e.clientX - from.x, 0), 200) / 2);
+        knob.style.left = now * 2 + 'px';
+        knob.ariaValueNow = now;
+        say('Volume ' + now);
+      };
+      knob.onpointerup = () => { from = undefined; };
+      // One line for a date. It goes on to the next part after the last digit of one, and also with each sign.
+      const parts = [[0, 4], [5, 7], [8, 10]];
+      let part = 0;
+      let typed = '';
+      const show = () => day.setSelectionRange(...parts[part]);
+      day.onfocus = day.onclick = () => { part = 0; typed = ''; show(); };
+      day.onkeydown = (e) => {
+        if (e.key === 'Tab') return;
+        e.preventDefault();
+        const next = () => { if (part < 2) part++; typed = ''; };
+        if (/^[0-9]$/.test(e.key)) {
+          typed += e.key;
+          const [start, end] = parts[part];
+          day.value = day.value.slice(0, start) + typed.padStart(end - start, '0') + day.value.slice(end);
+          if (typed.length === end - start) next();
+        } else if (e.key === '-') next();
+        show();
+        say('Day ' + day.value);
+      };
+    </script>`),
   '/fading-lists': html(`<style>#row { width: 300px; overflow: hidden } #tabs { display: flex; width: max-content } #tabs button { width: 100px } #cover { position: fixed; inset: 0 } #panel { position: fixed; top: 200px; background: #eee }</style><p id="out">None</p>
     <label for="tag" id="tagname">Tags</label><span id="chip" tabindex="-1">Tea</span><input id="tag">
     <br><label id="cityname">City</label><div id="city" role="combobox" tabindex="0" aria-expanded="false" aria-labelledby="cityname" style="width: 200px">Pick</div>
@@ -1608,6 +1649,19 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ scrollTo: { text: 'Part 11', direction: 'right' } });
         await run({ tap: 'Part 11' });
         await see('Part 11.');
+      });
+      await t.test('fields and buttons that hold back what they are', async () => {
+        await run({ open: `${base}/shy-fields` });
+        await run({ tap: 'Delete it' });
+        await run({ tap: 'Yes, delete' });
+        await see('Gone');
+        await run({ assertVisible: { text: 'Public', exact: true, state: 'not checked' } });
+        await run({ tap: { text: 'Public', exact: true } });
+        await run({ assertVisible: { text: 'Public', exact: true, state: 'checked' } });
+        for (const [into, text] of [['Code', '4821'], ['Guests', '3'], ['Volume', '70'], ['Day', '2026-07-18']]) {
+          await run({ type: { text, into, reveal: true } });
+          await see(`${into} ${text}`);
+        }
       });
       await t.test('setting a slider that a page draws itself', async () => {
         await run({ open: `${base}/drawn-sliders` });
