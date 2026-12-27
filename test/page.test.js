@@ -396,6 +396,7 @@ const pages = (port) => ({
   '/bare-widgets': html(`<style>.menu { display: none; background: #eee } .open > .menu { display: block } .box { position: relative } .box input { position: absolute; opacity: 0; z-index: -1 }
     #frame { height: 120px; overflow: hidden; touch-action: none } #wheel div { height: 40px } #table { height: 100px; overflow: hidden } #table div { height: 20px }
     #track { width: 200px; height: 20px; background: #ddd } #bar { height: 20px; background: #88f; display: flex; justify-content: end } #knob { width: 20px; height: 20px; margin-right: -10px; background: #004 }</style><p id="out">None</p>
+    <button id="news" role="checkbox" aria-checked="false" onclick="this.ariaChecked = String(this.ariaChecked !== 'true')"></button><label for="news">Newsletter</label>
     <span role="radio" aria-checked="true" aria-labelledby="cash">o</span><span id="cash">Cash</span> <span role="radio" aria-checked="false" aria-labelledby="card">o</span><span id="card">Card</span>
     <div id="tags" style="display: flex; align-items: center; width: 300px; height: 40px; background: #eee"><input role="combobox" aria-label="Tags" aria-expanded="false" style="flex: none; width: 1px; border: 0; padding: 0"></div><div id="all" hidden><div role="option">Red</div><div role="option">Green</div></div>
     <label>Gender</label><div class="list" id="gender"><div class="now">Pick one</div><div class="menu"><div class="item">Female</div><div class="item">Male</div></div></div>
@@ -1579,6 +1580,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ select: { text: 'Tags', option: 'Green' } });
         await see('Tags Red,Green');
         await run({ assertVisible: { text: 'Cash', state: 'checked' } });
+        await run({ tap: 'Newsletter' });
+        await run({ assertVisible: { text: 'Newsletter', state: 'checked' } });
         await run({ assertVisible: { text: 'Card', state: 'not checked' } });
         await run({ select: { text: 'Color', option: 'Blue' } });
         await see('color Blue');
