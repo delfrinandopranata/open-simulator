@@ -172,6 +172,8 @@ const MAX_STILL = 10;
 
 /** How long `select` waits for the option when the step has no timeout, in milliseconds. */
 const OPTION_TIMEOUT = 5_000;
+/** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
+const KEYS_PER_LOOK = 5;
 
 /** How long `assertNoErrors` waits for errors that are on their way, in milliseconds, and how many it shows. */
 const ERRORS_SETTLE = 500;
@@ -387,6 +389,59 @@ async function approach(driver, selector, found) {
   return at;
 }
 
+/** Open a list that the page draws itself, and tap the option. What has the same words but was there before is not the option. */
+async function chooseDrawn(driver, { option }, list, { until, signal }) {
+  const isOption = (e) => /^(option|menuitem|menuitemradio|menuitemcheckbox|treeitem)$/.test(e.role);
+  const placeOf = (e) => `${e.text} ${Math.round(e.x)} ${Math.round(e.y)}`;
+  const start = await driver.elements();
+  const before = new Set(start.map(placeOf));
+  const fresh = (elements) => elements.filter((e) => e.text && !e.part && !e.coveredBy && (isOption(e) || !before.has(placeOf(e))));
+  const find = async () => {
+    const elements = fresh(await driver.elements());
+    const named = elements.filter((e) => seen(e.text) === seen(option));
+    const fits = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
+    return { elements, found: fits.find(isOption) ?? fits[0] };
+  };
+  if (!start.some((e) => isOption(e) && !e.coveredBy)) {
+    await driver.tap(list.x, list.y);
+  }
+  let looked = false;
+  for (;;) {
+    const { elements, found } = await find();
+    if (found && !found.moving && !(await driver.isMoving?.(found))) {
+      if (found.disabled || found.states?.includes('disabled')) throw new Error(`the option "${option}" cannot be chosen`);
+      const { x, y } = aimAt(found);
+      await driver.tap(x, y);
+      return {};
+    }
+    const late = Date.now() >= until;
+    // Further down in a long list, which may hold only the rows in sight.
+    if (!found && !looked && elements.length) {
+      looked = true;
+      if (await driver.reveal?.({ text: option, exact: true })) continue;
+      if (await driver.searchLists?.(async () => Boolean((await find()).found), { until: Date.now() + SCROLL_TIMEOUT, signal })) continue;
+      // Some lists scroll only for a wheel, a finger or keys.
+      const shown = new Set();
+      for (let known = 0; known < 3 && !signal?.aborted; ) {
+        for (let i = 0; i < KEYS_PER_LOOK; i++) await driver.key('ArrowDown');
+        await sleep(50, signal);
+        const now = await find();
+        if (now.found) break;
+        const texts = JSON.stringify(now.elements.map((e) => e.text));
+        known = shown.has(texts) ? known + 1 : 0;
+        shown.add(texts);
+      }
+      continue;
+    }
+    if (late) {
+      const options = [...new Set(elements.filter(isOption).map((e) => seen(e.text)))];
+      throw new Error(options.length ? `the list has no option "${option}". It shows: ${options.slice(0, 20).join(' | ')}` : `tapping this opened no list with "${option}"`);
+    }
+    if (signal?.aborted) throw new CancelledError('cancelled');
+    await sleep(100, signal);
+  }
+}
+
 /** A tap outside the screen does nothing, and no simulator says so. */
 async function checkOnScreen(driver, { x, y }) {
   const size = await driver.screenSize?.();
@@ -474,6 +529,7 @@ export async function runStep(driver, given, { signal } = {}) {
           await driver.select(x, y, step.option);
           return {};
         } catch (err) {
+          if (err.drawn) return await chooseDrawn(driver, step, err.drawn, { until, signal });
           // Something that shows while a page loads can still lie over it.
           const cover = /^this is not a list/.test(err.message) && (found.coveredBy ?? (await driver.coverOf?.(found)));
           if (!cover && !/^the list has no option|cannot be chosen$/.test(err.message)) throw err;

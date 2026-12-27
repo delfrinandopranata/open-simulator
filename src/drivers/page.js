@@ -339,6 +339,7 @@ function readElements(view) {
     const states = statesOf(el);
     const moving = isSliding(place) && { moving: true };
     const takes = taking((el.localName === 'label' && el.control) || el);
+    const opens = el.matches('[role=combobox],[aria-haspopup=listbox]') && { opens: true };
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: el.id || testIdOf(el) || field?.id || testIdOf(field) || '',
@@ -359,7 +360,8 @@ function readElements(view) {
       ...moving,
       ...cut,
       ...(takes && { takes }),
-      ...(takes && (givenName || el.labels?.length) && { labelled: true }),
+      ...opens,
+      ...((takes || opens) && (givenName || el.labels?.length) && { labelled: true }),
       ...(coveredBy && { coveredBy }),
     });
     // A name for screen readers is not on screen, but the text in a field is, or the 15 of "Tuesday, December 15th" in a calendar.
@@ -1229,6 +1231,27 @@ export async function missingValue(frame) {
   }
 }
 
+/** In the page: where to tap for the list that the page draws itself and that `el` belongs to or names. Null when there is none. */
+function drawnListAt(el, { x, y }) {
+  const list = '[role=combobox],[aria-haspopup=listbox]';
+  const within = (e) => (e.matches(list) ? [e] : [...e.querySelectorAll(list)]);
+  const middle = (e) => {
+    const { left, top, right, bottom } = e.getBoundingClientRect();
+    return { x: (left + right) / 2, y: (top + bottom) / 2 };
+  };
+  if (el.closest(`${list},[aria-haspopup=menu],[aria-haspopup=true]`)) return { x, y };
+  // A tap on the label only moves the focus to the list.
+  const label = el.closest('label,[id]');
+  const named = label?.control ?? (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
+  const [own] = named ? within(named) : [];
+  if (own) return middle(own);
+  for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
+    const inner = within(e);
+    if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { x, y };
+  }
+  return null;
+}
+
 /** Choose an option of the list at `point`, or of the list whose label is there. */
 export async function selectAt(frame, point, option) {
   const hit = await frame.evaluateHandle(elementAt, point);
@@ -1236,9 +1259,14 @@ export async function selectAt(frame, point, option) {
   try {
     const child = await hit.contentFrame();
     const box = child && (await hit.evaluate(frameBox));
-    if (box) return await selectAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, option);
+    if (box) {
+      return await selectAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, option).catch((err) => {
+        if (err.drawn) err.drawn = { x: box.x + err.drawn.x * box.scale, y: box.y + err.drawn.y * box.scale };
+        throw err;
+      });
+    }
     const el = list.asElement();
-    if (!el) throw new Error('this is not a list of options. If the page draws its own list, tap it and then tap the option');
+    if (!el) throw Object.assign(new Error('this is not a list of options. If the page draws its own list, tap it and then tap the option'), { drawn: await hit.evaluate(drawnListAt, point) });
     const options = await el.evaluate((e) => [...e.options].map((o) => ({ label: o.label, value: o.value, off: o.disabled || Boolean(o.parentElement.disabled) })));
     const index = [(o) => seen(o.label) === seen(option), (o) => plain(o.label) === plain(option), (o) => o.value === option].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
     if (index === undefined) throw new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
