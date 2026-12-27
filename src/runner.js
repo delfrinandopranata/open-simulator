@@ -174,6 +174,8 @@ const MAX_STILL = 10;
 const OPTION_TIMEOUT = 5_000;
 /** How long a drawn list gets to open before a look further down in it. */
 const LIST_TIME = 400;
+/** How long a list that closes after the choice gets to go away. */
+const CLOSING_TIME = 300;
 /** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
 const KEYS_PER_LOOK = 5;
 
@@ -430,9 +432,19 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       if (found.disabled || found.states?.includes('disabled')) throw new Error(`the option "${option}" cannot be chosen`);
       const { x, y } = aimAt(found);
       await driver.tap(x, y);
+      // A list that fades away would take the next step for its own. One for several choices stays.
+      for (const gone = Date.now() + CLOSING_TIME; Date.now() < gone; await sleep(50, signal)) {
+        if (!(await driver.elements()).some((e) => placeOf(e) === placeOf(found))) break;
+      }
       return {};
     }
     const late = Date.now() >= until;
+    // It was still closing after the choice before, and has to open again.
+    if (!found && list.open && !late) {
+      const isOver = ({ x, y, width, height }) => list.x >= x && list.x <= x + width && list.y >= y && list.y <= y + height;
+      const isClosed = (await driver.elements()).some((e) => e.opens && !e.coveredBy && isOver(e) && e.states?.includes('collapsed'));
+      if (isClosed) return chooseDrawn(driver, { option }, { ...list, open: false }, { until, signal });
+    }
     // It was open all along, and did not say so: the tap closed it, or changed nothing.
     if (!found && isSettled && shownBefore.length) {
       const now = new Set((await driver.elements()).map(placeOf));
