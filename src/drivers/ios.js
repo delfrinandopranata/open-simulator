@@ -148,7 +148,9 @@ const SWITCH = /^(CheckBox|RadioButton)$/;
 function statesOf({ type, subrole, AXValue, enabled }) {
   const states = [];
   const on = { 0: false, 1: true }[AXValue];
-  if (SWITCH.test(type) && on !== undefined) states.push(`${on ? '' : 'not '}${subrole === 'AXTabButton' ? 'selected' : 'checked'}`);
+  // Of a radio button on a web page iOS says 0 whether it is chosen or not.
+  const isUnsure = type === 'RadioButton' && subrole !== 'AXTabButton' && !on;
+  if (SWITCH.test(type) && on !== undefined && !isUnsure) states.push(`${on ? '' : 'not '}${subrole === 'AXTabButton' ? 'selected' : 'checked'}`);
   if (enabled === false) states.push('disabled');
   return states;
 }

@@ -415,6 +415,14 @@ test('the state of switches, tabs and disabled buttons can be checked', async ()
   assert.equal(formatElements(elements).split('\n').filter((line) => line.includes('CheckBox')).length, 3, 'each switch once');
 });
 
+test('a radio button on a web page is not called "not checked", because iOS says so of a chosen one too', async () => {
+  const radio = { type: 'RadioButton', subrole: null, AXLabel: 'Card', AXValue: 0, enabled: true, frame: frame(8, 347, 64, 23) };
+  const elements = parseAxe([{ ...CONTROLS[0], children: [radio] }]);
+  const is = (state) => runStep(fakeDriver({ target: 'ios', elements: () => elements }), { action: 'assertVisible', text: 'Card', state, timeout: 0 });
+  await assert.rejects(is('checked'), /The screen says nothing about its state/);
+  await assert.rejects(is('not checked'), /The screen says nothing about its state/);
+});
+
 test('a tap on the words of a switch goes to the switch, whose "1" is no text', async () => {
   const elements = parseAxe(CONTROLS);
   const driver = fakeDriver({ target: 'ios', elements: () => elements });
