@@ -112,7 +112,9 @@ function fieldBeside(words, elements, what) {
     const { y } = center(words);
     const sameLine = y >= e.y && y <= e.y + e.height;
     const gap = sameLine ? (leftwards ? words.x - e.x - e.width : e.x - words.x - words.width) : e.y - words.y - words.height;
-    const isClose = sameLine ? gap <= 3 * e.height : gap <= e.height && e.x < words.x + words.width && words.x < e.x + e.width;
+    // The knob of a slider can be anywhere on its line.
+    const isAlone = () => !elements.some((other) => other !== e && other !== words && !other.part && other.text && other.y < y && other.y + other.height > y && Math.min(words.x, e.x) < other.x && other.x + other.width < Math.max(words.x + words.width, e.x + e.width));
+    const isClose = sameLine ? gap <= 3 * e.height || (e.role === 'slider' && isAlone()) : gap <= e.height && e.x < words.x + words.width && words.x < e.x + e.width;
     // The words can be as wide as the page, so the row counts first, and then where both begin.
     const rank = [sameLine ? 0 : 1, Math.round(gap), Math.abs(leftwards ? e.x + e.width - words.x - words.width : e.x - words.x)];
     const difference = best && rank.map((r, i) => r - best.rank[i]).find(Boolean);

@@ -172,6 +172,8 @@ const MAX_STILL = 10;
 
 /** How long `select` waits for the option when the step has no timeout, in milliseconds. */
 const OPTION_TIMEOUT = 5_000;
+/** How long a drawn list gets to open before a look further down in it. */
+const LIST_TIME = 400;
 /** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
 const KEYS_PER_LOOK = 5;
 
@@ -397,18 +399,25 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
   const start = await driver.elements();
   const before = new Set(start.map(placeOf));
   // It can be open from the choice before.
-  const isOpen = start.some((e) => e.opens && e.states?.includes('expanded') && Math.abs(center(e).x - list.x) <= e.width / 2 + 1 && Math.abs(center(e).y - list.y) <= e.height / 2 + 1);
-  const fresh = (elements) => elements.filter((e) => e.text && !e.part && !e.coveredBy && (isOption(e) || isOpen || !before.has(placeOf(e))));
+  const isOpen = Boolean(within || list.open);
+  const fresh = (elements) => elements.filter((e) => e.text && !e.part && !e.coveredBy && (isOpen || !before.has(placeOf(e))));
   const find = async () => {
     const elements = fresh(await driver.elements());
     const named = elements.filter((e) => seen(e.text) === seen(option));
     const fits = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
     return { elements, found: fits.find(isOption) ?? fits.at(isOpen ? -1 : 0) };
   };
-  if (!isOpen && !start.some((e) => isOption(e) && !e.coveredBy)) await driver.tap(list.x, list.y);
+  if (!isOpen) await driver.tap(list.x, list.y);
+  let opened = Date.now();
+  let shownBefore = isOpen ? [] : start.filter((e) => e.role === 'option' && !e.coveredBy).map(placeOf);
   let looked = false;
+  let last;
   for (;;) {
     const { elements, found } = await find();
+    // A list takes a moment to open, and until then a key could go to the page.
+    const texts = JSON.stringify(elements.map(placeOf));
+    const isSettled = texts === last && Date.now() - opened >= LIST_TIME;
+    last = texts;
     if (found && !found.moving && !(await driver.isMoving?.(found))) {
       if (found.disabled || found.states?.includes('disabled')) throw new Error(`the option "${option}" cannot be chosen`);
       const { x, y } = aimAt(found);
@@ -416,8 +425,17 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       return {};
     }
     const late = Date.now() >= until;
+    // It was open all along, and did not say so: the tap closed it, or changed nothing.
+    if (!found && isSettled && shownBefore.length) {
+      const now = new Set((await driver.elements()).map(placeOf));
+      if (!shownBefore.some((place) => now.has(place))) await driver.tap(list.x, list.y);
+      for (const place of shownBefore) before.delete(place);
+      shownBefore = [];
+      opened = Date.now();
+      continue;
+    }
     // Further down in a long list, which may hold only the rows in sight.
-    if (!found && !looked && elements.length) {
+    if (!found && !looked && elements.length && isSettled) {
       looked = true;
       if (await driver.reveal?.({ text: option, exact: true })) continue;
       if (await driver.searchLists?.(async () => Boolean((await find()).found), { until: Date.now() + SCROLL_TIMEOUT, signal })) continue;
@@ -527,7 +545,7 @@ export async function runStep(driver, given, { signal } = {}) {
         const { found } = await waitForElement(driver, { ...step, field: 'option' }, { timeout: step.timeout ?? driver.patience, signal });
         const { x, y } = center(found);
         // Where several can be chosen, the list stays open after the first, and can keep taps from all else.
-        if (found.opens && found.coveredBy && found.states?.includes('expanded')) return await chooseDrawn(driver, step, { x, y }, { until, signal });
+        if (found.opens && found.coveredBy && found.states?.includes('expanded')) return await chooseDrawn(driver, step, { x, y, open: true }, { until, signal });
         if (found.role === 'listbox' && !found.coveredBy) return await chooseDrawn(driver, step, { x, y }, { until, signal, within: found });
         try {
           await driver.select(x, y, step.option);
