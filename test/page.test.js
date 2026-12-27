@@ -235,6 +235,45 @@ const pages = (port) => ({
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}'">Rome</div>`).join('')}</div>`),
   '/bordered': html(`<p id="out">None</p><div style="height: 120px; overflow: auto; border: 6px solid">
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}!'">Row ${i + 1}</div>`).join('')}</div>`),
+  // Lists that stay open for a second choice: under City a layer keeps taps from the rest, as in MUI, and the options under Color have no role.
+  '/several': html(`<p id="out">None</p><style>.pop{position:fixed;left:0;top:220px;width:200px;background:#eee}.pop div{height:24px}</style>
+    <p id="cityname">City</p><div id="city" role="combobox" tabindex="0" aria-labelledby="cityname" aria-expanded="false" onclick="open1()">Pick</div>
+    <label for="color">Color</label><div style="width:200px;height:30px;background:#ddd" onmousedown="open2()"><input id="color" role="combobox" aria-expanded="false" style="width:4px;border:0"></div><script>
+      const chosen = [];
+      const rows = (box, all) => all.forEach((text) => {
+        const row = document.createElement('div');
+        row.textContent = text;
+        row.style.cursor = 'pointer';
+        if (box.id === 'cities') row.setAttribute('role', 'option');
+        row.onclick = () => { chosen.push(text); out.textContent = 'Chose ' + chosen.join(' and '); };
+        box.append(row);
+      });
+      const open1 = () => {
+        city.ariaExpanded = 'true';
+        document.body.insertAdjacentHTML('beforeend', '<div id="layer" style="position:fixed;inset:0"><div class="pop" id="cities" role="listbox" aria-labelledby="cityname"></div></div>');
+        rows(cities, ['Oslo', 'Rome', 'Lima']);
+        layer.onclick = (e) => { if (e.target === layer) { layer.remove(); city.ariaExpanded = 'false'; } };
+      };
+      const open2 = () => {
+        const shown = document.querySelector('#colors');
+        color.ariaExpanded = String(!shown);
+        if (shown) return shown.remove();
+        document.body.insertAdjacentHTML('beforeend', '<div class="pop" id="colors"></div>');
+        rows(colors, ['Red', 'Blue', 'Gray']);
+      };
+    </script>`),
+  // The rows of a closed menu, which has no height, and a row of tabs that a script moves.
+  '/closed-menu': html(`<p id="out">None</p><ul role="menubar" style="margin:0;padding:0;width:200px;list-style:none"><li role="none" tabindex="0"><div role="menuitem" style="height:40px" onclick="const m = document.querySelector('#sub'); out.textContent = m.style.height === '0px' ? 'Opened' : 'Closed'; setTimeout(() => (m.style.height = 'auto'), 700)">File</div>
+    <ul id="sub" role="menu" style="height:0;overflow:hidden;padding:0"><li role="menuitem" style="height:40px" onclick="out.textContent = 'New file'">New</li></ul></li></ul>
+    <div id="cut" style="width:220px;overflow:hidden"><div id="row" role="tablist" style="display:flex;width:max-content"></div></div><script>
+      for (let i = 0; i < 12; i++) row.innerHTML += '<button role="tab" style="width:60px;flex:none" onclick="out.textContent = this.textContent">Tab ' + i + '</button>';
+      let at = 0;
+      let from;
+      const move = (by) => { at = Math.max(-500, Math.min(0, at + by)); row.style.transform = 'translateX(' + at + 'px)'; };
+      cut.addEventListener('wheel', (e) => { e.preventDefault(); move(-e.deltaX); }, { passive: false });
+      cut.addEventListener('touchstart', (e) => (from = e.touches[0].clientX));
+      cut.addEventListener('touchmove', (e) => { e.preventDefault(); move(e.touches[0].clientX - from); from = e.touches[0].clientX; }, { passive: false });
+    </script>`),
   // Dates as component libraries draw them: a box each, which goes on by itself only after a number that cannot get longer. Deleting spoils the year, as in React Aria.
   '/date-pieces': html(`<p id="out">None</p><span id="born" style="position:absolute;left:0;top:80px;width:160px;pointer-events:none">Birthday</span>
     <div role="group" aria-labelledby="born" style="position:absolute;left:0;top:70px;width:200px;height:40px;font:20px monospace"></div><script>
@@ -1245,6 +1284,28 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ scrollTo: 'Row 5' });
         await run({ tap: 'Row 5' });
         await see('Chose 5!');
+      });
+      await t.test('choosing a second option in a list that stays open', async () => {
+        await run({ open: `${base}/several` });
+        await run({ select: { text: 'Color', option: 'Red' } });
+        await run({ select: { text: 'Color', option: 'Gray' } });
+        await see('Chose Red and Gray');
+        await run({ open: `${base}/several` });
+        await run({ select: { text: 'City', option: 'Rome' } });
+        await run({ select: { text: 'City', option: 'Lima' } });
+        await run({ select: { id: 'city', option: 'Oslo' } });
+        await see('Chose Rome and Lima and Oslo');
+        await assert.rejects(run({ select: { text: 'City', option: 'Paris', timeout: 900 } }), /the list has no option "Paris"\. It shows: Oslo \| Rome \| Lima/);
+      });
+      await t.test('a menu that is still closed and tabs that are cut off', async () => {
+        await run({ open: `${base}/closed-menu` });
+        await run({ tap: 'File' });
+        await run({ tap: 'New' });
+        await see('New file');
+        await assert.rejects(run({ tap: { text: 'Tab 9', timeout: 300 } }), /not on screen/);
+        await run({ scrollTo: { text: 'Tab 9', in: 'Tab 1', direction: 'left' } });
+        await run({ tap: 'Tab 9' });
+        await see('Tab 9');
       });
       await t.test('typing a date into a field with a box for each part', async () => {
         await run({ open: `${base}/date-pieces` });

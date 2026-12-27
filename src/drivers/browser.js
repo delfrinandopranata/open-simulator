@@ -935,10 +935,20 @@ export class BrowserDriver {
     if (await this.#isEnlarged()) return this.#pan(direction, on);
     const [from, to] = swipePoints(this.screenSize(), direction, on);
     const scroll = () => scrollAt(this.page.mainFrame(), from, { x: from.x - to.x, y: from.y - to.y });
+    if (!this.#hasFingers && on && !this.profile.hasTouch) return (await scroll()) || this.#movesBy(() => this.#wheel(from, { x: from.x - to.x, y: from.y - to.y }));
     if (!this.#hasFingers || (toScroll && !on)) return scroll();
     if (!on) return (await scroll()) || this.#movesBy(() => this.#slide(from, to));
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
     return (toScroll && (await scroll())) || this.#slide(from, to);
+  }
+
+  /** Turn the wheel, for a row or a map that a script moves. */
+  async #wheel({ x, y }, by) {
+    await this.#input(async (page) => {
+      await page.mouse.move(x, y);
+      await page.mouse.wheel(by.x, by.y);
+    });
+    await sleep(REACTION_TIME);
   }
 
   /** Whether the page is zoomed right now, and not only an earlier one or before two fingers made it small again. */
