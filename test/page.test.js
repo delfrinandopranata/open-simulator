@@ -300,7 +300,7 @@ const pages = (port) => ({
       const group = document.querySelector('[role=group]');
       const pieces = [['Month', 12, 6], ['Day', 31, 10], ['Year', 9999, 2026]].map(([name, max, value]) => {
         const piece = document.createElement('span');
-        Object.assign(piece, { contentEditable: 'true', role: 'spinbutton', ariaLabel: name, textContent: value, style: 'display:inline-block;margin:8px' });
+        Object.assign(piece, { contentEditable: 'true', role: 'spinbutton', ariaValueMax: max, ariaLabel: name, textContent: value, style: 'display:inline-block;margin:8px' });
         let typed = '';
         let spoiled = false;
         const go = (by) => pieces[pieces.indexOf(piece) + by]?.focus();
@@ -1464,6 +1464,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Born 12-25-1999');
         await run({ type: { into: 'Year', text: '2027' } });
         await see('Born 12-25-2027');
+        await run({ type: { into: 'Birthday', text: '2030-02-07' } });
+        await see('Born 2-7-2030');
         const started = Date.now();
         await run({ tap: 'Birthday' });
         assert.ok(Date.now() - started < 2500, 'waited for the boxes to go away');
