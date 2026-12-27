@@ -5,7 +5,7 @@
  * ignores taps, `reacts` on one that is made for taps, `names` on a text that only names a field, `states`, a list of words such as "checked", and
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
  * page that `inside` can name. `takes` is "text" on a field to type into and "option" on a list to choose
- * from, and on their labels. `labelled` stands on such a field that has a name of its own.
+ * from, and on their labels. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own.
  */
 const area = (e) => e.width * e.height;
 /** The size with the part that is out of sight. Otherwise the last row of a list, of which little shows, would be the smallest. */
@@ -201,7 +201,7 @@ export const center = (e) => ({ x: Math.round(e.x + e.width / 2), y: Math.round(
 /** Where a tap on the element goes. */
 // How iPhones call what is made for taps.
 const CONTROL = /^(Button|CheckBox|Link|MenuItem|PopUpButton|RadioButton|SearchField|SecureTextField|Slider|Switch|TextArea|TextField)$/;
-const reacts = (e) => Boolean(e.reacts) || CONTROL.test(e.role);
+const reacts = (e) => Boolean(e.reacts) || (!e.untied && CONTROL.test(e.role));
 
 /** Of several with the same words, such as the title "Log in" above the button "Log in", those that a tap is meant for. */
 export const forTaps = (matches) => (matches.some((e) => reacts(e) && !e.coveredBy) ? matches.filter(reacts) : matches);

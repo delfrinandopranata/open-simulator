@@ -235,6 +235,24 @@ const pages = (port) => ({
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}'">Rome</div>`).join('')}</div>`),
   '/bordered': html(`<p id="out">None</p><div style="height: 120px; overflow: auto; border: 6px solid">
     ${Array.from({ length: 9 }, (_, i) => `<div style="height: 30px" onclick="out.textContent = 'Chose ${i + 1}!'">Row ${i + 1}</div>`).join('')}</div>`),
+  // Sliders as component libraries draw them: moved by keys, one of them from right to left, and without the focus after a click.
+  '/drawn-sliders': html(`<style>[role=slider] { width: 20px; height: 20px; margin: 10px; background: #00f }</style><p id="out">None</p>
+    <div role="slider" tabindex="0" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20" data-step="1"></div>
+    <div role="slider" tabindex="0" aria-label="Zoom" aria-valuemin="0" aria-valuemax="3" aria-valuenow="1" data-step="0.1"></div>
+    <div role="slider" tabindex="0" aria-label="Seats" aria-valuemin="0" aria-valuemax="50" aria-valuenow="10" data-step="-5"></div>
+    <script>for (const el of document.querySelectorAll('[role=slider]')) {
+      el.onmousedown = (e) => e.preventDefault();
+      el.onkeydown = (e) => {
+        const by = { ArrowRight: 1, ArrowLeft: -1 }[e.key] * el.dataset.step;
+        const now = Math.min(Math.max(Math.round((+el.ariaValueNow + by) * 10) / 10, 0), el.ariaValueMax);
+        el.setAttribute('aria-valuenow', now);
+        out.textContent = el.ariaLabel + ' ' + now + '.';
+      };
+    }</script>`),
+  // Labels that nobody tied to their fields, and a box that tells only scripts whether it is checked.
+  '/untied': html(`<div><label>Name</label></div><div><input oninput="out.textContent = 'Hello ' + value"></div><div><label>City</label></div><select onchange="out.textContent = 'To ' + value"><option>Oslo<option>Rome</select>
+    <p><label for="own">Wifi</label><x-switch id="own"></x-switch></p><p id="out">None</p><script>
+    customElements.define('x-switch', class extends HTMLElement { static formAssociated = true; checked = false; constructor() { super(); this.attachInternals(); this.onclick = () => (this.checked = !this.checked); } });</script>`),
   // Monaco, Ace, CodeMirror 5 and xterm.js type into a field that nobody sees.
   '/hidden-editor': html(`<style>.ed { position: relative; width: 250px; height: 60px; margin: 8px 0 } .ed textarea { position: absolute; border: 0; padding: 0 }</style><p id="out">None</p>
     <div class="ed"><textarea aria-label="Dot" style="width:1px;height:1px"></textarea><div>first text</div></div>
@@ -1176,6 +1194,26 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ scrollTo: 'Row 5' });
         await run({ tap: 'Row 5' });
         await see('Chose 5!');
+      });
+      await t.test('setting a slider that a page draws itself', async () => {
+        await run({ open: `${base}/drawn-sliders` });
+        for (const [into, text] of [['Volume', '70'], ['Zoom', '2.5'], ['Seats', '35'], ['Volume', '12']]) {
+          await run({ type: { text, into, reveal: true } });
+          await see(`${into} ${text}.`);
+        }
+        await assert.rejects(run({ type: { text: '33', into: 'Seats' } }), /this slider moves in steps of 5, so it stops at 35/);
+        await assert.rejects(run({ type: { text: '101', into: 'Volume' } }), /this slider goes from 0 to 100/);
+        await assert.rejects(run({ type: { text: 'loud', into: 'Volume' } }), /this slider does not take that value\. Example: 7/);
+      });
+      await t.test('labels that belong to no field, and to a web component', async () => {
+        await run({ open: `${base}/untied` });
+        await run({ type: { text: 'Ada', into: 'Name', reveal: true } });
+        await see('Hello Ada');
+        await run({ select: { text: 'City', option: 'Rome' } });
+        await see('To Rome');
+        await run({ assertVisible: { text: 'Wifi', state: 'not checked' } });
+        await run({ tap: 'Wifi' });
+        await run({ assertVisible: { text: 'Wifi', state: 'checked' } });
       });
       await t.test('typing into an editor whose field nobody sees', async () => {
         await run({ open: `${base}/hidden-editor` });
