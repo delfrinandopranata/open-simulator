@@ -75,6 +75,9 @@ const args = process.argv.slice(2).join(' ');
 if (args.includes('notifyutil')) (state.notes = [...(state.notes ?? []), args.split('notifyutil ')[1]]), args.includes('-g') && console.log('com.apple.BiometricKit.enrollmentChanged 0');
 if (args === 'simctl pbpaste FAKE') process.stdout.write(state.clipboard ?? 'mine');
 if (args.startsWith('simctl launch')) state.launched = [args.split(' FAKE ')[1], process.env.SIMCTL_CHILD_TZ];
+if (args.startsWith('simctl spawn FAKE defaults ')) args.endsWith('read -g') ? console.log('{\\n    AppleLocale = "en_US";\\n    KeyboardAutocorrection = 1;\\n    SmartDashesEnabled = 0;\\n}') : fs.appendFileSync(${JSON.stringify(join(dir, 'defaults'))}, args.slice(27) + '\\n');
+if (args.startsWith('simctl openurl')) fs.appendFileSync(${JSON.stringify(join(dir, 'defaults'))}, 'open\\n');
+if (/^simctl (openurl|spawn FAKE defaults )/.test(args)) process.exit(0); // several at once would spoil the state for each other
 if (args === 'simctl pbcopy FAKE') state.clipboard = fs.readFileSync(0, process.env.LC_ALL === 'en_US.UTF-8' ? 'utf8' : 'latin1');
 fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
 `,
@@ -87,7 +90,7 @@ fs.writeFileSync(${JSON.stringify(state)}, JSON.stringify(state));
   driver.udid = 'FAKE';
   driver.typingQuiet = 100;
   driver.patienceToMove = 3000;
-  return { driver, launched: async () => JSON.parse(await readFile(state, 'utf8')).launched, clipboard: async () => JSON.parse(await readFile(state, 'utf8')).clipboard, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
+  return { driver, settings: async () => (await readFile(join(dir, 'defaults'), 'utf8')).trim().split('\n'), launched: async () => JSON.parse(await readFile(state, 'utf8')).launched, clipboard: async () => JSON.parse(await readFile(state, 'utf8')).clipboard, field: async () => JSON.parse(await readFile(state, 'utf8')).field, calls: async () => JSON.parse(await readFile(state, 'utf8')).calls };
 }
 
 test('an app is launched in the language and time zone of the flow', async (t) => {
@@ -107,6 +110,22 @@ test('the iPhone keyboard is told not to correct what a flow types', async (t) =
   await driver.launch('com.example');
   const [given] = await launched();
   for (const setting of ['KeyboardAutocapitalization', 'KeyboardAutocorrection', 'KeyboardPeriodShortcut', 'SmartQuotesEnabled', 'SmartDashesEnabled']) assert.ok(given.includes(` -${setting} NO`), setting);
+});
+
+test('a link opens Safari without keyboard corrections and tips, and the simulator gets its settings back', async (t) => {
+  const { driver, settings } = await withAxe(t, []);
+  await driver.open('https://example.com');
+  await driver.open('https://example.com/2');
+  const during = await settings();
+  const off = ['KeyboardAutocapitalization', 'KeyboardAutocorrection', 'KeyboardPeriodShortcut', 'SmartQuotesEnabled'];
+  const tip = 'WBSOnboardingStatesDefaultsKeyV0.2';
+  assert.deepEqual(during.slice(0, 5).sort(), [`write -g ${tip} -dict TipForMoreButton -int 3`, ...off.map((name) => `write -g ${name} -bool NO`)].sort(), 'before the link, and what is off already stays');
+  assert.deepEqual(during.slice(5), ['open', 'open']);
+  await driver.stop();
+  assert.deepEqual((await settings()).slice(7).sort(), [`delete -g ${tip}`, 'delete -g KeyboardAutocapitalization', 'delete -g KeyboardPeriodShortcut', 'delete -g SmartQuotesEnabled', 'write -g KeyboardAutocorrection -bool YES'].sort());
+  const launched = await withAxe(t, []);
+  await launched.driver.launch('com.apple.mobilesafari');
+  assert.equal((await launched.settings()).length, 5);
 });
 
 const stopped = 'Input stopped. Some input may have been sent; it was not repeated. Read the screen before trying again.';

@@ -133,7 +133,14 @@ export function isAppended(before, after, text) {
  * Without these, the iPhone keyboard "corrects" what a flow types: capital letters, curly quotes, long dashes and other words.
  * As arguments they hold for the app that is launched only, so the settings of the simulator stay as they are.
  */
-const TYPED_AS_IS = ['KeyboardAutocapitalization', 'KeyboardAutocorrection', 'KeyboardPeriodShortcut', 'SmartQuotesEnabled', 'SmartDashesEnabled'].flatMap((name) => [`-${name}`, 'NO']);
+const CORRECTIONS = ['KeyboardAutocapitalization', 'KeyboardAutocorrection', 'KeyboardPeriodShortcut', 'SmartQuotesEnabled', 'SmartDashesEnabled'];
+/**
+ * Safari's first page on a new simulator lies under a tip about its menu, which hides the page from the element list
+ * and takes the first tap. Safari notes here what it has shown already, and looks in the settings for all apps too.
+ */
+const SAFARI = 'com.apple.mobilesafari';
+const SAFARI_TIPS = 'WBSOnboardingStatesDefaultsKeyV0.2';
+const TYPED_AS_IS = CORRECTIONS.flatMap((name) => [`-${name}`, 'NO']);
 
 const SWITCH = /^(CheckBox|RadioButton)$/;
 
@@ -240,6 +247,8 @@ export class IosDriver {
   #app;
   /** What `simctl ui` had from before the flow changed it. */
   #found = {};
+  /** The keyboard settings that `open` changed, as `[name, value before]`. */
+  #corrections;
   /** The same, also after it crashed. */
   #last;
   #steady = false;
@@ -360,6 +369,10 @@ export class IosDriver {
     // The simulator keeps it, also when it is off.
     for (const [option, value] of Object.entries(this.#found)) await this.simctl(['ui', this.udid, option, value], { check: false });
     this.#found = {};
+    if (this.#corrections) {
+      const back = ([name, value]) => (value === undefined ? this.#defaults('delete', '-g', name) : this.#defaults('write', '-g', name, '-bool', 'YES'));
+      await Promise.all([[SAFARI_TIPS], ...this.#corrections].map(back));
+    }
     if (this.#steady) await this.simctl(['status_bar', this.udid, 'clear'], { check: false });
     if (this.#sideways && !this.startedHere) await this.#hold('portrait').catch(() => {});
     if (this.#enrolledBefore === false) await this.#notify('-s', ENROLLED, '0', '-p', ENROLLED).catch(() => {});
@@ -405,6 +418,7 @@ export class IosDriver {
    */
   async launch(app, { fresh = false, restart = true } = {}) {
     if (fresh) await this.#forget(app);
+    if (app === SAFARI) await this.#calmApps();
     const before = this.#app;
     this.#app = undefined;
     const since = Date.now();
@@ -422,6 +436,25 @@ export class IosDriver {
     await sleep(LAUNCH_CHECK);
     const crash = await this.takeCrash();
     if (crash) throw new Error(`${app} closed right after it opened: ${crash.text}`);
+  }
+
+  /**
+   * A link opens Safari or another app without the arguments of `launch`, so there the settings of the simulator count. They also keep Safari's tip away.
+   * An app reads them when it starts. `stop` puts back what was there.
+   */
+  async #calmApps() {
+    if (this.#corrections) return;
+    const { stdout } = await this.#defaults('read', '-g');
+    const before = CORRECTIONS.map((name) => [name, stdout.match(new RegExp(`^\\s*${name} = "?(\\w+)"?;`, 'm'))?.[1]]);
+    this.#corrections = before.filter(([, value]) => value !== '0');
+    await Promise.all([
+      this.#defaults('write', '-g', SAFARI_TIPS, '-dict', 'TipForMoreButton', '-int', '3'),
+      ...this.#corrections.map(([name]) => this.#defaults('write', '-g', name, '-bool', 'NO')),
+    ]);
+  }
+
+  #defaults(...args) {
+    return this.simctl(['spawn', this.udid, 'defaults', ...args], { check: false });
   }
 
   /** For the apps that are launched from here on. */
@@ -446,7 +479,7 @@ export class IosDriver {
       for (const inner of await readdir(join(data, name)).catch(() => [])) await rm(join(data, name, inner), { recursive: true, force: true });
     }
     // iOS remembers settings after their file is gone.
-    await this.simctl(['spawn', this.udid, 'defaults', 'delete', app], { check: false });
+    await this.#defaults('delete', app);
     await this.simctl(['privacy', this.udid, 'reset', 'all', app]);
   }
 
@@ -501,6 +534,7 @@ export class IosDriver {
 
 
   async open(url) {
+    await this.#calmApps();
     await this.simctl(['openurl', this.udid, url]);
   }
 
