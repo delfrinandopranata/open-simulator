@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { aimAt, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
+import { aimAt, bare, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
@@ -470,7 +470,8 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
   const find = async () => {
     const elements = fresh(await driver.elements());
     const named = elements.filter((e) => seen(e.text) === seen(option));
-    const fits = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
+    const alike = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
+    const fits = alike.length ? alike : elements.filter((e) => isOption(e) && bare(e.text) && bare(e.text) === bare(option));
     // The field shows what was typed, too.
     return { elements, found: fits.find(isOption) ?? (typed ? undefined : fits.at(isOpen ? -1 : 0)) };
   };
