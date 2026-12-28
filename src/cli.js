@@ -7,6 +7,7 @@ import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
 import { checkOpens, checkRequest, parseFlow } from './flow.js';
+import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
 import { fromMaestro } from './maestro.js';
 import { checkSecrets } from './redact.js';
@@ -16,48 +17,12 @@ import { doctor, init, setupBrowser } from './setup.js';
 import { ENGINES } from './targets.js';
 import { COMMAND, VERSION } from './version.js';
 
-const HELP = `open-simulator: free iOS, Android and browser simulators for coding agents
-
-  open-simulator run <flow>...    Run one or more flows on this machine
-  open-simulator cloud <flow>     Run a flow on a free GitHub machine in your public repository
-  open-simulator result <id>      Get the result of a cloud run that you did not wait for
-  open-simulator validate <flow>  Check one or more flows without starting anything
-  open-simulator init             Add the cloud workflow to this repository
-  open-simulator mcp              Start the MCP server for an agent
-  open-simulator setup [engine]   Install chromium, webkit or firefox, or the browser that a <flow> needs
-  open-simulator doctor           Show what this machine can run
-
-<flow> is a YAML or JSON file, or the steps themselves. run, validate and setup also take a folder of such files.
-An address or an .html file works too: it opens the page and says what is on it.
-
-  --target ios|android|browser  Default: the flow's target, then browser
-  --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or an Android profile such as pixel_7.
-                                run: "iPhone 17, Pixel 9" runs the flow on each, one after the other
-  --engine <name>               chromium, webkit or firefox (browser only)
-  --api <level>                 Android API level, default 35 (run only)
-  --serial <id>                 run: use this connected Android device instead of a new emulator
-  --allow-physical              run: let --serial name a real phone. Flows can change what is on it
-  --app <path>                  .apk, .app or zipped .app to install first
-  --out <dir>                   Report folder, default open-simulator-out
-  --repo <owner/name>           cloud: default is this repository
-  --ref <branch>                cloud: default is the default branch
-  --runner <label>              cloud: a free GitHub machine, such as macos-latest for an Apple silicon Mac.
-                                In a private repository: self-hosted, for your own computer, free of charge
-  --push                        cloud: start by pushing a commit to your branch, if you may not start workflows
-  --no-wait                     cloud: only start the run and print its id. result: look once, do not wait
-  --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
-  --upgrade                     init: replace a workflow that an earlier version made and you did not change
-  --json                        run, cloud, result, validate, doctor: print one JSON result
-  --version                     Print the version
-
-Exit codes: 0 passed, 1 the flow failed, 2 the request is wrong, 3 this machine cannot run it,
-4 GitHub or its report failed, 5 the cloud run has not finished, 130 cancelled.`;
-
 const TEXT = ['target', 'device', 'engine', 'api', 'serial', 'app', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'upgrade', 'version'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
   ...Object.fromEntries(FLAGS.map((name) => [name, { type: 'boolean' }])),
+  out: { type: 'string', short: 'o' },
   help: { type: 'boolean', short: 'h' },
 };
 
@@ -84,7 +49,17 @@ async function flowsIn(args) {
   return all;
 }
 
+async function readInput() {
+  // Nobody pipes anything in, so waiting would look like a program that hangs.
+  if (process.stdin.isTTY) throw new UsageError('- reads the steps from standard input, so pipe them in: cat flow.yaml | open-simulator run -');
+  let text = '';
+  for await (const chunk of process.stdin.setEncoding('utf8')) text += chunk;
+  if (!text.trim()) throw new UsageError('standard input holds no steps');
+  return text;
+}
+
 async function readFlow(arg) {
+  if (arg === '-') return fromMaestro(await readInput(), '.');
   if (!arg) throw new UsageError('pass a flow file or inline steps');
   if (isFolder(arg)) throw new UsageError(`${arg} is a folder. Pass one flow file`);
   if (!INLINE.test(arg) && PAGE.test(arg) && (existsSync(arg) || !/^[^:]*\.html?$/i.test(arg))) return JSON.stringify([{ open: arg }, 'tree']);
@@ -147,6 +122,7 @@ function parse(argv) {
   try {
     return parseArgs({ args, allowPositionals: true, options: OPTIONS });
   } catch (err) {
+    if (err.code === 'ERR_PARSE_ARGS_UNKNOWN_OPTION') throw unknownOption(/'(-[^']*)'/.exec(err.message)?.[1] ?? '', err);
     throw new UsageError(err.message.split('. ')[0], { cause: err });
   }
 }
@@ -154,6 +130,8 @@ function parse(argv) {
 /** The reason of a failure for whoever reads standard error, and for GitHub. */
 function tell(err, where = '') {
   console.error(`open-simulator: ${where}${err.message}`);
+  // A mistake in this program, not in what it was asked to do. A failed connection is a TypeError too, with a cause.
+  if ([TypeError, ReferenceError, RangeError].includes(err.constructor) && !err.cause) console.error(`${err.stack}\nThis is a mistake in open-simulator. Please report it with the lines above: ${ISSUES}/new`);
   // GitHub keeps this with the job, where a cloud run finds the reason when there is no report.
   if (process.env.OPEN_SIMULATOR_ANNOTATE) {
     const text = `${where}${err.message}`.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
@@ -184,10 +162,13 @@ async function command(argv) {
     console.log(VERSION);
     return EXIT.ok;
   }
-  if (opt.help || !name) {
-    console.log(HELP);
+  if (opt.help || !name || name === 'help') {
+    const about = name === 'help' ? arg : name;
+    if (name === 'help' && about && !isCommand(about)) throw unknownCommand(about);
+    console.log(opt.help || name ? help(about) : shortHelp());
     return EXIT.ok;
   }
+  if (!isCommand(name)) throw unknownCommand(name);
   if (extra.length && !['run', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
   const flowArgs = ['run', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
   // A folder keeps the same layout of reports when only one file is in it.
@@ -401,7 +382,7 @@ async function command(argv) {
     case 'setup': {
       let engines = [arg];
       if (!arg) engines = new Set(devicesOf(opt.device, {}).map((device) => new BrowserDriver({ ...opt, device }).engine));
-      else if (!ENGINES.includes(arg) && (existsSync(arg) || INLINE.test(arg))) {
+      else if (!ENGINES.includes(arg) && (arg === '-' || existsSync(arg) || INLINE.test(arg))) {
         const chosen = (await requests()).checked.map((r) => r.chosen);
         const browsers = chosen.filter((c) => c.target === 'browser');
         if (!browsers.length) throw new UsageError(`this flow is for ${chosen[0].target}, which needs no browser`);
@@ -435,6 +416,6 @@ async function command(argv) {
       return EXIT.ok;
     }
     default:
-      throw new UsageError(`unknown command "${name}". Run open-simulator --help`);
+      throw unknownCommand(name);
   }
 }

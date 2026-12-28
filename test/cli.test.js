@@ -10,9 +10,11 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { sleep } from '../src/exec.js';
 import { findBrowser } from '../src/drivers/installed.js';
+import { help, optionNames } from '../src/help.js';
 import { toMarkdown } from '../src/report.js';
 import { setupBrowser } from '../src/setup.js';
 import { FREE_RUNNERS } from '../src/targets.js';
+import { slug } from '../site/worker.js';
 import { fakeGitHub } from './helpers/fake-github.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -33,6 +35,50 @@ test('version, validate and errors have stable exit codes and one JSON answer', 
   assert.equal(cli(['run', '- home', '--target', 'ios']).status, process.platform === 'darwin' ? 0 : 3);
   assert.equal(cli(['nonsense']).status, 2);
   assert.equal(cli(['run', '- type: {secret: absent}']).status, 2);
+});
+
+test('help shows examples, and every command has a page of its own', () => {
+  const short = cli([]);
+  const full = cli(['--help']);
+  assert.deepEqual([short.status, full.status], [0, 0]);
+  assert.ok(short.stdout.length < full.stdout.length / 2);
+  for (const text of ['Examples:', 'Exit codes:', '/issues', ...optionNames.map((name) => `--${name}`)]) assert.ok(full.stdout.includes(text), text);
+  const names = [...full.stdout.matchAll(/^ {2}open-simulator (\w+).* {2,}[A-Z]/gm)].map(([, name]) => name);
+  assert.equal(names.length, 8);
+  for (const name of names) {
+    const page = cli([name, '--help']);
+    assert.match(page.stdout, new RegExp(`Usage: open-simulator ${name}\\b[^]*Examples:[^]*More: https://`), name);
+    assert.equal(cli(['help', name]).stdout, page.stdout);
+    assert.equal(cli([name, '-h']).stdout, page.stdout);
+  }
+  assert.doesNotMatch(cli(['init', '--help']).stdout, /--serial/);
+});
+
+test('the addresses in the help lead to pages of the website', () => {
+  const headings = readFileSync(join(root, 'README.md'), 'utf8').match(/^## .+/gm).map((line) => slug(line.slice(3)));
+  for (const name of ['run', 'cloud', 'result', 'validate', 'init', 'mcp', 'setup', 'doctor']) assert.ok(headings.includes(/More: \S+\/docs\/(\S+)/.exec(help(name))[1]), name);
+});
+
+test('a mistyped command or option names the one that was probably meant, and runs nothing', () => {
+  for (const [args, answer] of [
+    [['rnu', 'x.yaml'], 'Did you mean "run"?'],
+    [['help', 'claud'], 'Did you mean "cloud"?'],
+    [['run', 'x.yaml', '--enginee', 'webkit'], 'Did you mean "--engine"?'],
+    [['frobnicate'], 'Run open-simulator --help'],
+    [['run', 'x.yaml', '--frobnicate'], 'Run open-simulator --help'],
+  ]) {
+    const { status, stdout, stderr } = cli(args);
+    assert.deepEqual([status, stdout], [2, ''], args.join(' '));
+    assert.ok(stderr.includes(answer), stderr);
+  }
+});
+
+test('a dash reads the flow from standard input', () => {
+  const good = cli(['validate', '-', '--json'], { input: 'target: ios\nsteps:\n  - home\n' });
+  assert.deepEqual([good.status, JSON.parse(good.stdout).target], [0, 'ios']);
+  const empty = cli(['validate', '-'], { input: '' });
+  assert.equal(empty.status, 2);
+  assert.match(empty.stderr, /holds no steps/);
 });
 
 test('run --json prints only the report, and a failed flow exits with 1', () => {

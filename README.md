@@ -229,6 +229,8 @@ Check a flow without starting anything:
 npx -y github:delfrinandopranata/open-simulator#v1 validate flow.yaml
 ```
 
+`validate`, `run`, `cloud` and `setup` also read a flow from standard input, with `-` in place of the file. `--help` after a command shows its options and examples.
+
 ## Run your Maestro tests
 
 Files written for [Maestro](https://maestro.dev) run as they are, on this machine or on GitHub's free ones:
