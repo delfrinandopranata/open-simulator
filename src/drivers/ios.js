@@ -280,6 +280,8 @@ export class IosDriver {
   #cover;
   /** What the fields showed before the flow filled them. */
   #hints = new FieldHints();
+  /** What the field that was typed into last held then. */
+  #entered;
   /** Where the last tap went, until the next input other than typing. `own` tells that it was a field which the app draws itself, `slider` which slider it was, and `wheels` which wheels. */
   #tapped;
   /** Whether the text that comes next replaces what a field held, and nothing showed yet that the field was emptied. */
@@ -825,6 +827,7 @@ export class IosDriver {
         return this.#enter(text, send);
       }
       if (typed === text.length) {
+        this.#entered = values.find((value, i) => value !== before.values[i]);
         const index = place ? before.fields.findIndex((f) => f.frame && !f.covered && holds(f.frame, place)) : -1;
         if (index >= 0) this.#hints.learn(before.fields, fields, index);
         return;
@@ -881,7 +884,7 @@ export class IosDriver {
 
   /**
    * Empty the field. Returns false when nothing changed on screen although a field holds text.
-   * An empty field can report its placeholder as text, which never goes away. With `toType` and
+   * An empty field can report its placeholder as text, which never goes away. What the flow typed itself is no placeholder, so this fails if it stays. With `toType` and
    * the text that comes next, this waits only a moment for a change, because `type` then sees whether something was left.
    */
   async clear({ toType = false, text } = {}) {
@@ -899,6 +902,8 @@ export class IosDriver {
     const tapped = before.fields.findIndex((f) => this.#tapped && f.frame && holds(f.frame, this.#tapped));
     const held = tapped < 0 ? before.values : [before.values[tapped]];
     const quick = toType && Boolean(text) && !held.some((value) => value === text || (/^[•●]+$/.test(value) && value.length === text.length));
+    // With several fields and no tap before, nobody can tell which one is meant.
+    const isTyped = !toType && held.length === 1 && Boolean(held[0]) && held[0] === this.#entered;
     for (let attempt = 1; ; attempt++) {
       let failure;
       try {
@@ -917,8 +922,9 @@ export class IosDriver {
         this.#replaces = true;
         return false;
       }
-      if (attempt === 3) {
+      if (attempt === (isTyped ? 5 : 3)) {
         if (failure) throw failure;
+        if (isTyped) throw new Error('the field still holds what was typed into it. Tap it first');
         return false;
       }
     }

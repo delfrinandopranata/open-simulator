@@ -251,6 +251,17 @@ test('emptying a field is repeated when axe loses a key, and says so when nothin
   assert.equal(await driver.clear(), false);
 });
 
+test('emptying a field fails when what the flow typed stays in it', async (t) => {
+  const { driver, field } = await withAxe(t, [{ keeps: 99 }], { placeholder: 'Your name', lostKeys: 99 });
+  await driver.type('Wrong');
+  assert.equal(await field(), 'Wrong');
+  await assert.rejects(driver.clear(), /^Error: the field still holds what was typed into it/);
+  const late = await withAxe(t, [{ keeps: 99 }], { placeholder: 'Your name', lostKeys: 7 });
+  await late.driver.type('Wrong');
+  assert.equal(await late.driver.clear(), true, 'a slow Mac gets more tries');
+  assert.equal(await late.field(), '');
+});
+
 test('text goes into an empty field without waiting for its placeholder to go away', async (t) => {
   const { driver, field, calls } = await withAxe(t, [{ keeps: 99 }], { placeholder: 'Your name' });
   await runStep(driver, { action: 'type', text: 'Ada', into: { text: 'Your name' } });
