@@ -1,0 +1,350 @@
+import { CancelledError } from './errors.js';
+import { sleep } from './exec.js';
+
+const DEFAULTS = { screens: 20, time: 120_000 };
+/** How deep to go into what taps open on one page: a menu, a dialog in it, and a question on top. */
+const MAX_DEPTH = 3;
+/** Of pages that differ in a number only, such as /product/7, and of many pages in one folder. */
+const MAX_ALIKE = 2;
+const MAX_SIBLINGS = 6;
+/** Of buttons with the same words in the same kind of place, such as "Add to cart" in every row. */
+const MAX_SAME_CONTROL = 1;
+/** How long a page has to come to rest after a tap, in milliseconds. */
+const SETTLE_TIME = 3_000;
+const SETTLE_PAUSE = 150;
+const MAX_SHOWN = 30;
+const MAX_LABEL = 60;
+
+/** What ends the session. It is never tapped, because the rest would only see the page to sign in. */
+const LEAVES = /\b(log|sign)[\s-]?(out|off)\b|^(abmelden|ausloggen|keluar|cerrar sesi[oó]n|(se )?d[eé]connexion|se d[eé]connecter|sair|esci|uitloggen|logga ut|wyloguj( si[eę])?|çıkış( yap)?|выйти|выход|ログアウト|サインアウト|로그아웃|退出(登录)?|登出|تسجيل الخروج)$/iu;
+const LEAVING_ADDRESS = /(^|[/_-])(log|sign)[_-]?(out|off)($|[/_.-])/i;
+/** Addresses that sound as if opening them alone changed something. */
+const CHANGING_ADDRESS = /(^|[/_-])(delete|remove|destroy|unsubscribe|cancel|disable|revoke)($|[/_.-])/i;
+
+/** A failed request. Those to another site count as one problem, because they mostly have one reason. */
+const REQUEST = /^[A-Z]+ (https?:\/\/\S+)(?= (failed|answered))/;
+
+const shorten = (text) => (text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL)}...` : text);
+const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+
+/** The address without what only counts visitors, and without the part to scroll to. Some apps keep their page behind #/. */
+export function pageOf(address) {
+  const url = new URL(address);
+  for (const name of [...url.searchParams.keys()]) if (/^(utm_\w+|gclid|fbclid|ref)$/i.test(name)) url.searchParams.delete(name);
+  if (!/^#[!/]/.test(url.hash)) url.hash = '';
+  return url.href;
+}
+
+/** What pages that only show other things of the same kind have in common: /product/7 and /product/8. */
+export function shapeOf(address) {
+  const url = new URL(address);
+  const path = `${url.pathname}${url.hash.split('?')[0]}`.split('/').map((part) => (/\d/.test(part) ? '#' : part)).join('/');
+  return `${path}?${[...new Set(url.searchParams.keys())].sort().join('&')}`;
+}
+const folderOf = (address) => {
+  const parts = `${new URL(address).pathname}${new URL(address).hash.split('?')[0]}`.split('/').filter(Boolean);
+  return parts.length > 1 ? parts.slice(0, -1).join('/') : undefined;
+};
+
+/** How a person reads an address. What follows ? can be private, so only the names in it stay. */
+export function shortAddress(address, home) {
+  const url = new URL(address);
+  const names = [...new Set(url.searchParams.keys())];
+  const path = `${url.pathname}${names.length ? `?${names.map((name) => `${name}=...`).join('&')}` : ''}${url.hash.split('?')[0]}`;
+  let shown = path;
+  try {
+    shown = decodeURI(path);
+  } catch {
+    // A stray % sign.
+  }
+  return url.origin === new URL(home).origin ? shown : url.origin + shown;
+}
+
+/**
+ * Goes through a web app by itself, from the page that is open: it opens every page that a link leads to, taps what
+ * can be tapped, and collects what is broken. Every problem says how to get there.
+ */
+export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAULTS.time, send = false, except = [] }, { privacy, signal }) {
+  const started = Date.now();
+  const isOver = () => Date.now() - started >= time;
+  const check = () => {
+    if (signal?.aborted) throw new CancelledError('cancelled');
+  };
+  const cover = (text) => (privacy.screenHidden ? 'hidden text' : shorten(text));
+
+  const problems = new Map(); // by what they say, with the places where they show
+  const held = new Map();
+  const silent = [];
+  const pictures = [];
+  const visited = new Map(); // page address => its place in the list
+  const seenShapes = new Map();
+  const seenControls = new Map();
+  const covered = new Set();
+  const reachable = new Set();
+  const missed = new Set(); // that could not be tapped when their turn came
+  const pages = []; // still to open: {address, from, label}
+  const taps = []; // still to tap: {address, path, control}
+  const later = []; // the same, for controls that were tapped elsewhere already
+  const known = new Set();
+  let left = 0; // pages like others
+  const outside = new Set(); // links to other sites or apps
+  let tapped = 0;
+  let sessions = 0; // buttons to sign out
+
+  const home = await driver.settle({ time: SETTLE_TIME, pause: SETTLE_PAUSE });
+  if (!/^https?:|^file:/.test(home.address)) throw new Error('explore needs an open page. Put an open step before it');
+  const origin = (address) => new URL(address).origin;
+  const short = (address) => shortAddress(address, home.address);
+  const nameOf = (control) => (control.label ? `"${cover(control.label)}"` : control.id ? `${control.kind} #${control.id}` : `a ${control.kind} without a name`);
+  const way = ({ address, path = [] }) => [short(address), ...path.map((control) => `tap ${nameOf(control)}`)].join(' > ');
+
+  const report = (text, where) => {
+    const line = privacy.clean(text);
+    if (except.some((part) => line.includes(part) || where.includes(part))) return;
+    // The same button without a name stands in the header of every page.
+    const key = line.replace(/ at -?\d+,-?\d+/, '').replace(REQUEST, (all, address) => (origin(address) === origin(home.address) ? all : origin(address)));
+    const places = problems.get(key)?.places ?? new Set();
+    places.add(where);
+    if (!problems.has(key)) problems.set(key, { line, places });
+  };
+
+  const addPage = (address, from) => {
+    const page = pageOf(address);
+    if (known.has(page)) return;
+    known.add(page);
+    const path = new URL(page).pathname;
+    if (LEAVING_ADDRESS.test(path)) return void sessions++;
+    if (!send && CHANGING_ADDRESS.test(path)) return void held.set(`opening ${short(page)}`, 1);
+    const shape = shapeOf(page);
+    const folder = folderOf(page);
+    const most = /#|\?./.test(shape.replace(/#[!/]/, '')) ? MAX_ALIKE : MAX_SIBLINGS;
+    const names = [shape, folder && `in ${folder}`].filter(Boolean);
+    if (names.some((name) => (seenShapes.get(name) ?? 0) >= (name === shape ? most : MAX_SIBLINGS))) return void left++;
+    for (const name of names) seenShapes.set(name, (seenShapes.get(name) ?? 0) + 1);
+    pages.push({ address: page, from });
+  };
+
+  /** Look at what shows now: remember its links and buttons, and check it. `before` holds the keys that were there without the last tap. */
+  const study = async (state, where, before = new Set(), errors = driver.takeErrors()) => {
+    const from = way(where);
+    for (const text of errors) report(privacy.screenHidden ? 'the page had an error' : text, from);
+    if (state.isEmpty) report('nothing shows on the page', from);
+    for (const each of await driver.misfits()) {
+      const what = `${each.name ?? 'the page'}${each.text ? ` "${cover(each.text)}"` : ''}`;
+      if (each.kind === 'small') report('the page is made for a desktop and shows small on this phone', from);
+      else if (each.kind === 'wide') report(`the page scrolls sideways, because ${what} is ${Math.round(each.width)} wide`, from);
+      else report(`${what} is cut off on the ${each.side}, ${Math.ceil(each.by)} of ${Math.round(each.width)}`, from);
+    }
+    for (const line of await driver.unnamed()) report(`no name for screen readers: ${line}`, from);
+    for (const control of state.controls) {
+      if (before.has(control.key)) continue;
+      if (control.isCovered && !control.href) {
+        covered.add(control.key); // its turn comes once a tap has closed what lies over it
+        continue;
+      }
+      reachable.add(control.key);
+      if (LEAVES.test(control.label)) sessions++;
+      else if (control.isOutside) outside.add(control.href ?? control.key);
+      else if (control.isPart || control.isFile) continue;
+      else if (control.href) addPage(control.href, { ...where, control });
+      else if (!control.isChosen && (where.path?.length ?? 0) < MAX_DEPTH) {
+        const name = `${origin(where.address)}|${shapeOf(where.address)}|${where.path?.length ?? 0}|${control.key.replace(/\|\d+$/, '')}`;
+        const same = seenControls.get(name) ?? 0;
+        if (same >= MAX_SAME_CONTROL) continue;
+        seenControls.set(name, same + 1);
+        const everywhere = control.key.replace(/\|\d+$/, '');
+        const isNew = !seenControls.has(everywhere);
+        seenControls.set(everywhere, 1);
+        (isNew ? taps : later).push({ address: where.address, path: where.path ?? [], control });
+      }
+    }
+  };
+
+  const picture = async (address) => {
+    if (!privacy.screenHidden) pictures.push({ name: short(address), png: await driver.screenshot() });
+  };
+
+  const settle = () => driver.settle({ time: SETTLE_TIME, pause: SETTLE_PAUSE });
+  /** What shows now, if nothing was tapped since. A tap that changed nothing needs no new start. */
+  let here;
+  const goTo = async (address) => {
+    here = undefined;
+    await driver.closeTabs();
+    await driver.open(address);
+    return settle();
+  };
+
+  const visit = async ({ address, from }) => {
+    const where = { address };
+    let state;
+    try {
+      state = await goTo(address);
+    } catch (err) {
+      check();
+      visited.set(address, visited.size);
+      report(`the page ${short(address)} did not open: ${err.message.split('\n')[0]}`, from ? way(from) : short(address));
+      return;
+    }
+    visited.set(address, visited.size);
+    // A page that is not there says little. The one with the link to it has to change.
+    const broken = from && driver.takeErrors().filter((text) => {
+      if (/^the server answered/.test(text)) report(`a link leads to ${short(address)}, and ${text}`, way(from));
+      return !/^the server answered/.test(text);
+    });
+    // An address can lead on to another one, such as the page to sign in.
+    const end = pageOf(state.address);
+    if (end !== address) {
+      if (origin(end) !== origin(home.address)) return void outside.add(end);
+      if (known.has(end) && visited.has(end)) return;
+      known.add(end);
+      visited.set(end, visited.size);
+      visited.delete(address);
+      where.address = end;
+    }
+    await study(state, where, undefined, broken);
+    await picture(where.address);
+    here = { address: where.address, path: '', look: state.look, state };
+  };
+
+  const pathKey = (path) => path.map((control) => control.key).join('\n');
+
+  const tapOne = async (key) => {
+    const at = await driver.bring(key);
+    if (at.x === undefined) return undefined;
+    await driver.tap(at.x, at.y);
+    return at;
+  };
+
+  const press = async ({ address, path, control }) => {
+    let before;
+    if (here?.address === address && here.path === pathKey(path)) before = here.state;
+    else {
+      before = await goTo(address);
+      for (const each of path) {
+        // A question about cookies comes only once. Then it is not in the way any more.
+        if (await tapOne(each.key)) before = await settle();
+      }
+      driver.takeErrors(); // known from the first time
+    }
+    here = undefined;
+    const where = { address, path: [...path, control] };
+    const sentBefore = driver.sent().length;
+    const heldBefore = driver.heldBack().length;
+    const at = await tapOne(control.key);
+    if (!at) return void missed.add(control.key);
+    missed.delete(control.key);
+    tapped++;
+    const after = await settle();
+    const nowHeld = driver.heldBack().slice(heldBefore);
+    // An app that hears nothing back from its server may well complain.
+    if (nowHeld.length) driver.takeErrors();
+    const notes = driver.takeNotes();
+    if (after.look === before.look && driver.tabs() === 1) {
+      for (const text of driver.takeErrors()) report(privacy.screenHidden ? 'the page had an error' : text, way(where));
+      const didNothing = after.scroll === at.scroll && !nowHeld.length && !notes.length && driver.sent().length === sentBefore && !/checkbox|radio|switch|option/.test(control.kind);
+      if (didNothing) silent.push(way(where));
+      here = { address, path: pathKey(path), look: before.look, state: before };
+      return;
+    }
+    const end = pageOf(after.address);
+    if (origin(end) !== origin(home.address)) {
+      driver.takeErrors(); // of another site
+      return void outside.add(end);
+    }
+    if (end !== pageOf(address)) {
+      if (known.has(end)) {
+        for (const text of driver.takeErrors()) report(privacy.screenHidden ? 'the page had an error' : text, way(where));
+        return;
+      }
+      if (visited.size < screens) {
+        known.add(end);
+        visited.set(end, visited.size);
+        await study(after, { address: end });
+        await picture(end);
+        return;
+      }
+      return void addPage(end, where);
+    }
+    await study(after, where, new Set(before.controls.filter((each) => !each.isCovered).map((each) => each.key)));
+  };
+
+  // What the page already showed belongs to the first screen.
+  await driver.holdBack(!send);
+  let isCut = false;
+  try {
+    const first = pageOf(home.address);
+    known.add(first);
+    visited.set(first, 0);
+    await study(home, { address: first });
+    await picture(first);
+    here = { address: first, path: '', look: home.look, state: home };
+    while (pages.length || taps.length || later.length) {
+      check();
+      if (isOver()) {
+        isCut = true;
+        break;
+      }
+      const canOpen = pages.length && visited.size < screens;
+      if (!canOpen && !taps.length && !later.length) break;
+      if (canOpen) await visit(pages.shift());
+      else {
+        const next = taps.shift() ?? later.shift();
+        try {
+          await press(next);
+        } catch (err) {
+          check();
+          here = undefined;
+          report(`the page broke off: ${err.message.split('\n')[0]}`, way({ address: next.address, path: [...next.path, next.control] }));
+        }
+      }
+    }
+  } finally {
+    for (const line of driver.heldBack()) held.set(line, (held.get(line) ?? 0) + 1);
+    await driver.holdBack(false).catch(() => {});
+  }
+  await driver.closeTabs();
+  // The next step finds the page where this one started.
+  await driver.open(home.address).catch(() => {});
+  await settle().catch(() => {});
+  driver.takeErrors();
+  driver.takeNotes();
+
+  const list = (all, most = 10) => `${all.slice(0, most).join(', ')}${all.length > most ? ` and ${all.length - most} more` : ''}`;
+  const open = pages.length;
+  const waiting = taps.length + later.length;
+  const hidden = new Set([...[...covered].filter((key) => !reachable.has(key)), ...missed]).size;
+  const summary = privacy.clean(
+    [
+      `Explored ${count(visited.size, 'page')} with ${count(tapped, 'tap')} in ${Math.round((Date.now() - started) / 1000)}s: ${list([...visited.keys()].map(short), 20)}`,
+      held.size && `Held back, so that nothing changes on the server: ${list([...held.keys()])}. With send: true it goes out`,
+      silent.length && `Nothing seemed to happen: ${list(silent)}`,
+      (open || waiting) && `Not reached: ${[open && count(open, 'more page'), waiting && count(waiting, 'more button')].filter(Boolean).join(' and ')}. Raise ${[isCut && 'time', open && !isCut && 'screens'].filter(Boolean).join(' and ') || 'time'} to go on`,
+      hidden && `Not tapped, because something lay over it or it was gone: ${count(hidden, 'button')}`,
+      left && `Left out: ${count(left, 'page')} like others`,
+      sessions && 'Left alone: what signs out',
+      outside.size && `Not followed: ${count(outside.size, 'link')} to other sites or apps`,
+    ]
+      .filter(Boolean)
+      .join('\n'),
+  );
+  const found = [...problems.values()];
+  if (!found.length) return { text: summary, pictures };
+  const lines = found.slice(0, MAX_SHOWN).map(({ line, places }, i) => {
+    const [first, ...others] = places;
+    return `${i + 1}. ${line.slice(0, 400)}\n   at ${privacy.clean(first)}${others.length ? `, and ${count(others.length, 'more place')}` : ''}`;
+  });
+  const more = found.length > MAX_SHOWN ? `\n... and ${found.length - MAX_SHOWN} more` : '';
+  throw Object.assign(new Error(`found ${count(found.length, 'problem')}:\n${lines.join('\n')}${more}\n${summary}`), { pictures });
+}
+
+/** Look again and again, until two looks in a row are the same and nothing is on its way any more. */
+export async function untilStill(look, { time, pause, isBusy = () => false }) {
+  const until = Date.now() + time;
+  let last = await look();
+  for (;;) {
+    await sleep(pause);
+    const now = await look();
+    if ((now.look === last.look && !now.isBlocked && !isBusy()) || Date.now() > until) return now;
+    last = now;
+  }
+}

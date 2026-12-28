@@ -33,6 +33,7 @@ What does not work, or works differently from a real device in the hand.
 
 - `network: slow` holds back the start of each request in every engine. Only Chromium also brings the data slowly, and there not in a frame from another site on a desktop.
 - `assertContrast` cannot judge words on a picture or a gradient, under a filter or a shadow, or where something else is drawn behind or over them. The step says how many it left out; look at those in a screenshot.
+- `explore` fills in no fields, looks into no frames, and opens each page by its address, so an app has to keep a sign-in over a reload. It holds requests back, but not what a page sends over a WebSocket, and in Firefox and Safari's engine not what a service worker sends. A button that only copies something, or that changes nothing you can see, stands in the list of those where nothing seemed to happen.
 - `assertFits` measures from left to right only. It does not see words that lie over each other or that are cut off at the bottom of a box, does not look into frames, and lists cut-off words only where the box that cuts them belongs to them.
 
 ## Web apps we tried

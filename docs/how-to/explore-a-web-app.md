@@ -1,0 +1,79 @@
+# Find what is broken without writing a test
+
+`explore` goes through a web app by itself. It opens the pages that links lead to, taps the buttons, and lists what is broken:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 explore http://localhost:3000
+```
+
+```
+❌ explore: found 3 problems:
+1. the page scrolls sideways, because table#prices "Plan Price" is 640 wide
+   at /pricing
+2. a link leads to /help, and the server answered 404 Not Found
+   at /pricing
+3. error in the page: Cannot read properties of null (reading 'items')
+   at / > tap "Menu" > tap "Offers"
+Explored 12 pages with 31 taps in 48s: /, /pricing, /about, ...
+```
+
+Each problem says where it shows and what to tap to get there. The report in `open-simulator-out` has a picture of every page.
+
+## Look at it as on a phone
+
+Many problems show on a small screen only. Explore on several devices with one command:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 explore http://localhost:3000 --device "iPhone 17, Desktop Chrome"
+```
+
+## Sign in first
+
+Pass a flow instead of an address. The exploring starts where the flow ends:
+
+```yaml
+steps:
+  - open: http://localhost:3000/login
+  - type: { text: ada@example.com, into: Email }
+  - type: { secret: login_password, into: Password }
+  - tap: Log in
+  - assertVisible: Welcome
+```
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 explore sign-in.yaml
+```
+
+It opens each page by its address, so the app has to remember the sign-in in a cookie or in `localStorage`. Buttons and links that sign out are left alone. After a typed password the report has no pictures and no words of the page, as after [every such step](keep-passwords-out-of-reports.md).
+
+## What it sends to your server
+
+Nothing that could change something there. Requests such as `POST` and `DELETE` are held back in the browser, and so are links whose address says `delete`, `unsubscribe` and the like. The result lists them. Questions in GraphQL go through, changes do not.
+
+A server that changes something when a page is only opened, or over a WebSocket, does so here too. For an app with data that matters, use a copy for tests.
+
+On a copy where everything may happen, let it send:
+
+```yaml
+steps:
+  - open: http://localhost:3000
+  - explore: { send: true }
+```
+
+## Go further, or pass over something
+
+```yaml
+steps:
+  - open: http://localhost:3000
+  - explore: { screens: 60, time: 8m, except: [analytics.example, /old-blog] }
+```
+
+`screens` is how many pages it opens (default 20), and `time` when it stops (default `2m`, at most `10m`). The result says what it did not reach. `except` passes over problems that hold one of these texts, also in the place where they show.
+
+## In the cloud, and for agents
+
+`explore` is a step like the others, so it also works in [GitHub Actions](test-in-github-actions.md) and with [your agent](connect-your-agent.md). Ask it, for example:
+
+> Explore http://localhost:3000 as an iPhone 17, and fix what it finds.
+
+What it checks, and what it does not see, stands in the [list of steps](../reference/steps.md#all-steps) and in the [limits](../reference/limits.md#browsers).

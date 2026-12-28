@@ -7,7 +7,7 @@ export const ISSUES = 'https://github.com/delfrinandopranata/open-simulator/issu
 /** Every option: how it is written, and what it does. */
 const OPTIONS = {
   target: ['--target ios|android|browser', "Default: the flow's target, then browser"],
-  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nrun: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
+  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nrun, explore: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
   use: ['--use <device>', 'Save the device for later runs, the same as the command use'],
   engine: ['--engine <name>', 'chromium, webkit or firefox (browser only)'],
   api: ['--api <level>', 'Android API level, default 35 (run only)'],
@@ -22,7 +22,7 @@ const OPTIONS = {
   'no-wait': ['--no-wait', 'cloud: only start the run and print its id\nresult: look once, do not wait'],
   'allow-paid': ['--allow-paid', 'cloud: allow a private repository or another machine, which GitHub charges for'],
   upgrade: ['--upgrade', 'init: replace a workflow that an earlier version made and you did not change'],
-  json: ['--json', 'run, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
+  json: ['--json', 'run, explore, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
   help: ['-h, --help', 'Show help, also for one command'],
   version: ['--version', 'Print the version'],
 };
@@ -40,6 +40,15 @@ const COMMANDS = {
     examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
     options: ['target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
     page: 'steps',
+  },
+  explore: {
+    usage: 'explore <flow>...',
+    what: 'Go through a web app by itself, and say what is broken',
+    more: `<flow> is an address, or a flow that runs first, for example to sign in. The exploring starts where it ends.
+What could change something on the server is held back. The step "explore" in a flow can allow it.`,
+    examples: ['explore https://example.com', 'explore localhost:3000 --device "iPhone 17, Desktop Chrome"', 'explore sign-in.yaml --json'],
+    options: ['device', 'engine', 'out', 'json'],
+    page: 'explore-a-web-app',
   },
   cloud: {
     usage: 'cloud <flow>',
@@ -137,7 +146,7 @@ export function help(name) {
     TITLE,
     examples(STARTERS),
     `Commands:\n${commandList()}`,
-    `${FLOW}\nrun, validate and setup also take a folder of such files.`,
+    `${FLOW}\nrun, explore, validate and setup also take a folder of such files.`,
     `Options:\n${optionList(Object.keys(OPTIONS))}`,
     EXIT_CODES,
     `Documentation: ${SITE}/first-flow\nProblems and ideas: ${ISSUES}`,

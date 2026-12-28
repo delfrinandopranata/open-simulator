@@ -12,6 +12,7 @@ Examples:
 
 Commands:
   open-simulator run <flow>...       Run one or more flows on this machine
+  open-simulator explore <flow>...   Go through a web app by itself, and say what is broken
   open-simulator cloud <flow>        Run a flow on a free GitHub machine in your public repository
   open-simulator list-devices        List the phones, tablets and browsers to choose from
   open-simulator use <device>        Save the device for later runs
@@ -24,12 +25,12 @@ Commands:
 
 <flow> is a YAML or JSON file, the steps themselves, or - to read them from standard input.
 An address or an .html file works too: it opens the page and says what is on it.
-run, validate and setup also take a folder of such files.
+run, explore, validate and setup also take a folder of such files.
 
 Options:
   --target ios|android|browser  Default: the flow's target, then browser
   --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.
-                                run: "iPhone 17, Pixel 9" runs the flow on each, one after the other
+                                run, explore: "iPhone 17, Pixel 9" runs the flow on each, one after the other
   --use <device>                Save the device for later runs, the same as the command use
   --engine <name>               chromium, webkit or firefox (browser only)
   --api <level>                 Android API level, default 35 (run only)
@@ -46,7 +47,7 @@ Options:
                                 result: look once, do not wait
   --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
   --upgrade                     init: replace a workflow that an earlier version made and you did not change
-  --json                        run, cloud, result, validate, doctor, list-devices, use: print one JSON result
+  --json                        run, explore, cloud, result, validate, doctor, list-devices, use: print one JSON result
   -h, --help                    Show help, also for one command
   --version                     Print the version
 
