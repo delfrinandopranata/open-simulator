@@ -10,6 +10,7 @@ import { plain, seen } from '../elements.js';
 const FRAME_TIMEOUT = 2_000;
 /** Arrow keys that a drawn slider gets at most. */
 const MOST_SLIDER_KEYS = 2_000;
+const MOST_WHEEL_KEYS = 400;
 const MOST_PULLS = 6;
 const KNOB_TIME = 300; // for the knob to slide to its place
 
@@ -390,7 +391,7 @@ function readElements(view) {
     const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').replace(/^[\s\u200b\u2060]+|[\s\u200b\u2060]+$/g, ''); // a drawing has no innerText, and some editors keep a sign without a width in an empty field
     // Web components name their value for scripts, and show it in a field of their own.
     // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
-    const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') || el.localName.includes('-') ? '' : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
+    const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') || el.localName.includes('-') ? '' : el.matches('flt-semantics input[type=range]') ? el.ariaValueText : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
     // A field with text in it keeps its name, as it does for a screen reader.
     const givenName = el.getAttribute('aria-label') || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
@@ -1339,10 +1340,10 @@ async function drawnSlider(frame) {
       while (track && lengthOf(track) < Math.max(width, height) * 2) track = track.parentElement;
       // Places in a frame count from its own corner.
       const pull = window === top && track && { x: x + width / 2, y: y + height / 2, length: lengthOf(track), isUpright };
-      // Flutter tells only in words where it stands, as in "20%". The numbers mean that it can go both ways.
+      // Flutter tells only in words where it stands, as in "20%", or "May" on a wheel. The numbers mean that it can go both ways.
       if (el.closest('flt-semantics')) {
         const words = el.getAttribute('aria-valuetext') ?? '';
-        return { now: parseFloat(words), min: words.includes('%') ? 0 : -Infinity, max: words.includes('%') ? 100 : Infinity, pull: null };
+        return { now: parseFloat(words), min: words.includes('%') ? 0 : -Infinity, max: words.includes('%') ? 100 : Infinity, pull: null, words };
       }
       return { now: read('aria-valuenow'), min: read('aria-valuemin') ?? 0, max: read('aria-valuemax') ?? 100, pull };
     });
@@ -1368,6 +1369,37 @@ async function pullSlider(frame, goal, at, drag) {
   return !at || at.now === goal;
 }
 
+/** Move Flutter's slider with the focus on by one, as a screen reader does. On a phone, not all of its sliders take the arrow keys. */
+async function stepFlutter(frame, key) {
+  const handle = await focused(frame);
+  try {
+    await handle.evaluate(async (el, by) => {
+      el.value = Number(el.value) + by;
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      await Promise.race([new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))), new Promise((resolve) => setTimeout(resolve, 100))]);
+    }, key === 'ArrowRight' ? 1 : -1);
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
+}
+
+/** Turn a wheel of words, as in Flutter's pickers, until `text` is in the middle: to its end or once around, and then the other way. */
+async function turnWheel(frame, text, press, at) {
+  const plain = (words) => words.replace(/\s+/g, ' ').trim().toLowerCase();
+  const start = at.words;
+  for (const key of ['ArrowRight', 'ArrowLeft']) {
+    for (let pressed = 0, before; pressed < MOST_WHEEL_KEYS; pressed++) {
+      if (plain(at.words) === plain(text)) return true;
+      if (at.words === before || (pressed && key === 'ArrowRight' && at.words === start)) break;
+      before = at.words;
+      await press(key);
+      at = await drawnSlider(frame);
+      if (!at) return true; // the page took it away
+    }
+  }
+  throw new Error(`this wheel has no "${text}". It stands at "${at.words}"`);
+}
+
 /**
  * Move a slider that a page draws itself to a value, with the arrow keys. `press` presses one, and `drag` pulls the knob where
  * keys do nothing. Returns false when none has the focus.
@@ -1375,6 +1407,8 @@ async function pullSlider(frame, goal, at, drag) {
 export async function setDrawnSlider(frame, text, press, drag) {
   let at = await drawnSlider(frame);
   if (!at) return false;
+  if (at.words !== undefined) press = (key) => stepFlutter(frame, key);
+  if (at.words && (Number.isNaN(at.now) || !VALUES.range.form.test(text))) return turnWheel(frame, text, press, at);
   if (!VALUES.range.form.test(text)) throw new Error(`this slider does not take that value. Example: ${VALUES.range.example}`);
   const goal = Number(text);
   if (goal < at.min || goal > at.max) throw new Error(`this slider goes from ${at.min} to ${at.max}`);
@@ -1410,6 +1444,16 @@ export async function keepsValue(frame) {
   const piece = await focusedPiece(frame);
   await piece?.dispose().catch(() => {});
   return Boolean(piece ?? (await drawnSlider(frame)));
+}
+
+/** Whether the focus is in a field of Flutter's description of the screen. It can build another one after the first letter, and lose the rest. */
+export async function isInFlutter(frame) {
+  const handle = await focused(frame);
+  try {
+    return await handle.evaluate((el) => Boolean(el?.closest('flt-semantics')));
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
 }
 
 /** The piece of a date or time that has the focus, in a field with a box each for month, day and year. */

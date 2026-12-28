@@ -499,6 +499,7 @@ const pages = (port) => ({
     <span id="menu" hidden><a onclick="say('Copied')">Copy</a></span><div><a onclick="menu.hidden = false; setTimeout(() => menu.classList.add('open'))">More</a></div>
     <label for="tags">Tags</label><div class="box" id="tags"><input oninput="say('Tags ' + this.value)"></div>
     <div><label>Seats</label></div><div><button onclick="say('Less')"><svg width="9" height="9"></svg></button><input style="width: 50px; margin: 0 14px" oninput="say('Seats ' + this.value)"><button><svg width="9" height="9"></svg></button></div>
+    <div style="display: flex"><span>Price</span><input style="margin-left: -1px; width: 90px" oninput="say('Price ' + this.value)"></div>
     <div><label>City</label></div><div onclick="towns.hidden = false; draw()"><input readonly placeholder="please select" id="city" style="width: 150px; height: 22px"></div>
     <div id="towns" hidden></div>
     <script>
@@ -544,9 +545,16 @@ const pages = (port) => ({
         setTimeout(() => {
           host.firstChild.innerHTML = node(2, 10, '', 'Said None') + node(3, 60, '', '<input aria-label="Name">') + node(4, 110, 'role="button" flt-tappable flt-semantics-identifier="buy"', 'Buy now')
             + node(5, 160, 'aria-label="Volume"', '<input type="range" role="slider" aria-label="Volume" aria-valuenow="1" min="0" max="2" value="1">') + node(6, 210, 'role="button" aria-expanded="false" flt-tappable', 'City')
-            + node(7, 10, 'role="tab" aria-selected="true" class="right"', 'Home') + node(8, 20, 'class="right tip"', '<span>Home</span>') + node(9, 60, 'class="right"', '<span>Hold me</span>') + '<div id="rows"></div><div id="cities"></div><flt-semantics class="all sheet"></flt-semantics>';
+            + node(7, 10, 'role="tab" aria-selected="true" class="right"', 'Home') + node(8, 20, 'class="right tip"', '<span>Home</span>') + node(9, 60, 'class="right"', '<span>Hold me</span>') + node(10, 110, 'class="right"', '<input aria-label="Search">')
+            + node(11, 160, 'class="right"', '<input id="wheel" type="range" role="slider" aria-valuenow="1" aria-valuetext="Apple" min="1" max="2" value="1">') + '<div id="rows"></div><div id="cities"></div><flt-semantics class="all sheet"></flt-semantics>';
           draw();
           document.querySelector('[aria-label=Name]').oninput = (e) => say('Name ' + e.target.value);
+          // With a letter in it, another field with a button beside it takes its place.
+          document.querySelector('[aria-label=Search]').oninput = (e) => { say('Search ' + e.target.value); e.target.replaceWith(document.createElement('input')); };
+          const fruits = ['Apple', 'Banana', 'Cherry'];
+          let fruit = 0;
+          wheel.onchange = () => { fruit += wheel.value - wheel.ariaValueNow; wheel.ariaValueText = fruits[fruit]; wheel.min = fruit ? 0 : 1; wheel.max = fruit < 2 ? 2 : 1; wheel.value = 1; say(fruits[fruit]); };
+          document.querySelector('[type=range]').onkeydown = (e) => e.preventDefault(); // as some on a phone
           document.querySelector('[type=range]').onchange = (e) => { volume += e.target.value > 1 ? 5 : -5; say('Volume ' + volume); draw(); };
         }, 180);
       };
@@ -1738,7 +1746,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'More' });
         await run({ tap: 'Copy' });
         await see('Copied');
-        for (const [into, text] of [['Tags', 'Milk'], ['Seats', '3']]) {
+        for (const [into, text] of [['Tags', 'Milk'], ['Seats', '3'], ['Price', '12']]) {
           await run({ type: { text, into, reveal: true } });
           await see(`${into} ${text}`);
         }
@@ -1757,6 +1765,13 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Said Buy now');
         await run({ type: { text: '35', into: 'Volume' } });
         await see('Said Volume 35');
+        await run({ type: { text: 'ja', into: 'Search' } });
+        await see('Said Search ja');
+        await run({ type: { text: 'cherry', into: 'Apple' } });
+        await see('Said Cherry');
+        await run({ type: { text: 'Banana', into: 'Cherry' } });
+        await see('Said Banana');
+        await assert.rejects(run({ type: { text: 'Kiwi', into: 'Banana' } }), /this wheel has no "Kiwi"/);
         await run({ select: { text: 'City', option: 'Solo' } });
         await see('Said Solo');
         await run({ swipe: 'up' });

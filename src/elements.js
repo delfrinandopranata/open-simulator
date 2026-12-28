@@ -131,7 +131,8 @@ function fieldBeside(words, elements, what) {
     // The words can be as wide as the page, so the row counts first, and then where both begin.
     const rank = [sameLine ? 0 : 1, Math.round(gap), Math.abs(leftwards ? e.x + e.width - words.x - words.width : e.x - words.x)];
     const difference = best && rank.map((r, i) => r - best.rank[i]).find(Boolean);
-    if (gap >= 0 && isClose && (!best || difference < 0)) best = { e, rank };
+    // Bootstrap lays the frame of a field over that of the words before it.
+    if (gap >= (sameLine ? -2 : 0) && isClose && (!best || difference < 0)) best = { e, rank };
   }
   return best?.e;
 }
