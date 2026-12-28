@@ -4,7 +4,7 @@
  * A driver that can tell also sets `coveredBy` on an element that something else hides, `disabled` on one that
  * ignores taps, `reacts` on one that is made for taps, `names` on a text that only names a field, `states`, a list of words such as "checked", and
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
- * page that `inside` can name. `takes` is "text" on a field to type into and "option" on a list to choose
+ * page that `inside` can name and `has` can find. `takes` is "text" on a field to type into and "option" on a list to choose
  * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own.
  * `unseen` stands on words that name a field and that nobody sees now, as those that an empty field showed. Only a step that looks for a field finds it by them.
  * `shutBy` names an open menu that takes all taps from the page, also from this element. `atEnd` stands on a field that lies at the end of its line, however far from its words.
@@ -35,7 +35,8 @@ export function recall(value, remembered, field) {
   return value.replace(/\$\{(\w+)\}/g, (as, name) => (remembered.has(name) ? (/^(matches|idMatches)$/.test(field) ? literally(remembered.get(name)) : remembered.get(name)) : as));
 }
 
-const hasName = ({ text, id, matches, idMatches }) => Boolean(text || id || matches || idMatches);
+const hasOwnName = ({ text, id, matches, idMatches }) => Boolean(text || id || matches || idMatches);
+const hasName = (selector) => hasOwnName(selector) || Boolean(selector.has);
 /** Whether a selector names an element, rather than a position. A control without a name can be the closest one beside words. */
 export const isNamed = (selector) => hasName(selector) || Boolean(selector.leftOf || selector.rightOf);
 
@@ -50,11 +51,11 @@ const BESIDE = {
   rightOf: (e, mark) => e.x > mark.x,
 };
 /** The words that narrow a selector down to a part of the screen. */
-export const PLACES = ['inside', ...Object.keys(BESIDE)];
+export const PLACES = ['inside', 'has', ...Object.keys(BESIDE)];
 
 /** All elements that fit (with a `field`, "text" or "option", those that take it where there are some), best first: whole text before part of it, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
 export function matchElements(elements, { near, nth, ...selector }) {
-  if (elements.some((e) => e.part) && !selector.inside) return matchElements(elements.filter((e) => !e.part), { near, nth, ...selector });
+  if (elements.some((e) => e.part) && !selector.inside && !selector.has) return matchElements(elements.filter((e) => !e.part), { near, nth, ...selector });
   // The first icon beside the words, the second one, and so on.
   if (!hasName(selector) && (selector.leftOf || selector.rightOf)) {
     const closest = distinctMatches(matchInPlace(elements, selector));
@@ -180,18 +181,50 @@ function partsWith(elements, { text, matches, exact }) {
   return pattern || want ? elements.filter((e) => e.part?.some(fits)) : [];
 }
 
+const fitsIn = (outer, e) => outer !== e && !e.part && area(outer) >= area(e) && holds(outer, center(e));
+
+/** Those of `outers` that have what `mark` names in them. One with a name of its own can also say the words itself, as an iPhone does for a whole row. */
+function holdersOf(outers, elements, mark, isNamed) {
+  const isLoose = mark.text && !mark.exact && !mark.nth && !mark.near;
+  let rest = elements;
+  for (;;) {
+    const found = matchElements(rest, mark);
+    const holders = outers.flatMap((outer) => {
+      const held = found.filter((e) => (isNamed && e === outer) || fitsIn(outer, e));
+      if (!held.length) return [];
+      // A part of a page does not tell what lies over it, but what it holds does.
+      const coveredBy = outer.part && held.every((e) => e.coveredBy) && held[0].coveredBy;
+      return [coveredBy ? { ...outer, coveredBy } : outer];
+    });
+    if (holders.length || !found.length || !isLoose) return holders;
+    // "Milk" alone stands elsewhere, and the row that is meant says "Milk, 2 bottles".
+    rest = rest.filter((e) => !found.includes(e));
+  }
+}
+
+/** The elements that have all of `marks` in them. Without a name to go by, the smallest around each, and not also the list and the page around that. */
+function matchHolders(elements, marks, { text, id, exact, matches, idMatches }) {
+  const own = { text, id, exact, matches, idMatches };
+  const isNamed = hasOwnName(own);
+  const seenOnes = elements.filter((e) => !e.unseen);
+  let outers = seenOnes.filter((e) => (isNamed ? matchElements([e], own).length : e.width > 0 && e.height > 0));
+  for (const mark of marks) outers = holdersOf(outers, seenOnes, mark, isNamed);
+  if (isNamed) return outers;
+  return distinctMatches(outers.sort((a, b) => area(a) - area(b))).map(({ part, ...e }) => e);
+}
+
 /** Those in the wanted part of the screen. Next to something, the closest come first. */
-function matchInPlace(elements, { inside, above, below, leftOf, rightOf, ...selector }) {
+function matchInPlace(elements, { inside, has, above, below, leftOf, rightOf, ...selector }) {
   let some = elements;
+  if (has) some = matchHolders(elements, [has].flat(), selector);
   if (inside) {
-    const fits = (outer, e) => outer !== e && !e.part && area(outer) >= area(e) && holds(outer, center(e));
     const around = [...matchElements(elements, inside), ...partsWith(elements, inside)].sort((a, b) => area(a) - area(b));
     // By its words, a row, a card and the whole list around them can fit. The smallest that holds what is looked for is meant.
-    const holder = !inside.id && !inside.idMatches && around.find((outer) => matchElements(some.filter((e) => fits(outer, e)), selector).length);
-    some = some.filter((e) => (holder ? [holder] : around).some((outer) => fits(outer, e)));
+    const holder = !inside.id && !inside.idMatches && around.find((outer) => matchElements(some.filter((e) => fitsIn(outer, e)), selector).length);
+    some = some.filter((e) => (holder ? [holder] : around).some((outer) => fitsIn(outer, e)));
   }
   const marks = [];
-  const isNameless = !hasName(selector);
+  const isNameless = !hasOwnName(selector) && !has;
   const isOnLine = (e, m) => !holds(e, center(m)) && ((center(e).y >= m.y && center(e).y <= m.y + m.height) || (center(m).y >= e.y && center(m).y <= e.y + e.height));
   if (isNameless) some = some.filter((e) => TAPPED.test(e.role) || e.states || e.reacts);
   for (const [place, mark] of Object.entries({ above, below, leftOf, rightOf })) {
