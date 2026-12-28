@@ -1621,6 +1621,25 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Load' });
         await see('GET 500');
         driver.takeNotes();
+        await run({ open: `${base}/cart` });
+        await run({ mock: { address: '/api/Ada', delay: '1500ms', body: 'Late' } });
+        const asked = Date.now();
+        await run({ tap: 'Load' });
+        assert.ok(!(await run('tree')).text.includes('GET 200'), 'the page still waits');
+        await see('GET 200 Late');
+        assert.ok(Date.now() - asked >= 1_500);
+        await run({ mock: { address: '/api/Ada', delay: '60s' } });
+        await run({ tap: 'Order' });
+        await see('GET 200 Late');
+        await run({ mock: { address: '/api/Ada', off: true } }); // lets go of what waits
+        await see('POST 500');
+        await run({ mock: { address: '/api/Ada', delay: '1s' } });
+        await run({ tap: 'Load' });
+        await run({ open: `${base}/cart` }); // nobody waits for that answer any more
+        await run({ wait: 1_100 });
+        await run({ mock: { address: '/api/Ada', off: true } });
+        driver.takeNotes();
+        driver.takeErrors();
       });
       await t.test('a field, a dialog and a list that are ready only a moment later', async () => {
         await run({ open: `${base}/moment` });

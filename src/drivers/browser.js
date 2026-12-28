@@ -916,12 +916,18 @@ export class BrowserDriver {
   }
 
   /** From here on, answer requests to an address that holds this one, or let them through to the server again. */
-  async mock({ address, method, status = 200, body, off }) {
+  async mock({ address, method, status, body, delay, off }) {
     const first = !this.#mocks.length;
-    this.#mocks = this.#mocks.filter((m) => m.address !== address || (method && m.method !== method));
+    const isOver = (m) => m.address === address && (!method || m.method === method);
+    // What still waits for its answer gets it now.
+    for (const old of this.#mocks.filter(isOver)) old.end();
+    this.#mocks = this.#mocks.filter((m) => !isOver(m));
     if (off) return;
     const text = typeof body === 'string' ? body : body === undefined ? '' : JSON.stringify(body);
-    this.#mocks.unshift({ address, method, status, body: text, contentType: typeOf(text) });
+    let end;
+    const ended = new Promise((resolve) => (end = resolve));
+    const isOwn = status !== undefined || body !== undefined;
+    this.#mocks.unshift({ address, method, isOwn, status: status ?? 200, body: text, contentType: typeOf(text), delay, end, ended });
     if (first) await this.#answerMocked();
   }
 
@@ -934,7 +940,14 @@ export class BrowserDriver {
       const asked = await request.headerValue('access-control-request-method');
       const mock = this.#mocks.find((m) => address.includes(m.address) && (!m.method || m.method === (asked ?? request.method())));
       if (!mock) return route.fallback();
-      this.#mocked.add(request);
+      if (mock.isOwn) this.#mocked.add(request);
+      if (mock.delay && !asked) {
+        // The timer must not keep the program alive at the end of a flow.
+        await Promise.race([mock.ended, new Promise((resolve) => setTimeout(resolve, mock.delay).unref())]);
+      }
+      // After a wait, the page can be gone.
+      const send = (work) => (mock.delay ? work.catch(() => {}) : work);
+      if (!mock.isOwn) return send(route.fallback());
       if (!asked) this.#note(`${request.method()} ${readable(request.url())} got the answer of the mock step, ${mock.status}`);
       // A page may read an answer from another site only if that site says so.
       const origin = (await request.headerValue('origin')) ?? '*';
@@ -943,7 +956,7 @@ export class BrowserDriver {
         Object.assign(headers, { 'access-control-allow-methods': asked, 'access-control-allow-headers': (await request.headerValue('access-control-request-headers')) ?? '' });
         return route.fulfill({ status: 204, headers });
       }
-      await route.fulfill({ status: mock.status, body: mock.body, contentType: mock.contentType, headers });
+      await send(route.fulfill({ status: mock.status, body: mock.body, contentType: mock.contentType, headers }));
     });
   }
 
