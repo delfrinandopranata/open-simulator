@@ -59,6 +59,37 @@ const memoryOf = (driver) => {
   return memories.get(driver);
 };
 
+/** Fails if words are too pale for their background. Those in the same two colors share a line, as one change mends them all. */
+async function checkContrast(driver, step, { privacy, signal }) {
+  const line = (e) => `"${e.text}" ${e.words} on ${e.ground}`;
+  const until = Date.now() + FADE_TIME;
+  let pale;
+  let unclear;
+  for (;;) {
+    const { found, unclear: count } = await driver.pale();
+    pale = found.filter((e) => !step.except?.some((text) => line(e).includes(text)));
+    unclear = count;
+    if (!pale.length || Date.now() > until) break;
+    await sleep(200, signal);
+  }
+  if (!pale.length) return unclear ? { text: `not checked: ${unclear === 1 ? '1 text' : `${unclear} texts`} on a picture, a gradient or the like` } : {};
+  const groups = new Map();
+  for (const e of pale) {
+    const key = `${e.words} on ${e.ground}, needs ${e.needs}`;
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  const lines = [...groups.values()].map(([e, ...others]) => {
+    const words = privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(e.text))}"`;
+    const more = others.length ? `, and ${others.length} more in these colors` : '';
+    return `${words} at ${Math.round(e.at.x)},${Math.round(e.at.y)}: ${e.words} on ${e.ground} is ${e.ratio}:1, needs ${e.needs}:1${more}`;
+  });
+  const count = pale.length === 1 ? '1 text is' : `${pale.length} texts are`;
+  const rest = lines.length > MAX_PALE ? `\n... and ${lines.length - MAX_PALE} more pairs of colors` : '';
+  throw new Error(`${count} too pale to read well:\n${lines.slice(0, MAX_PALE).join('\n')}${rest}\nMake the words darker or the background lighter, or the other way round in a dark design`);
+}
+
+const cutText = (text) => (text.length > MAX_WORDS ? `${text.slice(0, MAX_WORDS)}...` : text);
+
 const cleanElements = (elements, privacy) => elements.map((e) => ({ ...e, text: privacy.clean(e.text), id: privacy.clean(e.id), ...(e.testId && { testId: privacy.clean(e.testId) }) }));
 
 const visibleTexts = (elements, privacy) =>
@@ -225,6 +256,10 @@ const KEYS_PER_LOOK = 5;
 const ERRORS_SETTLE = 500;
 const MAX_ERRORS = 10;
 const MAX_UNNAMED = 20;
+/** How long `assertContrast` gives words that are just fading in, in milliseconds, and how much it shows. */
+const FADE_TIME = 2_000;
+const MAX_PALE = 20;
+const MAX_WORDS = 60;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
 const ALLOWED = 0.01;
 const COMPARE_TIMEOUT = 10_000;
@@ -971,6 +1006,8 @@ export async function runStep(driver, given, { signal } = {}) {
       const more = unnamed.length > MAX_UNNAMED ? `\n... and ${unnamed.length - MAX_UNNAMED} more` : '';
       throw new Error(`${count} no name that a screen reader could say:\n${privacy.clean(unnamed.slice(0, MAX_UNNAMED)).join('\n')}${more}\nGive each ${driver.nameWith}`);
     }
+    case 'assertContrast':
+      return checkContrast(driver, step, { privacy, signal });
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':

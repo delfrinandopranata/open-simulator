@@ -8,6 +8,7 @@ import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
+import { paleWords } from './contrast.js';
 import { findBrowser } from './installed.js';
 import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
@@ -1500,6 +1501,28 @@ export class BrowserDriver {
         .flat()
         .sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x)
         .map(({ role, tag, at }) => `${role} ${tag} at ${at.x},${at.y}`);
+    });
+  }
+
+  /** Words anywhere on the page that are too pale to read, and how many of them nothing could be said about. */
+  async pale() {
+    return this.#answerOf(async (page) => {
+      const lists = await Promise.all(
+        page.frames().map(async (frame) => {
+          const isFrame = frame !== page.mainFrame();
+          const { found, unclear } = await frame.evaluate(paleWords, isFrame);
+          if (!isFrame) return { found, unclear };
+          const holder = await frame.frameElement();
+          const box = await holder.boundingBox();
+          if (!box) return { found: [], unclear: 0 };
+          const edge = await holder.evaluate((el) => ({ x: el.clientLeft, y: el.clientTop }));
+          return { found: found.map((e) => ({ ...e, at: { x: e.at.x + box.x + edge.x, y: e.at.y + box.y + edge.y } })), unclear };
+        }),
+      );
+      return {
+        found: lists.flatMap((list) => list.found).sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x),
+        unclear: lists.reduce((sum, list) => sum + list.unclear, 0),
+      };
     });
   }
 

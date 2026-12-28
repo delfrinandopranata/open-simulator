@@ -62,6 +62,7 @@ export const ACTIONS = {
   assertShared: 'text',
   assertNoErrors: null,
   assertLabels: null,
+  assertContrast: null,
   screenshot: 'name',
   tree: null,
   logs: 'app',
@@ -139,6 +140,7 @@ const FIELDS = {
   assertShared: ['text', 'timeout'],
   assertNoErrors: ['except'],
   assertLabels: ['except'],
+  assertContrast: ['except'],
   screenshot: ['name'],
   tree: [],
   logs: ['app'],
@@ -146,7 +148,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
@@ -537,7 +539,7 @@ export function normalizeStep(step, index = 0) {
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();
-    if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail(`except must be a part of ${action === 'assertLabels' ? 'the lines' : 'the errors'} to pass over, or a list of them`);
+    if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail(`except must be a part of ${action === 'assertNoErrors' ? 'the errors' : 'the lines'} to pass over, or a list of them`);
   }
   if (action === 'launch' && params.fresh && params.restart === false) fail('launch with fresh always restarts the app; leave out restart');
   if (action === 'launch' && params.permissions !== undefined) {

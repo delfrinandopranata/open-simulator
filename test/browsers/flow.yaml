@@ -64,6 +64,14 @@ steps:
         - tap: Share tea
         - assertVisible: Shared
         - assertShared: https://shop.example/tea
+  # Each browser reads colors, hints and closed panels in its own way.
+  - mock:
+      address: shop.example/colors
+      body: |
+        <!doctype html><style>input::placeholder { color: #595959; opacity: 1 }</style><body style="background: #fff"><p style="background: oklch(0.2 0 0); color: oklch(0.98 0 0)">Night</p>
+        <input placeholder="Your name" style="background: #fff"><button disabled>Not yet</button><p style="opacity: 0">Clear</p><p style="color: #999">Terms apply</p>
+  - open: https://shop.example/colors
+  - assertContrast: { except: '"Terms apply" #999999 on #ffffff' }
   # A page sees the time that the flow sets.
   - mock:
       address: shop.example/sale
