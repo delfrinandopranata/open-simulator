@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, wordsAt } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -62,6 +62,8 @@ const DRAG_MOVES = 15;
 /** How long a finger rests before it draws. Kits that wait before they drag take a quarter of a second, and a long press begins at half a second. */
 const BOARD_GRIP_TIME = 300;
 const DRAG_PAUSE = 16;
+/** How far past its goal a drag goes before it settles there, as a hand does. */
+const WOBBLE = 3;
 const WHEEL_NOTCH = 100;
 const PAN_REST = 100;
 // Chromium keeps moving after a finger that left at speed, and takes a tap in that time only as the sign to stop.
@@ -636,6 +638,7 @@ export class BrowserDriver {
         await sleep(HOLD_TIME);
         // As in Chrome on Android. The emulated one does not say it.
         await openMenuAt(page.mainFrame(), { x, y });
+        await keepFromTappingAt(page.mainFrame(), { x, y });
         await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
         return session.detach();
       }
@@ -643,6 +646,7 @@ export class BrowserDriver {
       await page.mouse.move(x, y);
       await page.mouse.down();
       await sleep(HOLD_TIME);
+      if (this.profile.hasTouch) await keepFromTappingAt(page.mainFrame(), { x, y });
       await page.mouse.up();
     });
   }
@@ -1241,9 +1245,12 @@ export class BrowserDriver {
         await page.mouse.down();
       }
       await sleep(rest);
-      for (let i = 1; i <= DRAG_MOVES; i++) {
-        const along = (a, b) => a + ((b - a) * i) / DRAG_MOVES;
-        const at = { x: along(from.x, to.x), y: along(from.y, to.y) };
+      const along = (a, b, i) => a + ((b - a) * i) / DRAG_MOVES;
+      const stops = Array.from({ length: DRAG_MOVES }, (_, i) => ({ x: along(from.x, to.x, i + 1), y: along(from.y, to.y, i + 1) }));
+      // A list such as SortableJS's puts a card before or after the middle of another, and does nothing at the very middle.
+      const past = (a, b) => b + (b < a ? -WOBBLE : WOBBLE);
+      if (rest) stops.splice(-1, 0, { x: past(from.x, to.x), y: past(from.y, to.y) });
+      for (const at of stops) {
         time = Math.max(time + DRAG_PAUSE, Date.now());
         await (finger ? touch('touchMove', at) : page.mouse.move(at.x, at.y));
         await sleep(DRAG_PAUSE);

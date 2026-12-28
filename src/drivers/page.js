@@ -407,6 +407,11 @@ function readElements(view) {
       const [piece, other, more] = group ? group.querySelectorAll('input:not([type=hidden],[type=checkbox],[type=radio],[type=file]),textarea,[role=slider]') : [];
       if (piece && !more && (!other || (!piece.matches('[role=slider]') && other.matches('[role=slider]')))) piecesOf.set(el, { group, piece });
     }
+    // Around a phone number stands a button for the country as well, as with intl-tel-input. Being the first, it gets the taps on the label.
+    for (const el of root.querySelectorAll('label:has(button)')) {
+      const [piece, other] = el.control?.matches('button') ? [...el.querySelectorAll('input:not([type=hidden],[type=checkbox],[type=radio],[type=file]),textarea')].filter(isSeen) : [];
+      if (piece && !other) piecesOf.set(el, { group: piece, piece });
+    }
     for (const el of root.querySelectorAll(root === document ? `body${editor},body *` : '*')) { // TinyMCE edits the body of a frame
       if (el.shadowRoot) nameBox(el.shadowRoot);
       read(el);
@@ -1286,6 +1291,18 @@ export function keepOutOfApps(mark) {
 export const dropAt = (frame, point, files) => actAt(frame, point, drop, files);
 export const openMenuAt = (frame, point) => actAt(frame, point, openMenu);
 
+/** In the page: a finger that rested taps nothing when it leaves. The emulated one, and the mouse in its place, would click. */
+function keepFromTapping() {
+  const stop = (event) => {
+    if (event.type === 'click') event.stopImmediatePropagation();
+    if (event.type !== 'pointerdown') event.preventDefault();
+    for (const type of ['touchend', 'click', 'pointerdown']) removeEventListener(type, stop, true);
+  };
+  for (const type of ['touchend', 'click', 'pointerdown']) addEventListener(type, stop, { capture: true, passive: false });
+}
+
+export const keepFromTappingAt = (frame, point) => actAt(frame, point, keepFromTapping);
+
 export const ASKED = 'open-simulator: the page asked for ';
 
 /** In the page: keep a full Chrome from going back a page when a finger or a wheel moves right over something that does not scroll. */
@@ -2033,7 +2050,7 @@ export async function selectAt(frame, point, option) {
   const list = await hit.evaluateHandle((el) => {
     const own = el.closest('label')?.control;
     // Choices.js hides the list that it stands in for, and keeps only the chosen options in it.
-    return el.closest('select') ?? (own?.matches('select') && (own.checkVisibility() || !own.closest('[role=combobox]')) ? own : null);
+    return el.closest('select') ?? (own?.matches('select') && (own.checkVisibility({ opacityProperty: true }) || !own.closest('[role=combobox]')) ? own : null);
   });
   try {
     const child = await hit.contentFrame();

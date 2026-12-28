@@ -92,6 +92,17 @@ const pages = (port) => ({
     photo.addEventListener('touchstart', start('finger')); photo.addEventListener('mousedown', start('mouse'));
     for (const end of ['touchend', 'touchcancel', 'mouseup']) photo.addEventListener(end, () => clearTimeout(timer));
   </script>`),
+  '/hold-row': html(`<div onclick="out.textContent += ' opened'" oncontextmenu="out.textContent += ' chosen'" ontouchend="out.textContent += ' let go'" style="height: 60px">Letter</div><a href="#gone" onclick="out.textContent += ' followed'">More</a> <label><input type="checkbox"> Keep</label><p id="out">Seen</p>`),
+  '/dial': html(`<label>Mobile <button type="button" onclick="out.textContent = 'Countries'">US</button><input type="tel" style="width: 200px" oninput="out.textContent = 'Number ' + this.value"></label><p id="out">Seen</p>`),
+  // As Choices.js 11 does it: its own hidden list lies unseen over the drawn one, and nothing listens to it.
+  '/unseen-list': html(`<label for="fruit">Fruit</label><div role="combobox" aria-expanded="false" id="box" style="position: relative; height: 40px; width: 200px; background: #ddd" onclick="opts.hidden = false; box.ariaExpanded = 'true'"><select id="fruit" multiple hidden style="display: block; position: absolute; inset: 0; opacity: 0; pointer-events: none"><option>Pear<option>Plum</select></div>
+    <div role="listbox" id="opts" hidden><div role="option" onclick="pick(this)">Pear</div><div role="option" onclick="pick(this)">Plum</div></div><p id="out">Seen</p><script>function pick(e) { out.textContent = 'Chose ' + e.textContent; opts.hidden = true; box.ariaExpanded = 'false'; }</script>`),
+  '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
+  '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
+    <script>let held; const rows = () => [...document.querySelectorAll('.row')];
+    const move = (y) => { const over = rows().find((r) => r !== held && r.getBoundingClientRect().top < y && y < r.getBoundingClientRect().bottom); if (!held || !over) return; const box = over.getBoundingClientRect(); const middle = box.top + box.height / 2; if (y > middle) over.after(held); else if (y < middle) over.before(held); };
+    list.ontouchstart = list.onmousedown = (e) => { held = e.target; e.preventDefault(); }; addEventListener('touchmove', (e) => move(e.touches[0].clientY)); addEventListener('mousemove', (e) => move(e.clientY));
+    window.ontouchend = window.onmouseup = () => { held = undefined; out.textContent = rows().map((r) => r.textContent).join(' then '); };</script>`),
   '/wrap': html('<p style="width:200px;font:20px/30px monospace">Please read <a href="#ok" onclick="this.textContent=\'Opened\'">our terms</a> <button style="font:inherit;border:0;padding:0">No</button></p>'),
   '/states': html(`<label><input type="checkbox" onchange="setTimeout(() => (send.disabled = !this.checked), 300)"> Agree</label><button id="send" disabled onclick="this.textContent = 'Sent'"><span>Send</span></button>
     <button disabled>Never</button><button aria-expanded="false" aria-pressed="true">More</button><button aria-disabled="true" onclick="this.textContent = 'Explained'">Why</button>
@@ -1747,6 +1758,39 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Nothing yet');
         assert.match((await run({ longPress: 'Photo' })).text, /^held \d+,\d+$/);
         await see(device === 'Pixel 9' ? 'Held by finger' : 'Held by mouse');
+      });
+      await t.test('a long press on a phone is no tap as well', async () => {
+        for (const page of ['hold-row', 'hold-frame']) {
+          await run({ open: `${base}/${page}` });
+          await run({ longPress: 'Letter' });
+          await see(device === 'Pixel 9' ? 'Seen chosen let go' : 'Seen opened');
+          if (device !== 'Pixel 9') continue;
+          await run({ longPress: 'More' });
+          await run({ longPress: 'Keep' });
+          await run({ assertVisible: { text: 'Keep', state: 'not checked' } });
+          await see('Seen chosen let go');
+          await run({ tap: 'Keep' });
+          await run({ assertVisible: { text: 'Keep', state: 'checked' } });
+          await run({ tap: 'Letter' });
+          await see('Seen chosen let go let go opened');
+        }
+      });
+      await t.test('a field that shares its label with a button, and a list that lies unseen over a drawn one', async () => {
+        await run({ open: `${base}/dial` });
+        await run({ type: { into: 'Mobile', text: '5550123' } });
+        await see('Number 5550123');
+        await run({ tap: 'US' });
+        await see('Countries');
+        await run({ open: `${base}/unseen-list` });
+        await run({ select: { text: 'Fruit', option: 'Plum' } });
+        await see('Chose Plum');
+      });
+      await t.test('a row dropped on another changes places with it', async () => {
+        await run({ open: `${base}/sort-list` });
+        await run({ drag: { text: 'Apple', to: 'Plum' } });
+        await see('Plum then Apple');
+        await run({ drag: { text: 'Apple', to: 'Plum' } });
+        await see('Apple then Plum');
       });
       await t.test('a link that wraps over two lines', async () => {
         await run({ open: `${base}/wrap` });
