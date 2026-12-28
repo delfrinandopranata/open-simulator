@@ -495,6 +495,23 @@ const pages = (port) => ({
         say('Day ' + day.value);
       };
     </script>`),
+  '/framed-fields': html(`<style>.box { border: 1px solid #888; padding: 14px 20px; width: 200px; position: relative } .box input { border: 0; padding: 0; height: 14px; width: 12px } label { display: block; width: 40px } button { width: 32px; height: 32px; vertical-align: middle } #menu { position: absolute; top: 40px; left: 200px; background: #eee; clip-path: polygon(0 0, 100% 0, 100% 0, 0 0); transition: clip-path 0.5s; pointer-events: auto } #menu.open { clip-path: polygon(0 0, 100% 0, 100% 100%, 0 100%) } #towns { position: absolute; top: 400px; height: 200px; width: 200px; overflow: auto; background: #eee } #towns div { position: absolute; height: 37px; width: 180px }</style><p id="out">None</p>
+    <span id="menu" hidden><a onclick="say('Copied')">Copy</a></span><div><a onclick="menu.hidden = false; setTimeout(() => menu.classList.add('open'))">More</a></div>
+    <label for="tags">Tags</label><div class="box" id="tags"><input oninput="say('Tags ' + this.value)"></div>
+    <div><label>Seats</label></div><div><button onclick="say('Less')"><svg width="9" height="9"></svg></button><input style="width: 50px; margin: 0 14px" oninput="say('Seats ' + this.value)"><button><svg width="9" height="9"></svg></button></div>
+    <div><label>City</label></div><div onclick="towns.hidden = false; draw()"><input readonly placeholder="please select" id="city" style="width: 150px; height: 22px"></div>
+    <div id="towns" hidden></div>
+    <script>
+      const say = (text) => { out.textContent = text; };
+      // Only the rows in sight. After eleven steps down, a single pixel of the 48th shows.
+      const draw = () => {
+        const first = Math.floor(towns.scrollTop / 37);
+        towns.innerHTML = '<p style="height: 7400px; margin: 0"></p>';
+        for (let i = first; i < first + 7; i++) towns.innerHTML += '<div role="option" style="top: ' + i * 37 + 'px">Town ' + (i + 1) + '</div>';
+      };
+      towns.onscroll = draw;
+      towns.onclick = (e) => { if (e.target.role) { say('To ' + e.target.textContent); towns.hidden = true; } };
+    </script>`),
   '/fading-lists': html(`<style>#row { width: 300px; overflow: hidden } #tabs { display: flex; width: max-content } #tabs button { width: 100px } #cover { position: fixed; inset: 0 } #panel { position: fixed; top: 200px; background: #eee }</style><p id="out">None</p>
     <label for="tag" id="tagname">Tags</label><span id="chip" tabindex="-1">Tea</span><input id="tag">
     <br><label id="cityname">City</label><div id="city" role="combobox" tabindex="0" aria-expanded="false" aria-labelledby="cityname" style="width: 200px">Pick</div>
@@ -1662,6 +1679,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           await run({ type: { text, into, reveal: true } });
           await see(`${into} ${text}`);
         }
+      });
+      await t.test('fields with more around them than their label says', async () => {
+        await run({ open: `${base}/framed-fields` });
+        await run({ tap: 'More' });
+        await run({ tap: 'Copy' });
+        await see('Copied');
+        for (const [into, text] of [['Tags', 'Milk'], ['Seats', '3']]) {
+          await run({ type: { text, into, reveal: true } });
+          await see(`${into} ${text}`);
+        }
+        await run({ select: { text: 'City', option: 'Town 48' } });
+        await see('To Town 48');
       });
       await t.test('setting a slider that a page draws itself', async () => {
         await run({ open: `${base}/drawn-sliders` });

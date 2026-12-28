@@ -413,6 +413,7 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
   let opened = Date.now();
   let shownBefore = isOpen ? [] : start.filter((e) => (e.role === 'option' || (list.unmarked && e.reacts && seen(e.text) === seen(option))) && !e.coveredBy).map(placeOf);
   let looked = false;
+  let uncut = false;
   let last;
   let stood;
   let moves = 0;
@@ -430,6 +431,11 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     }
     if (found && !found.moving && !(await driver.isMoving?.(found))) {
       if (found.disabled || found.states?.includes('disabled')) throw new Error(`the option "${option}" cannot be chosen`);
+      // Little more than the edge of the row shows, where a tap can go to the frame of the list.
+      if (found.whole > 3 * found.width * found.height && !uncut) {
+        uncut = true;
+        if (await driver.reveal?.({ text: option, exact: true })) continue;
+      }
       const { x, y } = aimAt(found);
       await driver.tap(x, y);
       // A list that fades away would take the next step for its own. One for several choices stays.

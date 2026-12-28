@@ -23,8 +23,8 @@ function readElements(view) {
     if (el.matches('select')) return 'option';
     return el.editContext || el.matches(`textarea,${editor},[role=slider][aria-valuenow]`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|hidden)$/.test(el.type)) ? 'text' : undefined;
   };
-  /** A label that someone forgot to tie to its field, or tied to an id that is not there. A tap on it does nothing, so it is no more than words beside the field. */
-  const isUntied = (el) => el.matches('label:not([onclick])') && !el.control && !(el.htmlFor && el.getRootNode().getElementById(el.htmlFor));
+  /** A label that someone forgot to tie to its field, or tied to an id that is not there or on something else, as in Arco. A tap on it does nothing, so it is no more than words beside the field. */
+  const isUntied = (el) => el.matches('label:not([onclick])') && !el.control;
   /** Whether a tap there is meant to do something, as far as a page tells. */
   const reacts = (el) => Boolean(el.closest(control) && !isUntied(el.closest(control))) || /^(pointer|grab|move)$/.test(getComputedStyle(el).cursor);
   // These hold other things, and can be far longer than what shows of them.
@@ -116,7 +116,7 @@ function readElements(view) {
       if (playState !== 'running' || !effect?.target || effect.pseudoElement) return [];
       const { progress, endTime } = effect.getComputedTiming();
       const isShort = progress !== null && endTime - currentTime < 2000; // not a banner that moves on and on
-      return isShort && effect.getKeyframes().some((frame) => ['transform', 'translate', 'scale', 'top', 'right', 'bottom', 'left', 'height', 'marginTop', 'marginBottom', 'marginLeft'].some((p) => p in frame)) ? [effect.target] : [];
+      return isShort && effect.getKeyframes().some((frame) => ['transform', 'translate', 'scale', 'clipPath', 'top', 'right', 'bottom', 'left', 'height', 'marginTop', 'marginBottom', 'marginLeft'].some((p) => p in frame)) ? [effect.target] : [];
     }),
   );
   const isSliding = (el) => {
@@ -411,7 +411,8 @@ function readElements(view) {
     const states = statesOf(el);
     const moving = isSliding(place) && { moving: true };
     const takes = isFree ? 'text' : taking((el.localName === 'label' && el.control) || el);
-    const opens = el.matches('[role=combobox],[aria-haspopup=listbox]') && { opens: true };
+    // A field that takes no typing mostly shows the choice from a list that a script draws, as in TDesign.
+    const opens = (el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: el.id || testIdOf(el) || field?.id || testIdOf(field) || '',
