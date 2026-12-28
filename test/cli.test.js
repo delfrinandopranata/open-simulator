@@ -46,7 +46,7 @@ test('help shows examples, and every command has a page of its own', () => {
   assert.ok(short.stdout.length < full.stdout.length / 2);
   for (const text of ['Examples:', 'Exit codes:', '/issues', ...optionNames.map((name) => `--${name}`)]) assert.ok(full.stdout.includes(text), text);
   const names = [...full.stdout.matchAll(/^ {2}open-simulator ([\w-]+).* {2,}[A-Z]/gm)].map(([, name]) => name);
-  assert.equal(names.length, 11);
+  assert.equal(names.length, 12);
   for (const name of names) {
     const page = cli([name, '--help']);
     assert.match(page.stdout, new RegExp(`Usage: open-simulator ${name}\\b[^]*Examples:[^]*More: https://`), name);
@@ -58,7 +58,33 @@ test('help shows examples, and every command has a page of its own', () => {
 
 test('the addresses in the help lead to pages of the website', () => {
   const pages = groups(readFileSync(join(root, 'docs/README.md'), 'utf8')).flatMap((g) => g.pages.map((p) => p.slug));
-  for (const name of ['run', 'cloud', 'result', 'validate', 'init', 'mcp', 'setup', 'doctor', 'list-devices', 'use']) assert.ok(pages.includes(/More: \S+\/docs\/(\S+)/.exec(help(name))[1]), name);
+  for (const name of ['demo', 'run', 'cloud', 'result', 'validate', 'init', 'mcp', 'setup', 'doctor', 'list-devices', 'use']) assert.ok(pages.includes(/More: \S+\/docs\/(\S+)/.exec(help(name))[1]), name);
+});
+
+test('the quick start of the README works from any folder, without the internet and the same each time', () => {
+  const commands = /```bash\n([^]*?)```/.exec(readFileSync(join(root, 'README.md'), 'utf8').split('## Try it')[1])[1].trim().split('\n');
+  const [setup, demo] = commands.map((line) => /^npx -y github:\S+#v1 (.+)$/.exec(line)[1].split(' '));
+  assert.deepEqual([setup, demo], [['setup', 'chromium'], ['demo']]);
+  assert.doesNotMatch(readFileSync(join(root, 'examples/demo.html'), 'utf8'), /https?:|src="|<link/);
+  const cwd = join(newDir(), 'my app #1');
+  mkdirSync(cwd);
+  // Whatever would go to the internet ends at a closed port.
+  const env = { ...process.env, HTTP_PROXY: 'http://127.0.0.1:9', HTTPS_PROXY: 'http://127.0.0.1:9' };
+  const once = () => {
+    const done = cli([...demo, '--json'], { cwd, env });
+    assert.equal(done.status, 0, done.stderr);
+    const { ok, device, steps } = JSON.parse(done.stdout);
+    assert.deepEqual([ok, steps.map((s) => s.action)], [true, ['open', 'type', 'tap', 'assertVisible', 'screenshot']]);
+    assert.match(device, /Pixel 7/);
+    return readFileSync(join(cwd, 'open-simulator-out', steps.at(-1).screenshot));
+  };
+  const picture = once();
+  // As wide as the screen of a Pixel 7: 412 points of 2.625 pixels.
+  assert.ok(Math.abs(picture.readUInt32BE(16) - 1081) <= 1, `${picture.readUInt32BE(16)} pixels wide`);
+  assert.deepEqual(once(), picture);
+  assert.match(cli(['demo'], { cwd, env }).stdout, /Passed[^]*Now your own page: open-simulator run /);
+  assert.match(cli(['demo', 'flow.yaml'], { cwd }).stderr, /open-simulator run flow\.yaml/);
+  assert.equal(cli(['demo', '--target', 'android'], { cwd }).status, 2);
 });
 
 test('the lesson for beginners works as it is written: the test fails, and passes after the repair', () => {
