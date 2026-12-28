@@ -202,6 +202,8 @@ env: { NAME: Ada }
     { tap: { text: 'Photo taken on', timeout: SLOW } },
     see('Photo: 320 x 200'),
   ]);
+  // The picker is a screen of another app, and has to go when the app starts again.
+  await passes('start-over-another-app', [{ tap: 'Choose photo' }, { assertNotVisible: 'Choose photo' }, { launch: { app: APP, restart: true } }, see('No photo')]);
   await passes('location', [
     { install: apk },
     { launch: APP },
@@ -223,6 +225,17 @@ env: { NAME: Ada }
     { biometrics: 'match' },
     see('Unlocked'),
   ]);
+  const explored = await flow('explore', [{ launch: APP }, { explore: { time: '4m' } }]);
+  const found = explored.steps[1].error ?? explored.steps[1].output;
+  console.log(found);
+  assert.match(found, /dev\.opensimulator\.sample crashed: java\.lang\.IllegalStateException: the cart is empty\n {3}at the first screen > tap "Crash"/);
+  assert.match(found, /no name for screen readers: ImageButton "android:id\/icon" at \d+,\d+\n {3}at the first screen/);
+  assert.match(found, /Explored \d+ screens? with \d+ taps/);
+  // An app of many screens, which Android brings along: into some of them, back, and on.
+  const toured = await flow('explore-settings', [{ launch: 'com.android.settings' }, { explore: { screens: 4, time: '3m' } }]);
+  const tour = toured.steps[1].error ?? toured.steps[1].output;
+  assert.match(tour, /Explored 4 screens with \d+ taps/);
+  assert.doesNotMatch(tour, /broke off/);
   console.log('\nAll as expected');
 } finally {
   await driver.stop();

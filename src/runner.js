@@ -3,6 +3,8 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
+import { explore } from './explore.js';
+import { exploreApp } from './explore-app.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
@@ -313,6 +315,8 @@ async function checkKeyboard(driver, step, { privacy }) {
 const MAX_BRANCHES = 100;
 /** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
 const KEYS_PER_LOOK = 5;
+/** How long `select` presses keys in the search for an option. In a calendar, they lead to new days without end. */
+const KEYS_TIMEOUT = 30_000;
 
 /** How long `assertNoErrors` waits for errors that are on their way, in milliseconds, and how many it shows. */
 const ERRORS_SETTLE = 500;
@@ -711,7 +715,8 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
         await sleep(50, signal);
       };
       const shown = new Set();
-      for (let known = 0; known < 3 && !signal?.aborted && !(branches && Date.now() >= end); ) {
+      const lastKey = Date.now() + (driver.keysTimeout ?? KEYS_TIMEOUT);
+      for (let known = 0; known < 3 && !signal?.aborted && Date.now() < lastKey && !(branches && Date.now() >= end); ) {
         await press('ArrowDown');
         const now = await find();
         const opened = branches;
@@ -873,7 +878,8 @@ export async function runStep(driver, given, { signal } = {}) {
           // Its name can stand free beside that list, as in RSuite. A tap on the field would then choose for the list before.
           const now = err.drawn && !found.coveredBy ? await driver.elements() : [];
           const isOver = now.some((e) => /^(option|treeitem)$/.test(e.role) && !e.coveredBy && holds(e, err.drawn));
-          const under = found.coveredBy ? found : isOver && now.find((e) => e.opens && e.coveredBy && holds(e, err.drawn));
+          const isUnder = err.drawn?.under && { x: err.drawn.x, y: err.drawn.y, width: 0, height: 0 };
+          const under = found.coveredBy ? found : (isOver && now.find((e) => e.opens && e.coveredBy && holds(e, err.drawn))) || isUnder;
           if (err.drawn && under && covers < 2) {
             if (++covers === 1 || (await driver.tapBeside?.(under))) await sleep(CLOSING_TIME, signal); // a list that fades away is still open
             continue;
@@ -1096,6 +1102,8 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
+    case 'explore':
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, step, { privacy, signal });
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':
@@ -1141,7 +1149,7 @@ export async function clearReport(dir) {
     return;
   }
   if (typeof old?.target !== 'string' || !Array.isArray(old.steps)) return;
-  const images = [...old.steps.map((s) => s?.screenshot), old.finalScreenshot];
+  const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
   for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
 }
@@ -1219,6 +1227,8 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
     await writeFile(join(outDir, name), png);
     return name;
   };
+  /** The pages that a step went through, each with its picture. */
+  const saveAll = (place, pictures) => Promise.all(pictures.map(async ({ name, png }, i) => ({ name: privacy.clean(name), screenshot: await save(imageName(place, { name: `${i + 1}-${name.slice(0, 40)}` }), png) })));
   const saveProgress = () => writeFile(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
   await saveProgress();
   // Before the first step, because an error page can show the address of a later one.
@@ -1259,13 +1269,15 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
     try {
       if (signal?.aborted) throw new CancelledError('cancelled');
       const skip = await skipped(step.when);
-      const { text, png } = skip ? { text: skip } : await runStep(driver, step, { signal });
+      const { text, png, pictures } = skip ? { text: skip } : await runStep(driver, step, { signal });
       if (text) entry.output = privacy.clean(text);
       if (png) entry.screenshot = await save(imageName(place, entry), png);
+      if (pictures) entry.pictures = await saveAll(place, pictures);
     } catch (err) {
       entry.ok = false;
       entry.error = privacy.clean(String(err?.message ?? err));
       if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
+      if (err?.pictures) entry.pictures = await saveAll(place, err.pictures);
       report.failedStep = place + 1;
     }
     const crash = await crashOf(driver, privacy);

@@ -117,6 +117,15 @@ export function misfits({ screenWidth, isPhone }) {
     return cutBy(box, isOpen && isMirrored ? -Infinity : 0, isOpen && !isMirrored ? Infinity : width);
   };
 
+  /** Words for screen readers, which a style cuts away as a whole. */
+  const isCutAway = (el) => {
+    for (let box = el; box && !isRoot(box); box = above(box)) {
+      const style = styleOf(box);
+      if ((['absolute', 'fixed'].includes(style.position) && /^rect\(/.test(style.clip)) || /^inset\((50|100)%/.test(style.clipPath)) return true;
+    }
+    return false;
+  };
+
   const reported = new Set();
   const isReported = (el) => {
     for (let box = el; box; box = above(box)) if (reported.has(box)) return true;
@@ -134,7 +143,7 @@ export function misfits({ screenWidth, isPhone }) {
     }
     if (el.matches('select, textarea') || el.closest('select, svg') || isReported(el)) continue;
     for (const { text, lines } of textsOf(el)) {
-      if (!lines.length || !shows(el)) continue;
+      if (!lines.length || !shows(el) || isCutAway(el)) continue;
       const { box, isFixed } = clipperOf(el, true);
       let cut;
       let line;

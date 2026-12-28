@@ -7,7 +7,7 @@ import { forgetDevice, listDevices, savedDevice, savedFor, useDevice } from './d
 import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
-import { checkOpens, checkRequest, parseFlow } from './flow.js';
+import { checkOpens, checkRequest, normalizeStep, parseFlow } from './flow.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
 import { clearJunit, writeJunit } from './junit.js';
@@ -31,6 +31,9 @@ const OPTIONS = {
 /** Steps instead of a file name. */
 const INLINE = /^\s*[-[{]|\n/;
 
+/** An Android app instead of a flow. */
+const ANDROID_APP = /\.apk$/i;
+
 /** A page instead of a flow, such as https://example.com, localhost:3000 or index.html. */
 const PAGE = /^https?:\/\/\S+$|^(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$|\.html?$/i;
 
@@ -49,6 +52,12 @@ async function flowsIn(args) {
     all.push(...files.map((f) => join(arg, f.name)).sort());
   }
   return all;
+}
+
+/** The steps with the exploring at the end, if it is not one of them. For an address alone, it stands in place of the list of what shows. */
+function withExplore(steps) {
+  if (steps.some((step) => step.action === 'explore')) return steps;
+  return [...steps.filter((step, i) => step.action !== 'tree' || i < steps.length - 1), normalizeStep('explore')];
 }
 
 async function readInput() {
@@ -173,10 +182,11 @@ async function command(argv) {
     return EXIT.ok;
   }
   if (!isCommand(name)) throw unknownCommand(name);
-  if (extra.length && !['run', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
-  const flowArgs = ['run', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
+  if (extra.length && !['run', 'explore', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  const flowArgs = ['run', 'explore', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
+  const isRun = ['run', 'explore'].includes(name);
   const outDir = opt.out ?? 'open-simulator-out';
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
@@ -194,8 +204,9 @@ async function command(argv) {
 
   /** The flow with the options from the command line, checked together: one request for each device. */
   const requestsOf = async (from) => {
-    const source = await readFlow(from);
+    const source = name === 'explore' && ANDROID_APP.test(from) ? JSON.stringify({ target: 'android', steps: [{ install: from }] }) : await readFlow(from);
     const flow = parseFlow(source);
+    if (name === 'explore') flow.steps = withExplore(flow.steps);
     const engine = opt.engine ?? flow.engine;
     const saved = await savedDevice();
     const target = opt.target ?? flow.target ?? (engine ? undefined : saved.target) ?? 'browser';
@@ -220,7 +231,7 @@ async function command(argv) {
     for (const [i, from] of flowArgs.entries()) {
       try {
         const found = await requestsOf(from);
-        if (name === 'run') {
+        if (isRun) {
           checkOpens(found[0].chosen.target, found[0].flow.steps);
           checkSecrets(found[0].flow.steps);
           checkFiles(found[0].flow.steps);
@@ -235,7 +246,7 @@ async function command(argv) {
       }
     }
     const usual = checked.find((each) => each.usual)?.usual;
-    if (usual && name === 'run') log(`Device: ${usual}, saved with "${PROGRAM} use"`);
+    if (usual && isRun) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
     return {
       checked: checked.map((each, i) => ({ ...each, name: folders[i] })),
@@ -287,6 +298,7 @@ async function command(argv) {
       print({ ok: true, version: VERSION, ...(several ? { flows } : flows[0]) });
       return EXIT.ok;
     }
+    case 'explore':
     case 'run': {
       const { checked, several, noun } = await requests();
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.

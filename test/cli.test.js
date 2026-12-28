@@ -46,7 +46,7 @@ test('help shows examples, and every command has a page of its own', () => {
   assert.ok(short.stdout.length < full.stdout.length / 2);
   for (const text of ['Examples:', 'Exit codes:', '/issues', ...optionNames.map((name) => `--${name}`)]) assert.ok(full.stdout.includes(text), text);
   const names = [...full.stdout.matchAll(/^ {2}open-simulator ([\w-]+).* {2,}[A-Z]/gm)].map(([, name]) => name);
-  assert.equal(names.length, 10);
+  assert.equal(names.length, 11);
   for (const name of names) {
     const page = cli([name, '--help']);
     assert.match(page.stdout, new RegExp(`Usage: open-simulator ${name}\\b[^]*Examples:[^]*More: https://`), name);
@@ -198,6 +198,13 @@ test('an address or a page takes the place of a flow', async () => {
   const down = cli(['run', `localhost:${port}`, '--json'], { cwd });
   assert.equal(down.status, 1);
   assert.match(JSON.parse(down.stdout).steps[0].error, /^nothing answers at localhost:\d+\. Start your app first/);
+});
+
+test('explore takes an Android app in place of a flow', () => {
+  const { status, stderr } = cli(['explore', 'not-built-yet.apk']);
+  assert.equal(status, 2);
+  assert.match(stderr, /install needs a file that is not there: not-built-yet\.apk/);
+  assert.match(cli(['explore', 'not-built-yet.apk', '--target', 'browser']).stderr, /install works on ios and android only/);
 });
 
 test('doctor says where to run what this machine cannot', { skip: process.platform === 'darwin' }, () => {
