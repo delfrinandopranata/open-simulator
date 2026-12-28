@@ -64,6 +64,7 @@ export const ACTIONS = {
   assertLabels: null,
   assertContrast: null,
   assertFits: null,
+  assertTapSize: 'min',
   screenshot: 'name',
   tree: null,
   logs: 'app',
@@ -143,6 +144,7 @@ const FIELDS = {
   assertLabels: ['except'],
   assertContrast: ['except'],
   assertFits: ['except'],
+  assertTapSize: ['min', 'except'],
   screenshot: ['name'],
   tree: [],
   logs: ['app'],
@@ -150,7 +152,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
@@ -179,6 +181,7 @@ const MAX_STEPS = 500;
 const USUAL_SPEED = '50 km/h';
 const MAX_RETRIES = 10;
 const MAX_COORDINATE = 100_000;
+const MAX_TAP_SIZE = 200;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => ['string', 'number', 'boolean'].includes(typeof v);
@@ -496,6 +499,9 @@ export function normalizeStep(step, index = 0) {
   } else if (['type', 'clipboard'].includes(action) && params.secret !== undefined) {
     if (params.text !== undefined) fail(`${action} takes either text or secret, not both`);
     if (params.as !== undefined) fail('as is for a text. A later step can name the same secret');
+  } else if (action === 'assertTapSize') {
+    const { min } = params;
+    if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
   } else if (main) {
     const v = params[main];
     if (v === undefined || v === '') {

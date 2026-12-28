@@ -82,6 +82,8 @@ test('mistakes are refused before anything starts', () => {
     ['- assertLabels: { except: [] }', /except must be a part of the lines/],
     ['- assertContrast: { except: [] }', /except must be a part of the lines/],
     ['- assertFits: { except: [] }', /except must be a part of the lines/],
+    ['- assertTapSize: 0', /min must be a number of pixels from 1 to 200/],
+    ['- assertTapSize: { except: [] }', /except must be a part of the lines/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
     ['- launch: { app: a, permissions: camera }', /names with their answer/],
     ['- launch: { app: a, permissions: { kamera: allow } }', /no permission "kamera"\. Use all, camera/],
