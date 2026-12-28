@@ -38,6 +38,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
@@ -317,6 +318,25 @@ public class Main extends Activity {
             when.setOnClickListener((v) -> new DatePickerDialog(this, (d, year, month, day) -> new TimePickerDialog(this, (t, hour, minute) ->
                 when.setText("Arrival " + year + "-" + (month + 1) + "-" + day + " " + hour + ":" + minute), 5, 0, false).show(), 2026, 4, 28).show());
             page.addView(when, -1, 150);
+            TextView volume = new TextView(this);
+            volume.setText("Volume");
+            page.addView(volume);
+            TextView level = new TextView(this);
+            SeekBar bar = new SeekBar(this);
+            bar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
+                @Override
+                public void onProgressChanged(SeekBar moved, int at, boolean byHand) {
+                    level.setText("Level: " + at);
+                }
+
+                @Override
+                public void onStartTrackingTouch(SeekBar moved) {}
+
+                @Override
+                public void onStopTrackingTouch(SeekBar moved) {}
+            });
+            page.addView(bar, -1, 150);
+            page.addView(level);
             setContentView(page);
         }
 

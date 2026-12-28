@@ -11,6 +11,7 @@ import { exec, sleep } from '../exec.js';
 import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
 import { isDialog, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
+import { isRightToLeft, isWholeSlider, pictureOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from './android-slider.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
@@ -24,6 +25,8 @@ const FOCUS_TIME = 2_000;
 const BACK_TIME = 1_500;
 /** How long a calendar or a clock may take to open, to turn or to close. */
 const PICKER_TIME = 15_000;
+/** How long the knob of a slider may take to get to where a finger was. */
+const SLIDE_TIME = 3_000;
 const CLIPBOARD_TIME = 1_000;
 const DEMO = 'am broadcast -a com.android.systemui.demo -e command';
 const PINCH_MOVES = 12;
@@ -199,6 +202,7 @@ export function parseUiAutomator(xml) {
       ...(states.length && { states }),
       ...(coveredBy && { coveredBy }),
       ...(/\bSpinner$/.test(attr('class')) && { takes: 'option' }),
+      ...(isWholeSlider(node) && { takes: 'text' }),
       ...(text && holder && { reacts: true }),
     };
   });
@@ -294,6 +298,8 @@ export class AndroidDriver {
   #app;
   /** The last look at the screen, as Android told it. */
   #screen;
+  /** Where the last tap went, if it was a slider, until the next input other than typing. */
+  #slider;
   #oldCrashes = new Set();
   #booting = new AbortController();
 
@@ -798,6 +804,7 @@ export class AndroidDriver {
   }
 
   async #start(args) {
+    this.#slider = undefined;
     // `am start` prints its errors. Some Android versions exit 0 then, others 1.
     const { code, stdout, stderr } = await this.shell(`am start -W ${args}`, { check: false });
     const error = `${stdout}${stderr}`.match(/^Error.*$/m);
@@ -807,19 +814,23 @@ export class AndroidDriver {
   }
 
   async tap(x, y) {
+    this.#slider = this.#screen && sliderAt(readNodes(this.#screen), { x, y }) && { x, y };
     await this.shell(`input tap ${x} ${y}`);
   }
 
   async doubleTap(x, y) {
+    this.#slider = undefined;
     // Starting `input` can take longer than the pause that Android allows, so the second one starts while the first runs.
     await this.shell(`input tap ${x} ${y} & sleep ${DOUBLE_TAP_GAP / 1000}; input tap ${x} ${y} && wait`);
   }
 
   async longPress(x, y) {
+    this.#slider = undefined;
     await this.shell(`input swipe ${x} ${y} ${x} ${y} ${HOLD_TIME}`);
   }
 
   async type(text) {
+    if (this.#slider) return this.#slide(text);
     const isReady = await this.#fieldIsReady();
     if (isWhen(text) && (await this.#picker(isReady))) return this.#setPicker(text);
     // Not a mistake where the app itself listens to keys, as a game does.
@@ -862,6 +873,14 @@ export class AndroidDriver {
     );
   }
 
+  /** Whether the app in front counts from right to left. */
+  async #isMirrored() {
+    const front = await this.#foreground();
+    if (!front || !isRightToLeft(await this.#locale())) return false;
+    const { stdout } = await this.adb(['exec-out', `f=$(pm path ${quote(front.app)} | head -n 1); unzip -p "\${f#package:}" AndroidManifest.xml`], { binary: true, check: false });
+    return supportsRtl(stdout);
+  }
+
   /** The language that the app in front shows. */
   async #locale() {
     const front = await this.#foreground();
@@ -883,6 +902,34 @@ export class AndroidDriver {
     }
   }
 
+  /** Put the knob of the slider that was tapped somewhere else. */
+  async #slide(text) {
+    const share = shareIn(text);
+    const read = async () => {
+      const slider = sliderAt(await this.#nodes(), this.#slider);
+      if (!slider) throw new Error('the slider went away while it was set');
+      return slider;
+    };
+    const slider = await read();
+    const { stdout } = await this.shell('wm density');
+    const look = { density: Number(stdout.match(/\d+/g)?.at(-1) ?? 160), isMirrored: await this.#isMirrored() };
+    const { x, y } = pointOf(slider, share, look);
+    const picture = async () => pictureOf(slider, (await this.adb(['exec-out', 'screencap'], { binary: true })).stdout);
+    const before = await picture();
+    const moved = async () => {
+      for (const until = Date.now() + SLIDE_TIME / 2; Date.now() < until; await sleep(100)) if (!before.equals(await picture())) return true;
+      return false;
+    };
+    await this.shell(`input tap ${x} ${y}`);
+    // Most sliders do not tell where they stand, and a slow emulator can lose a tap. A second one at the same place does no harm.
+    if (!(await moved())) await this.shell(`input tap ${x} ${y}`);
+    for (const until = Date.now() + SLIDE_TIME; ; await sleep(200)) {
+      const now = shareOf(await read(), look);
+      if (now === undefined || Math.abs(now - share) < 0.015) return;
+      if (Date.now() >= until) throw new Error(`the slider stops at ${Math.round(now * 100)}%, not at ${Math.round(share * 100)}%. One with steps stops at its steps only`);
+    }
+  }
+
   /** Android's `input` knows the keys of an English keyboard only. */
   async #paste(text) {
     const clipboard = await openEmulator(this.serial);
@@ -901,6 +948,7 @@ export class AndroidDriver {
 
   /** Returns false when nothing on screen changed, as when no field is selected or it was empty before. */
   async clear({ toType = false, text = '' } = {}) {
+    if (toType && this.#slider) return true;
     if (toType && isWhen(text) && (await this.#picker(await this.#fieldIsReady()))) return true;
     // A screen that never rests cannot be read. The keys are sent all the same.
     const look = () => this.elements().then(JSON.stringify, () => undefined);
@@ -912,12 +960,14 @@ export class AndroidDriver {
   }
 
   async key(key) {
+    this.#slider = undefined;
     const code = KEYS[key.toLowerCase()];
     if (!code) throw new Error(`unknown key "${key}". Use ${Object.keys(KEYS).join(', ')}`);
     await this.shell(`input keyevent ${code}`);
   }
 
   async swipe(direction, on) {
+    this.#slider = undefined;
     const [from, to] = swipePoints({ ...(await this.screenSize()), floor: await this.#keyboardTop() }, direction, on);
     await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`);
   }
@@ -954,10 +1004,12 @@ export class AndroidDriver {
 
   /** Pick up what is at `from`, and drop it at `to`. Android itself waits for as long as a long press takes. */
   async drag(from, to) {
+    this.#slider = undefined;
     await this.shell(`input draganddrop ${from.x} ${from.y} ${to.x} ${to.y} 1000`);
   }
 
   async back() {
+    this.#slider = undefined;
     // What the last one closed still takes keys for a moment, and this one would be lost with it. Reading the screen waits until it rests.
     if (Date.now() - this.#wentBack < BACK_TIME) await this.#dump().catch(() => {});
     await this.key('back');
