@@ -1268,6 +1268,42 @@ export async function listsInSight(frame) {
   return lists;
 }
 
+/**
+ * In the page: where a tap opens the next closed branch of a tree, or null. Only the row of one of these `words` counts,
+ * and each comes once: some trees say in a class that a branch is closed, or nowhere. A tap on the words could choose them.
+ */
+function closedBranch(words) {
+  const KEY = Symbol.for('open-simulator branches');
+  const known = (globalThis[KEY] ??= new WeakSet());
+  const says = (el, what) => what.test(el.getAttribute('class') ?? '');
+  const isArrow = (e) => {
+    const { width, height } = e.getBoundingClientRect();
+    return e instanceof HTMLElement && width >= 8 && height >= 8 && width <= 40 && !e.textContent.trim() && !e.matches('input,label,[role=checkbox]') && !e.querySelector('input')
+      && Boolean(e.querySelector('svg,i,img')) && getComputedStyle(e).cursor === 'pointer' && e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  };
+  const visit = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      const inner = el.shadowRoot && visit(el.shadowRoot);
+      if (inner) return inner;
+      if (known.has(el) || el.ariaExpanded === 'true') continue;
+      if (!el.matches('[role=treeitem]') && !says(el, /(^|\s)[\w-]*tree[\w-]*(node|item)(\s|$)/i)) continue;
+      const row = el.getBoundingClientRect();
+      if (!words.some(({ x, y }) => x >= row.left && x <= row.right && y >= row.top && y <= row.bottom)) continue;
+      const arrow = [...el.querySelectorAll('*')].find(isArrow);
+      if (!arrow || [arrow, el].some((e) => says(e, /[-_](open|opened|expanded|active)(\s|$)/i))) continue;
+      const { left, top, width, height } = arrow.getBoundingClientRect();
+      const at = { x: left + width / 2, y: top + height / 2 };
+      if (!arrow.contains(root.elementFromPoint(at.x, at.y))) continue;
+      known.add(el);
+      return at;
+    }
+    return null;
+  };
+  return visit(document);
+}
+
+export const closedBranchIn = (frame, words) => frame.evaluate(closedBranch, words);
+
 /** In the page: move a list on by most of what shows of it, and let it draw. Returns whether it moved. */
 export function scrollList(el) {
   const before = el.scrollTop;
@@ -2120,6 +2156,7 @@ function drawnListAt(el, { x, y }) {
   if (next && !more) return { ...middle(next), ...arrowBeside(next) };
   for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const inner = within(e);
+    if (inner.length > 1 && beside) break;
     if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { ...freeSpot(inner[0], e), open: isOpen(inner[0]) };
   }
   if (beside) return { ...middle(beside), open: false, unmarked: true };

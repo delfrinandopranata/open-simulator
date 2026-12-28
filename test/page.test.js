@@ -236,6 +236,32 @@ const pages = (port) => ({
     <label>Port <input list="ports" onchange="out.textContent = 'Port ' + this.value"></label><datalist id="ports"><option value="Oslo"><option value="GOA">Genoa</datalist></div>
     <button aria-haspopup="listbox" onclick="lands.hidden = false">Land</button><div id="lands" role="listbox" hidden>
     <div role="option" onclick="out.textContent = 'Land PL'; lands.hidden = true">&#x1F1F5;&#x1F1F1; Poland</div><div role="option">&#x1F1F5;&#x1F1F9; Portugal</div></div><p id="out"></p>`),
+  '/closed-branches': html(`<style>.t{position:relative;display:block;height:30px}.a{position:absolute;left:0;top:3px;width:24px;height:24px;cursor:pointer}.w{position:absolute;left:30px;right:0;height:30px}.f{height:40px;width:200px;background:#ddd}[role=tree]{width:220px;max-height:90px;overflow:auto;background:#eee}</style>
+    <p id="out">None</p><div style="display:flex"><div><div><label id="n1">Plant</label><div class="f" role="combobox" aria-expanded="false" aria-labelledby="n1" tabindex="0" onclick="list(this, 0)"></div></div>
+    <section><label>Animal</label><div class="f" onclick="list(this, 1)"></div><div role="combobox" aria-expanded="false" style="width:9px;height:9px"></div><div role="combobox" aria-expanded="false" style="width:9px;height:9px"></div></section></div><nav id="side" style="width:150px"></nav></div>
+    <script>const kinds = [{ Herbs: { Mint: 0 }, Roots: { Beet: 0 }, Grains: { Rye: 0 }, Greens: { Kale: 0 }, Trees: { Broad: { Oak: 0, Elm: 0 } } }, { Birds: { Owl: 0 }, Fish: { Cod: 0 } }];
+      const rows = (box, tree, plainly, chosen, level = 0) => { for (const [name, inner] of Object.entries(tree)) {
+        const row = document.createElement('div'); row.className = 't tree-node'; row.style.marginLeft = level * 20 + 'px';
+        if (!plainly) row.setAttribute('role', 'treeitem');
+        row.innerHTML = (inner ? '<span class="a"><svg width="20" height="20"><path d="M5 5l10 5l-10 5z"/></svg></span>' : '') + '<span class="w">' + name + '</span>';
+        if (inner && !plainly) row.ariaExpanded = 'false';
+        box.append(row); row.lastChild.onclick = () => chosen(name); if (!inner) continue;
+        const under = document.createElement('div'); under.hidden = true; box.append(under); rows(under, inner, plainly, chosen, level + 1);
+        row.firstChild.onclick = () => { under.hidden = !under.hidden; if (!plainly) row.ariaExpanded = String(!under.hidden); else if (box !== side) out.dataset.taps = +(out.dataset.taps ?? 0) + 1; };
+      } };
+      rows(side, { Files: { Notes: 0 } }, false, (name) => (out.textContent = 'Opened ' + name));
+      const list = (field, i) => { document.querySelector('[role=tree],.box')?.remove(); const box = document.createElement('div'); box.className = 'box'; if (!i) box.setAttribute('role', 'tree');
+        rows(box, kinds[i], i, (name) => { out.textContent = name; box.remove(); }); field.after(box); };</script>`),
+  '/long-tree': html(`<p id="out">None</p><label id="n">Part</label><div role="combobox" aria-expanded="false" aria-labelledby="n" tabindex="0" id="field" style="height:40px;width:200px;background:#ddd"></div><div role="tree" id="tree" style="width:200px;height:150px;overflow:hidden" hidden></div>
+    <script>const opened = new Set(); let at = 0, first = 0;
+      const all = () => ['Front', 'Middle', 'Back'].flatMap((g) => [{ g, name: g }, ...(opened.has(g) ? Array.from({ length: 9 }, (_, i) => ({ name: g + ' ' + (i + 1) })) : [])]);
+      const draw = () => { const rows = all(); first = Math.min(at, Math.max(first, at - 4)); tree.replaceChildren(...rows.slice(first, first + 5).map(({ g, name }) => {
+        const row = document.createElement('div'); row.setAttribute('role', 'treeitem'); if (g) row.ariaExpanded = String(opened.has(g)); row.style = 'display:flex;height:30px';
+        row.innerHTML = '<span style="width:24px;height:24px;cursor:pointer">' + (g ? '<svg width="20" height="20"><path d="M5 5l10 5l-10 5z"/></svg>' : '') + '</span><span style="flex:1">' + name + '</span>';
+        if (g) row.firstChild.onclick = () => { opened.has(g) ? opened.delete(g) : opened.add(g); at = 0; draw(); };
+        row.lastChild.onclick = () => { out.textContent = 'Chose ' + name; tree.hidden = true; }; return row; })); };
+      field.onclick = () => { tree.hidden = false; draw(); };
+      addEventListener('keydown', (event) => { const by = { ArrowDown: 1, ArrowUp: -1 }[event.key]; if (by && !tree.hidden) { at = (at + by + all().length) % all().length; draw(); } });</script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2097,6 +2123,21 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ key: 'tab' });
         await run({ tap: 'Week' });
         assert.equal(await driver.page.evaluate(() => document.activeElement.id), 'week');
+      });
+      await t.test('an option in a closed branch of a tree is found, and other trees stay as they are', async () => {
+        await run({ open: `${base}/closed-branches` });
+        await run({ select: { text: 'Plant', option: 'Elm' } });
+        await see('Elm');
+        await run({ select: { text: 'Animal', option: 'Cod' } });
+        await see('Cod');
+        await run({ assertNotVisible: 'Notes' });
+        await assert.rejects(run({ select: { text: 'Animal', option: 'Newt', timeout: 1500 } }), /the list has no option "Newt"/);
+        // This one draws only the rows in sight, scrolls for keys alone, and starts at the top again after each branch.
+        await run({ open: `${base}/long-tree` });
+        await run({ select: { text: 'Part', option: 'Back 7' } });
+        await see('Chose Back 7');
+        await run({ select: { text: 'Part', option: 'Back 9' } }); // the last row
+        await see('Chose Back 9');
       });
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });
