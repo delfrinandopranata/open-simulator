@@ -22,7 +22,7 @@ const OPTIONS = {
   'no-wait': ['--no-wait', 'cloud: only start the run and print its id\nresult: look once, do not wait'],
   'allow-paid': ['--allow-paid', 'cloud: allow a private repository or another machine, which GitHub charges for'],
   upgrade: ['--upgrade', 'init: replace a workflow that an earlier version made and you did not change'],
-  json: ['--json', 'run, explore, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
+  json: ['--json', 'demo, run, explore, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
   help: ['-h, --help', 'Show help, also for one command'],
   version: ['--version', 'Print the version'],
 };
@@ -31,8 +31,16 @@ const FLOW = `<flow> is a YAML or JSON file, the steps themselves, or - to read 
 An address or an .html file works too: it opens the page and says what is on it.`;
 const FOLDER = 'A folder stands for all flow files in it.';
 
-/** Every command, the most used first. */
+/** Every command: the one to begin with, then the most used first. */
 const COMMANDS = {
+  demo: {
+    usage: 'demo',
+    what: 'Try it out: run the example that comes with it on a simulated phone',
+    more: 'It opens a small page that is already on this computer, types a name, taps a button and takes a screenshot.\nIt needs no internet and no files of yours. Without a browser, run setup chromium first.',
+    examples: ['demo', 'demo --device "iPhone 17" --engine chromium', 'demo --json'],
+    options: ['device', 'engine', 'out', 'json'],
+    page: 'first-flow',
+  },
   run: {
     usage: 'run <flow>...',
     what: 'Run one or more flows on this machine',
@@ -126,7 +134,7 @@ const forCommand = (text, command) =>
 const optionList = (names, command) => columns(names.map((name) => [OPTIONS[name][0], command ? forCommand(OPTIONS[name][1], command) : OPTIONS[name][1]]));
 const examples = (list) => `Examples:\n${list.map((e) => `  ${PROGRAM} ${e}`).join('\n')}`;
 const commandList = () => columns(Object.values(COMMANDS).map(({ usage, what }) => [`${PROGRAM} ${usage}`, what]));
-const STARTERS = ['setup chromium', 'run https://example.com --device "Pixel 7"', 'cloud flow.yaml --target ios'];
+const STARTERS = ['setup chromium', 'demo', 'run https://example.com --device "Pixel 7"', 'cloud flow.yaml --target ios'];
 
 /** What to show for no command at all. */
 export const shortHelp = () => [TITLE, examples(STARTERS), `Commands:\n${commandList()}`, `All options: ${PROGRAM} --help. One command: ${PROGRAM} run --help`].join('\n\n');

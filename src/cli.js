@@ -1,6 +1,7 @@
 import { existsSync, statSync } from 'node:fs';
 import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
 import { forgetDevice, listDevices, savedDevice, savedFor, useDevice } from './devices.js';
@@ -27,6 +28,12 @@ const OPTIONS = {
   out: { type: 'string', short: 'o' },
   help: { type: 'boolean', short: 'h' },
 };
+
+/** The example that comes with the program, whatever folder it is started in. */
+async function demoFlow() {
+  const file = (name) => fileURLToPath(new URL(`../examples/${name}`, import.meta.url));
+  return (await readFile(file('first-run.yaml'), 'utf8')).replace('examples/demo.html', () => JSON.stringify(file('demo.html').replaceAll('\\', '/')));
+}
 
 /** Steps instead of a file name. */
 const INLINE = /^\s*[-[{]|\n/;
@@ -183,10 +190,14 @@ async function command(argv) {
   }
   if (!isCommand(name)) throw unknownCommand(name);
   if (extra.length && !['run', 'explore', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  if (name === 'demo') {
+    if (arg) throw new UsageError(`demo takes no flow. For your own: ${PROGRAM} run ${arg}`);
+    if ((opt.target ?? 'browser') !== 'browser') throw new UsageError('demo runs in a browser only, on any device of list-devices --target browser');
+  }
   const flowArgs = ['run', 'explore', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
-  const isRun = ['run', 'explore'].includes(name);
+  const isRun = ['demo', 'run', 'explore'].includes(name);
   const outDir = opt.out ?? 'open-simulator-out';
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
@@ -204,7 +215,7 @@ async function command(argv) {
 
   /** The flow with the options from the command line, checked together: one request for each device. */
   const requestsOf = async (from) => {
-    const source = name === 'explore' && ANDROID_APP.test(from) ? JSON.stringify({ target: 'android', steps: [{ install: from }] }) : await readFlow(from);
+    const source = name === 'explore' && ANDROID_APP.test(from) ? JSON.stringify({ target: 'android', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
     const flow = parseFlow(source);
     if (name === 'explore') flow.steps = withExplore(flow.steps);
     const engine = opt.engine ?? flow.engine;
@@ -298,6 +309,7 @@ async function command(argv) {
       print({ ok: true, version: VERSION, ...(several ? { flows } : flows[0]) });
       return EXIT.ok;
     }
+    case 'demo':
     case 'explore':
     case 'run': {
       const { checked, several, noun } = await requests();
@@ -356,6 +368,7 @@ async function command(argv) {
         }
         await junit();
         if (!several) {
+          if (name === 'demo' && done[0].report.ok) log(`Now your own page: ${PROGRAM} run index.html, or its address such as localhost:3000`);
           print(done[0].report);
           return done[0].code;
         }

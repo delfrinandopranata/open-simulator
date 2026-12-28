@@ -34,20 +34,28 @@ These are screenshots of two real runs on GitHub's free machines. The waiting ti
 
 ## Try it
 
-You need [Node.js](https://nodejs.org) 20.3 or later and git. This opens a page in a phone-sized Chrome and takes a screenshot:
+You need [Node.js](https://nodejs.org) 20.3 or later and git. This runs the example that comes with it on a phone-sized Chrome:
 
 ```bash
 npx -y github:delfrinandopranata/open-simulator#v1 setup chromium
-npx -y github:delfrinandopranata/open-simulator#v1 run https://example.com --device "Pixel 7"
+npx -y github:delfrinandopranata/open-simulator#v1 demo
 ```
 
-It takes the address of your own app too, such as `localhost:3000`, or an `.html` file. To tap, type and check something, give it steps:
+The last lines say `✅ Passed`, and `open-simulator-out/index.html` shows each step with the screenshot. Once it is installed, `demo` needs no internet and no files of yours.
+
+Then take your own page, by its address or as an `.html` file:
 
 ```bash
-npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://example.com"},{"assertVisible":"This domain is for use"}]' --device "Pixel 7"
+npx -y github:delfrinandopranata/open-simulator#v1 run localhost:3000 --device "Pixel 7"
 ```
 
-Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed. A Chromium that came with your agent's container is found too, and `OPEN_SIMULATOR_BROWSER_PATH` can point to one in another place.
+To tap, type and check something, give it steps:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"localhost:3000"},{"tap":"Log in"},{"assertVisible":"Welcome"}]' --device "Pixel 7"
+```
+
+Skip the first command if Chrome is already installed. A Chromium that came with your agent's container is found too, and `OPEN_SIMULATOR_BROWSER_PATH` can point to one in another place.
 
 Did it work for you? [Star it on GitHub](https://github.com/delfrinandopranata/open-simulator), so that others find it too.
 
@@ -59,9 +67,10 @@ Install it once, and `opensim` works in every folder:
 
 ```bash
 npm install -g github:delfrinandopranata/open-simulator#v1
+opensim demo
 opensim list-devices
 opensim --use iphone-17-pro
-opensim run https://example.com
+opensim run localhost:3000
 ```
 
 [Choose a device](docs/how-to/choose-a-device.md) says what `--use` changes, and how to get the real simulator instead of a browser.

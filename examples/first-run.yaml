@@ -1,0 +1,10 @@
+# What "open-simulator demo" runs. It opens the page demo.html next to it, so it needs no internet.
+name: demo
+target: browser
+device: Pixel 7
+steps:
+  - open: examples/demo.html
+  - type: { text: Ada, into: Name }
+  - tap: Greet
+  - assertVisible: Hello Ada
+  - screenshot: greeting
