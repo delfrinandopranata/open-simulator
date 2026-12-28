@@ -594,6 +594,15 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       opened = Date.now();
       continue;
     }
+    // It can show only what fits the choice that the field still holds, as in Lion.
+    if (!found && list.holds && hasLooked && !isOpen && !late && isSettled) {
+      list = { ...list, holds: false };
+      typed = true;
+      await driver.clear();
+      await driver.type(option);
+      opened = Date.now();
+      continue;
+    }
     // It was open all along, and did not say so: the tap closed it, or changed nothing.
     if (!found && isSettled && shownBefore.length) {
       const now = new Set((await look()).map(placeOf));
