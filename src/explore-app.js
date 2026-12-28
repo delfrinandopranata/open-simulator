@@ -71,6 +71,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   const held = new Set();
   const silent = [];
   const outside = new Set();
+  const lost = [];
   let tapped = 0;
   let missed = 0;
   let sessions = 0;
@@ -303,7 +304,11 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       here = undefined;
       failures++;
       const path = [...item.screen.path, item.control];
-      if (!(await takeTrouble(undefined, path))) findings.add(`the app broke off: ${err.message.split('\n')[0]}`, way(path));
+      if (await takeTrouble(undefined, path)) continue;
+      // Once can be the device. Three in a row, and nothing more is looked at, which must not pass for a good app.
+      const reason = err.message.split('\n')[0];
+      lost.push(`${way(path)} (${reason})`);
+      if (failures === 3) findings.add(`could not go on after 3 tries: ${reason}`, way(path));
     }
   }
   // The next step finds the app as it starts.
@@ -316,6 +321,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       silent.length && `Nothing seemed to happen: ${some(silent)}`,
       queue.length && `Not reached: ${count(queue.length, 'more button')}. Raise time to go on`,
       unseen && `Not looked at: ${count(unseen, 'more screen')}. Raise screens to go on`,
+      lost.length && `Could not see what happened: ${some(lost)}`,
       missed && `Not tapped, because something lay over it or it was gone: ${count(missed, 'button')}`,
       left && `Left out: ${count(left, 'button')} like others`,
       sessions && 'Left alone: what signs out',

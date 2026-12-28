@@ -179,6 +179,22 @@ test('explore starts an app again where it cannot go back, and waits for a slow 
   assert.equal(app.starts, 3);
 });
 
+test('explore does not blame the app for one screen that could not be read, and does not pass when it cannot go on', async () => {
+  const run = async (blind) => {
+    const { app, driver } = teaApp({ home: [{ text: 'Shop' }, ...['One', 'Two', 'Three', 'Four'].map((text) => ({ text, to: text }))], ...Object.fromEntries(['One', 'Two', 'Three', 'Four'].map((name) => [name, [{ text: `Page ${name}` }]])) });
+    const { readScreen } = driver;
+    driver.readScreen = async () => {
+      if (blind.includes(app.stack.at(-1))) throw new Error('could not read the Android screen: no file');
+      return readScreen();
+    };
+    return (await runFlow(driver, parseFlow(['explore']), { outDir: mkdtempSync(join(tmpdir(), 'os-explore-app-')) })).steps[0];
+  };
+  const once = await run(['One']);
+  assert.equal(once.ok, true);
+  assert.match(once.output, /Explored 4 screens[^]*Could not see what happened: the first screen > tap "One" \(could not read the Android screen: no file\)/);
+  assert.match((await run(['One', 'Two', 'Three', 'Four'])).error, /^found 1 problem:\n1\. could not go on after 3 tries: could not read the Android screen: no file\n/);
+});
+
 test('explore names a menu by what is new in it, and not by the screen below', async () => {
   const { step } = await explore({ home: [{ text: 'Shop' }, { text: 'Welcome' }, { text: 'Open now' }, { text: 'Menu', to: 'menu' }], menu: [{ text: 'Shop' }, { text: 'Welcome' }, { text: 'Open now' }, { text: 'Choose one' }, { text: 'Tea', run: () => {} }] });
   assert.match(step.output, /Explored 2 screens with 2 taps in \ds: the first screen, "Choose one"/);
