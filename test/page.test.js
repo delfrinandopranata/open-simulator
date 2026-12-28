@@ -67,6 +67,9 @@ const pages = (port) => ({
     map.addEventListener('touchstart', (e) => { e.preventDefault(); if (e.targetTouches.length === 2) start = spread(e.targetTouches); }, { passive: false });
     map.addEventListener('touchmove', (e) => { if (start) out.textContent = 'Zoomed ' + (spread(e.targetTouches) > start ? 'in' : 'out'); });
   </script>`),
+  // It works for a while after each tap, and goes by the time at which the finger touched.
+  '/busy-photo': html(`<button style="width:150px;height:100px">Photo</button><p id="out"></p><script>let last = -1000;
+    document.querySelector('button').onclick = ({ timeStamp }) => { if (timeStamp - last < 300) out.textContent = 'Liked'; last = timeStamp; const start = performance.now(); while (performance.now() - start < 250); }</script>`),
   '/photo': html(`<div style="height:500px;background:#ccc">Photo</div><button style="position:absolute;top:350px;left:190px" onclick="this.textContent = 'Liked'">Like</button>
     <button style="position:absolute;top:0;left:0">Corner</button><div style="height:1500px"></div><button style="margin-left:190px" onclick="this.textContent = 'Sent'">Send</button>`),
   // A click on "Products" leaves the page, so only pointing at it can open its menu.
@@ -295,6 +298,33 @@ const pages = (port) => ({
         if (target.value.length >= target.max.length) all[all.indexOf(target) + 1]?.focus(); };</script>`),
   '/finishes-time': html(`<label for="meet">Meeting</label><input id="meet" oninput="if (/ [AP]$/.test(this.value)) this.value += 'M'">`),
   '/named-inside': html(`<section>${['Alpha', 'Beta'].map((n) => `<label for="${n}">${n}</label><div role="combobox" aria-label="Search for option" style="display:flex;width:250px;height:32px;border:1px solid" onclick="list${n}.hidden = false"><input id="${n}" type="search" style="width:20px;border:0"></div><ul id="list${n}" role="listbox" hidden>${['Red', 'Green'].map((c) => `<li role="option" onclick="out.textContent = '${n} ${c}'; list${n}.hidden = true">${c}</li>`).join('')}</ul>`).join('')}</section><p id="out">None</p>`),
+  '/hidden-select': html(`<style>.box{width:220px;height:30px;border:1px solid} .row{height:24px} #rowsPick{position:absolute;width:220px;background:#fff;clip:rect(0,0,0,0)} #rowsPick.shown{clip:auto}</style>
+    <section><label for="pick">Pick</label><select id="pick" style="display:none"><option></option><option>Red</option><option>Green</option></select><div class="box" style="cursor:pointer" onclick="rowsPick.innerHTML = ['Red', 'Green'].map((c) => '<div class=row>' + c + '</div>').join(''); rowsPick.className = 'shown'">Any</div><div id="rowsPick" onclick="out.textContent = 'Pick ' + event.target.textContent; rowsPick.className = ''"></div></section><div style="height:80px"></div>
+    <section><label for="shade">Shade</label><div class="box" style="cursor:pointer" onclick="rowsShade.hidden = false"><select id="shade" style="display:none"><option></option><option>Red</option><option>Green</option></select>Any shade</div><div id="rowsShade" hidden><div class="row" onclick="out.textContent = 'Shade Green'; rowsShade.hidden = true">Green</div></div></section>
+    <p id="out">None</p>`),
+  '/open-select': html(`<label for="many">Many</label><br><select id="many" multiple size="3" onchange="out.textContent = 'Many ' + this.value"><option>Red</option><option>Green</option></select>
+    <section><label id="named">Colours</label><div class="ui search dropdown" style="width:250px;height:34px;position:relative;border:1px solid"><input aria-labelledby="named" style="width:240px;height:30px;border:0;position:absolute"></div><div id="rows"><div style="height:24px;cursor:pointer" onclick="out.textContent = 'Colours Green'">Green</div></div></section><p id="out">None</p>`),
+  '/own-parts': html(`<section><my-label for="tone">Tone</my-label><my-picker id="tone"></my-picker><my-label for="size">Size</my-label><my-picker id="size"></my-picker></section>
+    <div style="width:200px;height:30px;margin-top:90px">As large as a row</div><p id="out">None</p><script>
+    customElements.define('my-label', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<label><slot></slot></label>'; } });
+    customElements.define('my-picker', class extends HTMLElement { connectedCallback() {
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = '<style>[role=option]{width:200px;height:30px} :host{display:block}</style><button aria-haspopup="true">Any</button><div role="listbox" hidden><div role="option">Red</div><div role="option">Green</div></div>';
+      const list = root.querySelector('[role=listbox]');
+      root.querySelector('button').onclick = () => (list.hidden = !list.hidden);
+      list.onclick = (e) => { out.textContent = this.id + ' ' + e.target.textContent; list.hidden = true; };
+    } });</script>`),
+  '/stacked-parts': html(`<style>section{position:relative;height:200px;padding:20px 60px}</style><section><my-list></my-list><my-switch></my-switch></section><p id="out">None</p><script>
+    customElements.define('my-row', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<div style="height:60px;background:#eee">Row</div>'; } });
+    customElements.define('my-list', class extends HTMLElement { connectedCallback() {
+      this.attachShadow({ mode: 'open' }).innerHTML = '<div style="position:absolute;top:10px;left:40px;width:160px;z-index:1"><my-row></my-row></div>';
+      this.onclick = () => (out.textContent = 'Row chosen');
+      document.onmousedown = (e) => e.composedPath().includes(this) || this.remove();
+    } });
+    customElements.define('my-switch', class extends HTMLElement { connectedCallback() {
+      this.attachShadow({ mode: 'open' }).innerHTML = '<button style="width:80px;height:30px">Wifi</button>';
+      this.onclick = () => (out.textContent = 'Wifi on');
+    } });</script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -398,6 +428,18 @@ const pages = (port) => ({
     <button id="cart" class="icon" value="t0ken" style="width:40px;height:40px"><svg width="20" height="20"></svg></button><p style="height:2000px"></p>
     <input name="mail"><p></p><iframe srcdoc="<div role=button tabindex=0 class=chat style='width:20px;height:20px'></div>"></iframe>`),
   '/named': html('<button>Save</button><label>Age <input value="7"></label><select aria-label="Country"><option>Peru</select>'),
+  '/readable': html(`<style>body { background: #fff; color: #333 } .gone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0) }</style>
+    <p>Dark words</p><p style="width:150px">Run <code style="background:#eee">npm run everything</code> or so</p><p style="color:#767676">Just enough</p><p style="color:#949494;font-size:24px">Large words</p><p style="background:#0f172a;color:oklch(0.98 0 0)">Night</p>
+    <button disabled style="color:#ccc">Not yet</button><label style="color:#ccc"><input type="checkbox" disabled> Later</label><span class="gone" style="color:#eee">For screen readers</span>
+    <div style="background:rgba(0,0,0,.8);color:#fff">See-through</div><div style="position:relative;background:#000;height:40px"><p style="position:absolute;color:#fff;top:0">On black</p></div>
+    <div style="height:0;overflow:hidden"><p style="color:#eee">Closed panel</p></div><p style="visibility:hidden;color:#eee">Hidden</p><p style="opacity:0;color:#eee">Clear</p>
+    <p id="late" style="opacity:.2;transition:opacity .5s">Fading in</p><script>setTimeout(() => { late.style.opacity = 1 }, 300)</script>`),
+  '/pictured': html(`<div style="position:relative;height:60px"><img alt="" src="a.png" style="width:300px;height:60px"><b style="position:absolute;left:10px;top:10px;color:#fff">On a photo</b></div>
+    <p style="background:linear-gradient(#000, #222);color:#fff">On a gradient</p><p style="color:#fff;text-shadow:0 0 3px #000">With a shadow</p>`),
+  '/pale': html(`<p style="color:#999">Terms apply</p><p style="color:#999">Until May</p><p>Good</p><div style="opacity:.5"><p style="color:#000">Faded</p></div>
+    <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
+    <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
+    <pale-card></pale-card><script>document.querySelector('pale-card').attachShadow({ mode: 'open' }).innerHTML = '<p style="color:#ddd">In a card</p>';</script>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -1167,6 +1209,10 @@ const pages = (port) => ({
   '/reach': html(`<p id="net"></p><p id="out"></p><button onclick="out.textContent = ''; fetch('/stuck').then(() => (out.textContent = 'Loaded'), () => (out.textContent = 'Not loaded'))">Load</button><script>
     addEventListener('offline', () => (net.textContent = 'No connection')); addEventListener('online', () => (net.textContent = 'Connected'));
   </script>`),
+  '/speed': html(`<button onclick="load()">Load</button><p id="out"></p><a href="/speed" target="_blank">New tab</a><script>async function load() {
+    out.textContent = 'Loading'; const start = performance.now();
+    try { const first = await fetch('/big'); const begun = performance.now(); await first.text(); out.textContent = 'Took ' + Math.round(begun - start) + ' and ' + Math.round(performance.now() - begun) + ' ms'; } catch { out.textContent = 'Failed'; }
+  }</script>`),
   '/gone': html('Not here'),
   ...Object.fromEntries([1, 2, 3].map((n) => [`/step${n}?`, html(`<p>Page ${n}</p><form action="/step${n + 1}"><input placeholder="Name"><button>Go on</button></form><a href="/late">Skip</a>`)])),
   // Fields that take the focus a moment after a tap, on this page or the next, and boxes for one digit each.
@@ -1294,6 +1340,7 @@ before(async () => {
       }, 1_000);
     }
     if (req.url === '/worker.js') return void res.writeHead(200, { 'content-type': 'text/javascript' }).end('onconnect = () => {};');
+    if (req.url === '/big') return void res.writeHead(200, { 'content-type': 'text/plain' }).end('x'.repeat(180_000));
     if (req.url === '/more') return void setTimeout(() => res.end(), 2_500);
     if (req.url === '/late') return void setTimeout(answer, 400, req, res);
     if (!name) return void answer(req, res);
@@ -1459,6 +1506,10 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('1 click, 0 double');
         assert.match((await run({ doubleTap: 'Photo' })).text, /^tapped twice on \d+,\d+$/);
         await see('3 clicks, 1 double');
+        if (device === 'Desktop Chrome') return;
+        await run({ open: `${base}/busy-photo` });
+        await run({ doubleTap: 'Photo' });
+        await see('Liked');
       });
       await t.test('two fingers on a map', async () => {
         await run({ open: `${base}/city` });
@@ -1827,6 +1878,27 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         });
         await assert.rejects(run({ assertLabels: { except: ['cart', 'mail'] } }), /^Error: 1 control has no name/);
         await run({ assertLabels: { except: ['cart', 'mail', 'chat'] } });
+      });
+      await t.test('words that are too pale', async () => {
+        await run({ open: `${base}/readable` });
+        assert.deepEqual(await run('assertContrast'), {}); // waits for what fades in
+        await run({ open: `${base}/pictured` });
+        assert.match((await run('assertContrast')).text, /^not checked: 3 texts on a picture/);
+        await run({ open: `${base}/pale` });
+        await assert.rejects(run('assertContrast'), (err) => {
+          const [first, ...lines] = err.message.split('\n');
+          assert.equal(first, '8 texts are too pale to read well:');
+          assert.match(lines[0], /^"Terms apply" at \d+,\d+: #999999 on #ffffff is 2\.84:1, needs 4\.5:1, and 1 more in these colors$/);
+          assert.match(lines[1], /^"Faded" at \d+,\d+: #808080 on #ffffff is 3\.9\d:1, needs 4\.5:1$/);
+          assert.match(err.message, /"Large but pale" at .*: #aaaaaa on #ffffff is 2\.32:1, needs 3:1\n/);
+          assert.match(err.message, /"Your name" at .*: #bbbbbb on #ffffff is/);
+          assert.match(err.message, /"Blue on blue" at .* on #1e3a8a is/);
+          assert.match(err.message, /"In a frame" at .*: #cccccc on #ffffff/);
+          assert.match(err.message, /"In a card" at .*: #dddddd on #ffffff/);
+          assert.doesNotMatch(err.message, /Good/);
+          return true;
+        });
+        assert.deepEqual(await run({ assertContrast: { except: ['#999999 on #ffffff', 'Faded', 'Large', 'Blue', 'In a', 'Your'] } }), {});
       });
       await t.test('sharing from a page', async () => {
         await run({ open: `${base}/share` });
@@ -2241,6 +2313,36 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           await see(`${text} ${option}`);
         }
       });
+      await t.test('a list that a script hides and draws again is chosen from where it shows', async () => {
+        await run({ open: `${base}/hidden-select` });
+        for (const option of ['Green', 'Red']) {
+          await run({ select: { text: 'Pick', option } });
+          await see(`Pick ${option}`);
+        }
+        await run({ select: { text: 'Shade', option: 'Green' } });
+        await see('Shade Green');
+      });
+
+      await t.test('an open list of the browser beside a drawn one keeps its options to itself', async () => {
+        await run({ open: `${base}/open-select` });
+        await run({ select: { text: 'Colours', option: 'Green' } });
+        await see('Colours Green');
+      });
+
+      await t.test('a list that is a web component opens from a label that is one too', async () => {
+        await run({ open: `${base}/own-parts` });
+        for (const [text, option] of [['Size', 'Green'], ['Tone', 'Red']]) {
+          await run({ select: { text, option } });
+          await see(`${text.toLowerCase()} ${option}`);
+        }
+      });
+
+      await t.test('a web component that lies over another is closed by a tap beside it', async () => {
+        await run({ open: `${base}/stacked-parts` });
+        await run({ tap: 'Wifi' });
+        await see('Wifi on');
+      });
+
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });
         await run({ drag: { text: 'Apple', to: 'Plum' } });
@@ -3020,6 +3122,33 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ network: 'online' });
         await see('Connected');
         driver.takeNotes();
+      });
+      await t.test('a slow network', async () => {
+        const times = async () => {
+          await run({ tap: 'Load' });
+          const { text } = await run({ remember: { matches: 'Took .* ms', as: 'time' } });
+          return text.match(/\d+/g).map(Number);
+        };
+        await run({ open: `${base}/speed` });
+        assert.ok((await times())[0] < 400);
+        await run({ network: 'slow' });
+        const isSlow = ([start, rest]) => assert.ok(start >= 500 && rest >= 700, `${start} and ${rest} ms`);
+        isSlow(await times());
+        await run({ tap: 'New tab' });
+        await run({ wait: 1_500 });
+        isSlow(await times());
+        await run({ mock: { address: '/big', body: 'small' } });
+        assert.ok((await times())[0] >= 500);
+        await run({ mock: { address: '/big', off: true } });
+        await run({ network: 'offline' });
+        await run({ tap: 'Load' });
+        await see('Failed');
+        await run({ network: 'online' });
+        const [start, rest] = await times();
+        assert.ok(start < 400 && rest < 400, `${start} and ${rest} ms`);
+        await run('back');
+        driver.takeNotes();
+        driver.takeErrors();
       });
       await t.test('dragging one element onto another', async () => {
         await run({ open: `${base}/board` });

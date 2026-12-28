@@ -6,7 +6,7 @@
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
  * page that `inside` can name and `has` can find. `takes` is "text" on a field to type into and "option" on a list to choose
  * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own,
- * and `hushed` where only screen readers get to know that name.
+ * and `hushed` where only screen readers get to know that name. `isNative` stands on an option of a list of the browser's own.
  * `unseen` stands on words that name a field and that nobody sees now, as those that an empty field showed. Only a step that looks for a field finds it by them.
  * `wheels` counts the wheels that an iPhone shows in it, whose words nobody tells.
  * `shutBy` names an open menu that takes all taps from the page, also from this element. `atEnd` stands on a field that lies at the end of its line, however far from its words.
