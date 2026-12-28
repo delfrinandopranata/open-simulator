@@ -5,7 +5,7 @@ import { join } from 'node:path';
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** A step in one line, as it was written. */
-export const summarize = ({ action, ok, error, output, notes, screenshot, ms, retried, ...params }) =>
+export const summarize = ({ action, ok, error, output, notes, screenshot, pictures, ms, retried, ...params }) =>
   `${action} ${Object.keys(params).length ? JSON.stringify(params) : ''}`.trim();
 
 const seconds = (ms) => `${((ms ?? 0) / 1000).toFixed(1)}s`;
@@ -41,6 +41,7 @@ export function nextAction(report) {
   if (report.state === 'cancelled') return 'The run was cancelled. Start it again when you are ready.';
   const step = report.steps.at(-1);
   const error = step?.error ?? '';
+  if (step?.action === 'explore') return 'Each problem says which page to open and what to tap to see it. Fix them, or pass over some with except, then explore again.';
   if (/^\S+ crashed/.test(error)) return 'Fix the error that the app crashed with. The first line that names your own code shows where it happened.';
   if (/put a scrollTo step first/.test(error)) return 'Add a scrollTo step with the same text before this one.';
   if (/not on screen/.test(error)) return 'Compare the text with "On screen at the end". Fix the text or id, or raise the timeout of this step if the app is slow.';
@@ -88,10 +89,14 @@ h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2rem}
 code,pre{font-size:.875rem;overflow-wrap:anywhere}pre{white-space:pre-wrap;margin:.5rem 0}
 img{display:block;width:auto;max-width:min(100%,300px);height:auto;margin:.5rem 0;border:1px solid #8888;border-radius:12px}
 ol{padding-left:1.75rem}li{margin:.75rem 0}
+.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:1rem;list-style:none;padding:0}.pages a{overflow-wrap:anywhere}.pages img{max-height:300px;max-width:100%}
 .box{border-left:4px solid #c62828;padding:.25rem .75rem;margin:1rem 0}.ok strong{color:#2e7d32}.bad strong{color:#c62828}
 @media (prefers-color-scheme:dark){.ok strong{color:#81c784}.bad strong{color:#ef9a9a}}
 </style></head><body><main>
 `;
+
+const pictureList = (pictures) =>
+  pictures?.length ? `<ul class="pages">${pictures.map(({ name, screenshot }) => `<li><a href="${esc(screenshot)}"><img loading="lazy" src="${esc(screenshot)}" alt="">${esc(name)}</a></li>`).join('')}</ul>` : '';
 
 function toHtml(report) {
   const failed = report.steps.findIndex((s) => !s.ok && !s.retried);
@@ -101,7 +106,7 @@ function toHtml(report) {
   const rows = report.steps
     .map(
       (s, i) => `<li id="step-${i + 1}" class="${s.ok ? 'ok' : 'bad'}"><strong>${s.ok ? 'Passed' : s.retried ? 'Tried again' : 'Failed'}</strong> <code>${esc(summarize(s))}</code> <small>${seconds(s.ms)}</small>
-${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${(s.notes ?? []).map((n) => `<p>Note: ${esc(n)}</p>`).join('')}${s.screenshot ? `<a href="${esc(s.screenshot)}"><img src="${esc(s.screenshot)}" alt="Screen at step ${i + 1}${s.name ? `, ${esc(s.name)}` : ''}"></a>` : ''}</li>`,
+${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${(s.notes ?? []).map((n) => `<p>Note: ${esc(n)}</p>`).join('')}${s.screenshot ? `<a href="${esc(s.screenshot)}"><img src="${esc(s.screenshot)}" alt="Screen at step ${i + 1}${s.name ? `, ${esc(s.name)}` : ''}"></a>` : ''}${s.action === 'explore' && s.output ? `<pre>${esc(s.output)}</pre>` : ''}${pictureList(s.pictures)}</li>`,
     )
     .join('\n');
   const skipped = (report.planned ?? report.steps.length) - report.steps.length;

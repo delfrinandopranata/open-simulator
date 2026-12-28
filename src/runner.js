@@ -3,6 +3,8 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
+import { explore } from './explore.js';
+import { exploreApp } from './explore-app.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
@@ -1078,6 +1080,8 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
+    case 'explore':
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, step, { privacy, signal });
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':
@@ -1121,7 +1125,7 @@ export async function clearReport(dir) {
     return;
   }
   if (typeof old?.target !== 'string' || !Array.isArray(old.steps)) return;
-  const images = [...old.steps.map((s) => s?.screenshot), old.finalScreenshot];
+  const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
   for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
 }
@@ -1199,6 +1203,8 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
     await writeFile(join(outDir, name), png);
     return name;
   };
+  /** The pages that a step went through, each with its picture. */
+  const saveAll = (place, pictures) => Promise.all(pictures.map(async ({ name, png }, i) => ({ name: privacy.clean(name), screenshot: await save(imageName(place, { name: `${i + 1}-${name.slice(0, 40)}` }), png) })));
   const saveProgress = () => writeFile(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
   await saveProgress();
   // Before the first step, because an error page can show the address of a later one.
@@ -1239,13 +1245,15 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
     try {
       if (signal?.aborted) throw new CancelledError('cancelled');
       const skip = await skipped(step.when);
-      const { text, png } = skip ? { text: skip } : await runStep(driver, step, { signal });
+      const { text, png, pictures } = skip ? { text: skip } : await runStep(driver, step, { signal });
       if (text) entry.output = privacy.clean(text);
       if (png) entry.screenshot = await save(imageName(place, entry), png);
+      if (pictures) entry.pictures = await saveAll(place, pictures);
     } catch (err) {
       entry.ok = false;
       entry.error = privacy.clean(String(err?.message ?? err));
       if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
+      if (err?.pictures) entry.pictures = await saveAll(place, err.pictures);
       report.failedStep = place + 1;
     }
     const crash = await crashOf(driver, privacy);

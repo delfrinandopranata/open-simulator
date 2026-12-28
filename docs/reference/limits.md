@@ -24,6 +24,7 @@ What does not work, or works differently from a real device in the hand.
 - Android's own `uiautomator dump` leaves out the labels of fields in Flutter apps. So open-simulator describes an Android screen with a small [reader of its own](../../test/android/reader), which finds them: `type: { text: Ann, into: Name }`. In other apps, a field that has something in it is found by its hint as well. The reader is one file in `/data/local/tmp`; nothing is installed, and on a real phone the file is removed at the end.
 - `permissions` in `launch` needs Android 11 or newer for `deny` and `ask`, and sets only what the app names in its manifest. `location: allow` does not include the location in the background.
 - `zoom`, `clipboard` and `assertCopied` need an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do them.
+- `explore` in an Android app sees what a screen reader could read, so not the inside of a game or a drawn canvas. It fills in no fields, and scrolls down five times at most on each screen. It cannot hold requests back as in a browser: with `send` off it only leaves buttons alone whose words begin with "Buy", "Send", "Delete" and the like, in English, German, Spanish, French, Portuguese and Indonesian. An icon without a name that deletes something is tapped. Each tap takes about two seconds, so a large app needs more `time`.
 
 ## Browsers
 
@@ -33,6 +34,7 @@ What does not work, or works differently from a real device in the hand.
 
 - `network: slow` holds back the start of each request in every engine. Only Chromium also brings the data slowly, and there not in a frame from another site on a desktop.
 - `assertContrast` cannot judge words on a picture or a gradient, under a filter or a shadow, or where something else is drawn behind or over them. The step says how many it left out; look at those in a screenshot.
+- `explore` fills in no fields, looks into no frames, and opens each page by its address, so an app has to keep a sign-in over a reload. It holds requests back, but not what a page sends over a WebSocket, and in Firefox and Safari's engine not what a service worker sends. A button that only copies something, or that changes nothing you can see, stands in the list of those where nothing seemed to happen.
 - `assertFits` measures from left to right only. It does not see words that lie over each other or that are cut off at the bottom of a box, does not look into frames, and lists cut-off words only where the box that cuts them belongs to them.
 - `assertTapSize` measures boxes, not shapes: a round button counts with its corners. It knows the areas that a page adds around a small button with `::before`, `::after` or a label, but not one that a script handles without a role or an `onclick`. It also lists the browser's own small check boxes where they stand too close together, which the standard itself lets pass.
 

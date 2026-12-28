@@ -482,8 +482,8 @@ const pages = (port) => ({
     <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
     <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
     <pale-card></pale-card><script>document.querySelector('pale-card').attachShadow({ mode: 'open' }).innerHTML = '<p style="color:#ddd">In a card</p>';</script>`),
-  '/fits': html(`<style>.gone { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap }</style>
-    <p>Words that go on in the next line as they should, however long they are</p><div style="overflow-x:auto"><table style="width:3000px"><tr><td>Wide table</table></div>
+  '/fits': html(`<style>.gone { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap } .cut { position: absolute; width: 1px; padding: 0 9px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap }</style>
+    <h2 class="cut">A heading for screen readers</h2><p>Words that go on in the next line as they should, however long they are</p><div style="overflow-x:auto"><table style="width:3000px"><tr><td>Wide table</table></div>
     <div style="overflow:hidden;display:flex"><p style="flex:none;width:70%">Slide one</p><p style="flex:none;width:70%;white-space:nowrap">Slide two waits for its turn over there</p></div>
     <p style="width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Shortened on purpose</p><span class="gone">Only for screen readers</span>
     <nav style="position:fixed;top:0;left:-300px;width:300px"><button>Closed menu</button></nav>
