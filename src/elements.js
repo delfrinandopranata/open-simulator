@@ -6,6 +6,7 @@
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
  * page that `inside` can name. `takes` is "text" on a field to type into and "option" on a list to choose
  * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own.
+ * `atEnd` stands on a field that lies at the end of its line, however far from its words.
  */
 const area = (e) => e.width * e.height;
 /** The size with the part that is out of sight. Otherwise the last row of a list, of which little shows, would be the smallest. */
@@ -128,7 +129,7 @@ function fieldBeside(words, elements, what) {
     const isAlone = () => !elements.some((other) => other !== e && other !== words && !other.part && other.text && other.y < y && other.y + other.height > y && Math.min(words.x, e.x) < other.x && other.x + other.width < Math.max(words.x + words.width, e.x + e.width));
     // A list without any mark can stand between, as the words that it shows.
     const isNext = () => what !== 'option' || !elements.some((b) => b !== e && b !== words && b.text && !b.part && b.y >= words.y + words.height - 1 && b.y + b.height <= e.y + 1 && b.x < words.x + words.width && words.x < b.x + b.width);
-    const isClose = sameLine ? gap <= 3 * e.height || (e.role === 'slider' && isAlone()) : gap >= 0 && gap <= Math.max(e.height, SHORTEST_ROW) && startOf(e, elements) < words.x + words.width && words.x < e.x + e.width && isNext();
+    const isClose = sameLine ? gap <= 3 * e.height || ((e.role === 'slider' || e.atEnd) && isAlone()) : gap >= 0 && gap <= Math.max(e.height, SHORTEST_ROW) && startOf(e, elements) < words.x + words.width && words.x < e.x + e.width && isNext();
     // The words can be as wide as the page, so the row counts first, and then where both begin.
     const rank = [sameLine ? 0 : 1, Math.round(gap), Math.abs(leftwards ? e.x + e.width - words.x - words.width : e.x - words.x)];
     const difference = best && rank.map((r, i) => r - best.rank[i]).find(Boolean);

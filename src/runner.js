@@ -5,6 +5,7 @@ import { aimAt, center, distinctMatches, formatElements, forTaps, isNamed, match
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
+import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { writeReport } from './report.js';
@@ -582,6 +583,16 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'clear':
       return (await driver.clear()) === false ? { text: 'no field was emptied' } : {};
     case 'select': {
+      if (driver.target !== 'browser') {
+        const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+        const { option, ...list } = step;
+        const { found } = await waitForElement(driver, { ...list, field: 'option' }, { timeout, signal, toTap: true });
+        const { x, y } = await approach(driver, { ...list, field: 'option' }, found);
+        const before = await driver.elements();
+        await driver.tap(x, y);
+        await chooseOnPhone(driver, option, { list: found, before, timeout: Math.max(timeout, OPTION_TIMEOUT), signal });
+        return {};
+      }
       // A list that depends on another one gets its options a moment later.
       for (const until = Date.now() + (step.timeout ?? OPTION_TIMEOUT); ; ) {
         const { found } = await waitForElement(driver, { ...step, field: 'option' }, { timeout: step.timeout ?? driver.patience, signal });

@@ -28,6 +28,7 @@ import android.view.Gravity;
 import android.view.MotionEvent;
 import android.view.ScaleGestureDetector;
 import android.webkit.WebView;
+import android.widget.ArrayAdapter;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
@@ -35,6 +36,7 @@ import android.widget.FrameLayout;
 import android.widget.ImageButton;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
+import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
 import java.io.IOException;
@@ -291,6 +293,31 @@ public class Main extends Activity {
             view.setGravity(Gravity.CENTER);
             view.setOnClickListener((v) -> chosen.setText("Chosen: " + name));
             return view;
+        }
+    }
+
+    /** Lists that open over the screen: a short one, and one that is longer than the screen. */
+    public static class Choices extends Activity {
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(0, 300, 0, 0);
+            String[] rooms = new String[60];
+            for (int i = 0; i < rooms.length; i++) rooms[i] = "Room " + (i + 1);
+            add(page, "Size", new String[] {"Small", "Medium", "Large"});
+            add(page, "Room", rooms);
+            setContentView(page);
+        }
+
+        private void add(LinearLayout page, String name, String[] options) {
+            TextView label = new TextView(this);
+            label.setText(name);
+            page.addView(label);
+            Spinner list = new Spinner(this);
+            list.setAdapter(new ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, options));
+            page.addView(list, -1, 150);
         }
     }
 

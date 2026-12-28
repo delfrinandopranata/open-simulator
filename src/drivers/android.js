@@ -191,6 +191,7 @@ export function parseUiAutomator(xml) {
       ...box,
       ...(states.length && { states }),
       ...(coveredBy && { coveredBy }),
+      ...(/\bSpinner$/.test(attr('class')) && { takes: 'option' }),
       ...(text && holder && { reacts: true }),
     };
   });

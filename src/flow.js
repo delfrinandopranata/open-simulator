@@ -676,9 +676,6 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     if (step.action === 'install' && target === 'browser') {
       throw new UsageError(`step ${i + 1}: install works on ios and android only; use open for a browser`);
     }
-    if (step.action === 'select' && target !== 'browser') {
-      throw new UsageError(`step ${i + 1}: select works in browsers only; on ${target}, tap the list and then the option`);
-    }
     for (const [missing, where] of MISSING[target]) {
       const fields = missing[step.action];
       const field = fields?.find((name) => step[name] !== undefined);

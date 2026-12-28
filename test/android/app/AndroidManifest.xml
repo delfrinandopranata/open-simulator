@@ -35,6 +35,14 @@
                 <data android:scheme="sample-rows" />
             </intent-filter>
         </activity>
+        <activity android:name=".Main$Choices" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sample-choices" />
+            </intent-filter>
+        </activity>
         <activity android:name=".Main$Web" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />

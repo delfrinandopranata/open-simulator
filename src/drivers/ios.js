@@ -7,6 +7,7 @@ import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
 import { AxeServer, coverOf, holds, inSightNear, withOutside } from './ios-outside.js';
+import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js';
 import { turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
@@ -102,6 +103,11 @@ const isWebSlider = (node) => typeof node.AXValue === 'string' && /^-?\d+(\.\d+)
 const WHEEL_ROW = 32;
 const ROWS_TO_TAP = 2;
 
+/** The calendar at a point, as a part of the screen. */
+function calendarAt(tree, point) {
+  return [tree ?? []].flat().map((node) => (isCalendar(node) && !node.covered && node.frame && holds(node.frame, point) ? node : calendarAt(node.children, point))).find(Boolean);
+}
+
 /** The slider at a point, without scroll bars and wheels. */
 function sliderAt(tree, point) {
   const visit = (node) => [...(node.type === 'Slider' && (typeof node.AXValue === 'number' || isWebSlider(node)) && node.frame && !node.covered && holds(node.frame, point) ? [node] : []), ...(node.children ?? []).flatMap(visit)];
@@ -194,6 +200,9 @@ export function findUnnamed(tree) {
   return [tree].flat().flatMap(visit);
 }
 
+/** Its days lie below it in the tree, but it is as high as the line with the month. */
+const isCalendar = (node) => Boolean(node.children?.length && node.type === 'Button' && calendarIn([{ children: node.children }]));
+
 const isDifferent = (before, after) => JSON.stringify(before) !== JSON.stringify(after);
 
 /** Whether these are two pages, and not one page that went on loading. */
@@ -224,7 +233,10 @@ export function parseAxe(json) {
       height: f.height ?? 0,
       ...(node.covered && { coveredBy: 'something that another app shows here' }),
       ...(states.length && { states }),
-      ...(wheelsIn(node).length && { takes: 'text' }),
+      ...((wheelsIn(node).length || dateButton(node) || isCalendar(node)) && { takes: 'text' }),
+      // An iPhone form shows a date at the end of the line, far from its words.
+      ...(dateButton(node) && { atEnd: true }),
+      ...(node.type === 'PopUpButton' && { takes: 'option' }),
       ...(aim && { aim }),
     });
     (node.children ?? []).forEach((child) => visit(child, { aim, isWords: node.type === 'StaticText' }));
@@ -582,10 +594,12 @@ export class IosDriver {
       this.#tapped = { x, y, wheels };
       return;
     }
+    const button = this.#seen && dateButtonAt(this.#tree, { x, y });
+    const calendar = this.#seen && !button && calendarAt(this.#tree, { x, y });
     await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]).catch((err) => {
       if (!slider || !CUT_SHORT.test(err.message)) throw err; // a tap does nothing to a slider, so nothing is lost
     });
-    this.#tapped = { x, y, own, slider, wheels };
+    this.#tapped = { x, y, own, slider, wheels, ...((button || calendar) && { date: { button } }) };
     this.#replaces = false;
   }
 
@@ -613,6 +627,7 @@ export class IosDriver {
   async type(text) {
     if (this.#tapped?.slider) return this.#slide(text);
     if (this.#tapped?.wheels?.length) return this.#turnWheels(this.#tapped.wheels, text);
+    if (this.#tapped?.date) return this.#setDate(this.#tapped, text);
     if (/^[\x20-\x7e]*$/.test(text)) {
       const safe = new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`);
       return this.#enter(text, (rest) => this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe }));
@@ -696,6 +711,21 @@ export class IosDriver {
       }
       await press(Math.min(frame.x + frame.width - 1, Math.max(frame.x + 1, at)));
     }
+  }
+
+  /** Set a date, a time or both in what a button opens, or in a calendar that is part of the screen. */
+  async #setDate({ x, y, date: { button } }, text) {
+    const phone = {
+      patience: this.patienceToMove,
+      pause: 300,
+      read: async () => {
+        await this.elements();
+        return this.#tree;
+      },
+      tap: (point) => this.#touch(['tap', '-x', String(point.x), '-y', String(point.y)]),
+      turn: (wheels, to) => this.#turnWheels(wheels, to),
+    };
+    await setDate(phone, { point: { x, y }, button }, text);
   }
 
   /** Turn the wheels of a date, a time or a few words. Where a wheel comes to rest is not sure, so each is looked at until it is right. */
@@ -827,7 +857,7 @@ export class IosDriver {
    * the text that comes next, this waits only a moment for a change, because `type` then sees whether something was left.
    */
   async clear({ toType = false, text } = {}) {
-    if (toType && (this.#tapped?.slider || this.#tapped?.wheels?.length)) return true;
+    if (toType && (this.#tapped?.slider || this.#tapped?.wheels?.length || this.#tapped?.date)) return true;
     const own = this.#tapped?.own;
     const before = await this.#look(own);
     // The same text again would look as if none arrived.

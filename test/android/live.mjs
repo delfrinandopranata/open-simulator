@@ -79,6 +79,12 @@ try {
   await passes('web-page', [{ open: 'sample-web://list' }, ...links, { tap: 'Bag' }, see('Picked: Bag'), 'back', see('Link: ')]);
   await passes('behind-the-keyboard', [{ open: 'sample-rows://list' }, { tap: 'Find a row' }, { wait: 3000 }, { tap: 'Row 9' }, see('Chosen: Row 9'), { scrollTo: 'Row 25' }, { swipe: 'down' }, see('Find a row'), 'back', 'back', see('Link: ')]);
 
+  const choose = (text, option) => [{ select: { text, option } }, see(option)];
+  await passes('lists', [{ open: 'sample-choices://form' }, ...choose('Size', 'Large'), ...choose('Room', 'Room 47'), ...choose('Room', 'Room 3'), see('Large'), 'back', see('Link: ')]);
+  const noOption = await flow('no-option', [{ open: 'sample-choices://form' }, { select: { text: 'Size', option: 'Huge' } }]);
+  assert.match(noOption.steps[1].error, /the list has no option "Huge". It has: .*Medium/);
+  await passes('close-list', ['back', 'back', see('Link: ')]);
+
   const missing = await flow('missing-with-keyboard', [{ open: 'sample-rows://list' }, { tap: 'Find a row' }, { wait: 3000 }, { assertVisible: { text: 'Row 99', timeout: 100 } }]);
   assert.match(missing.steps[3].error, /"Row 99" not on screen after 0.1s\. The keyboard is open/);
   await passes('keyboard-closed', ['back', 'back', see('Link: ')]);

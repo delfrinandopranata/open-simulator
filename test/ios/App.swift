@@ -84,11 +84,18 @@ struct Inside: UIViewRepresentable {
 struct Birthday: View {
     // Noon in Jakarta, where the test puts the phone, because the text below is in the time of London.
     @State private var day = Date(timeIntervalSince1970: 1_779_944_400)
+    @State private var meeting = Date(timeIntervalSince1970: 1_779_944_400)
+    @State private var room = "Attic"
 
     var body: some View {
         VStack {
             Text("Born \(day.formatted(.iso8601.year().month().day()))")
             DatePicker("Birthday", selection: $day, displayedComponents: .date).datePickerStyle(.wheel)
+            Text("Meet \(meeting.formatted(.iso8601)) in \(room)")
+            Form {
+                DatePicker("Meeting", selection: $meeting)
+                Picker("Room", selection: $room) { ForEach(["Attic", "Garden", "Kitchen"], id: \.self) { Text($0) } }
+            }
         }
     }
 }

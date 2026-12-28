@@ -60,6 +60,16 @@ export function turnsFor(wheels, text) {
       { wheel: days, missing: again(DAYS, day - 1) },
     ];
   }
+  // A calendar has these two alone, and its days beside them.
+  const [, ofYear, ofMonth] = /^(\d{4})-(\d\d)$/.exec(text.trim()) ?? [];
+  if (ofMonth) {
+    const at = places.find((i) => wheels[i].AXValue >= YEARS[0] && wheels[i].AXValue <= YEARS[1]);
+    if (wheels.length !== 2 || at === undefined) throw new Error('these wheels do not hold a year and a month');
+    return [
+      { wheel: at, missing: once(ofYear - 1) },
+      { wheel: 1 - at, missing: again(MONTHS, ofMonth - 1) },
+    ];
+  }
   const [, hour, minute] = /^([01]?\d|2[0-3]):([0-5]\d)$/.exec(text.trim()) ?? [];
   if (minute) {
     const half = wheels.length === 3 ? places.find((i) => wheels[i].AXValue <= 1) : undefined;
