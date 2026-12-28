@@ -74,3 +74,13 @@ test('the website serves no other file, and says so when GitHub does not answer'
     console.error = error;
   }
 });
+
+test('a shared link to any page shows a picture that the website has', async () => {
+  for (const path of ['/', '/docs/write-a-flow']) {
+    const picture = /<meta property="og:image" content="https:\/\/[^/]+(.+?)">/.exec(await (await get(path)).text())?.[1];
+    const answer = await get(picture);
+    assert.equal(answer.status, 200, path);
+    const png = Buffer.from(await answer.arrayBuffer());
+    assert.deepEqual([png.readUInt32BE(16), png.readUInt32BE(20)], [1200, 630]);
+  }
+});

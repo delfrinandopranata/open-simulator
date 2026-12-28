@@ -113,14 +113,20 @@ function readElements(view) {
     const hit = hitAt(x, y);
     if (!hit || hit === el || !inside(el, hit) || hit.closest('a,button,label,summary,[role=button],[role=link],[onclick]')) return false;
     if (getComputedStyle(el).pointerEvents === 'none') return !isDrawnBy(hit, el);
-    for (let e = el; e; e = parentOf(e)) if (e.inert) return true;
-    return false;
+    return reaches(el, (e) => e.inert);
   };
-  // The menus and lists of Radix take all taps from the page while they are open. A tap beside them only closes them.
+  // The menus and lists of Radix take all taps from the page while they are open, and so do those of Headless UI, by `inert`. A tap beside them only closes them.
   const KEEPER = '[role=menu],[role=listbox]';
   const keepsTaps = getComputedStyle(document.body ?? document.documentElement).pointerEvents === 'none';
-  const keeper = keepsTaps && [...document.querySelectorAll(KEEPER)].findLast((e) => getComputedStyle(e).pointerEvents !== 'none' && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.offsetHeight > 0);
-  const isShut = (el) => Boolean(keeper) && getComputedStyle(el).pointerEvents === 'none' && !el.closest(KEEPER);
+  const hasInert = Boolean(document.querySelector('[inert]'));
+  const reaches = (el, fits) => {
+    for (let e = el; e; e = parentOf(e)) if (fits(e)) return true;
+    return false;
+  };
+  const isInert = (el) => hasInert && reaches(el, (e) => e.inert);
+  const isAbove = (el) => reaches(el, (e) => /absolute|fixed/.test(getComputedStyle(e).position));
+  const keeper = (keepsTaps || hasInert) && [...document.querySelectorAll(KEEPER)].findLast((e) => getComputedStyle(e).pointerEvents !== 'none' && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.offsetHeight > 0 && (keepsTaps || (!isInert(e) && isAbove(e))));
+  const isShut = (el) => Boolean(keeper) && !el.closest(KEEPER) && ((keepsTaps && getComputedStyle(el).pointerEvents === 'none') || isInert(el));
   /** A choice in a menu, or a label, that takes no taps yet, because it is still opening. What is around it would get the tap and could close it. */
   const isAsleep = (el, x, y) => {
     if (!el.closest('label,[role=option],[role=listbox],[role=menu],[role^=menuitem],[role=treeitem],[role=tab]') || getComputedStyle(el).pointerEvents !== 'none') return false;
@@ -214,12 +220,15 @@ function readElements(view) {
     const isPlain = checked === 'false' && el.getAttribute('role') === 'menuitem';
     // An entry with a box in it, as in Prefect's filters. The box itself has no name.
     const [boxIn, more] = !aria('checked') && el.matches('[role=menuitem],[role=option]') ? el.querySelectorAll('[role=checkbox],input[type=checkbox]') : [];
+    // A day in a calendar is a button in a cell, and some say it of the cell only, as React DayPicker.
+    const cell = el.matches('button,[role=button]') && el.closest('[role=gridcell][aria-selected=true]');
+    const isChosen = Boolean(cell) && cell.innerText.trim() === el.innerText.trim();
     return [
       ...(boxIn && !more ? statesOf(boxIn).filter((state) => state.endsWith('checked')) : []),
       !isPlain && { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
       { true: 'pressed', false: 'not pressed', mixed: 'partly pressed' }[aria('pressed')],
       // A menu, a list of pages or a row of steps marks where the person is. A calendar marks today the same way, which nobody chose.
-      (aria('selected') === 'true' || isMarked(el) || (/-tab$/.test(el.localName) && !aria('selected') && el.active === true) || /^(page|step|location|true)$/.test(aria('current'))) && 'selected',
+      (aria('selected') === 'true' || isChosen || isMarked(el) || (/-tab$/.test(el.localName) && !aria('selected') && el.active === true) || /^(page|step|location|true)$/.test(aria('current'))) && 'selected',
       { true: 'expanded', false: 'collapsed' }[aria('expanded')],
       valueOf(el),
       (el.matches(':disabled') || aria('disabled') === 'true') && 'disabled',
@@ -1031,11 +1040,14 @@ function emptySpot({ x, y, width, height, aim, control, shutBy }, keeper) {
   if (shutBy) {
     // The page takes no taps while this menu is open, and would not say what lies where. By the time the finger leaves, it does again.
     const own = document.body.getAttribute('style');
-    const open = [...document.querySelectorAll('[role=menu],[role=listbox]')].findLast((e) => getComputedStyle(e).pointerEvents !== 'none' && e.offsetHeight > 0);
+    const open = [...document.querySelectorAll('[role=menu],[role=listbox]')].findLast((e) => getComputedStyle(e).pointerEvents !== 'none' && e.offsetHeight > 0 && !e.closest('[inert]'));
+    const inert = [...document.querySelectorAll('[inert]')];
     document.body.style.setProperty('pointer-events', 'auto', 'important');
+    for (const e of inert) e.inert = false;
     try {
       return emptySpot({ x, y, width, height, aim, control }, open);
     } finally {
+      for (const e of inert) e.inert = true;
       if (own === null) document.body.removeAttribute('style');
       else document.body.setAttribute('style', own);
     }
