@@ -353,10 +353,15 @@ export function normalizeStep(step, index = 0) {
   }
   for (const place of PLACES) {
     if (params[place] === undefined) continue;
-    const isMark = isText(params[place]) || (isObject(params[place]) && !['x', 'y', 'timeout', 'optional'].some((name) => name in params[place]));
-    if (!isMark) fail(`${place} must be the text of something on screen, or {id: ...}`);
-    const { action: _, ...mark } = normalizeStep({ tap: params[place] }, index);
-    params[place] = mark;
+    const several = place === 'has' && Array.isArray(params.has);
+    const marks = [params[place]].flat().map((value) => {
+      const isMark = isText(value) || (isObject(value) && !['x', 'y', 'timeout', 'optional'].some((name) => name in value));
+      if (!isMark || (Array.isArray(params[place]) && !several)) fail(`${place} must be the text of something on screen, or {id: ...}${place === 'has' ? ', or a list of these' : ''}`);
+      const { action: _, ...mark } = normalizeStep({ tap: value }, index);
+      return mark;
+    });
+    if (!marks.length) fail(`${place} needs at least one text or id`);
+    params[place] = several ? marks : marks[0];
   }
   if (params.near !== undefined) {
     if (params.nth !== undefined) fail('near already picks one of several, so leave out nth');

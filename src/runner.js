@@ -30,7 +30,7 @@ const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', h
 const SCROLL_TIMEOUT = 60_000;
 const MAX_NOTE = 300;
 
-const PLACE_WORDS = { near: 'near', inside: 'inside', above: 'above', below: 'below', leftOf: 'left of', rightOf: 'right of' };
+const PLACE_WORDS = { has: 'with', near: 'near', inside: 'inside', above: 'above', below: 'below', leftOf: 'left of', rightOf: 'right of' };
 const describe = ({ text, id, matches, idMatches, nth, ...rest }) =>
   [
     nth && (nth === -1 ? 'the last of' : `number ${nth} of`),
@@ -38,8 +38,8 @@ const describe = ({ text, id, matches, idMatches, nth, ...rest }) =>
     matches && `/${matches}/`,
     id && `id=${id}`,
     idMatches && `id=/${idMatches}/`,
-    !(text || matches || id || idMatches) && 'the control',
-    ...Object.entries(PLACE_WORDS).map(([place, words]) => rest[place] && `${words} ${describe(rest[place])}`),
+    !(text || matches || id || idMatches) && (rest.has ? 'the part' : 'the control'),
+    ...Object.entries(PLACE_WORDS).map(([place, words]) => rest[place] && `${words} ${[rest[place]].flat().map(describe).join(' and ')}`),
   ]
     .filter(Boolean)
     .join(' ');

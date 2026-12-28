@@ -35,6 +35,8 @@ onFlowStart:
 - swipe: { from: { text: Milk, point: "50%, 85%" }, direction: LEFT }
 - extendedWaitUntil: { visible: Done, timeout: 30000 }
 - tapOn: { text: Remove, index: -1, above: { id: total }, childOf: { id: "cart|basket" } }
+- assertVisible: { id: row, containsChild: { text: Milk }, containsDescendants: [{ id: price }, $3.99] }
+- tapOn: { containsChild: { text: Order 12345 } }
 - assertVisible: { below: Terms, text: Agree, checked: true }
 - tapOn: { point: "50%,90%" }
 - tapOn: { text: Later, optional: true }
@@ -66,6 +68,8 @@ onFlowStart:
     { action: 'swipe', direction: 'left', matches: 'Milk' },
     { action: 'waitFor', matches: 'Done', timeout: 30000 },
     { action: 'tap', matches: 'Remove', nth: -1, above: { id: 'total' }, inside: { idMatches: 'cart|basket' } },
+    { action: 'assertVisible', id: 'row', has: [{ matches: 'Milk' }, { id: 'price' }, { matches: '$3.99' }] },
+    { action: 'tap', has: { matches: 'Order 12345' } },
     { action: 'assertVisible', matches: 'Agree', below: { matches: 'Terms' }, state: 'checked' },
     { action: 'tap', x: '50%', y: '90%' },
     { action: 'tap', matches: 'Later', optional: true },

@@ -65,7 +65,7 @@ function patternOf(text) {
 /** The element that a selector names. `states` allows it to say what the element has to be. */
 function selectorOf(value, { states = false } = {}) {
   if (!isObject(value)) return { matches: patternOf(String(value)) };
-  only(value, ['text', 'id', 'index', ...Object.keys(PLACES), 'enabled', 'checked', 'selected', 'timeout']);
+  only(value, ['text', 'id', 'index', ...Object.keys(PLACES), 'containsChild', 'containsDescendants', 'enabled', 'checked', 'selected', 'timeout']);
   const { text, id, index, enabled, checked, selected } = value;
   const result = {};
   if (text !== undefined) result.matches = patternOf(String(text));
@@ -78,6 +78,9 @@ function selectorOf(value, { states = false } = {}) {
     result.nth = Number(index) < 0 ? Number(index) : Number(index) + 1;
   }
   for (const [place, ours] of Object.entries(PLACES)) if (value[place] !== undefined) result[ours] = selectorOf(value[place]);
+  // Where an element lies tells what it is in, but not how deep, so a child counts like any other.
+  const held = [value.containsChild ?? [], value.containsDescendants ?? []].flat().map((inner) => selectorOf(inner));
+  if (held.length) result.has = held.length > 1 ? held : held[0];
   const wanted = [
     checked !== undefined && (checked ? 'checked' : 'not checked'),
     selected !== undefined && (selected ? 'selected' : 'not selected'),

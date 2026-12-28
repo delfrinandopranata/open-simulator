@@ -155,7 +155,7 @@ const pages = (port) => ({
   '/long': html(`<table>${Array.from({ length: 2000 }, (_, i) => `<tr><td><span>Row</span><b>${i}</b>`).join('')}</table>`),
   '/pieces': html(`<h1>${[...'Welcome'].map((letter) => `<span>${letter}</span>`).join('')}</h1><p><span>$</span><span>19</span><sup>.99</sup></p>
     <select aria-label="Size" onchange="out.textContent = 'Size ' + this.value"><option>S<option>M<option>L</select>
-    <table>${['Ann', 'Bob'].map((name) => `<tr><td>${name}<td><button onclick="out.textContent = 'Edits ${name}'">Edit</button>`).join('')}</table>
+    <table>${['Ann', 'Bob'].map((name) => `<tr onclick="if (event.target.localName !== 'button') out.textContent = 'Row ${name}'"><td>${name}<td style="width:200px"><button onclick="out.textContent = 'Edits ${name}'">Edit</button>`).join('')}</table>
     ${['Pro', 'Basic'].map((name) => `<section aria-label="${name} plan"><button onclick="out.textContent = 'Chose ${name}'">Choose</button></section>`).join('')}
     ${['Billing', 'Shipping'].map((name) => `<fieldset><legend>${name}</legend><label>City <input oninput="out.textContent = '${name} to ' + this.value"></label></fieldset>`).join('')}<p id="out"></p>`),
   '/pull': html(`<div id="feed" style="height:80vh">Feed</div><p id="out"></p><script>let from; feed.ontouchstart = (e) => (from = e.touches[0].clientY);
@@ -1554,6 +1554,9 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('$19.99');
         await run({ tap: { text: 'Edit', inside: 'Bob' } });
         await see('Edits Bob');
+        await run({ tap: { has: 'Bob' } });
+        await see('Row Bob');
+        await run({ assertVisible: { has: 'Edit', count: 2 } });
         await run({ tap: { text: 'Choose', inside: 'Basic plan' } });
         await see('Chose Basic');
         await assert.rejects(run({ tap: { text: 'Basic plan', timeout: 100 } }), /not on screen/); // nobody sees this name
@@ -1574,6 +1577,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Removed Milk from cart');
         await run({ tap: { text: 'Remove', inside: { id: 'saved' }, nth: -1 } });
         await see('Removed Milk from saved');
+        await run({ assertVisible: { id: 'cart', has: [{ id: 'remove-Tea' }, 'Tea'] } });
+        await assert.rejects(run({ assertVisible: { id: 'cart', has: 'saved', timeout: 100 } }), /id=cart with "saved" not on screen/);
         await run({ tap: { idMatches: 'remove-.*', below: 'cart' } });
         await see('Removed Tea from cart');
         assert.match((await run('tree')).text, /"Remove" id=radix-cart-Tea testid=remove-Tea @/);

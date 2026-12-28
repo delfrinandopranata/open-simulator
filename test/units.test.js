@@ -9,7 +9,7 @@ import { inTheirOrder } from '../src/drivers/page.js';
 import { parseAxe } from '../src/drivers/ios.js';
 import { mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices, UNNEEDED } from '../src/drivers/ios-start.js';
 import { toAddress } from '../src/drivers/address.js';
-import { matchElements, center, findElement, forTaps, pinchPoints, swipePoints } from '../src/elements.js';
+import { matchElements, center, distinctMatches, findElement, forTaps, pinchPoints, swipePoints } from '../src/elements.js';
 import { parseFlow } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
 
@@ -286,6 +286,32 @@ test('a place narrows the search to a part of the screen', () => {
   assert.equal(pick({ below: { id: 'saved' }, above: { text: 'Remove gift' }, nth: 1 }), first);
   assert.equal(pick({ below: { text: 'Remove', inside: { id: 'cart' }, nth: -1 } }), far, 'a part of a text will do where no whole one is');
   assert.equal(findElement(all, { idMatches: 'CA.*' }), cart);
+});
+
+test('has picks the element by what is in it', () => {
+  const box = (text, y, height = 20, id = '', x = 10, width = 60) => ({ text, id, x, y, width, height });
+  const row = (y) => box('', y, 40, 'row', 0, 400);
+  const list = box('', 100, 200, 'list', 0, 400);
+  const [tea, milk, sold] = [row(100), row(150), row(200)];
+  const all = [box('Milk', 20), list, tea, box('Tea', 110), box('$2', 110, 20, '', 300), milk, box('Milk', 160), box('$3', 160, 20, '', 300), sold, box('Milk chocolate', 210), box('$3', 210, 20, '', 300)];
+  const pick = (selector) => findElement(all, selector);
+  assert.equal(pick({ id: 'row', has: { text: 'Milk' } }), milk);
+  assert.equal(pick({ id: 'row', has: { text: 'chocolate' } }), sold);
+  assert.equal(pick({ id: 'row', has: [{ text: '$3' }, { matches: 'Milk .*' }] }), sold);
+  assert.equal(pick({ id: 'row', has: [{ text: '$2' }, { text: 'Milk' }] }), undefined, 'both in one');
+  assert.equal(pick({ id: 'row', has: { text: '$3' }, nth: 2 }), sold);
+  assert.equal(pick({ id: 'row', has: { text: '$3' }, below: { text: 'Milk', nth: 2 } }), sold);
+  assert.equal(pick({ id: 'list', has: { id: 'row', has: { text: 'Tea' } } }), list);
+  assert.deepEqual(pick({ has: { text: 'Tea' } }), tea, 'without a name, the smallest around it');
+  assert.deepEqual(pick({ has: { text: '$3' }, nth: -1 }), sold);
+  assert.deepEqual(pick({ has: [{ text: 'Tea' }, { text: 'Milk chocolate' }] }), list);
+  assert.equal(pick({ has: { text: 'Bread' } }), undefined);
+  assert.equal(distinctMatches(matchElements(all, { has: { text: '$3' } })).length, 2);
+  // An iPhone can say a whole row in one text.
+  const whole = [box('Milk', 20), box('Tea, $2', 100, 40, 'cell'), box('Milk, $3', 150, 40, 'cell')];
+  assert.equal(findElement(whole, { id: 'cell', has: { text: 'Milk' } }), whole[2]);
+  const hidden = [{ part: ['Eve'], text: '', id: '', role: '', x: 0, y: 0, width: 400, height: 40 }, { ...box('Eve', 10), coveredBy: 'div "Menu"' }];
+  assert.equal(findElement(hidden, { has: { text: 'Eve' } }).coveredBy, 'div "Menu"');
 });
 
 test('of the parts with a text, the smallest that holds the element counts', () => {
