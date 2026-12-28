@@ -712,7 +712,9 @@ export class BrowserDriver {
       return undefined;
     }
     const delay = editing ? Math.min(editing.single ? 80 : 20, TYPING_TIME / text.length) : 0;
-    const own = editing?.isLine && !/[\p{L}\p{N}]/u.test(editing.text) && !text.includes('\n') ? await focused(this.page.mainFrame()).catch(() => undefined) : undefined;
+    // RSuite writes "dd/MM/yyyy" into an empty field once it has the focus.
+    const isEmpty = !editing?.text || !/[\p{L}\p{N}]/u.test(editing.text) || Boolean(asWanted('2000-01-01', editing.text));
+    const own = editing?.isLine && isEmpty && !text.includes('\n') ? await focused(this.page.mainFrame()).catch(() => undefined) : undefined;
     await this.#typeParts(text, editing, delay);
     if (own) await this.#mend(own, text, editing, delay).catch((err) => {
       own.dispose().catch(() => {});
@@ -748,9 +750,11 @@ export class BrowserDriver {
     }
     // Some take the signs and the order of their own only, as "mm/dd/yyyy" in Grommet.
     const wanted = asWanted(text, await field.evaluate((el) => el.placeholder).catch(() => ''));
-    if (wanted && (await isWrong((value) => !value || lacksDigits(value, text) || isOtherDay(value, wanted)))) {
+    // And RSuite goes on by itself after "09", so that the sign after it would skip the month.
+    for (const way of wanted ? [wanted, wanted.replace(/\D/g, '')] : []) {
+      if (!(await isWrong((value) => !value || lacksDigits(value, text) || isOtherDay(value, wanted)))) break;
       await this.clear();
-      await this.#input((page) => page.keyboard.type(wanted, { delay }));
+      await this.#input((page) => page.keyboard.type(way, { delay }));
     }
   }
 

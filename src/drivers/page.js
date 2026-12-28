@@ -90,6 +90,10 @@ function readElements(view) {
     if (el === label && el.control && inside(el.control, hit)) return undefined;
     // And so does a check box that nobody sees, laid over its own picture, as in Strapi.
     if (hit.matches('input[type=checkbox],input[type=radio]') && inside(el, hit.parentElement) && getComputedStyle(hit).opacity === '0') return undefined;
+    // An empty, clear sheet over a row of its own only takes the taps for that row, as over the options of Varlet.
+    const row = hit.parentElement;
+    if (!hit.childNodes.length && row && inside(el, row) && row.offsetHeight <= 100 && getComputedStyle(row).cursor === 'pointer' && Math.abs(row.offsetWidth - hit.offsetWidth) < 5 && Math.abs(row.offsetHeight - hit.offsetHeight) < 5
+      && getComputedStyle(hit).position === 'absolute' && getComputedStyle(hit).backgroundColor === 'rgba(0, 0, 0, 0)') return undefined;
     // Words that take no taps leave them to the card behind them, as in Home Assistant.
     if (getComputedStyle(el).pointerEvents === 'none') {
       const size = (e) => e.offsetWidth * e.offsetHeight;
@@ -97,6 +101,8 @@ function readElements(view) {
       while (card && !inside(hit, card)) card = parentOf(card);
       // What is as large as the screen is no card, but lies behind an open question, as in Ionic.
       if (card && size(card) <= 1.5 * size(hit) && size(hit) < 0.9 * innerWidth * innerHeight) return undefined;
+      // The box of a list can say itself that all of it is for taps, as in Varlet.
+      if (card && card.offsetHeight <= 100 && [card, hit].every((e) => getComputedStyle(e).cursor === 'pointer')) return undefined;
     }
     return name(hit);
   };
@@ -614,7 +620,9 @@ function readElements(view) {
     const moving = isSliding(place) && { moving: true };
     const takes = (isFree || isUnder) && !isDrawnBox ? 'text' : taking((el.localName === 'label' && el.control) || el);
     // A field that takes no typing mostly shows the choice from a list that a script draws, as in TDesign.
-    const opens = (isOpenList || (el.matches('label') && piece?.matches('[role=combobox]')) || el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
+    // The name of a list that takes typing as well belongs to that list, whatever else that is called.
+    const isListName = Boolean(list && list.matches('input[role=combobox]'));
+    const opens = (isOpenList || isListName || (el.matches('label') && piece?.matches('[role=combobox]')) || el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: idOf(el) || testIdOf(el) || field?.id || testIdOf(field) || '',
@@ -2146,6 +2154,11 @@ function drawnListAt(el, { x, y }) {
   // A tap on the label only moves the focus to the list.
   const label = el.closest('label,[id]');
   const named = label?.control || (label?.htmlFor && label.getRootNode().getElementById(label.htmlFor)) || (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
+  // One that stays open has nothing to open, as in React Widgets.
+  if (named && named.matches('[role=listbox]') && named.checkVisibility({ visibilityProperty: true })) {
+    const { left, top, width, height } = named.getBoundingClientRect();
+    return { ...middle(named), open: true, box: { x: left, y: top, width, height } };
+  }
   const [own] = named && named.matches(opener) ? [named] : named ? within(named) : [];
   if (own) return { ...middle(own), ...freeSpot(own, own.parentElement, middle(own)), ...arrowBeside(own) };
   // Many pages draw a list and say so nowhere. Its label is beside it, before or after.
@@ -2219,7 +2232,7 @@ export async function selectAt(frame, point, option) {
     if (box) {
       return await selectAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, option).catch((err) => {
         const outside = ({ x, y }) => ({ x: box.x + x * box.scale, y: box.y + y * box.scale });
-        if (err.drawn) err.drawn = { ...err.drawn, ...outside(err.drawn), ...(err.drawn.arrow && { arrow: outside(err.drawn.arrow) }) };
+        if (err.drawn) err.drawn = { ...err.drawn, ...outside(err.drawn), ...(err.drawn.arrow && { arrow: outside(err.drawn.arrow) }), ...(err.drawn.box && { box: { ...outside(err.drawn.box), width: err.drawn.box.width * box.scale, height: err.drawn.box.height * box.scale } }) };
         throw err;
       });
     }

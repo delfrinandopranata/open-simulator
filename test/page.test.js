@@ -262,6 +262,31 @@ const pages = (port) => ({
         row.lastChild.onclick = () => { out.textContent = 'Chose ' + name; tree.hidden = true; }; return row; })); };
       field.onclick = () => { tree.hidden = false; draw(); };
       addEventListener('keydown', (event) => { const by = { ArrowDown: 1, ArrowUp: -1 }[event.key]; if (by && !tree.hidden) { at = (at + by + all().length) % all().length; draw(); } });</script>`),
+  '/date-by-parts': html(`<p id="out">None</p><label for="due">Due</label> <input id="due" placeholder="dd/MM/yyyy" style="height:30px"><button>Next</button>
+    <script>const sizes = [2, 2, 4]; let parts, at;
+      const reset = () => { parts = ['', '', '']; at = 0; };
+      const show = () => { due.value = parts.map((p, i) => (p ? p.padStart(sizes[i], '0') : ['dd', 'MM', 'yyyy'][i])).join('/'); };
+      due.onfocus = () => { if (!due.value) { reset(); show(); } };
+      due.onkeydown = (event) => { const { key } = event; if (key === 'Tab' || event.ctrlKey || event.metaKey) return; event.preventDefault();
+        if (/Backspace|Delete/.test(key)) reset(); else if (/^[-/]$/.test(key)) at = Math.min(at + 1, 2);
+        else if (/^[0-9]$/.test(key)) { parts[at] = (parts[at] + key).slice(-sizes[at]); if (at < 2 && parts[at].length === 2) at++; } show(); };
+      due.onbeforeinput = (event) => { if (event.inputType.startsWith('delete')) { event.preventDefault(); reset(); show(); } else event.preventDefault(); };
+      due.onblur = () => { out.textContent = 'Got ' + due.value; };</script>`),
+  '/list-over-list': html(`<style>.row{display:flex;height:36px;width:300px}.row>label{width:60px}.row>[role=combobox]{flex:1;border:1px solid;box-sizing:border-box}#pop{position:absolute;background:#fff;width:200px;border:1px solid}#pop [role=option]{height:36px}</style>
+    <p id="out">None</p><div class="row"><label id="tagsname">Tags</label><div role="combobox" id="tags" aria-expanded="false" aria-labelledby="tagsname" tabindex="0"></div></div>
+    <div class="row"><label for="pick">Pick</label><input role="combobox" id="pick" aria-expanded="false" aria-label="Select"></div>
+    <div class="row"><label id="placename">Place</label><div role="combobox" id="place" aria-expanded="false" aria-labelledby="placename" tabindex="0"></div></div><p style="height:200px"></p>
+    <script>const chosen = {}; let pop;
+      const close = () => { pop?.remove(); pop = undefined; for (const e of [tags, pick, place]) e.ariaExpanded = 'false'; };
+      document.addEventListener('pointerdown', (event) => { if (pop && !pop.contains(event.target)) close(); });
+      for (const field of [tags, pick, place]) field.onclick = () => { close(); field.ariaExpanded = 'true'; pop = document.createElement('div'); pop.id = 'pop'; pop.setAttribute('role', 'listbox');
+        const { left, bottom } = field.getBoundingClientRect(); pop.style.left = left + scrollX + 'px'; pop.style.top = bottom + scrollY + 'px';
+        for (const name of field === place ? ['Rome'] : ['Red', 'Green', 'Blue']) { const o = document.createElement('div'); o.setAttribute('role', 'option'); o.textContent = name; pop.append(o);
+          o.onclick = () => { (chosen[field.id] ??= []).push(name); out.textContent = JSON.stringify(chosen).replace(/[^a-z:,]/gi, ''); if (field !== tags) close(); }; }
+        document.body.append(pop); };</script>`),
+  '/clear-sheets': html(`<p id="out">None</p><div style="position:relative;width:300px;height:56px;cursor:pointer;border:1px solid" onclick="colors.hidden = false"><div style="height:22px;margin-top:17px"></div><label style="position:absolute;left:0;top:18px;pointer-events:none">Color</label></div>
+    <div id="colors" hidden style="width:300px">${['Red', 'Green'].map((c) => `<div style="position:relative;height:38px;cursor:pointer" onclick="out.textContent = 'Got ${c}'; colors.hidden = true"><div style="position:absolute;inset:0"></div><span>${c}</span></div>`).join('')}</div>
+    <section><p id="kind">Kind</p><div role="listbox" aria-labelledby="kind" tabindex="0" style="width:200px;height:60px;overflow:auto">${['Big', 'Tiny', 'Odd'].map((c) => `<div role="option" style="height:30px" onclick="out.textContent = 'Kind ${c}'">${c}</div>`).join('')}</div><p>Odd</p>${['Town', 'Shop'].map((n) => `<div role="combobox" aria-label="${n}" aria-expanded="false" tabindex="0" style="height:20px"></div>`).join('')}</section>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2145,6 +2170,30 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Chose Back 7');
         await run({ select: { text: 'Part', option: 'Back 9' } }); // the last row
         await see('Chose Back 9');
+      });
+      await t.test('a date goes into a field that goes on by itself after each part', async () => {
+        await run({ open: `${base}/date-by-parts` });
+        for (const [text, shown] of [['2027-03-09', '09/03/2027'], ['2028-11-12', '12/11/2028']]) {
+          await run({ type: { into: 'Due', text } });
+          await run({ key: 'Tab' });
+          await see(`Got ${shown}`);
+          await run({ open: `${base}/date-by-parts` });
+        }
+      });
+      await t.test('a list under the open list of the one before gets its own choice', async () => {
+        await run({ open: `${base}/list-over-list` });
+        await run({ select: { text: 'Pick', option: 'Blue' } });
+        await see('pick:Blue');
+        await run({ select: { text: 'Tags', option: 'Green' } });
+        await run({ select: { text: 'Pick', option: 'Red' } });
+        await see('pick:Blue,Red,tags:Green');
+      });
+      await t.test('a clear sheet over a row, and a list that is always open, do not stand in the way of a choice', async () => {
+        await run({ open: `${base}/clear-sheets` });
+        await run({ select: { text: 'Color', option: 'Green' } });
+        await see('Got Green');
+        await run({ select: { text: 'Kind', option: 'Odd' } });
+        await see('Kind Odd');
       });
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });
