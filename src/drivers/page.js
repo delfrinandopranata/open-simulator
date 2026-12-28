@@ -95,7 +95,8 @@ function readElements(view) {
       const size = (e) => e.offsetWidth * e.offsetHeight;
       let card = parentOf(el);
       while (card && !inside(hit, card)) card = parentOf(card);
-      if (card && size(card) <= 1.5 * size(hit)) return undefined;
+      // What is as large as the screen is no card, but lies behind an open question, as in Ionic.
+      if (card && size(card) <= 1.5 * size(hit) && size(hit) < 0.9 * innerWidth * innerHeight) return undefined;
     }
     return name(hit);
   };
@@ -389,6 +390,7 @@ function readElements(view) {
     const picture = !inner && drawn.find((el) => !el.contains(words));
     if (picture) piecesOf.set(box, { group: box, piece: picture, isDrawnBox: true });
   };
+  const fields = 'input:not([type=hidden]),textarea,select,[role=slider],[role=switch],[role=checkbox],[role=radio],[role=combobox],[contenteditable]:not([contenteditable=false])';
   const visit = (root) => {
     for (const el of root.querySelectorAll('[role=switch]')) {
       // Naive UI draws a form with the words in one box, and the switch in another.
@@ -420,6 +422,16 @@ function readElements(view) {
     for (const el of root.querySelectorAll('label:has(button)')) {
       const [piece, other] = el.control?.matches('button') ? [...el.querySelectorAll('input:not([type=hidden],[type=checkbox],[type=radio],[type=file]),textarea')].filter(isSeen) : [];
       if (piece && !other) piecesOf.set(el, { group: piece, piece });
+    }
+    // Or a label is tied to nothing, and only stands in one row with the field, as in Ant Design Mobile.
+    for (const el of root.querySelectorAll('label:not([for])')) {
+      if (el.control || reacts(el) || el.querySelector(interactive)) continue;
+      let row = el.parentElement;
+      for (let up = 0; row && up < 3 && !row.querySelector(fields); up++) row = row.parentElement;
+      const [piece, other] = row && row !== document.body ? row.querySelectorAll(fields) : [];
+      if (!piece || other || row.querySelectorAll('label').length > 1 || piece.labels?.length || namedBy(piece)) continue;
+      if (piece.matches('[role=switch]')) boxNamedBy.set(el, piece);
+      piecesOf.set(el, { group: piece, piece });
     }
     for (const el of root.querySelectorAll(root === document ? `body${editor},body *` : '*')) { // TinyMCE edits the body of a frame
       if (el.shadowRoot) nameBox(el.shadowRoot);

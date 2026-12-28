@@ -421,6 +421,16 @@ async function approach(driver, selector, found) {
   return at;
 }
 
+const holds = ({ x, y, width, height }, at) => at.x >= x && at.x <= x + width && at.y >= y && at.y <= y + height;
+const isQuestion = (e) => /^(alert)?dialog$/.test(e.role) && !e.coveredBy;
+
+/** What still has to be done after a choice at this point: a question takes it only with one of its buttons. */
+function whatIsLeft(elements, before, at) {
+  const question = elements.find((e) => isQuestion(e) && holds(e, at) && !before.some((b) => b.role === e.role && b.text === e.text));
+  const buttons = question ? elements.filter((e) => e.role === 'button' && e.text && holds(question, center(e)) && e.y > at.y) : [];
+  return buttons.length ? { text: `the question stays open until a tap on one of its buttons: ${buttons.map((e) => `"${e.text}"`).join(', ')}` } : {};
+}
+
 /** Open a list that the page draws itself, and tap the option. What has the same words but was there before is not the option. */
 async function chooseDrawn(driver, { option }, list, { until, signal, within }) {
   const isInside = ({ x, y }) => !within || (x >= within.x && x <= within.x + within.width && y >= within.y && y <= within.y + within.height);
@@ -437,8 +447,7 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     const fits = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
     return { elements, found: fits.find(isOption) ?? fits.at(isOpen ? -1 : 0) };
   };
-  const isOver = ({ x, y, width, height }, at) => at.x >= x && at.x <= x + width && at.y >= y && at.y <= y + height;
-  const isClosed = async (at = list) => (await driver.elements()).some((e) => e.opens && !e.coveredBy && isOver(e, at) && e.states?.includes('collapsed'));
+  const isClosed = async (at = list) => (await driver.elements()).some((e) => e.opens && !e.coveredBy && holds(e, at) && e.states?.includes('collapsed'));
   if (!isOpen) await driver.tap(list.x, list.y);
   let opened = Date.now();
   let shownBefore = isOpen ? [] : start.filter((e) => (e.role === 'option' || (list.unmarked && e.reacts && seen(e.text) === seen(option))) && !e.coveredBy).map(placeOf);
@@ -471,9 +480,10 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       await driver.tap(x, y);
       // A list that fades away would take the next step for its own. One for several choices stays.
       for (const gone = Date.now() + CLOSING_TIME; Date.now() < gone; await sleep(50, signal)) {
-        if (!(await driver.elements()).some((e) => placeOf(e) === placeOf(found))) break;
+        const now = await driver.elements();
+        if (!now.some((e) => placeOf(e) === placeOf(found))) return whatIsLeft(now, start, { x, y });
       }
-      return {};
+      return whatIsLeft(await driver.elements(), start, { x, y });
     }
     const late = Date.now() >= until;
     // It was still closing after the choice before, and has to open again.
