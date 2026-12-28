@@ -178,3 +178,8 @@ test('explore starts an app again where it cannot go back, and waits for a slow 
   assert.match(report.steps[0].output, /Explored 3 screens with 2 taps in \ds: the first screen, "It came late", "Another one"/);
   assert.equal(app.starts, 3);
 });
+
+test('explore names a menu by what is new in it, and not by the screen below', async () => {
+  const { step } = await explore({ home: [{ text: 'Shop' }, { text: 'Welcome' }, { text: 'Open now' }, { text: 'Menu', to: 'menu' }], menu: [{ text: 'Shop' }, { text: 'Welcome' }, { text: 'Open now' }, { text: 'Choose one' }, { text: 'Tea', run: () => {} }] });
+  assert.match(step.output, /Explored 2 screens with 2 taps in \ds: the first screen, "Choose one"/);
+});

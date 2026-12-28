@@ -11,7 +11,7 @@ import { AxeServer, coverOf, holds, inSightNear, withOutside } from './ios-outsi
 import { readIosControls } from './ios-controls.js';
 import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js';
 import { FieldHints, nameSwitches, statesInWords } from './ios-names.js';
-import { turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
+import { isWheel, turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -197,6 +197,8 @@ export function findUnnamed(tree) {
   const visit = (node) => {
     // Of the keyboard, which stays in the list below the screen once it is closed, an app cannot name the keys.
     if (/^(UIKeyboard|SystemInputAssistantView)/.test(node.AXUniqueId ?? '')) return [];
+    // The wheels of a date or a list come from iOS, and VoiceOver reads their rows.
+    if (isWheel(node)) return [];
     const { width = 0, height = 0 } = node.frame ?? {};
     if (!isField(node) && !CONTROLS.test(node.type ?? '')) return (node.children ?? []).flatMap(visit);
     // A named switch holds a second one without a name, which VoiceOver does not stop at.

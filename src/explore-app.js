@@ -154,7 +154,8 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   /** Look at a new screen, all the way down. `from` is the one that it opened over. */
   const study = async (first, path, from) => {
     const screen = { path, marks: new Set(), rows: new Map(), kin: new Map(), taken: new Map() };
-    const title = first.texts.find(({ text }) => /\p{L}/u.test(text))?.text;
+    // What a menu or a sheet lies over does not name it.
+    const title = first.texts.find(({ id, text }) => /\p{L}/u.test(text) && !from?.marks.has(`text ${id || alike(text)}`))?.text;
     screen.name = path.length ? (title ? `"${cover(title)}"` : `screen ${known.length + 1}`) : 'the first screen';
     known.push(screen);
     const isOverlay = from && shareOf(from, first) >= SAME_SCREEN; // a menu, or a button that changed its words
