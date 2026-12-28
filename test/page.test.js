@@ -628,6 +628,23 @@ const pages = (port) => ({
         out.textContent = 'column ' + [40, 130, 190, 390].findIndex((edge) => event.offsetX < edge) + ' ' + row;
       };
     </script>`),
+  // As in Web Awesome: a dialog around words of a component that has no size of its own, a menu that opens as a popover out of
+  // another one that scrolls, and a time in pieces that take only the keys.
+  '/awesome': html(`<p id="out">None</p><button onclick="menu.showPopover()">Menu</button><button onclick="box.shadowRoot.querySelector('dialog').showModal()">Ask</button>
+    <div id="menu" popover="manual" style="inset: auto; top: 100px; left: 10px; width: 100px; height: 60px; overflow: auto; margin: 0"><button onclick="more.showPopover()">More</button>
+      <div id="more" popover="manual" style="position: absolute; inset: auto; top: 0; left: 100px; margin: 0"><button onclick="out.textContent = 'Went deep'; menu.hidePopover(); more.hidePopover()">Deep</button></div></div>
+    <p id="hour" style="margin-top: 200px">Start</p><div role="group" aria-labelledby="hour" id="time"><span role="spinbutton" tabindex="0" aria-label="Hours" aria-valuemax="23">--</span>:<span role="spinbutton" tabindex="-1" aria-label="Minutes" aria-valuemax="59">--</span></div>
+    <x-ask id="box" style="display: block">Really now?</x-ask>
+    <script>
+      customElements.define('x-ask', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<dialog><slot></slot></dialog>'; } });
+      const pieces = [...time.children];
+      for (const [i, piece] of pieces.entries()) piece.onkeydown = ({ key }) => {
+        if (key === 'ArrowRight') return pieces[1].focus();
+        if (!/^\\d$/.test(key)) return;
+        piece.textContent = (piece.textContent + key).slice(-2);
+        out.textContent = 'Hour ' + pieces.map((p) => p.textContent).join(':');
+      };
+    </script>`),
   // As in Vuestic, Naive UI and Ark UI: a list with its label inside, a slider whose knob takes the keys, a switch in one box with its
   // words in another, one whose name for screen readers is a leftover, and one drawn in a label over a box cut down to a dot.
   '/more-kits': html(`<style>.row { display: flex; gap: 12px; align-items: center; height: 40px } .flip { width: 40px; height: 20px; background: #00f } .dot { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0) }</style>
@@ -1952,6 +1969,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertVisible: { text: 'true', inside: 'Row 22', state: 'checked' } });
         await run({ assertVisible: { text: 'Row 20', state: 'selected' } });
         await run({ assertNotVisible: 'Row 19' });
+      });
+      await t.test('apps made with Web Awesome: words in a dialog, a menu out of a menu and a time in pieces', async () => {
+        await run({ open: `${base}/awesome` });
+        await run({ type: { text: '14:30', into: 'Start' } });
+        await see('Hour 14:30');
+        await run({ tap: 'Menu' });
+        await run({ tap: 'More' });
+        await run({ tap: 'Deep' });
+        await see('Went deep');
+        await run({ assertNotVisible: 'Really now?' });
+        await run({ tap: 'Ask' });
+        await see('Really now?');
       });
       await t.test('apps made with Vuestic, Naive UI and Ark UI: lists, sliders and switches', async () => {
         await run({ open: `${base}/more-kits` });

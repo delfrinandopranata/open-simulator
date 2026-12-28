@@ -22,7 +22,7 @@ function readElements(view) {
   /** Whether a person types into it or chooses from it. */
   const taking = (el) => {
     if (el.matches('select')) return 'option';
-    return el.editContext || el.matches(`textarea,${editor},[role=slider][aria-valuenow]`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|hidden)$/.test(el.type)) ? 'text' : undefined;
+    return el.editContext || el.matches(`textarea,${editor},[role=slider][aria-valuenow],[role=group] [role=spinbutton][tabindex]:not(input)`) || (el.matches('input') && !/^(button|checkbox|radio|submit|reset|image|file|hidden)$/.test(el.type)) ? 'text' : undefined;
   };
   /** A label that someone forgot to tie to its field, or tied to an id that is not there or on something else, as in Arco. A tap on it does nothing, so it is no more than words beside the field. */
   const isUntied = (el) => el.matches('label:not([onclick])') && !el.control;
@@ -40,19 +40,21 @@ function readElements(view) {
   const styleOf = (el) => {
     if (!styles.has(el)) {
       const { position, overflowX, overflowY, display, transform } = getComputedStyle(el);
-      styles.set(el, { position, clips: overflowX !== 'visible' && overflowY !== 'visible' && !/^(inline|contents)$/.test(display), transformed: transform !== 'none' });
+      styles.set(el, { position, clips: overflowX !== 'visible' && overflowY !== 'visible' && !/^(inline|contents)$/.test(display), transformed: transform !== 'none', isOnTop: el.matches(':popover-open,:modal') });
     }
     return styles.get(el);
   };
   /** The part of `el` that no scrolling area cuts off. */
   const visiblePart = (el, { left, top, right, bottom } = el.getBoundingClientRect()) => {
     const box = { left: Math.max(left, shown.left), top: Math.max(top, shown.top), right: Math.min(right, shown.right), bottom: Math.min(bottom, shown.bottom) };
-    let { position } = styleOf(el);
-    for (let e = parentOf(el); e && e !== document.body && e !== document.documentElement; e = parentOf(e)) {
+    let { position, isOnTop } = styleOf(el);
+    // The browser draws an open popover or dialog over all else, so nothing around it cuts it off.
+    for (let e = parentOf(el); !isOnTop && e && e !== document.body && e !== document.documentElement; e = parentOf(e)) {
       const style = styleOf(e);
       // What is positioned escapes the areas around it that are not.
       const escapes = !style.transformed && (position === 'fixed' || (position === 'absolute' && style.position === 'static'));
       if (escapes) continue;
+      isOnTop = style.isOnTop;
       if (style.clips) {
         const r = e.getBoundingClientRect();
         // A row that is just out of sight lies under the border, where a tap does not reach it. Drawings have no borders, and no `offsetWidth` either.
@@ -287,7 +289,7 @@ function readElements(view) {
   /** Whether Flutter only says once more here what a button is called, as in a tooltip, which it does not mark. */
   const repeats = (el) => el.closest('flt-semantics')?.matches(':not([role],[flt-tappable])') && [...el.closest('flt-semantics-host').querySelectorAll('[role=button],[role=tab]')].some((e) => (e.ariaLabel ?? e.textContent) === el.textContent);
   const out = [];
-  /** Text of an element that has no box of its own (`display: contents`), as in many dialogs that are web components. */
+  /** Text of an element that has no box of its own (`display: contents`, or an empty one), as in many dialogs that are web components. */
   const readBoxless = (el) => {
     for (const node of el.childNodes) {
       if (node.nodeType !== Node.TEXT_NODE || !node.data.trim()) continue;
@@ -337,7 +339,7 @@ function readElements(view) {
     }
     for (const group of root.querySelectorAll('[role=group][aria-labelledby],[role=group][aria-label]')) {
       // Or a code with a box for each digit.
-      const piece = group.querySelector('[role=spinbutton][contenteditable]:not([contenteditable=false]),input[maxlength="1"]');
+      const piece = group.querySelector('[role=spinbutton]:is([contenteditable]:not([contenteditable=false]),[tabindex]:not(input)),input[maxlength="1"]');
       if (piece) for (const el of [group, ...namesOf(group)]) piecesOf.set(el, { group, piece });
     }
     // Dash ties a label to the box around the field, which browsers ignore. Its slider has a field for the number too.
@@ -463,7 +465,7 @@ function readElements(view) {
     if (!around && isElsewhere(el) && !el.parentElement?.closest(interactive)) return;
     // A web component shows its own text only where it has a slot for it.
     const ownText = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim() && (!el.shadowRoot || n.assignedSlot));
-    if (ownText && getComputedStyle(el).display === 'contents') return readBoxless(el);
+    if (ownText && (getComputedStyle(el).display === 'contents' || (el.shadowRoot && !(el.offsetWidth && el.offsetHeight)))) return readBoxless(el);
     if (el.matches(parts)) readPart(el);
     const styled = styledText(el, ownText);
     const joined = !ownText && !el.matches(interactive) && joinedText(el);
@@ -1355,7 +1357,7 @@ export async function textField(frame) {
   try {
     return await handle.evaluate((el) => {
       const noText = 'button,checkbox,radio,submit,reset,image,file,range'.split(',');
-      if (el?.isContentEditable || el?.editContext) return { text: el.editContext?.text ?? el.innerText, fixed: false };
+      if (el?.isContentEditable || el?.editContext || el?.matches('[role=group] [role=spinbutton][tabindex]:not(input)')) return { text: el.editContext?.text ?? el.innerText, fixed: false };
       if (!el?.matches('input,textarea') || noText.includes(el.type)) return null;
       return { text: el.value, fixed: el.readOnly || el.disabled, single: el.maxLength === 1, isLine: el.localName === 'input' && !el.validity.badInput };
     });
@@ -1605,7 +1607,8 @@ export async function isInFlutter(frame) {
 /** The piece of a date or time that has the focus, in a field with a box each for month, day and year. */
 async function focusedPiece(frame) {
   const handle = await focused(frame);
-  if (await handle.evaluate((el) => Boolean(el?.isContentEditable && el.matches('[role=spinbutton]')))) return handle;
+  // Some take only the keys, as in Web Awesome.
+  if (await handle.evaluate((el) => Boolean(el?.matches('[role=spinbutton]') && (el.isContentEditable || (el.matches('[tabindex]:not(input)') && el.closest('[role=group]')))))) return handle;
   await handle.dispose().catch(() => {});
   return null;
 }
