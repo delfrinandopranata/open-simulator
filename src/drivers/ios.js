@@ -7,6 +7,7 @@ import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
 import { AxeServer, coverOf, holds, inSightNear, withOutside } from './ios-outside.js';
+import { turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -58,6 +59,8 @@ const REDRAW_TIME = 1_000;
 const EMPTY_TIME = 2_000;
 /** How high the area is where a swipe goes home. Taps there get lost, although axe reports them as sent. */
 const HOME_BAR = 34;
+/** The clock at the top, from where a pull downwards opens the notices. */
+const STATUS_BAR = 60;
 /** iOS takes a shorter move for a tap. */
 const SHORTEST_MOVE = 40;
 /** A screen that cannot scroll has to be told from one that moves late. */
@@ -94,6 +97,10 @@ const WEB_KNOB_WIDTH = 28;
 const SLIDE_TIME = 5_000;
 /** An app says how far along a slider is, from 0 to 1. A web page says its value as text, such as "50.00", and not between which ends. */
 const isWebSlider = (node) => typeof node.AXValue === 'string' && /^-?\d+(\.\d+)?$/.test(node.AXValue);
+
+/** How far apart the rows of a wheel are, in points. A tap on a row close to the middle turns the wheel to it. */
+const WHEEL_ROW = 32;
+const ROWS_TO_TAP = 2;
 
 /** The slider at a point, without scroll bars and wheels. */
 function sliderAt(tree, point) {
@@ -217,6 +224,7 @@ export function parseAxe(json) {
       height: f.height ?? 0,
       ...(node.covered && { coveredBy: 'something that another app shows here' }),
       ...(states.length && { states }),
+      ...(wheelsIn(node).length && { takes: 'text' }),
       ...(aim && { aim }),
     });
     (node.children ?? []).forEach((child) => visit(child, { aim, isWords: node.type === 'StaticText' }));
@@ -247,7 +255,7 @@ export class IosDriver {
   /** The same as axe told it. */
   #tree;
   #cover;
-  /** Where the last tap went, until the next input other than typing. `own` tells that it was a field which the app draws itself, and `slider` which slider it was. */
+  /** Where the last tap went, until the next input other than typing. `own` tells that it was a field which the app draws itself, `slider` which slider it was, and `wheels` which wheels. */
   #tapped;
   /** Whether the text that comes next replaces what a field held, and nothing showed yet that the field was emptied. */
   #replaces = false;
@@ -568,10 +576,16 @@ export class IosDriver {
     const onSwitch = this.#seen?.some((e) => e.role === 'CheckBox' && holds(e, { x, y }));
     const own = Boolean(this.#seen) && ownFields(this.#tree).some((f) => holds(f, { x, y }));
     const slider = this.#seen && sliderAt(this.#tree, { x, y });
+    const wheels = this.#seen && wheelsAt(this.#tree, { x, y });
+    if (wheels?.length && Math.abs(y - center(wheels[0].frame).y) < WHEEL_ROW / 2) {
+      // The row in the middle is chosen already. On the wheels of a time, a tap there opens a keyboard over them.
+      this.#tapped = { x, y, wheels };
+      return;
+    }
     await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]).catch((err) => {
       if (!slider || !CUT_SHORT.test(err.message)) throw err; // a tap does nothing to a slider, so nothing is lost
     });
-    this.#tapped = { x, y, own, slider };
+    this.#tapped = { x, y, own, slider, wheels };
     this.#replaces = false;
   }
 
@@ -598,6 +612,7 @@ export class IosDriver {
   /** axe presses the keys of an English keyboard. Other text is pasted, with Command+V. */
   async type(text) {
     if (this.#tapped?.slider) return this.#slide(text);
+    if (this.#tapped?.wheels?.length) return this.#turnWheels(this.#tapped.wheels, text);
     if (/^[\x20-\x7e]*$/.test(text)) {
       const safe = new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`);
       return this.#enter(text, (rest) => this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe }));
@@ -683,6 +698,53 @@ export class IosDriver {
     }
   }
 
+  /** Turn the wheels of a date, a time or a few words. Where a wheel comes to rest is not sure, so each is looked at until it is right. */
+  async #turnWheels(wheels, text) {
+    const { height } = screenOf(await this.elements());
+    for (const { wheel, missing } of turnsFor(wheels, text)) {
+      const { frame } = wheels[wheel];
+      const middle = { x: Math.round(frame.x + frame.width / 2), y: Math.round(frame.y + frame.height / 2) };
+      const read = async () => {
+        const { stdout } = await this.axe(['describe-ui', '--point', `${middle.x},${middle.y}`]);
+        const [found] = [JSON.parse(stdout)].flat();
+        const now = Number.isInteger(found?.AXValue) ? found.AXValue : wheelsAt(found, middle)[wheel]?.AXValue;
+        if (now === undefined) throw new Error('the wheel went away while it was turned');
+        return now;
+      };
+      let row = await read();
+      for (let stuck = 0; missing(row) !== 0; ) {
+        const rows = missing(row);
+        const before = row;
+        const way = Math.sign(rows);
+        // Far rows are pulled to the middle, from the other side of the wheel and as far as the screen allows.
+        const start = middle.y + way * ROWS_TO_TAP * WHEEL_ROW;
+        const end = Math.min(height - HOME_BAR, Math.max(STATUS_BAR, start - rows * WHEEL_ROW));
+        const touch =
+          Math.abs(rows) <= ROWS_TO_TAP
+            ? ['tap', '-x', String(middle.x), '-y', String(middle.y + rows * WHEEL_ROW)]
+            : ['drag', '--hold', '0.2', '--start-x', String(middle.x), '--start-y', String(start), '--end-x', String(middle.x), '--end-y', String(end)];
+        await this.axe(touch).catch((err) => {
+          if (!CUT_SHORT.test(err.message)) throw err; // the next look tells how far it got
+        });
+        row = await this.#rowAtRest(read, before);
+        // A date that the app does not allow turns back.
+        stuck = Math.abs(missing(row)) < Math.abs(rows) ? 0 : stuck + 1;
+        if (stuck === 3) throw new Error(`the wheel does not turn to ${text}. The app may not allow it`);
+      }
+    }
+  }
+
+  /** The row that a wheel shows once it stands still. */
+  async #rowAtRest(read, before) {
+    const until = Date.now() + Math.min(SLIDE_TIME, this.patienceToMove);
+    for (let last = before; ; ) {
+      await sleep(400);
+      const row = await read();
+      if (row === last && (row !== before || Date.now() >= until)) return row;
+      last = row;
+    }
+  }
+
   /** The text on the clipboard. */
   async copied() {
     return (await this.simctl(['pbpaste', this.udid], { env: UTF8 })).stdout;
@@ -765,7 +827,7 @@ export class IosDriver {
    * the text that comes next, this waits only a moment for a change, because `type` then sees whether something was left.
    */
   async clear({ toType = false, text } = {}) {
-    if (toType && this.#tapped?.slider) return true;
+    if (toType && (this.#tapped?.slider || this.#tapped?.wheels?.length)) return true;
     const own = this.#tapped?.own;
     const before = await this.#look(own);
     // The same text again would look as if none arrived.

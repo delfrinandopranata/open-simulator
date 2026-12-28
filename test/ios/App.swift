@@ -80,7 +80,20 @@ struct Inside: UIViewRepresentable {
     func updateUIView(_ view: WKWebView, context: Context) {}
 }
 
+/// Wheels tell iOS the number of their rows, and no words.
+struct Birthday: View {
+    @State private var day = Date(timeIntervalSince1970: 1_780_000_000)
+
+    var body: some View {
+        VStack {
+            Text("Born \(day.formatted(.iso8601.year().month().day()))")
+            DatePicker("Birthday", selection: $day, displayedComponents: .date).datePickerStyle(.wheel)
+        }
+    }
+}
+
 struct Greeting: View {
+    @State private var born = false
     @State private var web = false
     @StateObject private var place = Place()
     @Environment(\.colorScheme) private var scheme
@@ -116,6 +129,7 @@ struct Greeting: View {
                     Button("Copy") { UIPasteboard.general.string = "SAVE20 for Zoë" }
                     Button("Web") { web = true }.sheet(isPresented: $web) { Inside() }
                     ShareLink("Share", item: "Shared words")
+                    Button("Day") { born = true }.sheet(isPresented: $born) { Birthday() }
                 }
                 Text(shown)
                 Text(row)
