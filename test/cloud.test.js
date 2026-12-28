@@ -96,7 +96,7 @@ test('a wrong request is refused before GitHub is asked anything', async (t) => 
   const dir = await fakeGitHub(t);
   process.env.OPEN_SIMULATOR_SECRET_PIN = 'synthetic-pin';
   t.after(() => delete process.env.OPEN_SIMULATOR_SECRET_PIN);
-  const bad = { runner: 'self-hosted', app: '../x.app', repo: 'me', ref: 'a b', engine: 'webkit', flow: '- type: synthetic-pin' };
+  const bad = { runner: 'my-big-one', app: '../x.app', repo: 'me', ref: 'a b', engine: 'webkit', flow: '- type: synthetic-pin' };
   for (const [name, value] of Object.entries(bad)) {
     await assert.rejects(runInCloud({ ...home, [name]: value, outDir: dir }), (e) => e.exitCode === 2 && !e.message.includes('synthetic'), name);
   }
@@ -181,8 +181,29 @@ test('commits that GitHub does not have yet are named, because the run does not 
 
 test('a private repository is refused before anything starts', async (t) => {
   const dir = await fakeGitHub(t, { isPrivate: true });
-  await assert.rejects(runInCloud({ ...home, outDir: dir }), /private.*charge/);
+  await assert.rejects(runInCloud({ ...home, outDir: dir }), /private.*charge.*--runner self-hosted/);
   assert.ok(!(await readdir(dir)).includes('body'));
+});
+
+test('a private repository runs free of charge on a computer of its owner, and a public one never does', async (t) => {
+  const dir = await fakeGitHub(t, { isPrivate: true });
+  assert.equal((await runInCloud({ ...home, runner: 'self-hosted', outDir: await newDir() })).ok, true);
+  const { inputs } = JSON.parse(await readFile(join(dir, 'body'), 'utf8'));
+  assert.equal(inputs.runner, 'self-hosted');
+  assert.equal(inputs.allow_paid, undefined);
+  const open = await fakeGitHub(t);
+  await assert.rejects(startCloudRun({ ...home, runner: 'self-hosted' }), /is public/);
+  assert.ok(!(await readdir(open)).includes('body'));
+});
+
+test('a run on your own computer says what it waits for, and when the workflow is too old for it', async (t) => {
+  const jobs = [{ id: 3, name: 'plan', status: 'queued', labels: ['self-hosted'] }];
+  await fakeGitHub(t, { isPrivate: true, neverDone: true, jobs });
+  const own = { ...home, runner: 'self-hosted' };
+  const { id } = await startCloudRun(own);
+  assert.match((await collectCloudRun({ id, repo: 'me/app', outDir: await newDir(), waitMs: 0 })).progress, /your own computer/);
+  await fakeGitHub(t, { isPrivate: true, artifact: null, run: { conclusion: 'skipped' }, jobs: [{ id: 3, name: 'plan', conclusion: 'skipped' }] });
+  await assert.rejects(runInCloud({ ...own, outDir: await newDir() }), /init --upgrade/);
 });
 
 test('a run that nobody waited for is collected later by its id alone', async (t) => {

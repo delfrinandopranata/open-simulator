@@ -41,7 +41,8 @@ An address or an .html file works too: it opens the page and says what is on it.
   --out <dir>                   Report folder, default open-simulator-out
   --repo <owner/name>           cloud: default is this repository
   --ref <branch>                cloud: default is the default branch
-  --runner <label>              cloud: a free GitHub machine, such as macos-latest for an Apple silicon Mac
+  --runner <label>              cloud: a free GitHub machine, such as macos-latest for an Apple silicon Mac.
+                                In a private repository: self-hosted, for your own computer, free of charge
   --push                        cloud: start by pushing a commit to your branch, if you may not start workflows
   --no-wait                     cloud: only start the run and print its id. result: look once, do not wait
   --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for

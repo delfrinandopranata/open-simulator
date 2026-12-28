@@ -24,10 +24,12 @@ jobs:
   plan:
     # A request that gets merged must not run again.
     # A private repository costs money from the first machine on, so it needs a yes before this job starts.
+    # Your own computer (`--runner self-hosted`) costs nothing there. In a public repository it is never used without a yes.
     if: >-
       (github.event_name != 'push' || github.ref_name != github.event.repository.default_branch) &&
-      (!github.event.repository.private || inputs.allow_paid || contains(github.event.head_commit.message, '[allow-paid]'))
-    runs-on: ubuntu-latest
+      (!github.event.repository.private || inputs.allow_paid || contains(github.event.head_commit.message, '[allow-paid]') ||
+      inputs.runner == 'self-hosted' || contains(github.event.head_commit.message, '[self-hosted]'))
+    runs-on: ${{ github.event.repository.private && (inputs.runner == 'self-hosted' || contains(github.event.head_commit.message, '[self-hosted]')) && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 5
     outputs:
       request: ${{ steps.read.outputs.request }}
@@ -36,12 +38,14 @@ jobs:
       - id: read
         env:
           INPUTS: ${{ toJSON(inputs) }}
+          PRIVATE: ${{ github.event.repository.private }}
         run: |
           # Deleting the file also counts as a change to it, and asks for nothing.
           if [ "$GITHUB_EVENT_NAME" = push ] && [ ! -f .open-simulator/run.json ]; then exit 0; fi
           if [ "$GITHUB_EVENT_NAME" = push ]; then cp .open-simulator/run.json request; else printf '%s' "$INPUTS" > request; fi
-          # Only known fields go on, and only GitHub's free standard machines unless paying was allowed.
-          jq -ce '
+          # Only known fields go on, and only machines that cost nothing unless paying was allowed:
+          # GitHub's standard ones in a public repository, your own computer in a private one.
+          jq -ce --arg private "$PRIVATE" '
             def text: if . == null then "" elif type == "string" then . else error("every field must be text") end;
             ["ubuntu-latest", "ubuntu-26.04", "ubuntu-24.04", "ubuntu-22.04"] as $linux |
             ["ubuntu-26.04-arm", "ubuntu-24.04-arm", "ubuntu-22.04-arm"] as $arm |
@@ -56,7 +60,10 @@ jobs:
             if .flow == "" then error("the flow is empty") else . end |
             if (.request_id | test("^[0-9A-Za-z_-]{0,64}$") | not) then error("request_id is not valid") else . end |
             .runner as $runner |
-            if $runner == "" or .allow_paid or ($free[.target] | index($runner)) then .
+            if .allow_paid then .
+            elif $private == "true" then
+              if $runner == "self-hosted" then . else error("GitHub charges for its machines in a private repository; use the runner self-hosted") end
+            elif $runner == "" or ($free[.target] | index($runner)) then .
             else error("runner is not a free standard GitHub machine for this target") end
           ' request > checked
           echo "request=$(cat checked)" >> "$GITHUB_OUTPUT"
@@ -86,7 +93,7 @@ jobs:
   deliver:
     needs: [plan, run]
     if: always() && needs.plan.outputs.request && fromJSON(needs.plan.outputs.request).request_id
-    runs-on: ubuntu-latest
+    runs-on: ${{ github.event.repository.private && fromJSON(needs.plan.outputs.request).runner == 'self-hosted' && 'self-hosted' || 'ubuntu-latest' }}
     timeout-minutes: 5
     permissions:
       actions: read
@@ -96,7 +103,9 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
+          # Your own computer keeps the files of earlier runs, so start in an empty folder.
+          cd "$(mktemp -d)"
           gh run download "$GITHUB_RUN_ID" --name open-simulator --dir report
           (cd report && zip -qr ../report.zip .)
-          sha=$(jq -Rs '{encoding: "base64", content: .}' <(base64 -w0 report.zip) | gh api "repos/$GH_REPO/git/blobs" --input - --jq .sha)
+          sha=$(jq -Rs '{encoding: "base64", content: .}' <(base64 < report.zip | tr -d '\n') | gh api "repos/$GH_REPO/git/blobs" --input - --jq .sha)
           echo "::notice title=open-simulator-report::$sha"

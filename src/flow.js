@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { isNamed, PLACES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { fromMaestro } from './maestro.js';
-import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, TARGETS } from './targets.js';
+import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
 /** Every action a flow can use, with the type of its shorthand value. */
 export const ACTIONS = {
@@ -667,9 +667,9 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     if (target !== 'android') throw new UsageError(`api works with the android target only, not ${target}`);
     if (!/^\d{2}$/.test(String(api))) throw new UsageError('api must be a number, such as 35');
   }
-  if (runner != null && !allowPaid && !FREE_RUNNERS[target].includes(runner)) {
+  if (runner != null && runner !== OWN_RUNNER && !allowPaid && !FREE_RUNNERS[target].includes(runner)) {
     throw new UsageError(
-      `"${runner}" is not a free standard GitHub machine for ${target}. Use ${FREE_RUNNERS[target].join(', ')}`,
+      `"${runner}" is not a free standard GitHub machine for ${target}. Use ${FREE_RUNNERS[target].join(', ')}, or ${OWN_RUNNER} for your own computer in a private repository`,
     );
   }
   const keys = { android: ANDROID_KEYS, ios: IOS_KEYS }[target];
