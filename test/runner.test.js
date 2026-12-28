@@ -189,6 +189,7 @@ test('a covered control is waited for, and exact never taps what covers it', asy
   const stuck = fakeDriver({ elements: [covered] });
   const report = await runFlow(stuck, parseFlow([{ tap: { text: 'Buy', exact: true, timeout: 0 } }]), { outDir: await newDir() });
   assert.match(report.steps[0].error, /covered by div "Cookies"/);
+  assert.match(toMarkdown(report), /From under a bar at the edge of the screen, a scrollTo step brings it out/);
   assert.deepEqual(stuck.calls, []);
 });
 

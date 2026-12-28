@@ -49,7 +49,7 @@ export function nextAction(report) {
   if (/matches \d+ elements/.test(error)) return 'Add an id to this step, or near with a text beside or above the element, or tap by x and y, so that only one element fits.';
   if (/outside the screen/.test(error)) return 'Tap by text or id, or take x and y from "On screen at the end".';
   if (/is disabled/.test(error)) return 'Do first what the app needs to enable this control, such as filling in a field, or raise the timeout of this step.';
-  if (/covered by/.test(error)) return 'Close what covers the element first, or add a waitFor step before this one.';
+  if (/covered by/.test(error)) return 'Close what covers the element first, or add a waitFor step before this one. From under a bar at the edge of the screen, a scrollTo step brings it out.';
   if (/still on screen/.test(error)) return 'Raise the timeout of this step if the element takes longer to disappear.';
   if (/not installed/.test(error)) return 'Check the app name, and install the app first with an install step or --app.';
   if (/secret ".*" is missing/.test(error)) return 'Set the environment variable that the message names, then run the flow again.';
