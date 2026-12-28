@@ -414,6 +414,8 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     const fits = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
     return { elements, found: fits.find(isOption) ?? fits.at(isOpen ? -1 : 0) };
   };
+  const isOver = ({ x, y, width, height }) => list.x >= x && list.x <= x + width && list.y >= y && list.y <= y + height;
+  const isClosed = async () => (await driver.elements()).some((e) => e.opens && !e.coveredBy && isOver(e) && e.states?.includes('collapsed'));
   if (!isOpen) await driver.tap(list.x, list.y);
   let opened = Date.now();
   let shownBefore = isOpen ? [] : start.filter((e) => (e.role === 'option' || (list.unmarked && e.reacts && seen(e.text) === seen(option))) && !e.coveredBy).map(placeOf);
@@ -434,7 +436,8 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       await sleep(100, signal);
       continue;
     }
-    if (found && !found.moving && !(await driver.isMoving?.(found))) {
+    // While a list still scrolls, some take no taps.
+    if (found && (!found.asleep || Date.now() >= until) && !found.moving && !(await driver.isMoving?.(found))) {
       if (found.disabled || found.states?.includes('disabled')) throw new Error(`the option "${option}" cannot be chosen`);
       // Little more than the edge of the row shows, where a tap can go to the frame of the list.
       if (found.whole > 3 * found.width * found.height && !uncut) {
@@ -452,9 +455,17 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     const late = Date.now() >= until;
     // It was still closing after the choice before, and has to open again.
     if (!found && list.open && !late) {
-      const isOver = ({ x, y, width, height }) => list.x >= x && list.x <= x + width && list.y >= y && list.y <= y + height;
-      const isClosed = (await driver.elements()).some((e) => e.opens && !e.coveredBy && isOver(e) && e.states?.includes('collapsed'));
-      if (isClosed) return chooseDrawn(driver, { option }, { ...list, open: false }, { until, signal });
+      if (await isClosed()) return chooseDrawn(driver, { option }, { ...list, open: false }, { until, signal });
+    }
+    // The field took the tap and stayed closed.
+    if (!found && list.arrow && !isOpen && !late && isSettled) {
+      const { arrow, ...field } = list;
+      list = field;
+      if (await isClosed()) {
+        await driver.tap(arrow.x, arrow.y);
+        opened = Date.now();
+        continue;
+      }
     }
     // It was open all along, and did not say so: the tap closed it, or changed nothing.
     if (!found && isSettled && shownBefore.length) {

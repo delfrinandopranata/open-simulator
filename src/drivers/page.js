@@ -230,6 +230,10 @@ function readElements(view) {
   /** What draws a switch or a box that has no size itself and no label: the element around it, if that is about nothing else. */
   const drawnAround = (el) => {
     if (el.matches('textarea[aria-label],[role=textbox][aria-label]')) return editorAround(el);
+    // React Aria hides the slider itself in its knob, as a dot.
+    if (el.matches('input[type=range]') && Math.min(el.offsetWidth, parentOf(el)?.offsetWidth) <= 1 && el.checkVisibility({ visibilityProperty: true })) {
+      for (let knob = parentOf(el), up = 0; knob && up < 3; knob = parentOf(knob), up++) if (knob.offsetWidth >= 8 && knob.offsetHeight >= 8) return isSeen(knob) ? knob : undefined;
+    }
     if (!el.matches('input[type=checkbox],input[type=radio]') || el.labels.length || el.offsetWidth * el.offsetHeight || !el.checkVisibility({ visibilityProperty: true })) return undefined;
     const around = parentOf(el);
     return around?.querySelectorAll?.(interactive).length === 1 && isSeen(around) ? around : undefined;
@@ -364,8 +368,66 @@ function readElements(view) {
     const text = el.getAttribute('aria-label') || el.alt || el.title;
     out.push({ text, id: el.id || testIdOf(el) || '', role: el.getAttribute('role') || 'area', x, y, width: right - x, height: bottom - y, reacts: true, ...(spot && spot !== spots[0] && { aim: { x: Math.round(spot[0]), y: Math.round(spot[1]) } }), ...(coveredBy && { coveredBy }) });
   };
+  /**
+   * What React holds now of the table that draws itself into the picture `el`, as Glide Data Grid does: its columns and how far
+   * it is scrolled. The page itself says nowhere where a cell is. An element can still point at what was drawn before.
+   */
+  const gridOf = (el) => {
+    const path = [];
+    for (let node = el[Object.keys(el).find((key) => key.startsWith('__reactFiber$'))]; node; node = node.return) path.push(node);
+    let grid;
+    for (let at = path.pop()?.stateNode?.current; at && path.length; ) {
+      const next = path.pop();
+      for (at = at.child; at && at !== next && at !== next.alternate; ) at = at.sibling;
+      if (Array.isArray(at?.memoizedProps?.columns) && at.memoizedProps.rowHeight) grid = at.memoizedProps;
+    }
+    return grid;
+  };
+  /** A table that is painted. The one inside it for screen readers has the same cells, but not at once after scrolling. */
+  const readPaintedTable = (el) => {
+    const grid = isSeen(el) && gridOf(el);
+    if (!grid) return;
+    const { columns, rows = 0, rowHeight, headerHeight = 0, groupHeaderHeight = 0, enableGroups, freezeColumns = 0, cellXOffset = 0, cellYOffset = 0, translateX = 0, translateY = 0, getCellContent } = grid;
+    const frame = el.getBoundingClientRect();
+    const [scaleX, scaleY] = [frame.width / el.offsetWidth || 1, frame.height / el.offsetHeight || 1];
+    const top = headerHeight + (enableGroups ? groupHeaderHeight : 0);
+    const across = [];
+    for (const [i, column] of columns.entries()) {
+      if (i >= freezeColumns && i < cellXOffset) continue;
+      const frozen = i < freezeColumns ? 0 : (across.findLast((c) => c.isFrozen)?.right ?? 0);
+      const left = across.at(-1) && across.at(-1).isFrozen === i < freezeColumns ? across.at(-1).end : frozen + (i < freezeColumns ? 0 : translateX);
+      across.push({ column: column.sourceIndex ?? i, title: column.title, isFrozen: i < freezeColumns, left: Math.max(left, frozen), right: left + column.width, end: left + column.width });
+      if (left > el.offsetWidth) break;
+    }
+    const lines = [{ top: top - headerHeight, bottom: top }];
+    for (let row = cellYOffset, y = top + translateY; row < rows && y < el.offsetHeight; row++) {
+      const height = typeof rowHeight === 'function' ? rowHeight(row) : rowHeight;
+      lines.push({ row, top: Math.max(y, top), bottom: y + height });
+      y += height;
+    }
+    const holder = el.parentElement?.parentElement?.parentElement; // its own area for scrolling lies over the picture
+    for (const { row, ...line } of lines) {
+      const cells = [];
+      for (const { column, title, left, right } of across) {
+        const box = visiblePart(el, { left: frame.left + left * scaleX, top: frame.top + line.top * scaleY, right: Math.min(frame.left + right * scaleX, frame.right), bottom: Math.min(frame.top + line.bottom * scaleY, frame.bottom) });
+        const { left: x, top: y } = box;
+        if (box.right - x <= 1 || box.bottom - y <= 1) continue;
+        const described = row !== undefined && el.querySelector(`[id="glide-cell-${column}-${row}"]`);
+        const cell = row !== undefined && getCellContent?.([column, row]);
+        const words = row === undefined ? title : (cell?.displayData ?? (typeof cell?.data === 'object' ? (Array.isArray(cell.data) ? cell.data.join(', ') : cell.copyData) : cell?.data) ?? described?.textContent);
+        const hit = hitAt((x + box.right) / 2, (y + box.bottom) / 2);
+        const coveredBy = hit && hit !== el && !(holder && inside(hit, holder)) ? name(hit) : undefined;
+        const states = [cell?.kind === 'boolean' && (cell.data ? 'checked' : 'not checked'), described?.ariaSelected === 'true' && 'selected'].filter(Boolean);
+        cells.push({ text: String(words ?? '').trim().slice(0, 5000), id: '', role: row === undefined ? 'columnheader' : 'gridcell', x, y, width: box.right - x, height: box.bottom - y, reacts: true, ...(states.length && { states }), ...(coveredBy && { coveredBy }) });
+      }
+      if (!cells.length) continue;
+      const [first, last] = [cells[0], cells.at(-1)];
+      out.push({ part: [cells.map((c) => c.text).join(' ')], text: '', id: '', role: '', x: first.x, y: first.y, width: last.x + last.width - first.x, height: first.height }, ...cells);
+    }
+  };
   const read = (el) => {
     if (el.localName === 'area') return readArea(el);
+    if (el.localName === 'canvas' && el.firstElementChild?.matches('[role=grid]')) readPaintedTable(el);
     const around = drawnAround(el);
     if (!around && isElsewhere(el) && !el.parentElement?.closest(interactive)) return;
     // A web component shows its own text only where it has a slot for it.
@@ -901,6 +963,15 @@ function drop(el, files) {
   for (const { name, type, content } of files) {
     dataTransfer.items.add(new File([Uint8Array.from(atob(content), (sign) => sign.charCodeAt(0))], name, { type }));
   }
+  // The words above the area are not a part of it, and the page around it can take the files and do nothing with them.
+  const words = el.closest('label');
+  const [field, another] = words && !words.control ? (words.nextElementSibling?.querySelectorAll('input[type=file]:enabled') ?? []) : [];
+  if (field && !another) {
+    if (files.length > 1 && !field.multiple) return 'one';
+    field.files = dataTransfer.files;
+    for (const kind of ['input', 'change']) field.dispatchEvent(new Event(kind, { bubbles: true }));
+    return true;
+  }
   const send = (kind) => !el.dispatchEvent(new DragEvent(kind, { dataTransfer, bubbles: true, cancelable: true, composed: true }));
   send('dragenter');
   // A place that takes files says so here, by stopping what the browser would do.
@@ -1279,15 +1350,25 @@ async function specialField(frame) {
 
 /**
  * Give a date, a time or a color its value. Returns false when keys have to do it: in any other field, and
- * for a date as a person types it. `text` is not in the error, because it can be private.
+ * for a date as a person types it. `text` is not in the error, because it can be private. `press` presses a key.
  */
-export async function fillSpecial(frame, text) {
+export async function fillSpecial(frame, text, press) {
   const special = await specialField(frame);
   if (!special) return false;
   const { field, type } = special;
   try {
     if (!VALUES[type].form.test(text)) return false;
     const value = type === 'datetime-local' ? text.replace(' ', 'T') : text;
+    // React Aria's slider, a dot in its knob, tells the page where it ends up only after a key or a finger. So the last step is a key.
+    const nextTo = type === 'range' && (await field.evaluate((el, goal) => {
+      const [min, max, step] = [Number(el.min || 0), Number(el.max || 100), Number(el.step) || 1];
+      return el.parentElement?.offsetWidth <= 1 && goal >= min && goal <= max && max - min >= step ? (goal - step >= min ? { from: goal - step, key: 'ArrowRight' } : { from: goal + step, key: 'ArrowLeft' }) : null;
+    }, Number(value)));
+    if (nextTo) {
+      await field.fill(String(Number(nextTo.from.toFixed(9))), { timeout: FRAME_TIMEOUT }).catch(() => {});
+      await press(nextTo.key);
+      if (Number(await field.evaluate((el) => el.value)) === Number(value)) return true;
+    }
     // A day that does not exist, like February 30, leaves the field empty without an error.
     const taken = await field.fill(value, { timeout: FRAME_TIMEOUT }).then(() => field.evaluate((el) => el.value), () => '');
     // A slider moves to the nearest value that it has.
@@ -1329,6 +1410,8 @@ async function drawnSlider(frame) {
   const handle = await focused(frame);
   try {
     return await handle.evaluate(async (el) => {
+      // This one has a word for each of its places, such as S, M and L.
+      if (el?.matches('input[type=range][aria-valuetext]:not(flt-semantics *)') && /\p{L}/u.test(el.ariaValueText)) return { now: NaN, words: el.ariaValueText, isNative: true };
       if (!el?.matches('[role=slider][aria-valuenow]')) return null;
       // A page can draw what a key did only in its next picture.
       await Promise.race([new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))), new Promise((resolve) => setTimeout(resolve, 100))]);
@@ -1397,7 +1480,7 @@ async function turnWheel(frame, text, press, at) {
       if (!at) return true; // the page took it away
     }
   }
-  throw new Error(`this wheel has no "${text}". It stands at "${at.words}"`);
+  throw new Error(`this ${at.isNative ? 'slider' : 'wheel'} has no "${text}". It stands at "${at.words}"`);
 }
 
 /**
@@ -1406,8 +1489,8 @@ async function turnWheel(frame, text, press, at) {
  */
 export async function setDrawnSlider(frame, text, press, drag) {
   let at = await drawnSlider(frame);
-  if (!at) return false;
-  if (at.words !== undefined) press = (key) => stepFlutter(frame, key);
+  if (!at || (at.isNative && VALUES.range.form.test(text))) return false;
+  if (at.words !== undefined && !at.isNative) press = (key) => stepFlutter(frame, key);
   if (at.words && (Number.isNaN(at.now) || !VALUES.range.form.test(text))) return turnWheel(frame, text, press, at);
   if (!VALUES.range.form.test(text)) throw new Error(`this slider does not take that value. Example: ${VALUES.range.example}`);
   const goal = Number(text);
@@ -1532,6 +1615,14 @@ function drawnListAt(el, { x, y }) {
     return { x: (left + right) / 2, y: (top + bottom) / 2, open: isOpen(e) };
   };
   const isOpen = (e) => e.ariaExpanded === 'true';
+  // React Aria opens its list for a finger only on the arrow beside the field.
+  const arrowBeside = (field) => {
+    for (let e = field.matches('input') && field.parentElement, up = 0; e && up < 3; e = e.parentElement, up++) {
+      const [arrow, another] = e.querySelectorAll('button[aria-haspopup=listbox]');
+      if (arrow) return another ? {} : { arrow: middle(arrow) };
+    }
+    return {};
+  };
   const opener = `${list},[aria-haspopup=menu],[aria-haspopup=true],[aria-haspopup=dialog],flt-semantics[aria-expanded]`; // Flutter says no more
   // Beside the choices so far, the field is often too narrow to hit, and the sign that takes a choice away lies right there.
   const freeSpot = (field, holder) => {
@@ -1545,12 +1636,12 @@ function drawnListAt(el, { x, y }) {
     return (width > 60 && spots.find(isFree)) || { x, y };
   };
   const around = el.closest(opener);
-  if (around) return { x, y, open: isOpen(around) };
+  if (around) return { x, y, open: isOpen(around), ...arrowBeside(around) };
   // A tap on the label only moves the focus to the list.
   const label = el.closest('label,[id]');
   const named = label?.control || (label?.htmlFor && label.getRootNode().getElementById(label.htmlFor)) || (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
   const [own] = named && named.matches(opener) ? [named] : named ? within(named) : [];
-  if (own) return middle(own);
+  if (own) return { ...middle(own), ...arrowBeside(own) };
   for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const inner = within(e);
     if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { ...freeSpot(inner[0], e), open: isOpen(inner[0]) };
@@ -1575,7 +1666,8 @@ export async function selectAt(frame, point, option) {
     const box = child && (await hit.evaluate(frameBox));
     if (box) {
       return await selectAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, option).catch((err) => {
-        if (err.drawn) err.drawn = { ...err.drawn, x: box.x + err.drawn.x * box.scale, y: box.y + err.drawn.y * box.scale };
+        const outside = ({ x, y }) => ({ x: box.x + x * box.scale, y: box.y + y * box.scale });
+        if (err.drawn) err.drawn = { ...err.drawn, ...outside(err.drawn), ...(err.drawn.arrow && { arrow: outside(err.drawn.arrow) }) };
         throw err;
       });
     }

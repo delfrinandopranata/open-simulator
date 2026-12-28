@@ -84,6 +84,8 @@ code --add-mcp '{"name":"open-simulator","type":"stdio","command":"npx","args":[
 }
 ```
 
+**Claude Desktop**: download the `.mcpb` file of the [latest release](https://github.com/delfrinandopranata/open-simulator/releases/latest) and open it. It holds everything it needs except a browser.
+
 **GitHub Copilot cloud agent**: in the repository, open **Settings > Copilot > MCP servers** and paste the JSON above with `"tools": ["*"]` added next to `"type"`.
 
 **Agents without MCP** can run the same commands in their shell. Add this to your `AGENTS.md`:
@@ -109,6 +111,8 @@ The agent gets these tools:
 | `simulator_stop` | Stops it |
 | `simulator_cloud_run` | Runs steps on a fresh GitHub machine and returns the same, or an id if the run takes longer than 50 seconds |
 | `simulator_cloud_result` | Returns the result of a cloud run by its id |
+
+A simulator that nobody uses for 30 minutes stops by itself. `OPEN_SIMULATOR_IDLE_MINUTES` in the environment of the MCP server changes that.
 
 ## Turn on iOS and Android in the cloud
 
@@ -164,11 +168,11 @@ steps:
 | `longPress` | `longPress: Photo`, and everything that `tap` takes (holds for one second) |
 | `rightClick` | `rightClick: report.pdf`, and everything that `tap` takes (desktop browsers only: opens the menu that the page has for this. On a phone, `longPress` does) |
 | `hover` | `hover: Products`, and everything that `tap` takes (desktop browsers only: points the mouse without clicking, to open a menu or see what a button says) |
-| `type` | `type: { text: Ann, into: Name }` (taps that field and replaces what is in it; words right above a field or to its left count as its name too), `type: hello` (types into the selected field, after what is there), `type: { text: hello, reveal: true }`, `type: { secret: login_password }`. In a browser, write a date as `2026-12-25`, a time as `14:30` (also in a field with a box for each part, whatever its order), a color as `#ff0000` and the value of a slider as `7`, also of one that the page draws itself. On iOS, set a slider with `type: { text: 80%, into: Volume }`; `tree` and `assertVisible` see it as `Volume: 80%`. One on a web page is tapped at both ends first, and shows its name only. Wheels turn to a date with `type: { text: 2026-12-25, into: Birthday }`, to a time with `type: { text: '14:30', into: Alarm }`, and a single one to its row, counted from 1, with `type: { text: '5', into: Color }`: iOS does not tell the words on it |
+| `type` | `type: { text: Ann, into: Name }` (taps that field and replaces what is in it; words right above a field or to its left count as its name too), `type: hello` (types into the selected field, after what is there), `type: { text: hello, reveal: true }`, `type: { secret: login_password }`. In a browser, write a date as `2026-12-25`, a time as `14:30` (also in a field with a box for each part, whatever its order), a color as `#ff0000` and the value of a slider as `7`, also of one that the page draws itself. One with words for its places takes the word: `type: { text: L, into: Size }`. On iOS, set a slider with `type: { text: 80%, into: Volume }`; `tree` and `assertVisible` see it as `Volume: 80%`. One on a web page is tapped at both ends first, and shows its name only. Wheels turn to a date with `type: { text: 2026-12-25, into: Birthday }`, to a time with `type: { text: '14:30', into: Alarm }`, and a single one to its row, counted from 1, with `type: { text: '5', into: Color }`: iOS does not tell the words on it |
 | `drag` | `drag: { text: Milk, to: Done }`, `drag: { id: card, to: { x: 100, y: 200 } }` (holds the first element and drops it on the second; both have to be on screen) |
 | `clear` | `clear` (empties the field you tapped) |
 | `select` | `select: { text: Country, option: Indonesia }`, `select: { id: country, option: Indonesia }` (browsers only: a dropdown list, also one that the page draws itself and marks as a `combobox` or `listbox` or as a button that opens something, as component libraries do, or that opens after a tap and is no button, link or text field; two taps, on the list and on the option, always work. Where several can be chosen, one step for each adds to those from before) |
-| `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file, or drops it on an area that opens no picker; also in editors that open files with `showOpenFilePicker`; for several at once, `file: [a.png, b.png]`) |
+| `upload` | `upload: { text: Choose photo, file: photo.png }` (browsers only: taps the button and picks the file, or drops it on an area that opens no picker; also by the words above such an area, and in editors that open files with `showOpenFilePicker`; for several at once, `file: [a.png, b.png]`) |
 | `download` | `download: Export`, `download: { text: Export, contains: Ada }` (browsers only: taps the button, waits for the file and says its name and size. Fails if the file is empty, or does not hold the text. The file itself is not kept) |
 | `addMedia` | `addMedia: photo.png` (iOS and Android: puts a photo or video on the phone, where it stays. In the app, open the photo picker and tap it: on Android `tap: Photo taken on`, on iOS `tap: Photo,`, which finds the newest) |
 | `camera` | `camera: ticket-qr.png` (browsers only: pages on `https` or `localhost` find a camera that shows this picture, without asking, to test QR scanners and photo pages. Repeat it to show another picture) |
@@ -338,6 +342,18 @@ jobs:
           app: build/app.apk
 ```
 
+| Input | What it takes |
+|---|---|
+| `target` | `ios`, `android` or `browser`. iOS needs a Mac, such as `runs-on: macos-26-intel` |
+| `flow` | A flow file, a folder of them, or the steps themselves |
+| `device` | A device name, or several with commas between them |
+| `engine` | `chromium`, `webkit` or `firefox` (browser only) |
+| `app` | An `.apk`, `.app` or zipped `.app` to install first |
+| `artifact` | The name of the uploaded report. Default: `open-simulator` |
+| `retention-days` | How long GitHub keeps the report. Default: the setting of your repository |
+| `all-services` | `true` starts an iPhone with all its services, which is slower. Default: `false` |
+| `allow-paid` | `true` also runs in a private repository, which GitHub charges for. Default: `false` |
+
 ## Limits
 
 - Cloud runs start fresh each time. In our tests a browser took under 2 minutes, Android about 3 and iOS 5 to 13. Every report says where the time went. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
@@ -353,6 +369,7 @@ jobs:
 - `zoom` and `assertCopied` need an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do them.
 - After `zoom: in`, a page in a browser is larger than the screen, and `tree` lists only what still shows. Use `swipe` to move over it, or `zoom: out` first.
 - A web app made with Flutter paints itself into a picture. In a browser, open-simulator switches on the description that Flutter keeps for screen readers, so steps find what it names. A widget without a label for them stays out of sight, and a slider counts in percent. A wheel takes the word or number to turn to, by the one it stands at: `type: { text: March, into: May }`. What the app itself fills into a field shows only once the field is tapped, and some search boxes take one `type` only, because Flutter switches them off after it. In a Flutter app, `Semantics(identifier: 'pay')` gives a button the id `pay`.
+- Apps made with Streamlit and Gradio work like other pages. Streamlit takes a new date, time or color only once its field is closed, so put `key: escape` after a date or a color, and `key: tab` after a time. Its tables are painted into a picture, and in a browser their cells are found all the same: `tap: { text: 'false', inside: Ben }` ticks a box in the row of Ben, and `doubleTap: Ann` opens a cell, so that `type: "Zoe\n"` changes it. The same goes for other pages with a Glide Data Grid. Any other `canvas` can only be tapped by `x` and `y`.
 - `longPress` holds a finger down on Android, iOS and phones in Chromium. Other browsers hold the mouse button, which a page that listens to touches only does not notice.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 

@@ -4,6 +4,7 @@ import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
 import { createDriver } from '../src/drivers/index.js';
 import { normalizeStep, parseFlow } from '../src/flow.js';
 import { runFlow, runStep } from '../src/runner.js';
@@ -573,6 +574,59 @@ const pages = (port) => ({
       let from;
       view.ontouchstart = (e) => { from = e.touches[0].clientY; };
       view.ontouchend = (e) => { const by = from - e.changedTouches[0].clientY; if (Math.abs(by) > 20) move(by); };
+    </script>`),
+  // As in Streamlit: a slider that is a dot in its knob and tells where it is only after a key, one with a word for each place, a list that
+  // opens for a finger only on its arrow and takes no taps while it scrolls, files, and a table that is a picture with rows that are drawn later.
+  '/data-app': html(`<style>.knob { width: 14px; height: 14px; margin: 8px 40px; background: #00f } .bar { position: relative; height: 30px } .bar > * { position: absolute } .track { inset: 0 } .dot { position: absolute; width: 1px; height: 1px; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); clip-path: inset(50%) }
+      #list { height: 120px; width: 200px; overflow: auto } [role=option] { height: 40px } canvas { display: block }</style>
+    <p id="out">None</p>
+    <div role="group" aria-label="Volume" class="bar"><div class="track"></div><div class="knob"><div class="dot"><input type="range" aria-label="Volume" value="20" aria-valuetext="20"></div></div></div>
+    <div role="group" aria-label="Size" class="bar"><div class="track"></div><div class="knob"><div class="dot"><input type="range" aria-label="Size" max="3" value="0" aria-valuetext="S"></div></div></div>
+    <div style="display:flex"><input id="town" role="combobox" aria-label="Town" aria-expanded="false" readonly value="Town 1"><button id="arrow" aria-label="Open" aria-haspopup="listbox" aria-expanded="false">v</button></div>
+    <div id="list" role="listbox" hidden></div>
+    <label><span>Photo</span></label><section><input type="file" style="display:none"><button>Browse</button></section>
+    <canvas id="table" width="300" height="110" tabindex="0"><table role="grid"><tr role="row"><td role="gridcell" id="glide-cell-1-20" aria-selected="true">late</td></tr></table></canvas>
+    <script>
+      let lastKey = false;
+      for (const range of document.querySelectorAll('[type=range]')) {
+        range.onkeydown = () => (lastKey = true);
+        range.oninput = () => {
+          if (range.max === '3') range.setAttribute('aria-valuetext', ['S', 'M', 'L', 'XL'][range.value]);
+          if (lastKey) out.textContent = range.ariaLabel + ' ' + range.value;
+          lastKey = false;
+        };
+      }
+      const show = (open) => { list.hidden = !open; for (const e of [town, arrow]) e.ariaExpanded = String(open); };
+      town.onclick = (event) => { if (event.pointerType === 'mouse') show(true); };
+      arrow.onclick = () => show(list.hidden);
+      list.innerHTML = '<div>' + Array.from({ length: 60 }, (_, i) => '<div role="option">Town ' + (i + 1) + '</div>').join('') + '</div>';
+      let still;
+      list.onscroll = () => {
+        list.firstChild.style.pointerEvents = 'none';
+        clearTimeout(still);
+        still = setTimeout(() => (list.firstChild.style.pointerEvents = ''), 1200);
+      };
+      list.onclick = (event) => { if (event.target.role === 'option') { out.textContent = 'Went to ' + event.target.textContent; show(false); } };
+      ondragover = ondrop = (event) => event.preventDefault();
+      document.querySelector('[type=file]').onchange = (event) => (out.textContent = event.target.files[0].name);
+      // React holds each part twice, and an element can point at the older one.
+      const table = document.getElementById('table');
+      const columns = [{ title: '', width: 40 }, { title: 'Name', width: 90 }, { title: 'Paid', width: 60 }, { title: 'Note', width: 200 }];
+      const data = (column, row) => [row, 'Row ' + row, row % 2 === 0, 'n' + row][column];
+      const props = (columns) => ({ columns, rows: 50, rowHeight: 30, headerHeight: 32, freezeColumns: 1, cellXOffset: 1, cellYOffset: 20, translateX: 0, translateY: -10,
+        getCellContent: ([column, row]) => (column === 2 ? { kind: 'boolean', data: data(column, row) } : { kind: 'text', displayData: String(data(column, row)) }) });
+      const root = { stateNode: {} };
+      const now = { memoizedProps: props(columns), return: root };
+      const before = { memoizedProps: props(columns.map((c) => ({ ...c, width: 10 }))), return: root, alternate: now };
+      now.alternate = before;
+      root.child = root.stateNode.current = root;
+      root.child = { memoizedProps: {}, return: root, sibling: now };
+      now.child = { memoizedProps: {}, return: now };
+      table.__reactFiber$x = { memoizedProps: {}, return: before, alternate: now.child };
+      table.onclick = (event) => {
+        const row = event.offsetY < 32 ? 'title' : 20 + Math.floor((event.offsetY - 22) / 30);
+        out.textContent = 'column ' + [40, 130, 190, 390].findIndex((edge) => event.offsetX < edge) + ' ' + row;
+      };
     </script>`),
   '/fading-lists': html(`<style>#row { width: 300px; overflow: hidden } #tabs { display: flex; width: max-content } #tabs button { width: 100px } #cover { position: fixed; inset: 0 } #panel { position: fixed; top: 200px; background: #eee }</style><p id="out">None</p>
     <label for="tag" id="tagname">Tags</label><span id="chip" tabindex="-1">Tea</span><input id="tag">
@@ -1783,6 +1837,33 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ doubleTap: 'Hold me' });
         await see('Said Twice');
         assert.ok(!(await driver.elements()).some(({ id }) => id.startsWith('flt-')));
+      });
+      await t.test('an app made with Streamlit: hidden sliders, a list that opens on its arrow, files and a table that is a picture', async () => {
+        await run({ open: `${base}/data-app` });
+        const photo = fileURLToPath(new URL('fixtures/photo.png', import.meta.url));
+        await run({ type: { text: '70', into: 'Volume' } });
+        await see('Volume 70');
+        await run({ type: { text: '0', into: 'Volume' } });
+        await see('Volume 0');
+        await run({ type: { text: 'xl', into: 'Size' } });
+        await see('Size 3');
+        await run({ type: { text: '1', into: 'Size' } });
+        await see('Size 1');
+        await assert.rejects(run({ type: { text: 'huge', into: 'Size' } }), /this slider has no "huge"/);
+        await run({ select: { text: 'Town', option: 'Town 41' } });
+        await see('Went to Town 41');
+        await run({ upload: { text: 'Photo', file: photo } });
+        await see('photo.png');
+        await assert.rejects(run({ upload: { text: 'Photo', file: [photo, photo] } }), /one file at a time/);
+        await run({ tap: 'Row 21' });
+        await see('column 1 21');
+        await run({ tap: 'Paid' });
+        await see('column 2 title');
+        await run({ tap: { text: 'false', inside: 'Row 21' } });
+        await see('column 2 21');
+        await run({ assertVisible: { text: 'true', inside: 'Row 22', state: 'checked' } });
+        await run({ assertVisible: { text: 'Row 20', state: 'selected' } });
+        await run({ assertNotVisible: 'Row 19' });
       });
       await t.test('setting a slider that a page draws itself', async () => {
         await run({ open: `${base}/drawn-sliders` });

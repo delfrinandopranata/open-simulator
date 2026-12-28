@@ -636,7 +636,7 @@ export class BrowserDriver {
   async type(text) {
     if (this.#tapped) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {});
     if (await setDrawnSlider(this.page.mainFrame(), text, (key) => this.page.keyboard.press(key), (from, to) => this.#slide(from, to))) return undefined;
-    const editing = await this.#findField(async (frame) => ((await fillSpecial(frame, text)) ? { filled: true } : textField(frame)));
+    const editing = await this.#findField(async (frame) => ((await fillSpecial(frame, text, (key) => this.page.keyboard.press(key))) ? { filled: true } : textField(frame)));
     if (editing?.filled) return undefined;
     // Some pages handle a letter only after a moment, and lose the next one until then. Boxes for one digit each pass
     // the focus on.
@@ -711,7 +711,9 @@ export class BrowserDriver {
           content: (await readFile(name)).toString('base64'),
         }));
         if (chooser === 'own') return await this.#answerPicker(page, await Promise.all(contents));
-        if (await dropAt(this.page.mainFrame(), { x, y }, await Promise.all(contents))) return;
+        const dropped = await dropAt(this.page.mainFrame(), { x, y }, await Promise.all(contents));
+        if (dropped === 'one') throw new Error(ONE_FILE);
+        if (dropped) return;
         throw new Error('tapping this did not open a file picker, and it takes no dropped files');
       }
       if (files.length > 1 && !chooser.isMultiple()) throw new Error(ONE_FILE);
