@@ -515,7 +515,7 @@ const pages = (port) => ({
     </script>`),
   // As Flutter builds it: a picture, and elements for screen readers once a hidden button was tapped in its middle.
   '/painted-app': html(`<style>flutter-view { position: fixed; inset: 0; touch-action: none } canvas { position: absolute } flt-semantics-placeholder { position: absolute; left: -1px; top: -1px; width: 1px; height: 1px } flt-semantics-host { position: absolute; inset: 0; pointer-events: none; filter: opacity(0%) }
-      flt-semantics { position: absolute; pointer-events: auto; left: 20px; width: 200px; height: 40px } flt-semantics.all { inset: 0; width: 100%; height: 100%; pointer-events: none } flt-semantics.sheet { pointer-events: auto; z-index: 9 } flt-semantics input { width: 100% } .right { left: 250px; width: 100px } .right.tip { left: 360px; width: 40px; height: 20px; z-index: 1 }</style>
+      flt-semantics { position: absolute; pointer-events: auto; left: 20px; width: 200px; height: 40px } flt-semantics.all { inset: 0; width: 100%; height: 100%; pointer-events: none } flt-semantics.sheet { pointer-events: auto; z-index: 9 } flt-semantics input { width: 100% } .right { left: 250px; width: 100px } .right.arrow { left: 70px; width: 30px } .right.tip { left: 360px; width: 40px; height: 20px; z-index: 1 }</style>
     <flutter-view tabindex="-1"><canvas></canvas><flt-semantics-host></flt-semantics-host></flutter-view>
     <flt-semantics-placeholder role="button" aria-label="Enable accessibility"></flt-semantics-placeholder>
     <script>
@@ -546,7 +546,8 @@ const pages = (port) => ({
           host.firstChild.innerHTML = node(2, 10, '', 'Said None') + node(3, 60, '', '<input aria-label="Name">') + node(4, 110, 'role="button" flt-tappable flt-semantics-identifier="buy"', 'Buy now')
             + node(5, 160, 'aria-label="Volume"', '<input type="range" role="slider" aria-label="Volume" aria-valuenow="1" min="0" max="2" value="1">') + node(6, 210, 'role="button" aria-expanded="false" flt-tappable', 'City')
             + node(7, 10, 'role="tab" aria-selected="true" class="right"', 'Home') + node(8, 20, 'class="right tip"', '<span>Home</span>') + node(9, 60, 'class="right"', '<span>Hold me</span>') + node(10, 110, 'class="right"', '<input aria-label="Search">')
-            + node(11, 160, 'class="right"', '<input id="wheel" type="range" role="slider" aria-valuenow="1" aria-valuetext="Apple" min="1" max="2" value="1">') + '<div id="rows"></div><div id="cities"></div><flt-semantics class="all sheet"></flt-semantics>';
+            + node(11, 160, 'class="right"', '<input id="wheel" type="range" role="slider" aria-valuenow="1" aria-valuetext="Apple" min="1" max="2" value="1">') 
+            + node(12, 210, 'class="right"', '<input aria-label="Color">' + node(13, 0, 'role="button" class="right arrow"')) + '<div id="rows"></div><div id="cities"></div><flt-semantics class="all sheet"></flt-semantics>';
           draw();
           document.querySelector('[aria-label=Name]').oninput = (e) => say('Name ' + e.target.value);
           // With a letter in it, another field with a button beside it takes its place.
@@ -564,7 +565,7 @@ const pages = (port) => ({
         if (performance.now() - last > 40 && performance.now() - last < 300) say('Twice');
         last = performance.now();
         const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('[flt-tappable]'))?.textContent;
-        if (hit === 'City') open = true;
+        if (hit === 'City' || e.target.ariaLabel === 'Color') { open = true; draw(); }
         else if (hit) { open = false; say(hit); }
         if (hit) draw();
       };
@@ -1774,6 +1775,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ type: { text: 'Kiwi', into: 'Banana' } }), /this wheel has no "Kiwi"/);
         await run({ select: { text: 'City', option: 'Solo' } });
         await see('Said Solo');
+        await run({ select: { text: 'Color', option: 'Medan' } });
+        await see('Said Medan');
         await run({ swipe: 'up' });
         await see('Row 4');
         await run({ scrollTo: { text: 'Row 1', exact: true, direction: 'down' } });
