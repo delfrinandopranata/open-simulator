@@ -59,6 +59,7 @@ test('the image names its repository, and one name serves both kinds of machine'
   const tag = tagArguments('1.2.0');
   for (const name of ['1.2.0', '1', 'latest']) assert.ok(tag.includes(`${IMAGE}:${name}`), name);
   assert.deepEqual(tag.slice(-2), Object.values(KINDS).map((kind) => `${IMAGE}:1.2.0-${kind}`));
+  assert.ok(!tag.includes('--annotation'), 'Docker refuses these for pushed images');
   assert.equal(weekOf(new Date('2026-01-01T00:00:00Z')), '2026-0');
   assert.notEqual(weekOf(new Date('2026-12-21T12:00:00Z')), weekOf(new Date('2026-12-28T12:00:00Z')));
 });

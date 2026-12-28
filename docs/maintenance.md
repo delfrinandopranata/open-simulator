@@ -82,7 +82,7 @@ The last job, `public`, uses the image without signing in. If only that one fail
 
 ### Order
 
-Releases wait for each other. When several changes land quickly, one release can hold them all.
+Releases wait for each other, up to 100 of them. When several changes land quickly, the run of the newest one releases them all, and the runs before it end at once without testing. No run is cancelled, because the badge in the README would then say "failing" although nothing failed.
 
 `main` keeps `"version": "1.0.0"` in `package.json`; the real version is in the tag.
 

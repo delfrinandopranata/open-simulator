@@ -7,8 +7,9 @@ import { CancelledError, UnavailableError } from './errors.js';
  * After `timeout` the error holds the last line it printed, which mostly says what it was waiting for.
  * With `sensitive`, the error leaves out the arguments and the output, which may hold what the user typed.
  * `safe` matches a message of the program that never holds it, and that part is kept.
+ * `unsent` matches all that a program says when it could not even begin. The error then has the code "unsent", also without `check`.
  */
-export function exec(cmd, args, { input, timeout = 60_000, check = true, binary = false, cwd, env, sensitive = false, safe, signal, idle } = {}) {
+export function exec(cmd, args, { input, timeout = 60_000, check = true, binary = false, cwd, env, sensitive = false, safe, unsent, signal, idle } = {}) {
   return new Promise((resolve, reject) => {
     if (signal?.aborted) return reject(new CancelledError('cancelled'));
     // A group of its own, so that what the program started can be stopped with it.
@@ -64,6 +65,7 @@ export function exec(cmd, args, { input, timeout = 60_000, check = true, binary 
         const last = !sensitive && !binary && `${stderr}\n${stdout}`.trim().split(/[\r\n]+/).at(-1).slice(-300);
         return reject(new Error(`${sensitive ? cmd : [cmd, ...args.slice(0, 2)].join(' ')} timed out after ${timeout / 1000}s${last ? `. The last it said: ${last}` : ''}`));
       }
+      if (code !== 0 && !stdout.length && unsent?.test(stderr.trim())) return reject(Object.assign(new Error(`${cmd} failed (exit ${code}): ${stderr.trim()}`), { code: 'unsent' }));
       if (check && code !== 0 && sensitive) {
         const reason = safe && stderr.match(safe)?.[0];
         return reject(new Error(`${cmd} failed (exit ${code})${reason ? `: ${reason}` : ''}`));

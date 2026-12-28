@@ -306,9 +306,22 @@ test('two releases that overlap never fight over a version, and the later change
   assert.equal((await release(sandbox)).result.version, '1.0.2');
 
   const workflow = parse(readFileSync(join(root, '.github/workflows/release.yml'), 'utf8'));
-  assert.deepEqual(workflow.concurrency, { group: 'release', 'cancel-in-progress': false }, 'and they normally wait for each other');
+  assert.deepEqual(workflow.concurrency, { group: 'release', queue: 'max', 'cancel-in-progress': false }, 'and they normally wait for each other, however many');
   const [own] = workflow.jobs.smoke.steps;
   assert.equal(own.with.ref, 'v${{ needs.plan.outputs.version }}', 'a release is tested as its own version expects, not as a newer main does');
+});
+
+test('of several pushes that waited, only the newest does the work', async (t) => {
+  const sandbox = fakeRepo(t);
+  const { api, dir, land, read } = sandbox;
+  const older = land('fix: one', { 'src/index.js': `${read('src/index.js')}// one\n` });
+  const newer = land('fix: two', { 'src/index.js': `${read('src/index.js')}// two\n` });
+  assert.equal((await plan({ api, dir, pushed: older })).mode, 'superseded');
+  const planned = await plan({ api, dir, pushed: newer });
+  assert.deepEqual([planned.mode, planned.version, planned.commits.length], ['publish', '1.0.1', 2], 'and it holds both changes');
+
+  const { jobs } = parse(readFileSync(join(root, '.github/workflows/release.yml'), 'utf8'));
+  assert.equal(jobs.verify.if, "needs.plan.outputs.mode != 'superseded'");
 });
 
 test('a release that does not install keeps the alias, and can be undone with a new patch', async (t) => {
