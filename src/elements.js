@@ -57,7 +57,7 @@ const BESIDE = {
 /** The words that narrow a selector down to a part of the screen. */
 export const PLACES = ['inside', 'has', ...Object.keys(BESIDE)];
 
-/** All elements that fit (with a `field`, "text" or "option", those that take it where there are some), best first: whole text before part of it, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
+/** All elements that fit (with a `field`, "text" or "option", those that take it where there are some), best first: whole text before part of it, whole words before parts of words, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
 export function matchElements(elements, { near, nth, ...selector }) {
   if (elements.some((e) => e.part) && !selector.inside && !selector.has) return matchElements(elements.filter((e) => !e.part), { near, nth, ...selector });
   // The first icon beside the words, the second one, and so on.
@@ -97,10 +97,19 @@ export function matchElements(elements, { near, nth, ...selector }) {
   if (exact) return forStep(order(candidates.filter((e) => seen(e.text) === seen(text))));
   const want = plain(text);
   const whole = order(candidates.filter((e) => label(e) === want));
-  const part = () => order(candidates.filter((e) => label(e).includes(want)));
+  // "Row 2" means "Row 2, Milk" and not "Row 20".
+  const inWords = new RegExp(`${/^[\p{L}\p{N}]/u.test(want) ? '(?<![\\p{L}\\p{N}])' : ''}${literally(want)}${/[\p{L}\p{N}]\p{M}*$/u.test(want) ? '(?![\\p{L}\\p{N}\\p{M}])' : ''}`, 'u');
+  const part = () => {
+    const [words, rest] = [[], []];
+    for (const e of order(candidates.filter((other) => label(other).includes(want)))) (inWords.test(label(e)) ? words : rest).push(e);
+    return { words, all: [...words, ...rest] };
+  };
   // The field "Email address" is meant, and not the link "Email" at the top of the page.
-  if (field) return fieldsOf(whole, elements, field) ?? fieldsOf(part(), elements, field) ?? (whole.length ? whole : part());
-  return whole.length ? whole : part();
+  if (field) {
+    const { words, all } = part();
+    return fieldsOf(whole, elements, field) ?? fieldsOf(words, elements, field) ?? fieldsOf(all, elements, field) ?? (whole.length ? whole : all);
+  }
+  return whole.length ? whole : part().all;
 }
 
 // How iPhones and Android call what takes text.
