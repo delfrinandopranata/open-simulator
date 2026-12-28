@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } f
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -712,7 +712,9 @@ export class BrowserDriver {
       return undefined;
     }
     const delay = editing ? Math.min(editing.single ? 80 : 20, TYPING_TIME / text.length) : 0;
-    const own = editing?.isLine && !/[\p{L}\p{N}]/u.test(editing.text) && !text.includes('\n') ? await focused(this.page.mainFrame()).catch(() => undefined) : undefined;
+    // RSuite writes "dd/MM/yyyy" into an empty field once it has the focus.
+    const isEmpty = !editing?.text || !/[\p{L}\p{N}]/u.test(editing.text) || Boolean(asWanted('2000-01-01', editing.text));
+    const own = editing?.isLine && isEmpty && !text.includes('\n') ? await focused(this.page.mainFrame()).catch(() => undefined) : undefined;
     await this.#typeParts(text, editing, delay);
     if (own) await this.#mend(own, text, editing, delay).catch((err) => {
       own.dispose().catch(() => {});
@@ -748,9 +750,11 @@ export class BrowserDriver {
     }
     // Some take the signs and the order of their own only, as "mm/dd/yyyy" in Grommet.
     const wanted = asWanted(text, await field.evaluate((el) => el.placeholder).catch(() => ''));
-    if (wanted && (await isWrong((value) => !value || lacksDigits(value, text) || isOtherDay(value, wanted)))) {
+    // And RSuite goes on by itself after "09", so that the sign after it would skip the month.
+    for (const way of wanted ? [wanted, wanted.replace(/\D/g, '')] : []) {
+      if (!(await isWrong((value) => !value || lacksDigits(value, text) || isOtherDay(value, wanted)))) break;
       await this.clear();
-      await this.#input((page) => page.keyboard.type(wanted, { delay }));
+      await this.#input((page) => page.keyboard.type(way, { delay }));
     }
   }
 
@@ -1244,6 +1248,13 @@ export class BrowserDriver {
     return scrollAreaAt(this.page.mainFrame(), point, direction === 'left' || direction === 'right');
   }
 
+  /** Open the next closed branch of a tree that has one of these `words` in its row. Returns whether there was one. */
+  async openBranch(words) {
+    const at = await closedBranchIn(this.page.mainFrame(), words).catch(() => null); // the page can go away meanwhile
+    if (at) await this.tap(at.x, at.y);
+    return Boolean(at);
+  }
+
   /** Go down the lists beside the middle of the screen until `shows` is true. Those without it go back to where they were. */
   async searchLists(shows, { until, signal }) {
     const page = this.page;
@@ -1335,8 +1346,8 @@ export class BrowserDriver {
     await this.#chrome.send('Browser.setPermission', { permission: { name }, setting: 'granted', browserContextId: targetInfo.browserContextId });
   }
 
-  /** The text on the clipboard, pasted into a page of its own. A page would have to ask before it may read it. */
-  async copied() {
+  /** An empty field in a page of its own. The page under test would have to ask before it may use the clipboard. */
+  async #ownField() {
     if (!this.#clipboard) {
       const context = await this.browser.newContext();
       this.#clipboard = await context.newPage();
@@ -1344,8 +1355,22 @@ export class BrowserDriver {
     }
     const field = this.#clipboard.locator('textarea');
     await field.fill('');
+    return field;
+  }
+
+  /** The text on the clipboard. */
+  async copied() {
+    const field = await this.#ownField();
     await field.press('ControlOrMeta+V');
     return field.inputValue();
+  }
+
+  /** Put a text on the clipboard, as if a person had copied it elsewhere. */
+  async copy(text) {
+    const field = await this.#ownField();
+    await field.fill(text);
+    await field.press('ControlOrMeta+A');
+    await field.press('ControlOrMeta+C');
   }
 
   /** What a page shared last, as one text. Undefined when it shared nothing. */

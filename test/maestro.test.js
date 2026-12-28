@@ -37,23 +37,26 @@ onFlowStart:
 - tapOn: { text: Remove, index: -1, above: { id: total }, childOf: { id: "cart|basket" } }
 - assertVisible: { id: row, containsChild: { text: Milk }, containsDescendants: [{ id: price }, $3.99] }
 - tapOn: { containsChild: { text: Order 12345 } }
+- travel: { points: ['48.8578, 2.3522', '41.9029, 12.4964'], speed: 150000 }
 - assertVisible: { below: Terms, text: Agree, checked: true }
 - tapOn: { point: "50%,90%" }
 - tapOn: { text: Later, optional: true }
 - copyTextFrom: { id: total }
 - copyTextFrom: Total (a|b)
 - pasteText
+- setClipboard: SAVE20
 - assertVisible: Paid \${maestro.copiedText}
 - clearState
 - launchApp
 - launchApp: com.example.other
+- launchApp: { permissions: { all: deny, medialibrary: allow, location: inuse, camera: unset, speech: allow } }
 `.replaceAll('\\$', '$'), dir));
   assert.equal(flow.name, 'Sign in');
   assert.equal(flow.target, 'android');
   const next = { visible: { matches: 'Next' } };
   assert.deepEqual(flow.steps, [
     { action: 'location', latitude: 1.5, longitude: 2 },
-    { action: 'launch', app: 'com.example.app', fresh: true },
+    { action: 'launch', app: 'com.example.app', fresh: true, permissions: { all: 'allow' } },
     { action: 'tap', id: 'email' },
     { action: 'type', text: 'ada@example.com' },
     { action: 'type', secret: 'PASSWORD' },
@@ -70,15 +73,18 @@ onFlowStart:
     { action: 'tap', matches: 'Remove', nth: -1, above: { id: 'total' }, inside: { idMatches: 'cart|basket' } },
     { action: 'assertVisible', id: 'row', has: [{ matches: 'Milk' }, { id: 'price' }, { matches: '$3.99' }] },
     { action: 'tap', has: { matches: 'Order 12345' } },
+    { action: 'location', route: [{ latitude: 48.8578, longitude: 2.3522 }, { latitude: 41.9029, longitude: 12.4964 }], speed: '150000 m/s' },
     { action: 'assertVisible', matches: 'Agree', below: { matches: 'Terms' }, state: 'checked' },
     { action: 'tap', x: '50%', y: '90%' },
     { action: 'tap', matches: 'Later', optional: true },
     { action: 'remember', id: 'total', as: 'copiedText' },
     { action: 'remember', matches: '(Total (a|b)|Total \\(a\\|b\\))', as: 'copiedText' },
     { action: 'type', text: '${copiedText}' },
+    { action: 'clipboard', text: 'SAVE20', as: 'copiedText' },
     { action: 'assertVisible', matches: 'Paid ${copiedText}' },
     { action: 'launch', app: 'com.example.app', fresh: true },
     { action: 'launch', app: 'com.example.other', restart: true },
+    { action: 'launch', app: 'com.example.app', restart: true, permissions: { all: 'deny', mediaLibrary: 'allow', location: 'allow', camera: 'ask' } },
   ]);
   // One of ours can run such a file as well.
   const file = join(dir, 'shared', 'hello.yaml');
@@ -105,7 +111,8 @@ test('what does not work here is refused by name, before anything starts', () =>
     ['- tapOn: { css: .buy }', /"css" has no counterpart here/],
     ['- tapOn: { text: a, checked: true }', /work in assertVisible only/],
     ['- launchApp: { arguments: { a: 1 } }', /"arguments" has no counterpart/],
-    ['- launchApp: { permissions: { camera: deny } }', /can only be allowed/],
+    ['- launchApp: { permissions: { usertracking: deny } }', /"usertracking" cannot be refused/],
+    ['- launchApp: { permissions: { photos: limited } }', /photos cannot be "limited"/],
     ['- repeat: { while: { visible: a }, commands: [back] }', /needs times/],
     ['- runFlow: gone.yaml', /there is no file gone\.yaml/],
     ['- runFlow: again.yaml', /again\.yaml: command 1, runFlow: .*runs itself/],

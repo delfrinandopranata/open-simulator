@@ -4,6 +4,8 @@ import { parse } from 'yaml';
 import { isNamed, PLACES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { fromMaestro } from './maestro.js';
+import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
+import { lengthOf, placeOf, speedOf } from './route.js';
 import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
 /** Every action a flow can use, with the type of its shorthand value. */
@@ -43,6 +45,7 @@ export const ACTIONS = {
   allow: 'permission',
   push: 'body',
   sms: 'text',
+  clipboard: 'text',
   scrollTo: 'text',
   dialog: 'answer',
   location: 'latitude',
@@ -85,7 +88,7 @@ const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'idMatches', 'nth
 const TARGET = [...SELECTOR, 'near'];
 const FIELDS = {
   install: ['path', 'grant'],
-  launch: ['app', 'fresh', 'restart'],
+  launch: ['app', 'fresh', 'restart', 'permissions'],
   open: ['url', 'timeout', 'app', 'user', 'secret'],
   tap: [...TARGET, 'x', 'y', 'optional'],
   doubleTap: [...TARGET, 'x', 'y'],
@@ -119,9 +122,10 @@ const FIELDS = {
   allow: ['permission'],
   push: ['body', 'title', 'app', 'data'],
   sms: ['text', 'from'],
+  clipboard: ['text', 'secret', 'reveal', 'as'],
   scrollTo: [...SELECTOR, 'direction', 'in'],
   dialog: ['answer'],
-  location: ['latitude', 'longitude'],
+  location: ['latitude', 'longitude', 'route', 'speed'],
   back: [],
   home: [],
   wait: ['ms'],
@@ -144,7 +148,7 @@ const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
-const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
+const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
@@ -167,6 +171,7 @@ const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
 const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
 const MAX_STEPS = 500;
+const USUAL_SPEED = '50 km/h';
 const MAX_RETRIES = 10;
 const MAX_COORDINATE = 100_000;
 
@@ -377,8 +382,8 @@ export function normalizeStep(step, index = 0) {
     if (!Number.isInteger(params.count) || params.count < 0) fail('count must be a whole number, such as 3');
     if (['nth', 'near', 'state'].some((name) => params[name] !== undefined)) fail('count is about all that fit, so leave out nth, near and state');
   }
-  if (action === 'remember' && !(typeof params.as === 'string' && /^[a-z]\w{0,63}$/i.test(params.as))) {
-    fail('remember needs as, a name made of letters, digits and _, and the text, matches or id of what to read');
+  if ((action === 'remember' || (action === 'clipboard' && params.as !== undefined)) && !(typeof params.as === 'string' && /^[a-z]\w{0,63}$/i.test(params.as))) {
+    fail(action === 'clipboard' ? 'as must be a name made of letters, digits and _, such as code' : 'remember needs as, a name made of letters, digits and _, and the text, matches or id of what to read');
   }
   if (action === 'select') {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
@@ -469,12 +474,23 @@ export function normalizeStep(step, index = 0) {
     params.zone = zoneName(params.zone) ?? fail('timezone needs the name of a zone, such as Asia/Jakarta or UTC');
   } else if (action === 'dialog') {
     if (!ANSWERS.includes(params.answer)) fail(`dialog needs ${ANSWERS.join(' or ')}`);
+  } else if (action === 'location' && params.route !== undefined) {
+    if (params.latitude !== undefined || params.longitude !== undefined) fail('location takes either latitude and longitude, or a route');
+    const route = Array.isArray(params.route) ? params.route.map(placeOf) : [];
+    if (route.length < 2 || route.includes(undefined)) fail('route needs a list of two or more places, each as "-6.2, 106.8": first the latitude, from -90 to 90, then the longitude, from -180 to 180');
+    params.speed ??= USUAL_SPEED;
+    const speed = speedOf(params.speed) ?? fail('speed needs a number and its unit, such as 50 km/h, 1.5 m/s or 30 mph');
+    const time = (lengthOf(route) / speed) * 1000;
+    if (time > MAX_TIMEOUT) fail(`this route takes ${Math.ceil(time / 60_000)} minutes at ${params.speed}, and a step can take ${MAX_TIMEOUT / 60_000}. Raise the speed or shorten the route`);
+    params.route = route;
   } else if (action === 'location') {
+    if (params.speed !== undefined) fail('speed goes with a route');
     const within = (v, limit) => Number.isFinite(v) && Math.abs(v) <= limit;
     if (!within(params.latitude, 90)) fail('location needs latitude and longitude, and latitude is a number from -90 to 90');
     if (!within(params.longitude, 180)) fail('location needs latitude and longitude, and longitude is a number from -180 to 180');
-  } else if (action === 'type' && params.secret !== undefined) {
-    if (params.text !== undefined) fail('type takes either text or secret, not both');
+  } else if (['type', 'clipboard'].includes(action) && params.secret !== undefined) {
+    if (params.text !== undefined) fail(`${action} takes either text or secret, not both`);
+    if (params.as !== undefined) fail('as is for a text. A later step can name the same secret');
   } else if (main) {
     const v = params[main];
     if (v === undefined || v === '') {
@@ -522,6 +538,15 @@ export function normalizeStep(step, index = 0) {
     if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail(`except must be a part of ${action === 'assertLabels' ? 'the lines' : 'the errors'} to pass over, or a list of them`);
   }
   if (action === 'launch' && params.fresh && params.restart === false) fail('launch with fresh always restarts the app; leave out restart');
+  if (action === 'launch' && params.permissions !== undefined) {
+    const { permissions } = params;
+    if (!isObject(permissions) || !Object.keys(permissions).length) fail('permissions must be names with their answer, such as { location: allow, contacts: deny }');
+    for (const [name, answer] of Object.entries(permissions)) {
+      if (!PERMISSION_NAMES.includes(name)) fail(`there is no permission "${name}". Use ${PERMISSION_NAMES.join(', ')}`);
+      if (!PERMISSION_ANSWERS.includes(answer)) fail(`${name} in permissions must be ${PERMISSION_ANSWERS.join(', ')}`);
+    }
+    if (params.restart === false) fail('an app starts again when its permissions change; leave out restart');
+  }
   if (action === 'assertCopied' || action === 'assertShared') {
     if (!isText(params.text) || !String(params.text).trim()) fail(`${action} needs a text that was ${action === 'assertCopied' ? 'copied' : 'shared'}, or a part of it`);
     params.text = String(params.text);
@@ -688,6 +713,8 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
       const field = fields?.find((name) => step[name] !== undefined);
       if (field || fields?.length === 0) throw new UsageError(`step ${i + 1}: ${field ? `${field} in ${step.action}` : step.action} works on ${where} only`);
     }
+    const refused = target !== 'browser' && step.permissions && missingOn(target, step.permissions).filter((name) => step.permissions[name] !== 'allow');
+    if (refused?.length) throw new UsageError(`step ${i + 1}: ${refused.join(', ')} in permissions cannot be refused on ${target}. When the app asks, tap the answer`);
     if (step.action === 'upload' && target !== 'browser') throw new UsageError(`step ${i + 1}: upload works in browsers only`);
     if (step.action === 'dialog' && target !== 'browser') {
       throw new UsageError(`step ${i + 1}: dialog works in browsers only; on ${target}, tap the button of the dialog`);

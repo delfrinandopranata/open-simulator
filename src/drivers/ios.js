@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
+import { iosChanges, missingOn } from '../permissions.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
 import { AxeServer, coverOf, holds, inSightNear, withOutside } from './ios-outside.js';
 import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js';
@@ -71,9 +72,6 @@ const SHORTEST_MOVE = 40;
 const MOVE_TIME = 10_000;
 /** iOS calls its default size large. */
 const TEXT_SIZES = { normal: 'large', large: 'extra-extra-extra-large', largest: 'accessibility-extra-extra-extra-large' };
-
-/** By name, because `simctl privacy grant all` reports success and grants the location only. */
-const PERMISSIONS = ['calendar', 'contacts', 'location', 'photos', 'photos-add', 'media-library', 'microphone', 'motion', 'reminders', 'siri'];
 
 /** Undefined when the screen could not be read. */
 const isWide = ([root]) => (root?.width ? root.width > root.height : undefined);
@@ -434,7 +432,7 @@ export class IosDriver {
       const app = code === 0 ? stdout.trim() : undefined;
       if (grant) {
         if (!app) throw new Error(`${path} has no readable Info.plist, so its permissions cannot be granted`);
-        await this.#grantAll(app);
+        await this.#setPermissions(app, iosChanges({ all: 'allow' }));
       }
       return app;
     }
@@ -449,8 +447,9 @@ export class IosDriver {
     }
   }
 
-  async #grantAll(app) {
-    for (const service of PERMISSIONS) await this.simctl(['privacy', this.udid, 'grant', service, app]);
+  async #setPermissions(app, changes) {
+    for (const [verb, service] of changes) await this.simctl(['privacy', this.udid, verb, service, app]);
+    if (!changes.some(([, service]) => service === 'photos')) return;
     // simctl notes the photos in the form from before iOS 14. Apps do not see that, and ask again.
     const notes = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', 'Library', 'TCC', 'TCC.db');
     const client = app.replaceAll("'", "''");
@@ -459,14 +458,15 @@ export class IosDriver {
 
   /**
    * With `fresh`, the app starts as if it was just installed: without its files, settings and permissions.
-   * Without `restart`, an app that still runs comes back as it was left.
+   * Without `restart`, an app that still runs comes back as it was left. Returns the names in `permissions` that cannot be set here.
    */
-  async launch(app, { fresh = false, restart = true } = {}) {
+  async launch(app, { fresh = false, restart = true, permissions } = {}) {
     if (fresh) await this.#forget(app);
     if (fresh || restart) this.#hints.forget();
     if (app === SAFARI) await this.#calmApps();
     const before = this.#app;
     this.#app = undefined;
+    if (permissions) await this.#setPermissions(app, iosChanges(permissions));
     const since = Date.now();
     // simctl puts this file inside the data folder of the simulator, whatever the path.
     const name = `/tmp/open-simulator-${since}.txt`;
@@ -476,12 +476,14 @@ export class IosDriver {
       this.simctl(['launch', ...(restart ? ['--terminate-running-process'] : []), `--stderr=${name}`, this.udid, app, ...TYPED_AS_IS, ...this.#language], { env: this.#zone }),
     );
     const pid = Number(stdout.match(/:\s*(\d+)\s*$/)?.[1]);
-    if (!pid) return;
+    const without = missingOn('ios', permissions ?? {});
+    if (!pid) return without;
     // An app that came back still writes to the file of its start.
     this.#app = this.#last = before?.pid === pid ? { ...before, behind: false } : { name: app, pid, since, errors };
     await sleep(LAUNCH_CHECK);
     const crash = await this.takeCrash();
     if (crash) throw new Error(`${app} closed right after it opened: ${crash.text}`);
+    return without;
   }
 
   /**
@@ -649,14 +651,12 @@ export class IosDriver {
       const safe = new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`);
       return this.#enter(text, (rest) => this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe }));
     }
-    // simctl reads and writes other letters correctly only when it is told to use UTF-8.
-    const copy = (input) => this.simctl(['pbcopy', this.udid], { input, sensitive: true, env: UTF8 });
     const before = (await this.simctl(['pbpaste', this.udid], { check: false, env: UTF8 })).stdout;
-    await copy(text);
+    await this.copy(text);
     try {
       await this.#enter(text, () => this.axe(['key-combo', '--modifiers', '227', '--key', '25']));
     } finally {
-      await copy(before);
+      await this.copy(before);
     }
   }
 
@@ -795,6 +795,11 @@ export class IosDriver {
   /** The text on the clipboard. */
   async copied() {
     return (await this.simctl(['pbpaste', this.udid], { env: UTF8 })).stdout;
+  }
+
+  /** Put a text on the clipboard. simctl reads and writes letters beyond English correctly only when it is told to use UTF-8. */
+  async copy(text) {
+    await this.simctl(['pbcopy', this.udid], { input: text, sensitive: true, env: UTF8 });
   }
 
   /** Send text to the field that has the focus, and send again what did not arrive. */

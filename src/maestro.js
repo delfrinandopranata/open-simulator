@@ -3,6 +3,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { parseAllDocuments } from 'yaml';
 import { literally, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
+import { NAMES } from './permissions.js';
 
 // Reads the test files of Maestro (https://docs.maestro.dev) as flows of ours.
 
@@ -18,7 +19,7 @@ const wrong = (message) => {
 
 /** What the finger does to see what lies in that direction. */
 const FINGER = { DOWN: 'up', UP: 'down', RIGHT: 'left', LEFT: 'right' };
-/** The name under which a flow of ours remembers what `copyTextFrom` read. */
+/** The name under which a flow of ours remembers what `copyTextFrom` read or `setClipboard` set. */
 const COPIED = 'copiedText';
 const KEYS = { enter: 'enter', backspace: 'delete', tab: 'tab', escape: 'escape' };
 /** Where an element is, and our word for it. */
@@ -135,6 +136,18 @@ function times(value) {
   return Number(value);
 }
 
+/** Its answers, by our names. What only Maestro can set may be allowed, because the app then asks at worst. */
+function permissionsOf(given) {
+  const answers = {};
+  for (const [theirs, answer] of Object.entries(given)) {
+    const name = { medialibrary: 'mediaLibrary', storage: 'photos' }[theirs] ?? theirs;
+    const ours = { allow: 'allow', always: 'allow', inuse: 'allow', deny: 'deny', never: 'deny', unset: 'ask' }[answer] ?? wrong(`${theirs} cannot be "${answer}" here`);
+    if (NAMES.includes(name)) answers[name] = ours;
+    else if (ours !== 'allow') wrong(`the permission "${theirs}" cannot be refused here`);
+  }
+  return Object.keys(answers).length ? answers : undefined;
+}
+
 const appOf = (value, { appId }) => (isObject(value) ? value.appId : value) ?? appId ?? wrong('needs the appId of an app');
 
 /** For each command, the steps that do the same. `at` is what is known on the way there. */
@@ -142,11 +155,11 @@ const COMMANDS = {
   launchApp(value, at) {
     const options = isObject(value) ? value : {};
     only(options, ['appId', 'clearState', 'clearKeychain', 'stopApp', 'permissions']);
-    if (Object.values(options.permissions ?? {}).some((v) => v !== 'allow')) wrong('permissions can only be allowed here. To refuse one, install the app with grant: false and tap the answer');
+    const permissions = options.permissions && permissionsOf(options.permissions);
     if (at.url && !(isObject(value) ? value.appId : value)) return [{ open: at.url }];
     const fresh = options.clearState || at.cleared;
     at.cleared = false;
-    return [{ launch: { app: appOf(value, at), ...(fresh ? { fresh } : { restart: options.stopApp ?? true }) } }];
+    return [{ launch: { app: appOf(value, at), ...(fresh ? { fresh } : { restart: permissions ? true : (options.stopApp ?? true) }), ...(permissions && { permissions }) } }];
   },
   // The next launch does these two.
   clearState(value, at) {
@@ -177,6 +190,7 @@ const COMMANDS = {
     if (selector.matches?.includes('(')) selector.matches = `(${selector.matches}|${literally(selector.matches)})`;
     return [{ remember: { ...selector, as: COPIED } }];
   },
+  setClipboard: (value) => [{ clipboard: { text: String(isObject(value) ? value.text : value), as: COPIED } }],
   pasteText: () => [{ type: `\${${COPIED}}` }],
   back: () => ['back'],
   scroll: () => [{ swipe: 'up' }],
@@ -223,6 +237,11 @@ const COMMANDS = {
   stopRecording: () => [],
   addMedia: (value, at) => [value].flat().map((file) => ({ addMedia: at.file(file) })),
   setLocation: ({ latitude, longitude }) => [{ location: { latitude: Number(latitude), longitude: Number(longitude) } }],
+  // The speed there is in meters per second.
+  travel(value) {
+    only(value, ['points', 'speed']);
+    return [{ location: { route: value.points ?? wrong('needs points'), ...(value.speed !== undefined && { speed: `${value.speed} m/s` }) } }];
+  },
   setOrientation: (value) => [{ rotate: /^LANDSCAPE/i.test(value) ? 'landscape' : /^PORTRAIT$/i.test(value) ? 'portrait' : wrong(`${value} does not work here`) }],
   setAirplaneMode: (value) => [{ network: /^enabled$/i.test(value) ? 'offline' : 'online' }],
   setDarkMode: (value) => [{ appearance: /^enabled$/i.test(value) ? 'dark' : 'light' }],
@@ -256,7 +275,7 @@ const COMMANDS = {
 };
 /** Names that a flow of ours can hold as well. */
 const SHARED = ['back', 'swipe', 'assertVisible', 'assertNotVisible', 'addMedia'];
-const NOT_HERE = ['assertNoDefectsWithAI', 'assertTrue', 'assertWithAI', 'evalScript', 'extractTextWithAI', 'runScript', 'setClipboard', 'setPermissions', 'toggleAirplaneMode', 'toggleDarkMode', 'travel'];
+const NOT_HERE = ['assertNoDefectsWithAI', 'assertTrue', 'assertWithAI', 'evalScript', 'extractTextWithAI', 'runScript', 'setPermissions', 'toggleAirplaneMode', 'toggleDarkMode'];
 
 const timeoutOf = (value) => (isObject(value) && value.timeout !== undefined ? { timeout: Number(value.timeout) } : {});
 

@@ -8,6 +8,7 @@ import { basename, join } from 'node:path';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
+import { androidChanges, missingOn, requestedIn } from '../permissions.js';
 import { ANDROID_KEYS as KEYS, androidProfile, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
@@ -655,8 +656,9 @@ export class AndroidDriver {
   /**
    * `fresh` first forgets the app's data and permissions, as if it was just installed.
    * An app that runs already comes back as it was left, unless `restart` ends it first.
+   * Returns the names in `permissions` for which there is nothing to set.
    */
-  async launch(app, { fresh = false, restart = Boolean(this.#zone) } = {}) {
+  async launch(app, { fresh = false, permissions, restart = Boolean(this.#zone || permissions) } = {}) {
     const { stdout } = await this.shell(
       `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER ${quote(app)}`,
     );
@@ -669,7 +671,18 @@ export class AndroidDriver {
     if (this.#language) await this.#translate(app);
     // An app that runs already would also keep showing the times of the zone before.
     if (restart) await this.shell(`am force-stop ${quote(app)}`);
+    const without = permissions && (await this.#setPermissions(app, permissions));
     await this.#show(app, `-n ${quote(activity)}`);
+    return without;
+  }
+
+  /** Returns the names that this app, or this Android, does not have. */
+  async #setPermissions(app, permissions) {
+    const requested = requestedIn((await this.shell(`dumpsys package ${quote(app)}`)).stdout);
+    const api = Number((await this.shell('getprop ro.build.version.sdk')).stdout);
+    const { commands, without } = androidChanges(quote(app), permissions, requested, api);
+    if (commands.length) await this.shell(commands.join(' && '));
+    return [...without, ...missingOn('android', permissions)];
   }
 
   /** Start a screen of `app`, and wait until the app is in front. */
@@ -1035,6 +1048,14 @@ export class AndroidDriver {
     const emulator = await openEmulator(this.serial);
     if (!emulator) throw new Error('assertCopied needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
     return emulator.read();
+  }
+
+  /** Put a text on the clipboard, as if a person had copied it elsewhere. */
+  async copy(text) {
+    const emulator = await openEmulator(this.serial);
+    if (!emulator) throw new Error('clipboard needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
+    await emulator.write(text);
+    await sleep(CLIPBOARD_TIME); // the emulator hands it to Android a moment later
   }
 
   /** Two fingers, which Android's own `input` command does not have. */

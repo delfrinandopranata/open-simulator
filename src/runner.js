@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
+import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
 import { chooseOnPhone } from './phone-select.js';
@@ -145,6 +146,22 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
   }
 }
 
+/** Go along a route, with a new place about once a second, as a phone reports it. A slow simulator gets fewer places and arrives in the same time. */
+async function travel(driver, { route, speed }, signal) {
+  const started = Date.now();
+  const length = lengthOf(route);
+  for (;;) {
+    const gone = ((Date.now() - started) / 1000) * speedOf(speed);
+    const { latitude, longitude } = placeAfter(route, gone);
+    await driver.setLocation(latitude, longitude);
+    if (gone >= length) break;
+    const left = ((length - gone) / speedOf(speed)) * 1000;
+    await sleep(Math.min(1000, Math.ceil(left)), signal);
+  }
+  const far = length < 1000 ? `${Math.round(length)} m` : `${(length / 1000).toFixed(1)} km`;
+  return `went ${far} in ${Math.round((Date.now() - started) / 1000)}s`;
+}
+
 /** Wait until a control is, for example, checked. */
 async function waitForState(driver, selector, { timeout = DEFAULT_TIMEOUT, signal }) {
   const deadline = Date.now() + timeout;
@@ -199,6 +216,8 @@ const LIST_TIME = 400;
 const CLOSING_TIME = 300;
 /** How often to look again at a field that moves. One that never comes to rest gets its tap all the same. */
 const MAX_SLIDES = 20;
+/** How many closed branches of a tree `select` opens in the search for an option. */
+const MAX_BRANCHES = 100;
 /** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
 const KEYS_PER_LOOK = 5;
 
@@ -464,7 +483,7 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     const alike = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
     const fits = alike.length ? alike : elements.filter((e) => isOption(e) && bare(e.text) && bare(e.text) === bare(option));
     // The field shows what was typed, too.
-    return { elements, found: fits.find(isOption) ?? (typed ? undefined : fits.at(isOpen ? -1 : 0)) };
+    return { elements, found: fits.find(isOption) ?? (typed ? undefined : fits.filter((e) => isInside(center(e))).at(isOpen ? -1 : 0)) };
   };
   const isClosed = async (at = list) => (await driver.elements()).some((e) => e.opens && !e.coveredBy && holds(e, at) && e.states?.includes('collapsed'));
   if (!isOpen) await driver.tap(list.x, list.y);
@@ -553,16 +572,56 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       showed = elements.map((e) => seen(e.text)).filter((text) => !start.some((e) => seen(e.text) === text)); // looking further can close it, and it can push the rest of the page down
       if (await driver.reveal?.({ text: option, exact: true })) continue;
       if (await driver.searchLists?.(async () => Boolean((await find()).found), { until: Date.now() + SCROLL_TIMEOUT, signal })) continue;
+      // It can be in a branch of a tree that is still closed. Opening one draws its rows, and can push others out of sight.
+      const words = async () => {
+        const now = await driver.elements();
+        const count = (elements, e) => elements.filter((other) => other.text === e.text).length;
+        // The list can push another tree of the page aside, whose rows then stand at new places.
+        return fresh(now).filter((e) => (isOpen ? isOption(e) : count(now, e) > count(start, e))).map(center);
+      };
+      let branches = 0;
+      let isThere = false;
+      const end = Date.now() + SCROLL_TIMEOUT;
+      const lookInside = async () => {
+        while (!isThere && branches < MAX_BRANCHES && Date.now() < end && !signal?.aborted && (await driver.openBranch?.(await words()))) {
+          branches++;
+          for (const drawn = Date.now() + CLOSING_TIME; !isThere && Date.now() < drawn; await sleep(50, signal)) isThere = Boolean((await find()).found);
+          isThere ||= Boolean(await driver.reveal?.({ text: option, exact: true }));
+        }
+        return isThere || Boolean((await find()).found);
+      };
+      if (await lookInside()) continue;
+      if (branches && (await driver.searchLists?.(lookInside, { until: end, signal }))) continue;
       // Some lists scroll only for a wheel, a finger or keys.
-      const shown = new Set();
-      for (let known = 0; known < 3 && !signal?.aborted; ) {
-        for (let i = 0; i < KEYS_PER_LOOK; i++) await driver.key('ArrowDown');
+      const press = async (key) => {
+        for (let i = 0; i < KEYS_PER_LOOK; i++) await driver.key(key);
         await sleep(50, signal);
+      };
+      const shown = new Set();
+      for (let known = 0; known < 3 && !signal?.aborted && !(branches && Date.now() >= end); ) {
+        await press('ArrowDown');
         const now = await find();
-        if (now.found) break;
+        const opened = branches;
+        if (now.found || (await lookInside())) break;
+        if (branches > opened) {
+          shown.clear(); // the keys can start at the top again
+          known = 0;
+          continue;
+        }
         const texts = JSON.stringify(now.elements.map((e) => e.text));
         known = shown.has(texts) ? known + 1 : 0;
         shown.add(texts);
+        // After its last row the list can start again, before a look at that row.
+        if (known === 1) {
+          let isNear = false;
+          for (let back = 0; back < 2 && !isNear; back++) {
+            await press('ArrowUp');
+            isNear = Boolean((await find()).found) || (await lookInside());
+          }
+          if (isNear) break;
+          await press('ArrowDown');
+          await press('ArrowDown');
+        }
       }
       continue;
     }
@@ -602,9 +661,10 @@ export async function runStep(driver, given, { signal } = {}) {
       const app = await driver.install(step.path, { grant: step.grant });
       return app ? { text: `installed ${app}` } : {};
     }
-    case 'launch':
-      await driver.launch(step.app, { fresh: step.fresh, restart: step.restart });
-      return {};
+    case 'launch': {
+      const without = await driver.launch(step.app, { fresh: step.fresh, restart: step.restart, permissions: step.permissions });
+      return without?.length ? { text: `nothing to set for ${without.join(', ')}: ${driver.target === 'ios' ? 'a simulator cannot set it' : 'the app or this Android does not have it'}` } : {};
+    }
     case 'open':
       if (step.secret) privacy.add(readSecret(step.secret));
       await driver.open(step.url, { timeout: step.timeout, app: step.app, login: step.secret && { username: step.user, password: readSecret(step.secret) } });
@@ -697,13 +757,17 @@ export async function runStep(driver, given, { signal } = {}) {
           return undone ? { text: undone } : {};
         } catch (err) {
           // So can the list of the choice before, which lies over this one. If it does not close by itself, a tap beside it closes it.
-          if (err.drawn && found.coveredBy && covers < 2) {
-            if (++covers === 1 || (await driver.tapBeside?.(found))) await sleep(CLOSING_TIME, signal); // a list that fades away is still open
+          // Its name can stand free beside that list, as in RSuite. A tap on the field would then choose for the list before.
+          const now = err.drawn && !found.coveredBy ? await driver.elements() : [];
+          const isOver = now.some((e) => /^(option|treeitem)$/.test(e.role) && !e.coveredBy && holds(e, err.drawn));
+          const under = found.coveredBy ? found : isOver && now.find((e) => e.opens && e.coveredBy && holds(e, err.drawn));
+          if (err.drawn && under && covers < 2) {
+            if (++covers === 1 || (await driver.tapBeside?.(under))) await sleep(CLOSING_TIME, signal); // a list that fades away is still open
             continue;
           }
           // A question for another list, which stays open after a choice, would take this one as well, as in Quasar on a phone.
           const isBehind = err.drawn?.asked && liesBehind(await driver.elements(), found, err.drawn);
-          if (err.drawn && !err.drawn.unmarked && !isBehind) return await chooseDrawn(driver, step, err.drawn, { until, signal });
+          if (err.drawn && !err.drawn.unmarked && !isBehind) return await chooseDrawn(driver, step, err.drawn, { until, signal, within: err.drawn.box });
           // Something that shows while a page loads can still lie over it.
           const cover = /^this is not a list/.test(err.message) && (found.coveredBy ?? (await driver.coverOf?.(found)) ?? (isBehind ? 'a dialog' : undefined));
           if (err.drawn && !cover) return await chooseDrawn(driver, step, err.drawn, { until, signal });
@@ -829,6 +893,15 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'sms':
       await driver.sms(step.text, step.from);
       return {};
+    case 'clipboard': {
+      const text = step.secret ? readSecret(step.secret) : step.text;
+      if (step.secret) privacy.add(text);
+      // The app shows it as soon as it is pasted.
+      if (step.secret && !step.reveal) privacy.screenHidden = true;
+      await driver.copy(text);
+      if (step.as) memoryOf(driver).set(step.as, text);
+      return {};
+    }
     case 'push':
       await driver.push(step);
       return {};
@@ -842,6 +915,7 @@ export async function runStep(driver, given, { signal } = {}) {
       driver.dialogAnswer = step.answer;
       return {};
     case 'location':
+      if (step.route) return { text: await travel(driver, step, signal) };
       await driver.setLocation(step.latitude, step.longitude);
       return {};
     case 'back': {

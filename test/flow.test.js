@@ -81,6 +81,14 @@ test('mistakes are refused before anything starts', () => {
     ['- compare: { file: home.png, allow: 100 }', /percentage of the screen/],
     ['- assertLabels: { except: [] }', /except must be a part of the lines/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
+    ['- launch: { app: a, permissions: camera }', /names with their answer/],
+    ['- launch: { app: a, permissions: { kamera: allow } }', /no permission "kamera"\. Use all, camera/],
+    ['- launch: { app: a, permissions: { camera: never } }', /camera in permissions must be allow, deny, ask/],
+    ['- launch: { app: a, restart: false, permissions: { camera: deny } }', /leave out restart/],
+    ['- clipboard', /clipboard needs text/],
+    ['- clipboard: { text: a, secret: b }', /either text or secret/],
+    ['- clipboard: { secret: b, as: code }', /as is for a text/],
+    ['- clipboard: { text: a, as: "1" }', /as must be a name/],
     ['- assertCopied: [a]', /takes one value/],
     ['- download: { text: Export, contains: [1] }', /contains must be a text/],
     ['- download', /needs text or id/],
@@ -133,6 +141,14 @@ test('mistakes are refused before anything starts', () => {
     ['- language: english', /needs a code such as id-ID/],
     ['- timezone: Jakarta', /name of a zone, such as Asia\/Jakarta/],
     ['- timezone: "+07:00"', /name of a zone, such as Asia\/Jakarta/],
+    ['- location: { route: ["1, 2"] }', /two or more places/],
+    ['- location: { route: ["1, 2", "91, 2"] }', /first the latitude/],
+    ['- location: { route: ["1, 2", "1,"] }', /first the latitude/],
+    ['- location: { route: ["1, 2", "1, 2.001"], speed: 50 }', /a number and its unit/],
+    ['- location: { route: ["1, 2", "1, 2.001"], speed: 0 km/h }', /a number and its unit/],
+    ['- location: { route: ["1, 2", "1, 3"] }', /takes 134 minutes at 50 km\/h, and a step can take 10/],
+    ['- location: { latitude: 1, longitude: 2, speed: 5 m/s }', /speed goes with a route/],
+    ['- location: { latitude: 1, route: ["1, 2", "1, 2.001"] }', /either latitude and longitude, or a route/],
     ['- location: 5', /needs latitude and longitude/],
     ['- location: { latitude: 91, longitude: 0 }', /-90 to 90/],
     ['- location: { latitude: 0, longitude: east }', /-180 to 180/],
@@ -173,6 +189,11 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow([{ biometrics: 'match' }]).steps }), /biometrics works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ addMedia: 'photo.png' }]).steps }), /addMedia works on ios and android only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ push: 'a' }]).steps }), /push works on ios only/);
+  const launch = (permissions) => parseFlow([{ launch: { app: 'a', permissions } }]).steps;
+  assert.throws(check({ target: 'browser', steps: launch({ camera: 'deny' }) }), /permissions in launch works on ios and android only/);
+  assert.throws(check({ target: 'ios', steps: launch({ camera: 'deny', location: 'deny' }) }), /step 1: camera in permissions cannot be refused on ios/);
+  assert.throws(check({ target: 'android', steps: launch({ siri: 'ask' }) }), /siri in permissions cannot be refused on android/);
+  check({ target: 'ios', steps: launch({ notifications: 'allow', all: 'deny' }) })();
   for (const target of ['android', 'ios']) {
     assert.throws(check({ target, steps: parseFlow([{ open: { url: 'a.com', user: 'a', secret: 'b' } }]).steps }), /user in open works on browser only/);
     assert.throws(check({ target, steps: parseFlow([{ hover: 'a' }]).steps }), /hover works on browser only/);

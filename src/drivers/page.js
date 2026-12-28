@@ -90,6 +90,10 @@ function readElements(view) {
     if (el === label && el.control && inside(el.control, hit)) return undefined;
     // And so does a check box that nobody sees, laid over its own picture, as in Strapi.
     if (hit.matches('input[type=checkbox],input[type=radio]') && inside(el, hit.parentElement) && getComputedStyle(hit).opacity === '0') return undefined;
+    // An empty, clear sheet over a row of its own only takes the taps for that row, as over the options of Varlet.
+    const row = hit.parentElement;
+    if (!hit.childNodes.length && row && inside(el, row) && row.offsetHeight <= 100 && getComputedStyle(row).cursor === 'pointer' && Math.abs(row.offsetWidth - hit.offsetWidth) < 5 && Math.abs(row.offsetHeight - hit.offsetHeight) < 5
+      && getComputedStyle(hit).position === 'absolute' && getComputedStyle(hit).backgroundColor === 'rgba(0, 0, 0, 0)') return undefined;
     // Words that take no taps leave them to the card behind them, as in Home Assistant.
     if (getComputedStyle(el).pointerEvents === 'none') {
       const size = (e) => e.offsetWidth * e.offsetHeight;
@@ -97,6 +101,8 @@ function readElements(view) {
       while (card && !inside(hit, card)) card = parentOf(card);
       // What is as large as the screen is no card, but lies behind an open question, as in Ionic.
       if (card && size(card) <= 1.5 * size(hit) && size(hit) < 0.9 * innerWidth * innerHeight) return undefined;
+      // The box of a list can say itself that all of it is for taps, as in Varlet.
+      if (card && card.offsetHeight <= 100 && [card, hit].every((e) => getComputedStyle(e).cursor === 'pointer')) return undefined;
     }
     return name(hit);
   };
@@ -614,7 +620,9 @@ function readElements(view) {
     const moving = isSliding(place) && { moving: true };
     const takes = (isFree || isUnder) && !isDrawnBox ? 'text' : taking((el.localName === 'label' && el.control) || el);
     // A field that takes no typing mostly shows the choice from a list that a script draws, as in TDesign.
-    const opens = (isOpenList || (el.matches('label') && piece?.matches('[role=combobox]')) || el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
+    // The name of a list that takes typing as well belongs to that list, whatever else that is called.
+    const isListName = Boolean(list && list.matches('input[role=combobox]'));
+    const opens = (isOpenList || isListName || (el.matches('label') && piece?.matches('[role=combobox]')) || el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: idOf(el) || testIdOf(el) || field?.id || testIdOf(field) || '',
@@ -1267,6 +1275,42 @@ export async function listsInSight(frame) {
   await found.dispose();
   return lists;
 }
+
+/**
+ * In the page: where a tap opens the next closed branch of a tree, or null. Only the row of one of these `words` counts,
+ * and each comes once: some trees say in a class that a branch is closed, or nowhere. A tap on the words could choose them.
+ */
+function closedBranch(words) {
+  const KEY = Symbol.for('open-simulator branches');
+  const known = (globalThis[KEY] ??= new WeakSet());
+  const says = (el, what) => what.test(el.getAttribute('class') ?? '');
+  const isArrow = (e) => {
+    const { width, height } = e.getBoundingClientRect();
+    return e instanceof HTMLElement && width >= 8 && height >= 8 && width <= 40 && !e.textContent.trim() && !e.matches('input,label,[role=checkbox]') && !e.querySelector('input')
+      && Boolean(e.querySelector('svg,i,img')) && getComputedStyle(e).cursor === 'pointer' && e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  };
+  const visit = (root) => {
+    for (const el of root.querySelectorAll('*')) {
+      const inner = el.shadowRoot && visit(el.shadowRoot);
+      if (inner) return inner;
+      if (known.has(el) || el.ariaExpanded === 'true') continue;
+      if (!el.matches('[role=treeitem]') && !says(el, /(^|\s)[\w-]*tree[\w-]*(node|item)(\s|$)/i)) continue;
+      const row = el.getBoundingClientRect();
+      if (!words.some(({ x, y }) => x >= row.left && x <= row.right && y >= row.top && y <= row.bottom)) continue;
+      const arrow = [...el.querySelectorAll('*')].find(isArrow);
+      if (!arrow || [arrow, el].some((e) => says(e, /[-_](open|opened|expanded|active)(\s|$)/i))) continue;
+      const { left, top, width, height } = arrow.getBoundingClientRect();
+      const at = { x: left + width / 2, y: top + height / 2 };
+      if (!arrow.contains(root.elementFromPoint(at.x, at.y))) continue;
+      known.add(el);
+      return at;
+    }
+    return null;
+  };
+  return visit(document);
+}
+
+export const closedBranchIn = (frame, words) => frame.evaluate(closedBranch, words);
 
 /** In the page: move a list on by most of what shows of it, and let it draw. Returns whether it moved. */
 export function scrollList(el) {
@@ -2110,6 +2154,11 @@ function drawnListAt(el, { x, y }) {
   // A tap on the label only moves the focus to the list.
   const label = el.closest('label,[id]');
   const named = label?.control || (label?.htmlFor && label.getRootNode().getElementById(label.htmlFor)) || (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
+  // One that stays open has nothing to open, as in React Widgets.
+  if (named && named.matches('[role=listbox]') && named.checkVisibility({ visibilityProperty: true })) {
+    const { left, top, width, height } = named.getBoundingClientRect();
+    return { ...middle(named), open: true, box: { x: left, y: top, width, height } };
+  }
   const [own] = named && named.matches(opener) ? [named] : named ? within(named) : [];
   if (own) return { ...middle(own), ...freeSpot(own, own.parentElement, middle(own)), ...arrowBeside(own) };
   // Many pages draw a list and say so nowhere. Its label is beside it, before or after.
@@ -2120,6 +2169,7 @@ function drawnListAt(el, { x, y }) {
   if (next && !more) return { ...middle(next), ...arrowBeside(next) };
   for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const inner = within(e);
+    if (inner.length > 1 && beside) break;
     if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { ...freeSpot(inner[0], e), open: isOpen(inner[0]) };
   }
   if (beside) return { ...middle(beside), open: false, unmarked: true };
@@ -2182,7 +2232,7 @@ export async function selectAt(frame, point, option) {
     if (box) {
       return await selectAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, option).catch((err) => {
         const outside = ({ x, y }) => ({ x: box.x + x * box.scale, y: box.y + y * box.scale });
-        if (err.drawn) err.drawn = { ...err.drawn, ...outside(err.drawn), ...(err.drawn.arrow && { arrow: outside(err.drawn.arrow) }) };
+        if (err.drawn) err.drawn = { ...err.drawn, ...outside(err.drawn), ...(err.drawn.arrow && { arrow: outside(err.drawn.arrow) }), ...(err.drawn.box && { box: { ...outside(err.drawn.box), width: err.drawn.box.width * box.scale, height: err.drawn.box.height * box.scale } }) };
         throw err;
       });
     }

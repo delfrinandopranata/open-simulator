@@ -63,6 +63,7 @@ if (args[0] === '-s') {
   else if (command.startsWith('logcat -b crash')) console.log(state.crashes ?? '');
   else if (command.startsWith('logcat')) console.log('--------- beginning of main\\nI/App     : ' + command);
   else if (command.startsWith('pidof')) console.log(state.pid ?? '');
+  else if (command.startsWith('dumpsys package')) console.log(state.package ?? '');
   else if (command.startsWith('pm clear')) console.log(state.clear ?? 'Success');
   else if (command.startsWith('pm list')) console.log((state.apps ?? []).map((a) => 'package:' + a).join('\\n'));
   else if (args[3] === 'finger' && state.finger) {
@@ -299,6 +300,23 @@ test('an app can keep its permission prompts, start clean and open its own links
   await assert.rejects(driver.launch('com.example', { fresh: true }), /could not clear the data of com\.example: Failed/);
 });
 
+test('an app starts with the answers that the flow gives, for what its manifest names', async () => {
+  const ids = ['CAMERA', 'ACCESS_FINE_LOCATION', 'ACCESS_COARSE_LOCATION', 'ACCESS_BACKGROUND_LOCATION', 'READ_MEDIA_IMAGES: restricted=true', 'READ_EXTERNAL_STORAGE', 'INTERNET'];
+  const driver = await onEmulator({ front: 'com.example/.Main', package: `Packages:\n  Package [com.example] (1a2b):\n    requested permissions:\n${ids.map((id) => `      android.permission.${id}`).join('\n')}\n    install permissions:\n      android.permission.READ_SMS: granted=true\n` });
+  const permissions = { all: 'deny', location: 'allow', photos: 'ask', sms: 'allow', siri: 'allow' };
+  assert.deepEqual(await driver.launch('com.example', { permissions }), ['sms', 'siri']);
+  const commands = (await calls()).map((args) => args.at(-1));
+  const pm = commands.find((command) => command.startsWith('pm revoke'));
+  assert.deepEqual(pm.replaceAll("'com.example' android.permission.", '').split(' && '), [
+    'pm revoke CAMERA', 'pm set-permission-flags CAMERA user-set user-fixed',
+    'pm grant ACCESS_COARSE_LOCATION', 'pm clear-permission-flags ACCESS_COARSE_LOCATION user-set user-fixed',
+    'pm grant ACCESS_FINE_LOCATION', 'pm clear-permission-flags ACCESS_FINE_LOCATION user-set user-fixed',
+    'pm revoke READ_MEDIA_IMAGES', 'pm clear-permission-flags READ_MEDIA_IMAGES user-set user-fixed',
+  ]);
+  assert.ok(commands.indexOf("am force-stop 'com.example'") < commands.indexOf(pm));
+  assert.ok(commands.indexOf(pm) < commands.findIndex((command) => command.startsWith('am start')));
+});
+
 test('an app comes back as it was left, or starts again', async () => {
   const driver = await onEmulator({ front: 'com.example/.Main' });
   await driver.launch('com.example');
@@ -501,6 +519,8 @@ test('what an app copied is read from the clipboard of the emulator', async (t) 
   assert.equal(await running.copied(), '');
   clipboard.content = 'SAVE20 für Zoë';
   assert.equal(await running.copied(), 'SAVE20 für Zoë');
+  await running.copy('中文 9');
+  assert.equal(clipboard.content, '中文 9');
 });
 
 test('a phone without a clipboard service says what it can type', async () => {
@@ -508,6 +528,7 @@ test('a phone without a clipboard service says what it can type', async () => {
   running = await createDriver('android', { serial: 'PHONE1', allowPhysical: true });
   await assert.rejects(running.type('secret é'), (err) => /plain English letters/.test(err.message) && !err.message.includes('secret'));
   await assert.rejects(running.copied(), /assertCopied needs an emulator/);
+  await assert.rejects(running.copy('secret'), (err) => /clipboard needs an emulator/.test(err.message) && !err.message.includes('secret'));
 });
 
 test('a photo goes into a folder of its own, is made the newest, and is waited for', async () => {

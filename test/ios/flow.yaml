@@ -7,6 +7,8 @@ steps:
   - assertVisible: 'Allowed: contacts, photos, microphone, location'
   - launch: com.example.demo
   - waitFor: Start 2
+  - launch: { app: com.example.demo, permissions: { all: allow, photos: deny, contacts: deny, microphone: ask } }
+  - assertVisible: 'Allowed: location; refused: contacts, photos'
   - language: id-ID
   - timezone: Asia/Jakarta
   - launch: { app: com.example.demo, fresh: true }
@@ -62,6 +64,11 @@ steps:
   - screenshot: greeting
   - tap: Copy
   - assertCopied: SAVE20 for Zoë
+  - clipboard: CODE9 for Ann
+  - tap: Paste
+  - waitFor: Got CODE9 for Ann
+  - tap: Greet
+  - waitFor: Hello
   - home
   - assertNotVisible: Hello
   - launch: { app: com.example.demo, restart: false }
@@ -113,6 +120,8 @@ steps:
   - waitFor: Place -6.20, 106.82
   - location: { latitude: 52.37, longitude: 4.9 }
   - waitFor: Place 52.37, 4.90
+  - location: { route: ['52.37, 4.9', '52.40, 4.95'], speed: 5000 km/h }
+  - waitFor: Place 52.40, 4.95
   - biometrics: enrolled
   - tap: Unlock
   - biometrics: noMatch

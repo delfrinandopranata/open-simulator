@@ -45,6 +45,22 @@ try {
   assert.equal(first.steps[0].output, `installed ${APP}`);
   assert.match(first.steps.at(-1).output, /I\/Sample *: opened with 1 visits/);
 
+  const ask = { tap: 'Ask for camera' };
+  const denied = await passes('permissions', [
+    { launch: { app: APP, permissions: { camera: 'deny', location: 'allow', contacts: 'allow' } } },
+    see('Camera: not allowed'),
+    ask,
+    see('Camera: refused'), // without a question
+    { launch: { app: APP, permissions: { camera: 'ask' } } },
+    see('Camera: not allowed'),
+    ask,
+    { tap: { text: "Don't allow", timeout: SLOW } },
+    see('Camera: refused'),
+    { launch: { app: APP, fresh: true, permissions: { all: 'allow' } } },
+    see('Camera: allowed'),
+  ]);
+  assert.match(denied.steps[0].output, /^nothing to set for contacts: /);
+
   await passes('long-press', [{ tap: 'Hold me' }, { assertVisible: 'Hold me' }, { longPress: 'Hold me' }, see('Held')]);
 
   const is = (text, state) => ({ assertVisible: { text, state, timeout: SLOW } });
@@ -167,6 +183,7 @@ env: { NAME: Ada }
   const nowhere = await passes('type-nowhere', [{ type: 'lost' }]);
   assert.match(nowhere.steps[0].output, /^no text field was selected/);
   await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
+  await passes('paste', [{ clipboard: 'CODE9 für Ann' }, { longPress: 'Copy code' }, see('Pasted CODE9 für Ann'), { clipboard: 'SAVE20 for Zoë' }]);
   const wrong = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
   assert.equal(wrong.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
   const nameless = await flow('labels', ['assertLabels']);
@@ -193,6 +210,8 @@ env: { NAME: Ada }
     see('Place: -6.20, 106.82'),
     { location: { latitude: 52.37, longitude: 4.9 } },
     see('Place: 52.37, 4.90'),
+    { location: { route: ['52.37, 4.9', '52.40, 4.9', '52.40, 4.95'], speed: '5000 km/h' } },
+    see('Place: 52.40, 4.95'),
   ]);
   await passes('sms', [{ sms: { text: 'Your code for Zoë is 123456', from: '+15551234567' } }, see('Message from +15551234567: Your code for Zoë is 123456')]);
   await passes('biometrics', [
