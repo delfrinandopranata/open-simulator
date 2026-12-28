@@ -1559,6 +1559,8 @@ function drawnListAt(el, { x, y }) {
   const free = el.closest('label');
   const beside = free && !free.control && !free.htmlFor && [free.nextElementSibling, free.previousElementSibling].find((e) => e?.checkVisibility({ visibilityProperty: true }) && e.offsetWidth && e.offsetHeight);
   if (beside) return { ...middle(beside), open: false, unmarked: true };
+  // Flutter's list that can be searched is a field with a button in it.
+  if (el.matches('flt-semantics > input') && el.parentElement.querySelector('[role=button]')) return { x, y, open: false, unmarked: true };
   // A tap on one of these can send, pay or change something, so it has to say that it opens a list. A field takes text.
   if (el.closest('a,button,[role=button],input:not([readonly]),textarea,[contenteditable],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=slider]')) return null;
   return { x, y, open: false, unmarked: true };

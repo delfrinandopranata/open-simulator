@@ -393,6 +393,24 @@ test('a group of steps is tried again from its first one, and the report shows e
   assert.deepEqual([never.ok, never.failedStep, never.steps.length, never.planned], [false, 12, 12, 13]);
 });
 
+test('scrollTo follows a list that moves along with the page', async () => {
+  let top = 700;
+  let first = 1;
+  const driver = fakeDriver({
+    elements: async () => [0, 1, 2].map((i) => ({ ...box(`Row ${first + i}`), y: top + i * 40 })),
+    scrollArea: async () => ({ x: 0, y: top, width: 300, height: 120 }),
+    // While only the upper edge of the list shows, the page moves instead.
+    swipe: async (direction, on) => {
+      if (on.y !== top) return false;
+      if (top > 400) top -= 300;
+      else first++;
+      return true;
+    },
+  });
+  const report = await runFlow(driver, parseFlow([{ scrollTo: { text: 'Row 6', in: 'Row 1' } }]), { outDir: await newDir() });
+  assert.equal(report.steps[0].error, undefined);
+});
+
 test('a control that only says it is disabled gets a moment to wake up, and is tapped then anyway', async () => {
   const off = box('Pay', { states: ['disabled'] });
   const driver = fakeDriver({ elements: [off] });

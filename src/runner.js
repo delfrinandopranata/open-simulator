@@ -206,6 +206,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     const area = await driver.scrollArea?.(center(on), selector.direction ?? 'up');
     if (area) on = { ...area, inside: true };
   }
+  const named = on?.inside && isNamed(selector.in);
   const anywhere = !on && !/^(up|down)$/.test(selector.direction) && !PLACES.some((place) => selector[place]);
   const canReveal = anywhere && !selector.matches && !selector.idMatches;
   const started = Date.now();
@@ -240,6 +241,10 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     if (signal?.aborted) throw new CancelledError('cancelled');
     // A very long page would take minutes. A part of the text can stand in many places, so only the whole text is worth a jump.
     if (swipes && swipes % SWIPES_BEFORE_JUMP === 0 && canReveal && !selector.direction && (await driver.reveal?.({ ...selector, exact: true }))) continue;
+    // The page can move along, and the list with it, as when only its upper edge showed.
+    const [row] = named && swipes ? matchElements(elements, selector.in) : [];
+    const area = row && (await driver.scrollArea?.(center(row), selector.direction ?? 'up'));
+    if (area && Math.abs(area.x - on.x) < 1 && Math.abs(area.width - on.width) < 1) on = { ...area, inside: true };
     moved = await driver.swipe(selector.direction ?? 'up', on, { toScroll: true });
   }
 }
