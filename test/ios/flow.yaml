@@ -7,6 +7,8 @@ steps:
   - assertVisible: 'Allowed: contacts, photos, microphone, location'
   - launch: com.example.demo
   - waitFor: Start 2
+  - launch: { app: com.example.demo, permissions: { all: allow, photos: deny, contacts: deny, microphone: ask } }
+  - assertVisible: 'Allowed: location; refused: contacts, photos'
   - language: id-ID
   - timezone: Asia/Jakarta
   - launch: { app: com.example.demo, fresh: true }

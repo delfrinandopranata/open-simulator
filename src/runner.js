@@ -653,9 +653,10 @@ export async function runStep(driver, given, { signal } = {}) {
       const app = await driver.install(step.path, { grant: step.grant });
       return app ? { text: `installed ${app}` } : {};
     }
-    case 'launch':
-      await driver.launch(step.app, { fresh: step.fresh, restart: step.restart });
-      return {};
+    case 'launch': {
+      const without = await driver.launch(step.app, { fresh: step.fresh, restart: step.restart, permissions: step.permissions });
+      return without?.length ? { text: `nothing to set for ${without.join(', ')}: ${driver.target === 'ios' ? 'a simulator cannot set it' : 'the app or this Android does not have it'}` } : {};
+    }
     case 'open':
       if (step.secret) privacy.add(readSecret(step.secret));
       await driver.open(step.url, { timeout: step.timeout, app: step.app, login: step.secret && { username: step.user, password: readSecret(step.secret) } });

@@ -3,6 +3,7 @@ import { dirname, relative, resolve } from 'node:path';
 import { parseAllDocuments } from 'yaml';
 import { literally, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
+import { NAMES } from './permissions.js';
 
 // Reads the test files of Maestro (https://docs.maestro.dev) as flows of ours.
 
@@ -135,6 +136,18 @@ function times(value) {
   return Number(value);
 }
 
+/** Its answers, by our names. What only Maestro can set may be allowed, because the app then asks at worst. */
+function permissionsOf(given) {
+  const answers = {};
+  for (const [theirs, answer] of Object.entries(given)) {
+    const name = { medialibrary: 'mediaLibrary', storage: 'photos' }[theirs] ?? theirs;
+    const ours = { allow: 'allow', always: 'allow', inuse: 'allow', deny: 'deny', never: 'deny', unset: 'ask' }[answer] ?? wrong(`${theirs} cannot be "${answer}" here`);
+    if (NAMES.includes(name)) answers[name] = ours;
+    else if (ours !== 'allow') wrong(`the permission "${theirs}" cannot be refused here`);
+  }
+  return Object.keys(answers).length ? answers : undefined;
+}
+
 const appOf = (value, { appId }) => (isObject(value) ? value.appId : value) ?? appId ?? wrong('needs the appId of an app');
 
 /** For each command, the steps that do the same. `at` is what is known on the way there. */
@@ -142,11 +155,11 @@ const COMMANDS = {
   launchApp(value, at) {
     const options = isObject(value) ? value : {};
     only(options, ['appId', 'clearState', 'clearKeychain', 'stopApp', 'permissions']);
-    if (Object.values(options.permissions ?? {}).some((v) => v !== 'allow')) wrong('permissions can only be allowed here. To refuse one, install the app with grant: false and tap the answer');
+    const permissions = options.permissions && permissionsOf(options.permissions);
     if (at.url && !(isObject(value) ? value.appId : value)) return [{ open: at.url }];
     const fresh = options.clearState || at.cleared;
     at.cleared = false;
-    return [{ launch: { app: appOf(value, at), ...(fresh ? { fresh } : { restart: options.stopApp ?? true }) } }];
+    return [{ launch: { app: appOf(value, at), ...(fresh ? { fresh } : { restart: permissions ? true : (options.stopApp ?? true) }), ...(permissions && { permissions }) } }];
   },
   // The next launch does these two.
   clearState(value, at) {

@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { isNamed, PLACES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { fromMaestro } from './maestro.js';
+import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
 import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
@@ -87,7 +88,7 @@ const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'idMatches', 'nth
 const TARGET = [...SELECTOR, 'near'];
 const FIELDS = {
   install: ['path', 'grant'],
-  launch: ['app', 'fresh', 'restart'],
+  launch: ['app', 'fresh', 'restart', 'permissions'],
   open: ['url', 'timeout', 'app', 'user', 'secret'],
   tap: [...TARGET, 'x', 'y', 'optional'],
   doubleTap: [...TARGET, 'x', 'y'],
@@ -147,7 +148,7 @@ const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
-const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart'], install: ['grant'] };
+const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
@@ -537,6 +538,15 @@ export function normalizeStep(step, index = 0) {
     if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail(`except must be a part of ${action === 'assertLabels' ? 'the lines' : 'the errors'} to pass over, or a list of them`);
   }
   if (action === 'launch' && params.fresh && params.restart === false) fail('launch with fresh always restarts the app; leave out restart');
+  if (action === 'launch' && params.permissions !== undefined) {
+    const { permissions } = params;
+    if (!isObject(permissions) || !Object.keys(permissions).length) fail('permissions must be names with their answer, such as { location: allow, contacts: deny }');
+    for (const [name, answer] of Object.entries(permissions)) {
+      if (!PERMISSION_NAMES.includes(name)) fail(`there is no permission "${name}". Use ${PERMISSION_NAMES.join(', ')}`);
+      if (!PERMISSION_ANSWERS.includes(answer)) fail(`${name} in permissions must be ${PERMISSION_ANSWERS.join(', ')}`);
+    }
+    if (params.restart === false) fail('an app starts again when its permissions change; leave out restart');
+  }
   if (action === 'assertCopied' || action === 'assertShared') {
     if (!isText(params.text) || !String(params.text).trim()) fail(`${action} needs a text that was ${action === 'assertCopied' ? 'copied' : 'shared'}, or a part of it`);
     params.text = String(params.text);
@@ -703,6 +713,8 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
       const field = fields?.find((name) => step[name] !== undefined);
       if (field || fields?.length === 0) throw new UsageError(`step ${i + 1}: ${field ? `${field} in ${step.action}` : step.action} works on ${where} only`);
     }
+    const refused = target !== 'browser' && step.permissions && missingOn(target, step.permissions).filter((name) => step.permissions[name] !== 'allow');
+    if (refused?.length) throw new UsageError(`step ${i + 1}: ${refused.join(', ')} in permissions cannot be refused on ${target}. When the app asks, tap the answer`);
     if (step.action === 'upload' && target !== 'browser') throw new UsageError(`step ${i + 1}: upload works in browsers only`);
     if (step.action === 'dialog' && target !== 'browser') {
       throw new UsageError(`step ${i + 1}: dialog works in browsers only; on ${target}, tap the button of the dialog`);

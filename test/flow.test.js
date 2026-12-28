@@ -81,6 +81,10 @@ test('mistakes are refused before anything starts', () => {
     ['- compare: { file: home.png, allow: 100 }', /percentage of the screen/],
     ['- assertLabels: { except: [] }', /except must be a part of the lines/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
+    ['- launch: { app: a, permissions: camera }', /names with their answer/],
+    ['- launch: { app: a, permissions: { kamera: allow } }', /no permission "kamera"\. Use all, camera/],
+    ['- launch: { app: a, permissions: { camera: never } }', /camera in permissions must be allow, deny, ask/],
+    ['- launch: { app: a, restart: false, permissions: { camera: deny } }', /leave out restart/],
     ['- clipboard', /clipboard needs text/],
     ['- clipboard: { text: a, secret: b }', /either text or secret/],
     ['- clipboard: { secret: b, as: code }', /as is for a text/],
@@ -185,6 +189,11 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'browser', steps: parseFlow([{ biometrics: 'match' }]).steps }), /biometrics works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ addMedia: 'photo.png' }]).steps }), /addMedia works on ios and android only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ push: 'a' }]).steps }), /push works on ios only/);
+  const launch = (permissions) => parseFlow([{ launch: { app: 'a', permissions } }]).steps;
+  assert.throws(check({ target: 'browser', steps: launch({ camera: 'deny' }) }), /permissions in launch works on ios and android only/);
+  assert.throws(check({ target: 'ios', steps: launch({ camera: 'deny', location: 'deny' }) }), /step 1: camera in permissions cannot be refused on ios/);
+  assert.throws(check({ target: 'android', steps: launch({ siri: 'ask' }) }), /siri in permissions cannot be refused on android/);
+  check({ target: 'ios', steps: launch({ notifications: 'allow', all: 'deny' }) })();
   for (const target of ['android', 'ios']) {
     assert.throws(check({ target, steps: parseFlow([{ open: { url: 'a.com', user: 'a', secret: 'b' } }]).steps }), /user in open works on browser only/);
     assert.throws(check({ target, steps: parseFlow([{ hover: 'a' }]).steps }), /hover works on browser only/);
