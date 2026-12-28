@@ -19,7 +19,7 @@ What does not work, or works differently from a real device in the hand.
 
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
 - Android's own `uiautomator dump` leaves out the labels of fields in Flutter apps. So open-simulator describes an Android screen with a small [reader of its own](../../test/android/reader), which finds them: `type: { text: Ann, into: Name }`. In other apps, a field that has something in it is found by its hint as well. The reader is one file in `/data/local/tmp`; nothing is installed, and on a real phone the file is removed at the end.
-- `zoom` and `assertCopied` need an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do them.
+- `zoom`, `clipboard` and `assertCopied` need an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do them.
 
 ## Browsers
 

@@ -129,12 +129,13 @@ struct Greeting: View {
                 Text(scheme == .dark ? "Theme: dark" : "Theme: light")
                 Text("\(Locale.preferredLanguages.first ?? "none"), \(Locale.current.region?.identifier ?? "none"), \(TimeZone.current.identifier)")
                 Text(height == .compact ? "Screen: sideways" : "Screen: upright")
-                HStack(spacing: 30) {
+                HStack(spacing: 12) {
                     Button("Greet") {
                         shown = "Hello"
                         NSLog("the demo greeted")
                     }
                     Button("Copy") { UIPasteboard.general.string = "SAVE20 for Zoë" }
+                    PasteButton(payloadType: String.self) { texts in shown = "Got \(texts.first ?? "nothing")" }.labelStyle(.titleOnly)
                     Button("Web") { web = true }.sheet(isPresented: $web) { Inside() }
                     ShareLink("Share", item: "Shared words")
                     Button("Day") { born = true }.sheet(isPresented: $born) { Birthday() }

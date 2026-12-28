@@ -878,6 +878,15 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'sms':
       await driver.sms(step.text, step.from);
       return {};
+    case 'clipboard': {
+      const text = step.secret ? readSecret(step.secret) : step.text;
+      if (step.secret) privacy.add(text);
+      // The app shows it as soon as it is pasted.
+      if (step.secret && !step.reveal) privacy.screenHidden = true;
+      await driver.copy(text);
+      if (step.as) memoryOf(driver).set(step.as, text);
+      return {};
+    }
     case 'push':
       await driver.push(step);
       return {};

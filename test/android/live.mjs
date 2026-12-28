@@ -167,6 +167,7 @@ env: { NAME: Ada }
   const nowhere = await passes('type-nowhere', [{ type: 'lost' }]);
   assert.match(nowhere.steps[0].output, /^no text field was selected/);
   await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
+  await passes('paste', [{ clipboard: 'CODE9 für Ann' }, { longPress: 'Copy code' }, see('Pasted CODE9 für Ann'), { clipboard: 'SAVE20 for Zoë' }]);
   const wrong = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
   assert.equal(wrong.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
   const nameless = await flow('labels', ['assertLabels']);

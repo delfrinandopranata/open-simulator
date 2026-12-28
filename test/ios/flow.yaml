@@ -62,6 +62,11 @@ steps:
   - screenshot: greeting
   - tap: Copy
   - assertCopied: SAVE20 for Zoë
+  - clipboard: CODE9 for Ann
+  - tap: Paste
+  - waitFor: Got CODE9 for Ann
+  - tap: Greet
+  - waitFor: Hello
   - home
   - assertNotVisible: Hello
   - launch: { app: com.example.demo, restart: false }

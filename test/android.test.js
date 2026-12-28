@@ -501,6 +501,8 @@ test('what an app copied is read from the clipboard of the emulator', async (t) 
   assert.equal(await running.copied(), '');
   clipboard.content = 'SAVE20 für Zoë';
   assert.equal(await running.copied(), 'SAVE20 für Zoë');
+  await running.copy('中文 9');
+  assert.equal(clipboard.content, '中文 9');
 });
 
 test('a phone without a clipboard service says what it can type', async () => {
@@ -508,6 +510,7 @@ test('a phone without a clipboard service says what it can type', async () => {
   running = await createDriver('android', { serial: 'PHONE1', allowPhysical: true });
   await assert.rejects(running.type('secret é'), (err) => /plain English letters/.test(err.message) && !err.message.includes('secret'));
   await assert.rejects(running.copied(), /assertCopied needs an emulator/);
+  await assert.rejects(running.copy('secret'), (err) => /clipboard needs an emulator/.test(err.message) && !err.message.includes('secret'));
 });
 
 test('a photo goes into a folder of its own, is made the newest, and is waited for', async () => {

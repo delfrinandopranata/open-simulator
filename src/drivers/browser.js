@@ -1342,8 +1342,8 @@ export class BrowserDriver {
     await this.#chrome.send('Browser.setPermission', { permission: { name }, setting: 'granted', browserContextId: targetInfo.browserContextId });
   }
 
-  /** The text on the clipboard, pasted into a page of its own. A page would have to ask before it may read it. */
-  async copied() {
+  /** An empty field in a page of its own. The page under test would have to ask before it may use the clipboard. */
+  async #ownField() {
     if (!this.#clipboard) {
       const context = await this.browser.newContext();
       this.#clipboard = await context.newPage();
@@ -1351,8 +1351,22 @@ export class BrowserDriver {
     }
     const field = this.#clipboard.locator('textarea');
     await field.fill('');
+    return field;
+  }
+
+  /** The text on the clipboard. */
+  async copied() {
+    const field = await this.#ownField();
     await field.press('ControlOrMeta+V');
     return field.inputValue();
+  }
+
+  /** Put a text on the clipboard, as if a person had copied it elsewhere. */
+  async copy(text) {
+    const field = await this.#ownField();
+    await field.fill(text);
+    await field.press('ControlOrMeta+A');
+    await field.press('ControlOrMeta+C');
   }
 
   /** What a page shared last, as one text. Undefined when it shared nothing. */
