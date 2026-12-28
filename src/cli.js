@@ -377,7 +377,7 @@ async function command(argv) {
       const about = {
         browser: 'Browser, on every machine, with the screen and the touch of the device:',
         ios: ['iOS simulators on this Mac:', "iOS simulators, on GitHub's free Macs with: cloud <flow> --target ios"],
-        android: ['Android emulators:', "Android emulators, for example. They need Android's tools, or GitHub's free machines with: cloud <flow> --target android"],
+        android: ['Android emulators:', "Android emulators, on GitHub's free machines with: cloud <flow> --target android"],
       };
       const targets = Object.entries(await listDevices()).filter(([target]) => !opt.target || target === opt.target);
       for (const [target, { here, names }] of targets) {

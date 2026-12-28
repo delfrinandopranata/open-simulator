@@ -89,9 +89,9 @@ test('list-devices names every device by an id that needs no quotes', () => {
   const { stdout, status } = cli(['list-devices']);
   assert.equal(status, 0);
   assert.match(stdout, /^ {2}iphone-17-pro +iPhone 17 Pro$/m);
-  assert.doesNotMatch(stdout, /landscape/);
   const { targets, saved } = JSON.parse(cli(['list-devices', '--json']).stdout);
   assert.deepEqual([Object.keys(targets), saved], [['browser', 'ios', 'android'], null]);
+  assert.ok(!targets.browser.devices.some((d) => d.id.endsWith('landscape')));
   for (const { devices } of Object.values(targets)) {
     assert.ok(devices.length);
     assert.equal(new Set(devices.map((d) => d.id)).size, devices.length);
@@ -130,6 +130,8 @@ test('use saves a device for later runs, which --device and the flow come before
   assert.deepEqual(json('use').saved, { device: 'pixel_7', target: 'android' });
   assert.equal(json('validate', '- home').target, 'android');
   assert.equal(json('validate', '- home', '--target', 'browser').target, 'browser');
+  assert.equal(cli(['use', 'medium-phone', '--target', 'android'], { env }).status, 0);
+  assert.equal(json('use').saved.device, 'medium_phone');
   assert.equal(cli(['use', 'none'], { env }).status, 0);
   assert.equal(json('validate', '- home').target, 'browser');
 });

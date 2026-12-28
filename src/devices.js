@@ -5,7 +5,7 @@ import playwright from 'playwright-core';
 import { UsageError } from './errors.js';
 import { exec } from './exec.js';
 import { closest } from './help.js';
-import { androidProfile, idOf, nameIn, TARGETS } from './targets.js';
+import { ANDROID_DEVICES, androidProfile, idOf, nameIn, TARGETS } from './targets.js';
 import { PROGRAM } from './version.js';
 
 /** On its side, a device is the same one. Flows turn it with `rotate`. */
@@ -16,7 +16,6 @@ const GITHUB_IOS = [
   'iPhone 17', 'iPhone 17 Pro', 'iPhone 17 Pro Max', 'iPhone 17e', 'iPhone Air', 'iPad (A16)', 'iPad Air 11-inch (M4)',
   'iPad Air 13-inch (M4)', 'iPad mini (A17 Pro)', 'iPad Pro 11-inch (M5)', 'iPad Pro 13-inch (M5)',
 ];
-const SOME_ANDROID = ['pixel_7'];
 
 async function iosDevices() {
   if (process.platform !== 'darwin') return null;
@@ -41,7 +40,7 @@ export async function listDevices() {
   return {
     browser: { here: true, names: BROWSER_DEVICES },
     ios: { here: Boolean(ios), names: ios ?? GITHUB_IOS },
-    android: { here: Boolean(android), names: android ?? SOME_ANDROID },
+    android: { here: Boolean(android), names: android ?? ANDROID_DEVICES },
   };
 }
 
@@ -69,7 +68,7 @@ export function savedFor(target, { device, target: only }) {
   if (!device || (only && only !== target)) return undefined;
   if (target === 'browser') return nameIn(BROWSER_DEVICES, device);
   if (target === 'ios') return only || /^(iphone|ipad)/i.test(device) ? device : undefined;
-  return only || /^pixel/i.test(device) ? androidProfile(device) : undefined;
+  return only || nameIn(ANDROID_DEVICES, androidProfile(device)) || /^pixel/i.test(device) ? androidProfile(device) : undefined;
 }
 
 /** Save the device for later runs. One that browsers do not know is for its own target only. */
