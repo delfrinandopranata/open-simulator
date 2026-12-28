@@ -255,9 +255,17 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
   let before;
   let still = 0;
   let moved;
+  let rests = 0;
   for (let swipes = 0; ; swipes++) {
     const elements = await driver.elements();
     const [found] = matchElements(elements, selector);
+    // After a swipe a list goes on for a while, and can carry what was found out of sight.
+    if (found && swipes && rests < 3 && (await driver.isAtRest?.(found)) === false) {
+      rests++;
+      swipes--;
+      continue;
+    }
+    rests = 0;
     if (found && !found.coveredBy && !(await driver.coverOf?.(found))) return swipes;
     const now = JSON.stringify(elements);
     // A long empty part or a picture looks the same all the way, so what the browser says about moving counts more.
@@ -721,6 +729,8 @@ export async function runStep(driver, given, { signal } = {}) {
         const { found } = await waitForElement(driver, { ...list, field: 'option' }, { timeout, signal, toTap: true });
         const { x, y } = await approach(driver, { ...list, field: 'option' }, found);
         const before = await driver.elements();
+        const wheel = found.takes !== 'option' && matchElements(before, { ...list, field: 'text' })[0]?.wheels;
+        if (wheel) throw new Error(`${describe(list)} is a wheel, and iOS does not tell its words. Turn it to a row by its number, such as type: { text: "3", into: … }`);
         await driver.tap(x, y);
         await chooseOnPhone(driver, option, { list: found, before, timeout: Math.max(timeout, OPTION_TIMEOUT), signal });
         return {};
