@@ -398,6 +398,18 @@ const pages = (port) => ({
     <button id="cart" class="icon" value="t0ken" style="width:40px;height:40px"><svg width="20" height="20"></svg></button><p style="height:2000px"></p>
     <input name="mail"><p></p><iframe srcdoc="<div role=button tabindex=0 class=chat style='width:20px;height:20px'></div>"></iframe>`),
   '/named': html('<button>Save</button><label>Age <input value="7"></label><select aria-label="Country"><option>Peru</select>'),
+  '/readable': html(`<style>body { background: #fff; color: #333 } .gone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0) }</style>
+    <p>Dark words</p><p style="width:150px">Run <code style="background:#eee">npm run everything</code> or so</p><p style="color:#767676">Just enough</p><p style="color:#949494;font-size:24px">Large words</p><p style="background:#0f172a;color:oklch(0.98 0 0)">Night</p>
+    <button disabled style="color:#ccc">Not yet</button><label style="color:#ccc"><input type="checkbox" disabled> Later</label><span class="gone" style="color:#eee">For screen readers</span>
+    <div style="background:rgba(0,0,0,.8);color:#fff">See-through</div><div style="position:relative;background:#000;height:40px"><p style="position:absolute;color:#fff;top:0">On black</p></div>
+    <div style="height:0;overflow:hidden"><p style="color:#eee">Closed panel</p></div><p style="visibility:hidden;color:#eee">Hidden</p><p style="opacity:0;color:#eee">Clear</p>
+    <p id="late" style="opacity:.2;transition:opacity .5s">Fading in</p><script>setTimeout(() => { late.style.opacity = 1 }, 300)</script>`),
+  '/pictured': html(`<div style="position:relative;height:60px"><img alt="" src="a.png" style="width:300px;height:60px"><b style="position:absolute;left:10px;top:10px;color:#fff">On a photo</b></div>
+    <p style="background:linear-gradient(#000, #222);color:#fff">On a gradient</p><p style="color:#fff;text-shadow:0 0 3px #000">With a shadow</p>`),
+  '/pale': html(`<p style="color:#999">Terms apply</p><p style="color:#999">Until May</p><p>Good</p><div style="opacity:.5"><p style="color:#000">Faded</p></div>
+    <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
+    <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
+    <pale-card></pale-card><script>document.querySelector('pale-card').attachShadow({ mode: 'open' }).innerHTML = '<p style="color:#ddd">In a card</p>';</script>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -1827,6 +1839,27 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         });
         await assert.rejects(run({ assertLabels: { except: ['cart', 'mail'] } }), /^Error: 1 control has no name/);
         await run({ assertLabels: { except: ['cart', 'mail', 'chat'] } });
+      });
+      await t.test('words that are too pale', async () => {
+        await run({ open: `${base}/readable` });
+        assert.deepEqual(await run('assertContrast'), {}); // waits for what fades in
+        await run({ open: `${base}/pictured` });
+        assert.match((await run('assertContrast')).text, /^not checked: 3 texts on a picture/);
+        await run({ open: `${base}/pale` });
+        await assert.rejects(run('assertContrast'), (err) => {
+          const [first, ...lines] = err.message.split('\n');
+          assert.equal(first, '8 texts are too pale to read well:');
+          assert.match(lines[0], /^"Terms apply" at \d+,\d+: #999999 on #ffffff is 2\.84:1, needs 4\.5:1, and 1 more in these colors$/);
+          assert.match(lines[1], /^"Faded" at \d+,\d+: #808080 on #ffffff is 3\.9\d:1, needs 4\.5:1$/);
+          assert.match(err.message, /"Large but pale" at .*: #aaaaaa on #ffffff is 2\.32:1, needs 3:1\n/);
+          assert.match(err.message, /"Your name" at .*: #bbbbbb on #ffffff is/);
+          assert.match(err.message, /"Blue on blue" at .* on #1e3a8a is/);
+          assert.match(err.message, /"In a frame" at .*: #cccccc on #ffffff/);
+          assert.match(err.message, /"In a card" at .*: #dddddd on #ffffff/);
+          assert.doesNotMatch(err.message, /Good/);
+          return true;
+        });
+        assert.deepEqual(await run({ assertContrast: { except: ['#999999 on #ffffff', 'Faded', 'Large', 'Blue', 'In a', 'Your'] } }), {});
       });
       await t.test('sharing from a page', async () => {
         await run({ open: `${base}/share` });

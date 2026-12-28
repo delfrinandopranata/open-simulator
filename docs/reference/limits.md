@@ -31,6 +31,8 @@ What does not work, or works differently from a real device in the hand.
 - After `zoom: in`, a page in a browser is larger than the screen, and `tree` lists only what still shows. Use `swipe` to move over it, or `zoom: out` first.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 
+- `assertContrast` cannot judge words on a picture or a gradient, under a filter or a shadow, or where something else is drawn behind or over them. The step says how many it left out; look at those in a screenshot.
+
 ## Web apps we tried
 
 - A web app made with Flutter paints itself into a picture. In a browser, open-simulator switches on the description that Flutter keeps for screen readers, so steps find what it names. A widget without a label for them stays out of sight, and a slider counts in percent. A wheel takes the word or number to turn to, by the one it stands at: `type: { text: March, into: May }`. What the app itself fills into a field shows only once the field is tapped, and some search boxes take one `type` only, because Flutter switches them off after it. In a Flutter app, `Semantics(identifier: 'pay')` gives a button the id `pay`.
