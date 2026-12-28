@@ -191,10 +191,11 @@ test('a text message comes from a number, and goes to Android only', () => {
 });
 
 test('only free standard machines are accepted without allow-paid', () => {
-  for (const runner of ['self-hosted', 'ubuntu-latest-16-cores', 'macos-26-xlarge', 'macos-latest', '']) {
+  for (const runner of ['ubuntu-latest-16-cores', 'macos-26-xlarge', 'macos-latest', '']) {
     assert.throws(() => checkRequest({ target: 'android', runner }), /not a free standard/);
   }
-  checkRequest({ target: 'android', runner: 'self-hosted', allowPaid: true });
+  checkRequest({ target: 'android', runner: 'my-big-one', allowPaid: true });
+  for (const target of ['ios', 'android', 'browser']) checkRequest({ target, runner: 'self-hosted' });
   for (const [target, runners] of Object.entries(FREE_RUNNERS)) for (const runner of runners) checkRequest({ target, runner });
 });
 

@@ -27,7 +27,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 run https://example.com --dev
 It takes the address of your own app too, such as `localhost:3000`, or an `.html` file. To tap, type and check something, give it steps:
 
 ```bash
-npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://example.com"},{"assertVisible":"Example Domain"}]' --device "Pixel 7"
+npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://example.com"},{"assertVisible":"This domain is for use"}]' --device "Pixel 7"
 ```
 
 Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed. A Chromium that came with your agent's container is found too, and `OPEN_SIMULATOR_BROWSER_PATH` can point to one in another place.
@@ -40,7 +40,7 @@ Open `open-simulator-out/index.html` to see the result. Skip the first command i
 | Android emulator | ✅ if it has `/dev/kvm` | ✅ |
 | iOS simulator | ❌ Apple ships it for macOS only | ✅ |
 
-GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository. In a private repository GitHub charges, so open-simulator stops unless you allow it.
+GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository. In a private repository GitHub charges for its machines, so open-simulator stops there unless you [use your own computer](#private-repositories), which is free, or allow the charge.
 
 ## Connect your agent
 
@@ -309,6 +309,22 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --device "iPhon
 
 It runs on one after the other, each with its own report, and `open-simulator-out/index.html` shows the final screens together. A flow can also name them itself, with `device: [iPhone 17, Pixel 9]`, and the action below takes the same text as `device`. `setup` with the same device names installs every browser they need. The `cloud` command takes one device; start one run for each with `--no-wait`.
 
+## Private repositories
+
+GitHub charges for its own machines in a private repository, but [not for yours](https://docs.github.com/en/billing/concepts/product-billing/github-actions). Connect a computer once, and your agents can use it from anywhere, without a charge:
+
+1. Open **Settings > Actions > Runners > New self-hosted runner** in the private repository, and follow GitHub's steps on the computer. A Mac with Xcode runs iPhones; a Mac or a Linux machine with the Android SDK and `ANDROID_HOME` runs Android. It also needs Node.js 20 or newer, `jq`, `gh`, and [Homebrew](https://brew.sh) for iPhones.
+2. Run `npx -y github:delfrinandopranata/open-simulator#v1 init --upgrade` in the repository, then commit and push the workflow to the default branch.
+3. Add `--runner self-hosted`:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 cloud https://example.com --target ios --runner self-hosted
+```
+
+Over MCP, pass `runner: self-hosted` to `simulator_cloud_run`. The computer has to be on, with its runner started. Everybody who can push to the repository can run code on it, so do this only where you trust them all. open-simulator refuses it for a public repository, where GitHub's machines are free anyway.
+
+On that computer itself, `run` needs no repository and no runner at all.
+
 ## Test your own iOS app
 
 Build it for the simulator, for example with `xcodebuild -sdk iphonesimulator` or the [steps for Expo and Flutter](docs/build-your-app.md), and pass the `.app` folder or a zip of it to `install`. A crash fails the step here too, with what the app said last, such as `Fatal error: no user`.
@@ -354,7 +370,7 @@ jobs:
 | `artifact` | The name of the uploaded report. Default: `open-simulator` |
 | `retention-days` | How long GitHub keeps the report. Default: the setting of your repository |
 | `all-services` | `true` starts an iPhone with all its services, which is slower. Default: `false` |
-| `allow-paid` | `true` also runs in a private repository, which GitHub charges for. Default: `false` |
+| `allow-paid` | `true` also runs on GitHub's machines in a private repository, which GitHub charges for. Your own computer needs no `true`. Default: `false` |
 
 ## Limits
 
@@ -363,7 +379,7 @@ jobs:
 - iOS apps must be built for the simulator. App Store files do not run there.
 - iOS cloud runs use an Intel Mac, because GitHub's free Apple silicon Macs often have a very long queue. An app built only for Apple silicon needs `--runner macos-latest`.
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
-- `--runner` takes GitHub's free standard machines only, unless you pass `--allow-paid`.
+- `--runner` takes GitHub's free standard machines, and `self-hosted` in a [private repository](#private-repositories). Anything else needs `--allow-paid`.
 - Letters that an English keyboard lacks, such as `é`, `中文` or emoji, are pasted into the field on Android and iOS. After a word, iOS puts a space in front of pasted text. A real Android phone cannot do that, and an emulator you started yourself needs `-grpc 8554 -grpc-use-token`.
 - On iOS, apps get text as the flow types it: the keyboard corrects no words, capital letters, quotes or dashes. For Safari and apps opened with `open`, this is a setting of the simulator that is put back at the end, and one that was running before keeps the iPhone's corrections until it starts again.
 - On phones in Firefox and Safari's engine, `doubleTap` double-clicks with a mouse, which a page that listens to touches only does not notice.
@@ -389,6 +405,8 @@ jobs:
 | `... is disabled` | Do first what the app needs, such as filling in a field, or raise the step's `timeout`. In a browser the message says when another one of that name is further down, such as in a dialog that scrolls: put a `scrollTo` step first |
 | `another run (process ...) is writing its report to ...` | Give each run that goes at the same time a folder of its own with `--out` |
 | `... is covered by ...` | Close what covers it, or wait for it with `waitFor` first. From under a bar at the edge of the screen, `scrollTo` brings it out |
+| `... is private, so GitHub would charge for this run` | [Use your own computer](#private-repositories), which is free |
+| `waiting for your own computer` | Turn it on and start its GitHub runner |
 | `... is not a free standard GitHub machine` | Pick one of the listed machines |
 | `chromium is not installed` | Run `npx -y github:delfrinandopranata/open-simulator#v1 setup chromium` |
 | `this machine has no /dev/kvm` | Use the `cloud` command for Android, or `simulator_cloud_run` over MCP |

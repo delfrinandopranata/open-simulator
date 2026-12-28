@@ -8,6 +8,7 @@ import { checkOpens, checkRequest, inOneFile, parseFlow } from './flow.js';
 import { currentRepo, github } from './github.js';
 import { refuseLiteralSecrets } from './redact.js';
 import { clearReport } from './runner.js';
+import { OWN_RUNNER } from './targets.js';
 import { COMMAND } from './version.js';
 
 export const WORKFLOW = 'open-simulator.yml';
@@ -37,8 +38,8 @@ async function pushRequest(inputs, defaultBranch) {
   const file = join(await git('rev-parse', '--show-toplevel'), REQUEST_FILE);
   await mkdir(dirname(file), { recursive: true });
   // Naming the file leaves anything else that is staged out of this commit.
-  // The workflow reads the mark before it picks a machine, so an ordinary push never costs money.
-  const mark = inputs.allow_paid === 'true' ? ' [allow-paid]' : '';
+  // The workflow reads the marks before it picks a machine, so an ordinary push never costs money.
+  const mark = `${inputs.allow_paid === 'true' ? ' [allow-paid]' : ''}${inputs.runner === OWN_RUNNER ? ` [${OWN_RUNNER}]` : ''}`;
   let commit;
   try {
     await writeFile(file, `${JSON.stringify(inputs, null, 2)}\n`);
@@ -120,6 +121,7 @@ const FAILED = ['failure', 'timed_out', 'startup_failure'];
 async function whyNoReport(repo, run, jobs, signal) {
   // `deliver` has nothing to hand over when `run` made no report, so its failure explains nothing.
   const job = jobs.find((j) => j.name !== 'deliver' && FAILED.includes(j.conclusion));
+  if (!job && run.conclusion === 'skipped') return `the workflow in the repository did not accept the request. Run "${COMMAND} init --upgrade", then commit and push the file`;
   if (!job) return run.conclusion === 'cancelled' ? 'the run was cancelled' : 'no machine was free or a step before it failed';
   const step = job.steps?.find((s) => FAILED.includes(s.conclusion));
   const notes = await list(`repos/${repo}/check-runs/${job.id}/annotations`, null, { signal }).catch((err) => {
@@ -174,8 +176,15 @@ export async function startCloudRun({ target, flow, device, engine, app, runner,
   const here = !repo;
   repo ??= await currentRepo();
   const info = await github('GET', `repos/${repo}`, { signal });
-  if (info.private !== false && !allowPaid) {
-    throw new CloudError(`${repo} is private, so GitHub would charge for this run. Make it public, or pass --allow-paid`);
+  const own = runner === OWN_RUNNER;
+  if (info.private !== false && !allowPaid && !own) {
+    throw new CloudError(
+      `${repo} is private, so GitHub would charge for this run. To run it free of charge on your own computer, connect that to the repository (https://github.com/${repo}/settings/actions/runners/new) and pass --runner ${OWN_RUNNER} (runner over MCP). Or make the repository public, or pass --allow-paid`,
+    );
+  }
+  // Strangers can send code to a public repository, and GitHub's machines are free there.
+  if (info.private === false && !allowPaid && own) {
+    throw new UsageError(`${repo} is public, so GitHub's own machines are free and safer for it. Leave out --runner ${OWN_RUNNER}`);
   }
   const branchKnown = Boolean(ref);
   ref ??= info.default_branch;
@@ -214,6 +223,7 @@ async function describeProgress(repo, run, signal) {
   const busy = jobs.find((j) => j.status === 'in_progress');
   const step = busy?.steps?.find((s) => s.status === 'in_progress');
   if (step) return `now at the step "${step.name}" of the job "${busy.name}"`;
+  if (jobs.some((j) => j.status === 'queued' && j.labels?.includes(OWN_RUNNER))) return 'waiting for your own computer. It has to be on, with its GitHub runner started';
   return jobs.some((j) => j.name === 'run' && j.status === 'queued') ? 'waiting for a free machine' : run.status.replaceAll('_', ' ');
 }
 
