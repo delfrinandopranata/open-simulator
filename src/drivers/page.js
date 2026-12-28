@@ -202,6 +202,8 @@ function readElements(view) {
   const piecesOf = new Map();
   /** Texts that name one drawn box, radio button or switch, and that one. Null for a text that names several. */
   const boxNamedBy = new Map();
+  /** The names of boxes that the page puts beside them and does not tie to them. */
+  const boxNames = new Map();
   /** The name of a control that shows only a picture. */
   const hiddenName = (el) => namedBy(el) || el.getAttribute('title') || el.querySelector('svg > title')?.textContent || (el.matches('[role=slider]') && trackName(el));
   /** The name of a slider that the page gave to the track around the knob. */
@@ -301,6 +303,21 @@ function readElements(view) {
       out.push({ text: node.data.trim().replace(/\s+/g, ' ').slice(0, 5000), id: '', role: 'text', x, y, width: right - x, height: bottom - y, ...(reacts(around) && { reacts: true }), ...(coveredBy && { coveredBy }) });
     }
   };
+  /** Name the box or switch of a component that holds nothing else but its words, and does not tie them, as in Bokeh and Panel. */
+  const nameBox = (root) => {
+    const [inner, another] = root.querySelectorAll('a,button,input,select,textarea,summary,label,[role]:not([role=img]),[onclick]');
+    const box = inner ?? root.host;
+    if (another || !box.matches('input[type=checkbox],input[type=radio],[role=switch]') || box.labels?.length || box.getAttribute('aria-label') || namedBy(box) || box.textContent.trim()) return;
+    const drawn = [...root.querySelectorAll(':not(style,script,link)')].filter((el) => !box.contains(el) && el.offsetWidth);
+    const [words, more] = drawn.filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()));
+    if (!words || more) return;
+    names.add(words);
+    boxNamedBy.set(words, box);
+    boxNames.set(box, words.textContent.trim());
+    // Only what is drawn beside the words takes the tap.
+    const picture = !inner && drawn.find((el) => !el.contains(words));
+    if (picture) piecesOf.set(box, { group: box, piece: picture, isDrawnBox: true });
+  };
   const visit = (root) => {
     for (const field of root.querySelectorAll('input[aria-labelledby],textarea[aria-labelledby],select[aria-labelledby]')) {
       for (const el of namesOf(field)) {
@@ -316,7 +333,14 @@ function readElements(view) {
       const piece = group.querySelector('[role=spinbutton][contenteditable]:not([contenteditable=false]),input[maxlength="1"]');
       if (piece) for (const el of [group, ...namesOf(group)]) piecesOf.set(el, { group, piece });
     }
+    // Dash ties a label to the box around the field, which browsers ignore. Its slider has a field for the number too.
+    for (const el of root.querySelectorAll('label[for]')) {
+      const group = !el.control && root.getElementById(el.htmlFor);
+      const [piece, other, more] = group ? group.querySelectorAll('input:not([type=hidden],[type=checkbox],[type=radio],[type=file]),textarea,[role=slider]') : [];
+      if (piece && !more && (!other || (!piece.matches('[role=slider]') && other.matches('[role=slider]')))) piecesOf.set(el, { group, piece });
+    }
     for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
+      if (el.shadowRoot) nameBox(el.shadowRoot);
       read(el);
       if (el.shadowRoot) visit(el.shadowRoot);
     }
@@ -456,7 +480,7 @@ function readElements(view) {
     const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') || el.localName.includes('-') ? '' : el.matches('flt-semantics input[type=range]') ? el.ariaValueText : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
     // A field with text in it keeps its name, as it does for a screen reader.
-    const givenName = el.getAttribute('aria-label') || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
+    const givenName = el.getAttribute('aria-label') || boxNames.get(el) || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
     const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && !el.matches('[role=tabpanel]') && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
@@ -467,7 +491,7 @@ function readElements(view) {
       if (line) ({ x, y, right, bottom } = line);
     }
     // A tap on the name of a field in pieces belongs on the first of them, which can also lie over the name.
-    const { group, piece } = piecesOf.get(el) ?? {};
+    const { group, piece, isDrawnBox } = piecesOf.get(el) ?? {};
     const at = piece && visiblePart(piece); // also where it shows only once the field has the focus
     const first = at && at.right > at.left && at.bottom > at.top && { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
     const isFree = first && inside(hitAt(first.x, first.y), piece);
@@ -477,7 +501,7 @@ function readElements(view) {
     const height = bottom - y;
     const states = statesOf(el);
     const moving = isSliding(place) && { moving: true };
-    const takes = isFree ? 'text' : taking((el.localName === 'label' && el.control) || el);
+    const takes = isFree && !isDrawnBox ? 'text' : taking((el.localName === 'label' && el.control) || el);
     // A field that takes no typing mostly shows the choice from a list that a script draws, as in TDesign.
     const opens = (el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
     out.push({
@@ -501,7 +525,7 @@ function readElements(view) {
       ...cut,
       ...(takes && { takes }),
       ...opens,
-      ...((takes || opens) && (givenName || el.labels?.length) && { labelled: true }),
+      ...((takes || opens) && (givenName || [...(el.labels ?? [])].some((l) => l.textContent.trim())) && { labelled: true }),
       ...(coveredBy && { coveredBy }),
     });
     // A name for screen readers is not on screen, but the text in a field is, or the 15 of "Tuesday, December 15th" in a calendar.
@@ -1280,7 +1304,10 @@ export async function focusSlider(frame, point) {
       for (const until = performance.now() + 1500; el?.matches('flt-semantics input[type=range]:disabled') && performance.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 20));
       // Some draw a knob, with the slider itself inside it that takes only keys.
       const inner = el?.querySelectorAll('input[type=range]');
-      const slider = el?.closest('input[type=range],[role=slider]') ?? (inner?.length === 1 ? inner[0] : null);
+      // The slider of Shiny apps, ionRangeSlider, draws itself before the field that keeps its value, and says nothing about it.
+      const kept = el?.closest('label')?.control ?? el?.closest('.irs:not(.irs .irs)')?.nextElementSibling;
+      const drawn = kept?.matches('.irs-hidden-input') && kept.previousElementSibling?.querySelector('.irs-line');
+      const slider = drawn || (el?.closest('input[type=range],[role=slider]') ?? (inner?.length === 1 ? inner[0] : null));
       // A knob that only a finger moves cannot have the focus, as in antd-mobile.
       if (slider?.matches('[role=slider]:not([tabindex],input)')) slider.tabIndex = -1;
       slider?.focus();
@@ -1357,6 +1384,11 @@ export async function fillSpecial(frame, text, press) {
   if (!special) return false;
   const { field, type } = special;
   try {
+    if (text.endsWith('\n') && VALUES[type].form.test(text.slice(0, -1))) {
+      const isDone = await fillSpecial(frame, text.slice(0, -1), press);
+      if (isDone) await press('Enter');
+      return isDone;
+    }
     if (!VALUES[type].form.test(text)) return false;
     const value = type === 'datetime-local' ? text.replace(' ', 'T') : text;
     // React Aria's slider, a dot in its knob, tells the page where it ends up only after a key or a finger. So the last step is a key.
@@ -1412,10 +1444,23 @@ async function drawnSlider(frame) {
     return await handle.evaluate(async (el) => {
       // This one has a word for each of its places, such as S, M and L.
       if (el?.matches('input[type=range][aria-valuetext]:not(flt-semantics *)') && /\p{L}/u.test(el.ariaValueText)) return { now: NaN, words: el.ariaValueText, isNative: true };
-      if (!el?.matches('[role=slider][aria-valuenow]')) return null;
+      const kept = el?.matches('.irs-line') && el.closest('.irs:not(.irs .irs)')?.nextElementSibling;
+      if (!kept && !el?.matches('[role=slider][aria-valuenow]')) return null;
       // A page can draw what a key did only in its next picture.
       await Promise.race([new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))), new Promise((resolve) => setTimeout(resolve, 100))]);
       const read = (name) => (el.hasAttribute(name) ? Number(el.getAttribute(name)) : undefined);
+      if (kept) {
+        // It counts each key, but shows them only every tenth of a second or so.
+        for (let value, until = performance.now() + 3000; kept.value !== value && performance.now() < until; ) {
+          value = kept.value;
+          await new Promise((resolve) => setTimeout(resolve, 300));
+        }
+        const knobs = [...el.parentElement.parentElement.querySelectorAll('.irs-handle')];
+        if (knobs.length !== 1 || !kept.value) return null;
+        const { x, y, width, height } = knobs[0].getBoundingClientRect();
+        const pull = window === top && { x: x + width / 2, y: y + height / 2, length: el.getBoundingClientRect().width - width, isUpright: false };
+        return { now: Number(kept.value), min: Number(kept.dataset.min ?? -Infinity), max: Number(kept.dataset.max ?? Infinity), pull };
+      }
       const { x, y, width, height } = el.getBoundingClientRect();
       const isUpright = el.ariaOrientation === 'vertical';
       const lengthOf = (e) => e.getBoundingClientRect()[isUpright ? 'height' : 'width'];
@@ -1579,6 +1624,12 @@ export async function typeInPieces(frame, text, { type, press }) {
     if (i < words.length - 1 && (await piece.evaluate((el) => el === el.getRootNode().activeElement).catch(() => false))) {
       await press((await piece.evaluate((el) => getComputedStyle(el.closest('[role=group]') ?? el).direction)) === 'rtl' ? 'ArrowLeft' : 'ArrowRight');
     }
+    // Inside a web component, as in marimo, React Aria goes back to the first one instead of on to the next.
+    await piece.evaluate((el) => {
+      const all = [...(el.closest('[role=group]')?.querySelectorAll('[role=spinbutton]') ?? [])];
+      const at = all.indexOf(el);
+      if (el.getRootNode() instanceof ShadowRoot && all.indexOf(el.getRootNode().activeElement) <= at) all[at + 1]?.focus();
+    }).catch(() => {});
     await piece.dispose().catch(() => {});
   }
   return true;
@@ -1660,7 +1711,11 @@ function drawnListAt(el, { x, y }) {
 /** Choose an option of the list at `point`, or of the list whose label is there. */
 export async function selectAt(frame, point, option) {
   const hit = await frame.evaluateHandle(elementAt, point);
-  const list = await hit.evaluateHandle((el) => el.closest('select') ?? (el.closest('label')?.control?.matches('select') ? el.closest('label').control : null));
+  const list = await hit.evaluateHandle((el) => {
+    const own = el.closest('label')?.control;
+    // Choices.js hides the list that it stands in for, and keeps only the chosen options in it.
+    return el.closest('select') ?? (own?.matches('select') && (own.checkVisibility() || !own.closest('[role=combobox]')) ? own : null);
+  });
   try {
     const child = await hit.contentFrame();
     const box = child && (await hit.evaluate(frameBox));
