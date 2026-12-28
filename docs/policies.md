@@ -15,7 +15,7 @@ Your data still goes to those whose services you choose to use:
 | Your coding agent | Over MCP, or when it reads the output: the texts and screenshots of your app. Its maker's privacy policy applies |
 | The sites and apps you test | What any visitor or user sends them |
 
-What a flow types is hidden in reports, unless you ask to show it. [The details](../README.md#keep-passwords-out-of-reports).
+What a flow types is hidden in reports, unless you ask to show it. [The details](how-to/keep-passwords-out-of-reports.md).
 
 Reports of runs on your own computer stay in `open-simulator-out` until you delete them. GitHub keeps those of cloud runs for as long as your repository's settings say.
 
