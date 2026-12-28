@@ -45,6 +45,22 @@ try {
   assert.equal(first.steps[0].output, `installed ${APP}`);
   assert.match(first.steps.at(-1).output, /I\/Sample *: opened with 1 visits/);
 
+  const ask = { tap: 'Ask for camera' };
+  const denied = await passes('permissions', [
+    { launch: { app: APP, permissions: { camera: 'deny', location: 'allow', contacts: 'allow' } } },
+    see('Camera: not allowed'),
+    ask,
+    see('Camera: refused'), // without a question
+    { launch: { app: APP, permissions: { camera: 'ask' } } },
+    see('Camera: not allowed'),
+    ask,
+    { tap: { text: "Don't allow", timeout: SLOW } },
+    see('Camera: refused'),
+    { launch: { app: APP, fresh: true, permissions: { all: 'allow' } } },
+    see('Camera: allowed'),
+  ]);
+  assert.match(denied.steps[0].output, /^nothing to set for contacts: /);
+
   await passes('long-press', [{ tap: 'Hold me' }, { assertVisible: 'Hold me' }, { longPress: 'Hold me' }, see('Held')]);
 
   const is = (text, state) => ({ assertVisible: { text, state, timeout: SLOW } });

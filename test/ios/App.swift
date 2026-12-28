@@ -59,15 +59,20 @@ final class Place: NSObject, ObservableObject, CLLocationManagerDelegate {
 }
 
 /// What the app may use without asking.
-func allowed() -> String {
+func answers() -> String {
     let location = CLLocationManager().authorizationStatus
+    let photos = PHPhotoLibrary.authorizationStatus(for: .readWrite)
+    let contacts = CNContactStore.authorizationStatus(for: .contacts)
+    let microphone = AVCaptureDevice.authorizationStatus(for: .audio)
     let all = [
-        ("contacts", CNContactStore.authorizationStatus(for: .contacts) == .authorized),
-        ("photos", PHPhotoLibrary.authorizationStatus(for: .readWrite) == .authorized),
-        ("microphone", AVCaptureDevice.authorizationStatus(for: .audio) == .authorized),
-        ("location", location == .authorizedWhenInUse || location == .authorizedAlways),
+        ("contacts", contacts == .authorized, contacts == .denied),
+        ("photos", photos == .authorized, photos == .denied),
+        ("microphone", microphone == .authorized, microphone == .denied),
+        ("location", location == .authorizedWhenInUse || location == .authorizedAlways, location == .denied),
     ]
-    return all.filter { $0.1 }.map { $0.0 }.joined(separator: ", ")
+    let allowed = all.filter { $0.1 }.map { $0.0 }.joined(separator: ", ")
+    let refused = all.filter { $0.2 }.map { $0.0 }.joined(separator: ", ")
+    return "Allowed: \(allowed.isEmpty ? "nothing" : allowed)" + (refused.isEmpty ? "" : "; refused: \(refused)")
 }
 
 /// Drawn by another process, as the share sheet and the photo picker are.
@@ -125,7 +130,7 @@ struct Greeting: View {
             VStack(spacing: 20) {
                 Text(size == .accessibility5 ? "Text: largest" : size == .large ? "Text: normal" : "Text: other")
                 Text("Start \(UserDefaults.standard.integer(forKey: "starts"))")
-                Text("Allowed: \(allowed().isEmpty ? "nothing" : allowed())")
+                Text(answers())
                 Text(scheme == .dark ? "Theme: dark" : "Theme: light")
                 Text("\(Locale.preferredLanguages.first ?? "none"), \(Locale.current.region?.identifier ?? "none"), \(TimeZone.current.identifier)")
                 Text(height == .compact ? "Screen: sideways" : "Screen: upright")

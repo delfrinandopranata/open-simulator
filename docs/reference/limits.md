@@ -14,11 +14,13 @@ What does not work, or works differently from a real device in the hand.
 - iOS cloud runs use an Intel Mac, because GitHub's free Apple silicon Macs often have a very long queue. An app built only for Apple silicon needs `--runner macos-latest`.
 - On iOS, apps get text as the flow types it: the keyboard corrects no words, capital letters, quotes or dashes. For Safari and apps opened with `open`, this is a setting of the simulator that is put back at the end, and one that was running before keeps the iPhone's corrections until it starts again.
 - On iOS, web pages inside apps, the share sheet, the photo picker and the Face ID question come from other processes. They are read point by point, which takes some seconds on a free cloud Mac and can miss a short line of text that stands alone.
+- The camera and notifications cannot be set by `permissions` on iOS: a simulator has no camera, and Apple's tools leave out the notifications. The step says so for `allow`, and is refused for `deny` and `ask`. Tap the answer when the app asks.
 
 ## Android
 
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
 - Android's own `uiautomator dump` leaves out the labels of fields in Flutter apps. So open-simulator describes an Android screen with a small [reader of its own](../../test/android/reader), which finds them: `type: { text: Ann, into: Name }`. In other apps, a field that has something in it is found by its hint as well. The reader is one file in `/data/local/tmp`; nothing is installed, and on a real phone the file is removed at the end.
+- `permissions` in `launch` needs Android 11 or newer for `deny` and `ask`, and sets only what the app names in its manifest. `location: allow` does not include the location in the background.
 - `zoom`, `clipboard` and `assertCopied` need an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do them.
 
 ## Browsers
