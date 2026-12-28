@@ -106,7 +106,16 @@ const pages = (port) => ({
   '/untied-labels': html(`<style>.line { display: flex; height: 44px } .line label { width: 90px } [role=switch] { width: 50px; height: 30px; background: #ccc }</style>
     <div class="line"><div><label>Alerts</label></div><div><div role="switch" aria-label="toggle" aria-checked="false" tabindex="0" onclick="this.ariaChecked = 'true'; out.textContent = 'Alerts on'"></div></div></div>
     <div class="line"><div><label>Guests</label></div><div><button onclick="out.textContent = 'Fewer'">-</button><input value="2" oninput="out.textContent = 'Guests ' + value"><button>+</button></div></div>
-    <div class="line"><div><label>From and to</label></div><div><input value="a" oninput="out.textContent = 'From ' + value"><input value="b"></div></div><p id="out">Seen</p>`),
+    <div class="line"><div><label>From and to</label></div><div><input value="a" oninput="out.textContent = 'From ' + value"><input value="b"></div></div><p id="out">Seen</p>
+    <div class="line"><label>Code</label>${[1, 2, 3, 4].map((i) => `<input aria-label="box ${i} of 4" style="width: 20px" oninput="this.value = this.value.slice(-1); this.nextElementSibling.ariaHidden || this.nextElementSibling.focus(); code.textContent = 'Code ' + [...this.parentElement.querySelectorAll('input')].map((e) => e.value).join('')">`).join('')}<input aria-hidden="true" tabindex="-1" style="position: absolute; width: 1px; height: 1px; padding: 0; border: 0"></div><div class="line"><input placeholder="Add tag"></div><p id="code">None</p>`),
+  // As Materialize does it: an untied label lies on the list that is drawn, the browser's own list is hidden, and the next list is close.
+  '/label-on-list': html(`<style>.line { position: relative; width: 260px; height: 38px } .line input { width: 250px; height: 36px; box-sizing: border-box } .line label { position: absolute; left: 12px; top: 17px } .own { position: absolute; opacity: 0; width: 1px; height: 1px; overflow: hidden } ul { position: absolute; z-index: 1; top: 36px; margin: 0; background: #fff }</style>
+    ${[['Shade', 'Red', 'Green'], ['Fruit', 'Fig', 'Pear']].map(([name, ...options]) => `<div class="line"><div><input readonly role="combobox" aria-expanded="false" onclick="this.ariaExpanded = 'true'; this.parentElement.querySelector('ul').hidden = false"><div class="own"><select tabindex="-1">${options.map((o) => `<option>${o}</option>`).join('')}</select></div><ul role="listbox" hidden>${options.map((o) => `<li role="option" onclick="this.parentElement.hidden = true; out.textContent = '${name} ${o}'">${o}</li>`).join('')}</ul></div><label>${name}</label></div>`).join('')}<p id="out">Seen</p>`),
+  // As Quasar does it on a phone: a list opens as a window that names it again, and shrinks away in the end.
+  '/window-lists': html(`<style>.field { margin: 8px; padding: 8px; width: 200px; border: 1px solid } #win { position: fixed; inset: 0; background: #0005 } #win.gone { pointer-events: none } #box { position: absolute; left: 30px; top: 60px; width: 260px; background: #fff; transition: transform .4s } .gone #box { transform: scale(.05) } #box [role=option] { padding: 8px }</style>
+    ${['Trips', 'City', 'Town'].map((n) => `<div class="field" role="combobox" aria-label="${n}" aria-expanded="false" tabindex="0" onclick="ask('${n}')">${n}</div>`).join('')}<p id="out">Seen</p><button>Other</button>
+    <div id="win" role="dialog" aria-modal="true" hidden><div id="box"><div id="again" role="combobox" aria-expanded="true" tabindex="0"></div><div role="listbox">${['Rome', 'Oslo'].map((o) => `<div role="option" onclick="took.push(again.ariaLabel + ' ' + '${o}'); out.textContent = took.join(', '); if (again.ariaLabel !== 'Trips') leave()">${o}</div>`).join('')}</div><button onclick="leave()">Close</button></div></div>
+    <script>const took = []; let end; function ask(n) { clearTimeout(end); win.className = ''; again.ariaLabel = again.textContent = n; win.hidden = false; } function leave() { win.className = 'gone'; end = setTimeout(() => { win.hidden = true; win.className = ''; }, 400); }</script>`),
   // As Ionic does it: a list opens as a question, and only its button takes the choice.
   '/ask-list': html(`<style>body { margin: 0 } .row { height: 40px } .row span { pointer-events: none } #back { position: fixed; inset: 0; background: #0003 } #box { position: fixed; top: 150px; left: 40px; width: 250px; background: #fff } #box [role=checkbox] { display: block; width: 100% }</style>
     <div style="height: 100vh"><div class="row" onclick="ask.hidden = false"><span>Shades</span></div><div class="row" onclick="out.textContent = 'Name tapped'"><span>Name</span></div><p id="out">Seen</p></div>
@@ -1829,6 +1838,28 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Guests 5');
         await run({ type: { into: 'From and to', text: 'Cleo' } });
         await see('From Cleo');
+        await run({ type: { into: 'Code', text: '1234' } });
+        await see('Code 1234');
+      });
+      await t.test('a label that lies on its list, close to the next one', async () => {
+        await run({ open: `${base}/label-on-list` });
+        await run({ select: { text: 'Shade', option: 'Green', timeout: 3000 } });
+        await see('Shade Green');
+        await run({ open: `${base}/label-on-list` });
+        await run({ tap: 'Fruit' });
+        await run({ tap: 'Pear' });
+        await see('Fruit Pear');
+      });
+      await t.test('lists that open as a window, one after the other', async () => {
+        await run({ open: `${base}/window-lists` });
+        assert.deepEqual(await run({ select: { text: 'Town', option: 'Oslo' } }), {});
+        await run({ select: { text: 'City', option: 'Rome' } });
+        await see('Town Oslo, City Rome');
+        assert.match((await run({ select: { text: 'Trips', option: 'Rome' } })).text, /stays open until a tap on one of its buttons: "Close"$/);
+        await assert.rejects(run({ select: { text: 'City', option: 'Oslo', timeout: 1200 } }), /"City" is covered by/);
+        await run({ tap: 'Close' });
+        await run({ select: { text: 'City', option: 'Oslo' } });
+        await see('Town Oslo, City Rome, Trips Rome, City Oslo');
       });
       await t.test('a list that opens as a question with buttons', async () => {
         await run({ open: `${base}/ask-list` });

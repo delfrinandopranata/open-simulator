@@ -421,13 +421,20 @@ async function approach(driver, selector, found) {
   return at;
 }
 
+const placeOf = (e) => `${e.text} ${Math.round(e.x)} ${Math.round(e.y)}`;
 const holds = ({ x, y, width, height }, at) => at.x >= x && at.x <= x + width && at.y >= y && at.y <= y + height;
 const isQuestion = (e) => /^(alert)?dialog$/.test(e.role) && !e.coveredBy;
+
+/** Whether a dialog that comes later in the page lies over the element, and holds the list at this point. */
+function liesBehind(elements, e, list) {
+  const at = elements.findIndex((other) => other.role === e.role && other.id === e.id && placeOf(other) === placeOf(e));
+  return at >= 0 && elements.slice(at).some((other) => isQuestion(other) && holds(other, center(e)) && holds(other, list));
+}
 
 /** What still has to be done after a choice at this point: a question takes it only with one of its buttons. */
 function whatIsLeft(elements, before, at) {
   const question = elements.find((e) => isQuestion(e) && holds(e, at) && !before.some((b) => b.role === e.role && b.text === e.text));
-  const buttons = question ? elements.filter((e) => e.role === 'button' && e.text && holds(question, center(e)) && e.y > at.y) : [];
+  const buttons = question ? elements.slice(elements.indexOf(question)).filter((e) => e.role === 'button' && e.text && !e.coveredBy && holds(question, center(e)) && e.y > at.y) : [];
   return buttons.length ? { text: `the question stays open until a tap on one of its buttons: ${buttons.map((e) => `"${e.text}"`).join(', ')}` } : {};
 }
 
@@ -435,7 +442,6 @@ function whatIsLeft(elements, before, at) {
 async function chooseDrawn(driver, { option }, list, { until, signal, within }) {
   const isInside = ({ x, y }) => !within || (x >= within.x && x <= within.x + within.width && y >= within.y && y <= within.y + within.height);
   const isOption = (e) => /^(option|menuitem|menuitemradio|menuitemcheckbox|treeitem)$/.test(e.role) && isInside(center(e));
-  const placeOf = (e) => `${e.text} ${Math.round(e.x)} ${Math.round(e.y)}`;
   const start = await driver.elements();
   const before = new Set(start.map(placeOf));
   // It can be open from the choice before.
@@ -667,9 +673,11 @@ export async function runStep(driver, given, { signal } = {}) {
             if (++covers === 1 || (await driver.tapBeside?.(found))) await sleep(CLOSING_TIME, signal); // a list that fades away is still open
             continue;
           }
-          if (err.drawn && !err.drawn.unmarked) return await chooseDrawn(driver, step, err.drawn, { until, signal });
+          // A question for another list, which stays open after a choice, would take this one as well, as in Quasar on a phone.
+          const isBehind = err.drawn?.asked && liesBehind(await driver.elements(), found, err.drawn);
+          if (err.drawn && !err.drawn.unmarked && !isBehind) return await chooseDrawn(driver, step, err.drawn, { until, signal });
           // Something that shows while a page loads can still lie over it.
-          const cover = /^this is not a list/.test(err.message) && (found.coveredBy ?? (await driver.coverOf?.(found)));
+          const cover = /^this is not a list/.test(err.message) && (found.coveredBy ?? (await driver.coverOf?.(found)) ?? (isBehind ? 'a dialog' : undefined));
           if (err.drawn && !cover) return await chooseDrawn(driver, step, err.drawn, { until, signal });
           if (!cover && !/^the list has no option|cannot be chosen$/.test(err.message)) throw err;
           if (Date.now() >= until) throw cover ? new Error(`${describe(step)} is covered by ${cover}`, { cause: err }) : err;
