@@ -236,9 +236,17 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
   let before;
   let still = 0;
   let moved;
+  let rests = 0;
   for (let swipes = 0; ; swipes++) {
     const elements = await driver.elements();
     const [found] = matchElements(elements, selector);
+    // After a swipe a list goes on for a while, and can carry what was found out of sight.
+    if (found && swipes && rests < 3 && (await driver.isAtRest?.(found)) === false) {
+      rests++;
+      swipes--;
+      continue;
+    }
+    rests = 0;
     if (found && !found.coveredBy && !(await driver.coverOf?.(found))) return swipes;
     const now = JSON.stringify(elements);
     // A long empty part or a picture looks the same all the way, so what the browser says about moving counts more.

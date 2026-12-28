@@ -40,6 +40,13 @@ test('a field keeps the name that it showed while it was empty, so that the next
   assert.equal(target(again, 'Name').y, 267);
 });
 
+test('a field of several lines keeps its name too, which iOS gives in another way', () => {
+  const hints = new FieldHints();
+  const note = (AXLabel, AXValue) => [{ ...field(AXValue, 310), type: 'TextArea', AXLabel }];
+  hints.learn(note('Note', null), note('', 'Two words'), 0);
+  assert.equal(matchElements(parseAxe(app(...note('', 'Two words')), hints), { text: 'Note', field: 'text' })[0].text, 'Note');
+});
+
 test('of two fields that hold the same, each keeps its own name', () => {
   const hints = new FieldHints();
   const pair = (first, second) => [field(first, 100), field(second, 200)];
@@ -80,6 +87,21 @@ test('a wheel says how to set it, and belongs to the words right above it', asyn
   assert.equal(matchElements(elements, { text: 'Volume', field: 'text' })[0].text, 'Volume');
   const driver = fakeDriver({ target: 'ios', elements: () => elements });
   await assert.rejects(runStep(driver, { action: 'select', text: 'Country', option: 'Chile', timeout: 0 }), /"Country" is a wheel, .* by its number/);
+});
+
+test('scrolling goes on when the list carried the row out of sight before it came to rest', async () => {
+  const row = (y) => ({ role: 'GenericElement', text: 'Row 60', x: 16, y, width: 300, height: 60 });
+  let looks = 0;
+  let swipes = 0;
+  const driver = fakeDriver({
+    target: 'ios',
+    elements: () => [swipes ? row(swipes === 1 ? 1050 : 400) : { ...row(400), text: 'Row 1' }],
+    swipe: async () => void swipes++,
+    isAtRest: async () => ++looks !== 1,
+    coverOf: async (e) => (e.y > 874 ? 'the edge of the screen' : undefined),
+  });
+  assert.deepEqual(await runStep(driver, { action: 'scrollTo', text: 'Row 60' }), { text: 'found after 2 swipes' });
+  assert.equal(looks, 3, 'moving, at rest outside the screen, at rest in sight');
 });
 
 test('a place above the screen is not tapped', async () => {

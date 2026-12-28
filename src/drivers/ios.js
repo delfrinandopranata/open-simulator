@@ -59,6 +59,8 @@ const BLOCKED_SETTLE_TIME = 20_000;
 const REDRAW_TIME = 1_000;
 /** How long a field may take to lose its text before the next text comes. */
 const EMPTY_TIME = 2_000;
+/** How long a page with a field may take to open after a tap. */
+const FIELD_TIME = 5_000;
 /** How high the area is where a swipe goes home. Taps there get lost, although axe reports them as sent. */
 const HOME_BAR = 34;
 /** The clock at the top, from where a pull downwards opens the notices. */
@@ -865,6 +867,7 @@ export class IosDriver {
     [tree].flat().forEach(visit);
     return {
       fields,
+      keyboard: /"(UIKeyboard|SystemInputAssistantView)/.test(JSON.stringify(tree)),
       screen: JSON.stringify(parseAxe(tree)),
       values: fields.map((f) => String(f.AXValue ?? '')),
       filled: fields.some((f) => f.AXValue && f.AXValue !== f.AXLabel),
@@ -879,7 +882,14 @@ export class IosDriver {
   async clear({ toType = false, text } = {}) {
     if (toType && (this.#tapped?.slider || this.#tapped?.wheels?.length || this.#tapped?.date)) return true;
     const own = this.#tapped?.own;
-    const before = await this.#look(own);
+    let before = await this.#look(own);
+    if (toType) {
+      // Without a field or a keyboard the text would go nowhere, and axe would report success.
+      for (const until = Date.now() + Math.min(FIELD_TIME, this.patienceToMove); !before.fields.length && !before.keyboard; before = await this.#look(own)) {
+        if (Date.now() >= until) throw new Error('no text field is selected');
+        await sleep(500);
+      }
+    }
     // The same text again would look as if none arrived.
     const tapped = before.fields.findIndex((f) => this.#tapped && f.frame && holds(f.frame, this.#tapped));
     const held = tapped < 0 ? before.values : [before.values[tapped]];
@@ -1087,6 +1097,15 @@ export class IosDriver {
     return last;
   }
 
+  /** Whether an element stays where it is. If not, this waits until the list rests, and the element may be out of sight then. */
+  async isAtRest(element) {
+    await sleep(500);
+    const place = ({ role, text, id, x, y }) => JSON.stringify([role, text, id, Math.round(x), Math.round(y)]);
+    if ((await this.elements()).some((e) => place(e) === place(element))) return true;
+    await this.#settled();
+    return false;
+  }
+
   /** The time that Apple's own pictures show, and a full battery, so that two pictures of one screen are the same. */
   async steadyStatusBar() {
     if (this.#steady) return;
@@ -1119,7 +1138,7 @@ export class IosDriver {
     try {
       if (!this.quick || !this.#tree || !(await coverOf(this.#tree, element, ask))) return undefined;
       await sleep(500);
-      await this.elements();
+      if (!(await this.elements()).some((e) => e.role === element.role && e.text === element.text && Math.abs(e.x - element.x) <= 1 && Math.abs(e.y - element.y) <= 1)) return 'a list that still moves';
       this.#cover = await coverOf(this.#tree, element, ask);
       return this.#cover?.by;
     } catch {

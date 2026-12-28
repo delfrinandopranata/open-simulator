@@ -440,6 +440,16 @@ test('typing that axe cut short counts when the page was still opening', async (
   assert.equal((await calls()).length, 1);
 });
 
+test('a type step fails when what it names is no field, and waits for a page that opens with one', async (t) => {
+  const { driver, calls } = await withAxe(t, [], { opening: 99 });
+  driver.patienceToMove = 0;
+  await driver.tap(100, 170);
+  await assert.rejects(driver.clear({ toType: true, text: '50%' }), /^Error: no text field is selected/);
+  assert.deepEqual(await calls(), ['tap -x 100 -y 170']);
+  const opens = await withAxe(t, [], { opening: 2 });
+  assert.equal(await opens.driver.clear({ toType: true, text: 'Ada' }), true);
+});
+
 test('typing gives up without repeating the text when the field is not clear', async (t) => {
   const { driver } = await withAxe(t, [{ error: 'synthetic is not a key' }]);
   await assert.rejects(driver.type('synthetic'), (err) => /exit 1/.test(err.message) && !err.message.includes('synthetic'));

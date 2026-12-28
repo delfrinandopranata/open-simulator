@@ -7,7 +7,7 @@ const isSame = (value, other) => value === other || (DOTS.test(value) && DOTS.te
 const isNear = (a, b) => Math.abs(a - b) <= 1;
 
 /**
- * Remembers what empty fields showed. iOS gives such a hint as the value of the field, so it is gone once something is
+ * Remembers what empty fields showed. iOS gives such a hint as the value of the field, or as its name where it takes several lines, so it is gone once something is
  * typed, and the next step would take another field, such as "Nickname" for "Name".
  */
 export class FieldHints {
@@ -29,7 +29,7 @@ export class FieldHints {
     const [old, now] = [before[index], after[index]];
     if (!now?.frame || now.AXLabel || before.length !== after.length) return;
     const entry = this.#entryOf(before, index);
-    const hint = entry?.hint ?? String(old.AXValue ?? '');
+    const hint = entry?.hint ?? String(old.AXValue || old.AXLabel || '');
     this.#known = this.#known.filter((other) => other !== entry);
     if (hint && !DOTS.test(hint)) this.#known.push({ hint, value: String(now.AXValue ?? ''), index, x: now.frame.x, width: now.frame.width });
   }
