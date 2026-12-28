@@ -195,7 +195,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
         throw new Error(`${describe(selector)} is ${state} ${limit}${other ? '. Another one is on another part of the page, so put a scrollTo step first' : ''}`);
       }
       const elsewhere = canAsk && (await driver.reveal?.(selector, { onlyAsk: true }));
-      const why = elsewhere ? 'It is on another part of the page, so put a scrollTo step first' : !optional && (await driver.whyAbsent?.());
+      const why = elsewhere ? 'It is on another part of the page, so put a scrollTo step first' : ((canAsk && (await driver.whyHidden?.(selector))) || (!optional && (await driver.whyAbsent?.())));
       const hint = why ? `. ${why}` : '';
       throw Object.assign(new Error(`${describe(selector)} not on screen ${limit}${hint}. Visible: ${visibleTexts(elements, privacyOf(driver))}`), { absent: true });
     }
@@ -546,8 +546,10 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     const named = elements.filter((e) => seen(e.text) === seen(option));
     const alike = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
     const fits = alike.length ? alike : elements.filter((e) => isOption(e) && bare(e.text) && bare(e.text) === bare(option));
-    // The field shows what was typed, too.
-    return { elements, found: fits.find(isOption) ?? (typed ? undefined : fits.filter((e) => isInside(center(e))).at(isOpen ? -1 : 0)) };
+    // The field shows what was typed, too. A row can be marked as nothing, as in Ant Design, but it takes taps and stands above or below the field.
+    const field = typed && elements.find((e) => e.takes && holds(e, list));
+    const isRow = (e) => field && e.reacts && e.x < field.x + field.width && e.x + e.width > field.x && (e.y >= field.y + field.height || e.y + e.height <= field.y);
+    return { elements, found: fits.find(isOption) ?? (typed ? fits.find(isRow) : fits.filter((e) => isInside(center(e))).at(isOpen ? -1 : 0)) };
   };
   const isClosed = async (at = list) => (await look()).some((e) => e.opens && !e.coveredBy && holds(e, at) && e.states?.includes('collapsed'));
   if (!isOpen) await driver.tap(list.x, list.y);
