@@ -475,7 +475,7 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     const alike = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
     const fits = alike.length ? alike : elements.filter((e) => isOption(e) && bare(e.text) && bare(e.text) === bare(option));
     // The field shows what was typed, too.
-    return { elements, found: fits.find(isOption) ?? (typed ? undefined : fits.at(isOpen ? -1 : 0)) };
+    return { elements, found: fits.find(isOption) ?? (typed ? undefined : fits.filter((e) => isInside(center(e))).at(isOpen ? -1 : 0)) };
   };
   const isClosed = async (at = list) => (await driver.elements()).some((e) => e.opens && !e.coveredBy && holds(e, at) && e.states?.includes('collapsed'));
   if (!isOpen) await driver.tap(list.x, list.y);
@@ -746,13 +746,17 @@ export async function runStep(driver, given, { signal } = {}) {
           return undone ? { text: undone } : {};
         } catch (err) {
           // So can the list of the choice before, which lies over this one. If it does not close by itself, a tap beside it closes it.
-          if (err.drawn && found.coveredBy && covers < 2) {
-            if (++covers === 1 || (await driver.tapBeside?.(found))) await sleep(CLOSING_TIME, signal); // a list that fades away is still open
+          // Its name can stand free beside that list, as in RSuite. A tap on the field would then choose for the list before.
+          const now = err.drawn && !found.coveredBy ? await driver.elements() : [];
+          const isOver = now.some((e) => /^(option|treeitem)$/.test(e.role) && !e.coveredBy && holds(e, err.drawn));
+          const under = found.coveredBy ? found : isOver && now.find((e) => e.opens && e.coveredBy && holds(e, err.drawn));
+          if (err.drawn && under && covers < 2) {
+            if (++covers === 1 || (await driver.tapBeside?.(under))) await sleep(CLOSING_TIME, signal); // a list that fades away is still open
             continue;
           }
           // A question for another list, which stays open after a choice, would take this one as well, as in Quasar on a phone.
           const isBehind = err.drawn?.asked && liesBehind(await driver.elements(), found, err.drawn);
-          if (err.drawn && !err.drawn.unmarked && !isBehind) return await chooseDrawn(driver, step, err.drawn, { until, signal });
+          if (err.drawn && !err.drawn.unmarked && !isBehind) return await chooseDrawn(driver, step, err.drawn, { until, signal, within: err.drawn.box });
           // Something that shows while a page loads can still lie over it.
           const cover = /^this is not a list/.test(err.message) && (found.coveredBy ?? (await driver.coverOf?.(found)) ?? (isBehind ? 'a dialog' : undefined));
           if (err.drawn && !cover) return await chooseDrawn(driver, step, err.drawn, { until, signal });
