@@ -225,6 +225,7 @@ export function parseAxe(json) {
       ...(node.covered && { coveredBy: 'something that another app shows here' }),
       ...(states.length && { states }),
       ...(wheelsIn(node).length && { takes: 'text' }),
+      ...(node.type === 'PopUpButton' && { takes: 'option' }),
       ...(aim && { aim }),
     });
     (node.children ?? []).forEach((child) => visit(child, { aim, isWords: node.type === 'StaticText' }));

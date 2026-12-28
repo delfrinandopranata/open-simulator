@@ -461,3 +461,43 @@ test('a number of things that show is waited for', async () => {
   setTimeout(() => (driver.screen = [row(1), row(2), row(4)]), 50);
   await step(3, 2_000);
 });
+
+/** A phone whose list opens with a tap on it, over the screen or in its place. `rows` options are in sight at a time. */
+function phoneWithList({ options, chosen, covers = false, rows = 12, first = 0 }) {
+  const at = (text, y, extra = {}) => box(text, { role: 'StaticText', x: 32, y, width: 60, ...extra });
+  const form = () => [at('Color', 256), box(`Color, ${driver.chosen}`, { role: 'PopUpButton', x: 32, y: 249, width: 338, height: 34, takes: 'option' }), at(driver.chosen, 257, { x: 307 })];
+  const list = () => options.slice(driver.first, driver.first + rows).map((text, i) => box(text, { role: 'Button', x: 120, y: 260 + i * 42, width: 250, height: 42 }));
+  const driver = fakeDriver({
+    target: 'ios',
+    elements: async () => (driver.open ? [...(covers ? [] : form()), ...list()] : form()),
+    tap: async (x, y) => {
+      const option = driver.open && list().find((e) => x >= e.x && x <= e.x + e.width && y >= e.y && y <= e.y + e.height);
+      if (option) driver.chosen = option.text;
+      driver.open = !driver.open;
+    },
+    swipe: async (direction) => void (driver.first = Math.min(Math.max(driver.first + (direction === 'up' ? 5 : -5), 0), Math.max(options.length - rows, 0))),
+  });
+  return Object.assign(driver, { chosen, first, open: false });
+}
+const COLORS = ['Red', 'Orange', 'Yellow', 'Green', 'Blue'];
+const choose = (driver, option) => runStep(driver, { action: 'select', text: 'Color', option, timeout: 0 });
+
+test('select opens a list on a phone and taps the option, not the same words beside it', async () => {
+  for (const covers of [false, true]) {
+    const driver = phoneWithList({ options: COLORS, chosen: 'Green', covers });
+    await choose(driver, 'blue');
+    assert.deepEqual([driver.chosen, driver.open], ['Blue', false]);
+    await choose(driver, 'Blue');
+    assert.deepEqual([driver.chosen, driver.open], ['Blue', false], 'what is chosen already can be chosen again');
+  }
+});
+
+test('select looks further down and up in a long list on a phone, and says what the list has', async () => {
+  const options = Array.from({ length: 40 }, (_, i) => `Room ${i + 1}`);
+  for (const [option, first] of [['Room 38', 0], ['Room 2', 20]]) {
+    const driver = phoneWithList({ options, chosen: 'Room 21', first });
+    await choose(driver, option);
+    assert.equal(driver.chosen, option);
+  }
+  await assert.rejects(choose(phoneWithList({ options: COLORS, chosen: 'Red' }), 'Pink'), /the list has no option "Pink". It has: Red, Orange, Yellow, Green, Blue/);
+});
