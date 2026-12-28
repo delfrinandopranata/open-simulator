@@ -81,7 +81,8 @@ try {
 
   const choose = (text, option) => [{ select: { text, option } }, see(option)];
   await passes('lists', [{ open: 'sample-choices://form' }, ...choose('Size', 'Large'), ...choose('Room', 'Room 47'), ...choose('Room', 'Room 3'), see('Large'),
-    { type: { text: '2025-12-03 14:30', into: 'Arrival', reveal: true } }, see('Arrival 2025-12-3 14:30'), 'back', see('Link: ')]);
+    { type: { text: '2025-12-03 14:30', into: 'Arrival', reveal: true } }, see('Arrival 2025-12-3 14:30'),
+    ...[80, 0, 100].flatMap((at) => [{ type: { text: `${at}%`, into: 'Volume', reveal: true } }, see(`Level: ${at}`)]), 'back', see('Link: ')]);
   const noOption = await flow('no-option', [{ open: 'sample-choices://form' }, { select: { text: 'Size', option: 'Huge' } }]);
   assert.match(noOption.steps[1].error, /the list has no option "Huge". It has: .*Medium/);
   await passes('close-list', ['back', 'back', see('Link: ')]);
