@@ -76,11 +76,20 @@ export function asBuilt({ x, y }, { width, height }, turn) {
   return [{ x, y }, { x: height - 1 - y, y: x }, { x: width - 1 - x, y: height - 1 - y }, { x: y, y: width - 1 - x }][turn > 3 ? turn / 90 : turn];
 }
 
+/** The switches on the line of words that stand free, without a row around both, as in React Native. One with a name of its own does not count, nor one that other words are closer to. */
+function switchesBeside(node, nodes) {
+  const isOnLine = (n) => n.box?.width > 0 && Math.abs(center(n.box).y - center(node.box).y) < Math.min(n.box.height, node.box.height) / 2;
+  const line = node.box ? nodes.filter((n) => n !== node && isOnLine(n)) : [];
+  const isBetween = (n, box) => center(n.box).x > Math.min(center(node.box).x, center(box.box).x) && center(n.box).x < Math.max(center(node.box).x, center(box.box).x);
+  const switches = line.filter((n) => n.checkable);
+  return switches.filter((box) => !box.text && !box.inside.some((n) => n.text) && !line.some((n) => n.text && isBetween(n, box)));
+}
+
 /**
  * What a person sees from the look of a control. In a row such as "Alerts" with a switch, the switch has no text of its
  * own, so the words in the row stand for it. Two switches in one row could each belong to the words, so then none does.
  */
-function statesOf(node) {
+function statesOf(node, nodes) {
   let switches = node.checkable ? [node] : [];
   let row = node;
   while (!switches.length && !row.clickable && row.parent && !row.parent.scrollable) {
@@ -88,6 +97,7 @@ function statesOf(node) {
     if (row.checkable) switches = [row];
     else if (row.clickable) switches = row.inside.filter((n) => n.checkable);
   }
+  if (!switches.length && !row.clickable && node.text) switches = switchesBeside(node, nodes);
   const [box] = switches.length === 1 ? switches : [];
   return [box && (box.checked ? 'checked' : 'not checked'), (node.selected || row.selected) && 'selected', (node.disabled || row.disabled || box?.disabled) && 'disabled'].filter(Boolean);
 }
@@ -196,7 +206,7 @@ export function parseUiAutomator(xml) {
     if (!box) return [];
     const coveredBy = coverOf(node, nodes);
     // An empty box around others would only repeat what they say.
-    const states = text || node.checkable ? statesOf(node) : [];
+    const states = text || node.checkable ? statesOf(node, nodes) : [];
     let holder = node;
     while (holder && !holder.clickable && !holder.checkable) holder = holder.parent;
     const element = {
@@ -923,10 +933,11 @@ export class AndroidDriver {
     const { stdout } = await this.shell('wm density');
     const look = { density: Number(stdout.match(/\d+/g)?.at(-1) ?? 160), isMirrored: await this.#isMirrored() };
     const { x, y } = pointOf(slider, share, look);
-    const picture = async () => pictureOf(slider, (await this.adb(['exec-out', 'screencap'], { binary: true })).stdout);
+    const screen = await this.screenSize();
+    const picture = async () => (await this.shell(pictureOf(slider, screen))).stdout;
     const before = await picture();
     const moved = async () => {
-      for (const until = Date.now() + SLIDE_TIME / 2; Date.now() < until; await sleep(100)) if (!before.equals(await picture())) return true;
+      for (const until = Date.now() + SLIDE_TIME / 2; Date.now() < until; await sleep(100)) if ((await picture()) !== before) return true;
       return false;
     };
     await this.shell(`input tap ${x} ${y}`);

@@ -1,4 +1,8 @@
 import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { mkdtemp, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
 import { AndroidDriver, parseUiAutomator, readNodes } from '../src/drivers/android.js';
 import { isRightToLeft, pictureOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from '../src/drivers/android-slider.js';
@@ -78,14 +82,21 @@ test('whether an app runs from right to left comes from its manifest and its lan
   assert.deepEqual(['ar-EG', 'he', 'fa-IR', 'en-US', 'arn', 'id-ID'].map(isRightToLeft), [true, true, true, false, false, false]);
 });
 
-test('the picture of a slider is cut out of the whole one', () => {
+test('of the picture of a slider, only a checksum leaves the phone', async () => {
   const [width, height] = [4, 3];
-  const raw = Buffer.alloc(16 + width * height * 4);
-  raw.writeUInt32LE(width, 0);
-  raw.writeUInt32LE(height, 4);
-  for (let i = 0; i < width * height; i++) raw.fill(i, 16 + i * 4, 20 + i * 4);
-  const seen = pictureOf({ box: { x: 1, y: 1, width: 2, height: 5 } }, raw);
-  assert.deepEqual([...seen].filter((_, i) => i % 4 === 0), [5, 6, 9, 10]);
+  const file = join(await mkdtemp(join(tmpdir(), 'slider-')), 'screen');
+  const sumWith = async (changed) => {
+    const raw = Buffer.alloc(16 + width * height * 4);
+    if (changed !== undefined) raw.fill(255, 16 + changed * 4, 20 + changed * 4);
+    await writeFile(file, raw);
+    const command = pictureOf({ attr: () => '', box: { x: 1, y: 1, width: 2, height: 1 } }, { width, height });
+    return execFileSync('sh', ['-c', command.replace('screencap', `cat ${file}`)], { encoding: 'utf8' });
+  };
+  const before = await sumWith();
+  assert.match(before, /^[0-9a-f]{32}\b/);
+  assert.notEqual(await sumWith(5), before);
+  assert.equal(await sumWith(1), before, 'above the slider');
+  assert.equal(await sumWith(9), before, 'below it');
 });
 
 /** A phone with one of the app's own sliders under the word "Volume", which can lose a tap. */
@@ -103,12 +114,8 @@ function phoneWith({ loses = 0, locale = 'en-US' } = {}) {
     else if (command.startsWith('dumpsys input_method')) stdout = 'mInputShown=true mServedInputConnection=x';
     else if (command.startsWith('cmd locale')) stdout = `Locales for a.b for user 0 are [${locale}]`;
     else if (command.includes('AndroidManifest.xml')) stdout = manifestWith({ [SUPPORTS_RTL]: true });
-    else if (command === 'screencap') {
-      stdout = Buffer.alloc(12 + 1080 * 2400 * 4);
-      stdout.writeUInt32LE(1080, 0);
-      stdout.writeUInt32LE(2400, 4);
-      stdout.fill(255, 12 + (400 * 1080 + phone.at) * 4, 16 + (400 * 1080 + phone.at) * 4);
-    } else if (command.startsWith('input tap')) {
+    else if (command.startsWith('screencap |')) stdout = `${phone.at}  -`;
+    else if (command.startsWith('input tap')) {
       const x = Number(command.split(' ')[2]);
       phone.taps.push(x);
       if (phone.taps.length === 1 || phone.loses-- <= 0) phone.at = x;

@@ -17,7 +17,8 @@ import java.util.concurrent.TimeoutException;
  * With `--compressed`, what the app hides from screen readers is left out.
  */
 public final class Reader {
-    private static final long QUIET = 1_000;
+    /** How long nothing on screen may change before it is read, as in Android's own UiAutomator tests. The command waits twice as long. */
+    private static final long QUIET = 500;
     private static final long PATIENCE = 5_000;
 
     private final StringBuilder out = new StringBuilder("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy>");

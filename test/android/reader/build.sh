@@ -16,7 +16,12 @@ trap 'rm -rf "$work"' EXIT
 javac -nowarn --release 11 -g:none -cp "$platform" -d "$work" "$here/Reader.java"
 "$tools/d8" --release --min-api 26 --lib "$platform" --output "$work" "$work"/*.class
 if [ "$1" = --check ]; then
-  cmp "$work/classes.dex" "$kept" || { echo "src/drivers/android-reader.dex does not come from Reader.java. Run test/android/reader/build.sh src/drivers/android-reader.dex" >&2; exit 1; }
+  if ! cmp "$work/classes.dex" "$kept"; then
+    echo "src/drivers/android-reader.dex does not come from Reader.java. Run test/android/reader/build.sh src/drivers/android-reader.dex." >&2
+    echo "Without the Android SDK, take the right file from here: put the lines below into right.txt and run base64 -d right.txt > src/drivers/android-reader.dex" >&2
+    base64 "$work/classes.dex" >&2
+    exit 1
+  fi
 else
   cp "$work/classes.dex" "$1"
 fi
