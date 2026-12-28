@@ -5,6 +5,7 @@
 import { sleep } from '../exec.js';
 import { wheelsIn } from './ios-wheels.js';
 
+const OF_CALENDAR = 'DatePicker.';
 const YEAR_BUTTON = 'DatePicker.Show';
 const OUTSIDE = 'PopoverDismissRegion';
 /** How often the same picture has to show before a calendar counts as at rest. */
@@ -51,7 +52,8 @@ export function calendarIn(tree) {
   const nodes = all(tree);
   const holder = nodes.find((node) => node.children?.some((child) => child.AXUniqueId === YEAR_BUTTON));
   if (!holder) return undefined;
-  const days = holder.children.filter((node) => node.type === 'Button' && !node.AXUniqueId && node.children?.some((child) => child.type === 'StaticText'));
+  // Each holds its number. Once the month was changed, they can lie deeper than before.
+  const days = all(holder.children).filter((node) => node.type === 'Button' && !String(node.AXUniqueId ?? '').startsWith(OF_CALENDAR) && node.children?.some((child) => /^\p{Nd}+$/u.test(child.AXLabel ?? '')));
   return { year: holder.children.find((node) => node.AXUniqueId === YEAR_BUTTON), days };
 }
 
