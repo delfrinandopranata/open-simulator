@@ -640,9 +640,10 @@ export class BrowserDriver {
       // In the other engines two touches are no double click, which is what most pages listen to.
       if (!this.#hasFingers) return page.mouse.dblclick(x, y, { delay: 50 }); // Flutter takes two clicks less than 40 ms apart for one
       const { left, top } = await this.#glass(page);
-      await page.touchscreen.tap(x - left, y - top);
-      await sleep(DOUBLE_TAP_GAP);
-      await page.touchscreen.tap(x - left, y - top);
+      // A page that is busy with the first tap answers late, and a finger does not wait for that.
+      const first = page.touchscreen.tap(x - left, y - top);
+      const second = sleep(DOUBLE_TAP_GAP).then(() => page.touchscreen.tap(x - left, y - top));
+      await Promise.all([first, second]);
       this.#zoomed = true; // which is what a page made for desktops does then
     });
   }

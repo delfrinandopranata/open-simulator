@@ -67,6 +67,9 @@ const pages = (port) => ({
     map.addEventListener('touchstart', (e) => { e.preventDefault(); if (e.targetTouches.length === 2) start = spread(e.targetTouches); }, { passive: false });
     map.addEventListener('touchmove', (e) => { if (start) out.textContent = 'Zoomed ' + (spread(e.targetTouches) > start ? 'in' : 'out'); });
   </script>`),
+  // It works for a while after each tap, and goes by the time at which the finger touched.
+  '/busy-photo': html(`<button style="width:150px;height:100px">Photo</button><p id="out"></p><script>let last = -1000;
+    document.querySelector('button').onclick = ({ timeStamp }) => { if (timeStamp - last < 300) out.textContent = 'Liked'; last = timeStamp; const start = performance.now(); while (performance.now() - start < 250); }</script>`),
   '/photo': html(`<div style="height:500px;background:#ccc">Photo</div><button style="position:absolute;top:350px;left:190px" onclick="this.textContent = 'Liked'">Like</button>
     <button style="position:absolute;top:0;left:0">Corner</button><div style="height:1500px"></div><button style="margin-left:190px" onclick="this.textContent = 'Sent'">Send</button>`),
   // A click on "Products" leaves the page, so only pointing at it can open its menu.
@@ -1503,6 +1506,10 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('1 click, 0 double');
         assert.match((await run({ doubleTap: 'Photo' })).text, /^tapped twice on \d+,\d+$/);
         await see('3 clicks, 1 double');
+        if (device === 'Desktop Chrome') return;
+        await run({ open: `${base}/busy-photo` });
+        await run({ doubleTap: 'Photo' });
+        await see('Liked');
       });
       await t.test('two fingers on a map', async () => {
         await run({ open: `${base}/city` });
