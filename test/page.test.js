@@ -1799,6 +1799,9 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertCopied: 'until May' });
         await run({ tap: 'Copy key' });
         await run({ assertCopied: 't0ken' });
+        await run({ clipboard: 'two\nlines' });
+        await run({ assertCopied: 'two\nlines' });
+        await run({ clipboard: 'other' });
         await assert.rejects(run({ assertCopied: { text: 'SAVE20', timeout: 0 } }), { message: '"SAVE20" was not copied after 0s: another text, 5 characters long, was' });
         await see('Code');
       });
@@ -1875,6 +1878,10 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ allow: 'clipboard' });
         await run({ tap: 'Paste' });
         await see('Pasted CODE9');
+        await run({ clipboard: { text: 'SAVE20 for Zoë', as: 'code' } });
+        await run({ tap: 'Paste' });
+        await see('Pasted SAVE20 for Zoë');
+        await see('Pasted ${code}');
         await run({ allow: 'notifications' });
         await run({ tap: 'Remind me' });
         await see('Reminders granted');

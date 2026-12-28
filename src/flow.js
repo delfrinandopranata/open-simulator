@@ -44,6 +44,7 @@ export const ACTIONS = {
   allow: 'permission',
   push: 'body',
   sms: 'text',
+  clipboard: 'text',
   scrollTo: 'text',
   dialog: 'answer',
   location: 'latitude',
@@ -120,6 +121,7 @@ const FIELDS = {
   allow: ['permission'],
   push: ['body', 'title', 'app', 'data'],
   sms: ['text', 'from'],
+  clipboard: ['text', 'secret', 'reveal', 'as'],
   scrollTo: [...SELECTOR, 'direction', 'in'],
   dialog: ['answer'],
   location: ['latitude', 'longitude', 'route', 'speed'],
@@ -379,8 +381,8 @@ export function normalizeStep(step, index = 0) {
     if (!Number.isInteger(params.count) || params.count < 0) fail('count must be a whole number, such as 3');
     if (['nth', 'near', 'state'].some((name) => params[name] !== undefined)) fail('count is about all that fit, so leave out nth, near and state');
   }
-  if (action === 'remember' && !(typeof params.as === 'string' && /^[a-z]\w{0,63}$/i.test(params.as))) {
-    fail('remember needs as, a name made of letters, digits and _, and the text, matches or id of what to read');
+  if ((action === 'remember' || (action === 'clipboard' && params.as !== undefined)) && !(typeof params.as === 'string' && /^[a-z]\w{0,63}$/i.test(params.as))) {
+    fail(action === 'clipboard' ? 'as must be a name made of letters, digits and _, such as code' : 'remember needs as, a name made of letters, digits and _, and the text, matches or id of what to read');
   }
   if (action === 'select') {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
@@ -485,8 +487,9 @@ export function normalizeStep(step, index = 0) {
     const within = (v, limit) => Number.isFinite(v) && Math.abs(v) <= limit;
     if (!within(params.latitude, 90)) fail('location needs latitude and longitude, and latitude is a number from -90 to 90');
     if (!within(params.longitude, 180)) fail('location needs latitude and longitude, and longitude is a number from -180 to 180');
-  } else if (action === 'type' && params.secret !== undefined) {
-    if (params.text !== undefined) fail('type takes either text or secret, not both');
+  } else if (['type', 'clipboard'].includes(action) && params.secret !== undefined) {
+    if (params.text !== undefined) fail(`${action} takes either text or secret, not both`);
+    if (params.as !== undefined) fail('as is for a text. A later step can name the same secret');
   } else if (main) {
     const v = params[main];
     if (v === undefined || v === '') {

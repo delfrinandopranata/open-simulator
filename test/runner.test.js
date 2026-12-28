@@ -53,6 +53,22 @@ test('a secret is typed from the environment and hides the screen from then on',
   assert.match(shown.finalElements, /Hello •••/);
 });
 
+test('a secret on the clipboard hides the screen, and a text there can have a name', async (t) => {
+  process.env.OPEN_SIMULATOR_SECRET_LOGIN = 'synthetic-secret';
+  t.after(() => delete process.env.OPEN_SIMULATOR_SECRET_LOGIN);
+  const driver = () => Object.assign(fakeDriver({ onType: typedOnScreen }), { copy(text) { this.calls.push(['copy', text]); } });
+  const named = driver();
+  const shown = await runFlow(named, parseFlow([{ clipboard: { text: 'SAVE20', as: 'code' } }, { type: { text: '${code}!', reveal: true } }]), { outDir: await newDir() });
+  assert.deepEqual(named.calls.slice(0, 2), [['copy', 'SAVE20'], ['type', 'SAVE20!']]);
+  assert.equal(shown.finalScreenshot, 'final.png');
+  const outDir = await newDir();
+  const hiding = driver();
+  const hidden = await runFlow(hiding, parseFlow([{ clipboard: { secret: 'login' } }]), { outDir });
+  assert.deepEqual(hiding.calls[0], ['copy', 'synthetic-secret']);
+  assert.equal(hidden.capture, 'hidden');
+  assert.doesNotMatch(await everything(outDir), /synthetic-secret/);
+});
+
 test('a comparison that fails leaves its picture in the report, unless a secret was typed', async (t) => {
   process.env.OPEN_SIMULATOR_SECRET_LOGIN = 'synthetic-secret';
   t.after(() => delete process.env.OPEN_SIMULATOR_SECRET_LOGIN);

@@ -44,6 +44,7 @@ onFlowStart:
 - copyTextFrom: { id: total }
 - copyTextFrom: Total (a|b)
 - pasteText
+- setClipboard: SAVE20
 - assertVisible: Paid \${maestro.copiedText}
 - clearState
 - launchApp
@@ -78,6 +79,7 @@ onFlowStart:
     { action: 'remember', id: 'total', as: 'copiedText' },
     { action: 'remember', matches: '(Total (a|b)|Total \\(a\\|b\\))', as: 'copiedText' },
     { action: 'type', text: '${copiedText}' },
+    { action: 'clipboard', text: 'SAVE20', as: 'copiedText' },
     { action: 'assertVisible', matches: 'Paid ${copiedText}' },
     { action: 'launch', app: 'com.example.app', fresh: true },
     { action: 'launch', app: 'com.example.other', restart: true },

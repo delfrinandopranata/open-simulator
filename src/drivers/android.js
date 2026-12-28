@@ -1037,6 +1037,14 @@ export class AndroidDriver {
     return emulator.read();
   }
 
+  /** Put a text on the clipboard, as if a person had copied it elsewhere. */
+  async copy(text) {
+    const emulator = await openEmulator(this.serial);
+    if (!emulator) throw new Error('clipboard needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
+    await emulator.write(text);
+    await sleep(CLIPBOARD_TIME); // the emulator hands it to Android a moment later
+  }
+
   /** Two fingers, which Android's own `input` command does not have. */
   async zoom(direction, on) {
     const emulator = await openEmulator(this.serial);

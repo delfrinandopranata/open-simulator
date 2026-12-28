@@ -428,9 +428,11 @@ test('text that an English keyboard lacks is pasted, also when the first paste g
   assert.equal(await clipboard(), 'mine', 'the clipboard gets its content back');
 });
 
-test('what an app copied is read from the clipboard of the iPhone', async (t) => {
-  const { driver } = await withAxe(t, []);
+test('the clipboard of the iPhone is read and set', async (t) => {
+  const { driver, clipboard } = await withAxe(t, []);
   assert.equal(await driver.copied(), 'mine');
+  await driver.copy('Zoë 中文');
+  assert.equal(await clipboard(), 'Zoë 中文');
 });
 
 test('typing that axe cut short counts when the page was still opening', async (t) => {

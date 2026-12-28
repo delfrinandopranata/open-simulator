@@ -70,7 +70,13 @@ public class Main extends Activity {
         int visits = saved.getInt("visits", 0) + (state == null ? 1 : 0);
         saved.edit().putInt("visits", visits).commit();
         text("Visits: " + visits);
-        text("Copy code").setOnClickListener((v) -> getSystemService(ClipboardManager.class).setPrimaryClip(ClipData.newPlainText("code", "SAVE20 for Zo\u00eb")));
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        TextView copy = text("Copy code");
+        copy.setOnClickListener((v) -> clipboard.setPrimaryClip(ClipData.newPlainText("code", "SAVE20 for Zo\u00eb")));
+        copy.setOnLongClickListener((v) -> {
+            copy.setText("Pasted " + clipboard.getPrimaryClip().getItemAt(0).getText());
+            return true;
+        });
         ImageButton cart = new ImageButton(this); // without a description, as in many apps
         cart.setId(android.R.id.icon);
         LinearLayout controls = new LinearLayout(this);

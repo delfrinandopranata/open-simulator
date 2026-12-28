@@ -18,7 +18,7 @@ const wrong = (message) => {
 
 /** What the finger does to see what lies in that direction. */
 const FINGER = { DOWN: 'up', UP: 'down', RIGHT: 'left', LEFT: 'right' };
-/** The name under which a flow of ours remembers what `copyTextFrom` read. */
+/** The name under which a flow of ours remembers what `copyTextFrom` read or `setClipboard` set. */
 const COPIED = 'copiedText';
 const KEYS = { enter: 'enter', backspace: 'delete', tab: 'tab', escape: 'escape' };
 /** Where an element is, and our word for it. */
@@ -177,6 +177,7 @@ const COMMANDS = {
     if (selector.matches?.includes('(')) selector.matches = `(${selector.matches}|${literally(selector.matches)})`;
     return [{ remember: { ...selector, as: COPIED } }];
   },
+  setClipboard: (value) => [{ clipboard: { text: String(isObject(value) ? value.text : value), as: COPIED } }],
   pasteText: () => [{ type: `\${${COPIED}}` }],
   back: () => ['back'],
   scroll: () => [{ swipe: 'up' }],
@@ -261,7 +262,7 @@ const COMMANDS = {
 };
 /** Names that a flow of ours can hold as well. */
 const SHARED = ['back', 'swipe', 'assertVisible', 'assertNotVisible', 'addMedia'];
-const NOT_HERE = ['assertNoDefectsWithAI', 'assertTrue', 'assertWithAI', 'evalScript', 'extractTextWithAI', 'runScript', 'setClipboard', 'setPermissions', 'toggleAirplaneMode', 'toggleDarkMode'];
+const NOT_HERE = ['assertNoDefectsWithAI', 'assertTrue', 'assertWithAI', 'evalScript', 'extractTextWithAI', 'runScript', 'setPermissions', 'toggleAirplaneMode', 'toggleDarkMode'];
 
 const timeoutOf = (value) => (isObject(value) && value.timeout !== undefined ? { timeout: Number(value.timeout) } : {});
 

@@ -632,14 +632,12 @@ export class IosDriver {
       const safe = new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`);
       return this.#enter(text, (rest) => this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe }));
     }
-    // simctl reads and writes other letters correctly only when it is told to use UTF-8.
-    const copy = (input) => this.simctl(['pbcopy', this.udid], { input, sensitive: true, env: UTF8 });
     const before = (await this.simctl(['pbpaste', this.udid], { check: false, env: UTF8 })).stdout;
-    await copy(text);
+    await this.copy(text);
     try {
       await this.#enter(text, () => this.axe(['key-combo', '--modifiers', '227', '--key', '25']));
     } finally {
-      await copy(before);
+      await this.copy(before);
     }
   }
 
@@ -778,6 +776,11 @@ export class IosDriver {
   /** The text on the clipboard. */
   async copied() {
     return (await this.simctl(['pbpaste', this.udid], { env: UTF8 })).stdout;
+  }
+
+  /** Put a text on the clipboard. simctl reads and writes letters beyond English correctly only when it is told to use UTF-8. */
+  async copy(text) {
+    await this.simctl(['pbcopy', this.udid], { input: text, sensitive: true, env: UTF8 });
   }
 
   /** Send text to the field that has the focus, and send again what did not arrive. */
