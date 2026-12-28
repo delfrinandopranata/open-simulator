@@ -626,7 +626,10 @@ test('typed text keeps its percent signs, waits for a slow field, and tells when
 test('a back right after another one waits until the screen rests, or what closes would take it', async () => {
   const phone = new AndroidDriver();
   const sent = [];
-  const answer = async (command) => (sent.push(/uiautomator/.test(command) ? 'look' : command), { stdout: '<hierarchy/>' });
+  const answer = async (command) => {
+    if (!command.startsWith('push')) sent.push(/app_process/.test(command) ? 'look' : command);
+    return { stdout: '<hierarchy></hierarchy>' };
+  };
   Object.assign(phone, { shell: answer, adb: (args) => answer(args.join(' ')) });
   await phone.back();
   await phone.back();

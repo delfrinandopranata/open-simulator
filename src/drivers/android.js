@@ -11,7 +11,7 @@ import { exec, sleep } from '../exec.js';
 import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
-import { Labels } from './android-labels.js';
+import { ScreenReader } from './android-reader.js';
 import { isRightToLeft, isWholeSlider, pictureOf, placeOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from './android-slider.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
@@ -306,7 +306,7 @@ export class AndroidDriver {
   #screen;
   /** Where the last tap went, if it was a slider, until the next input other than typing. */
   #slider;
-  #labels = new Labels((...args) => this.adb(...args));
+  #reader = new ScreenReader((...args) => this.adb(...args));
   #oldCrashes = new Set();
   #booting = new AbortController();
 
@@ -496,7 +496,7 @@ export class AndroidDriver {
     const borrowed = this.#borrowed;
     this.#borrowed = undefined;
     const problems = [];
-    if (borrowed) await this.#labels.remove().catch((err) => problems.push(`a file for reading labels: ${err.message}`));
+    if (borrowed) await this.#reader.remove().catch((err) => problems.push(`a file for reading the screen: ${err.message}`));
     if (borrowed && this.#steady) await this.shell(`${DEMO} exit`).catch((err) => problems.push(`the status bar: ${err.message}`));
     for (const [name, value] of Object.entries(borrowed ?? {})) {
       if (name === NIGHT) {
@@ -859,7 +859,7 @@ export class AndroidDriver {
   }
 
   async #nodes(screen) {
-    return Object.assign(readNodes(await this.#read()), { screen: screen ?? (await this.screenSize()) });
+    return Object.assign(readNodes(await this.#dump()), { screen: screen ?? (await this.screenSize()) });
   }
 
   async #setPicker(text) {
@@ -1065,7 +1065,7 @@ export class AndroidDriver {
   }
 
   async elements() {
-    return parseUiAutomator((this.#screen = await this.#read()));
+    return parseUiAutomator((this.#screen = await this.#dump()));
   }
 
   async #keyboardTop() {
@@ -1097,21 +1097,14 @@ export class AndroidDriver {
 
   /** Without what the app hides from screen readers. */
   async unnamed() {
-    return findUnnamed(await this.#labels.addTo(await this.#dump('--compressed'))).map(describeUnnamed);
-  }
-
-  /** The screen with the labels of its fields. */
-  async #read() {
-    return this.#labels.addTo(await this.#dump());
+    return findUnnamed(await this.#dump('--compressed')).map(describeUnnamed);
   }
 
   async #dump(option = '') {
     // The dump fails while the screen is still moving, so try a few times.
     let last;
     for (let i = 0; i < 5; i++) {
-      last = await this.adb(['exec-out', `uiautomator dump ${option} /sdcard/open-simulator.xml >/dev/null 2>&1 && cat /sdcard/open-simulator.xml; rm -f /sdcard/open-simulator.xml`], {
-        check: false,
-      });
+      last = await this.#reader.read(option);
       if (last.stdout.includes('<hierarchy')) return last.stdout;
       await sleep(1000);
     }

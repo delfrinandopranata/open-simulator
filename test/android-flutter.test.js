@@ -26,10 +26,11 @@ function phoneWith(draw, { locale = 'en-US', ...state } = {}) {
     read: async () => Object.assign(readNodes(screen()), { screen: SCREEN }),
     tap: async ({ x, y }) => (screen(), taps.findLast(({ at: [left, top, right, bottom] }) => x >= left && x < right && y >= top && y < bottom)?.act()),
     drag: async (from, to) => void (phone.first = Math.min(Math.max(phone.first + Math.round((from.y - to.y) / 137) * 3, 1950), 2013)),
-    clear: async () => phone.write_(''),
+    // Nothing there takes Ctrl+A, so what is typed only adds to what is in the field.
+    clear: async () => phone.focus && (phone.fields[phone.focus] = ''),
     write: async (value) => phone.write_(value),
     replace: async (value) => phone.write_(value),
-    write_: (value) => phone.focus && (phone.fields[phone.focus] = value),
+    write_: (value) => phone.focus && (phone.fields[phone.focus] += value),
   });
 }
 const closing = (phone) => [phone.part(BUTTON, 'Cancel', [625, 1851, 803, 1977], () => (phone.open = false)), phone.part(BUTTON, 'OK', [824, 1851, 992, 1977], () => ((phone.open = false), (phone.set = phone.result())))];
@@ -59,7 +60,7 @@ const clock = ({ halves = true } = {}) => (phone) => {
   phone.result = () => `${two((Number(phone.fields.hour) % (halves ? 12 : 24)) + (halves ? phone.half * 12 : 0))}:${phone.fields.minute}`;
   const box = (name, at) =>
     phone.keys
-      ? phone.part(FIELD, '', at, () => Object.assign(phone, { focus: name, fields: { ...phone.fields, [name]: '' } }), { text: phone.fields[name], more: phone.focus === name ? ' focused="true"' : '' })
+      ? phone.part(FIELD, '', at, () => Object.assign(phone, { focus: name }), { text: phone.fields[name], more: phone.focus === name ? ' focused="true"' : '' })
       : phone.part(SEEK, `Select ${name}s ${phone.fields[name]}`, at);
   return [
     box('hour', [173, 1058, 425, 1247]),
@@ -116,7 +117,7 @@ test('a field of a Flutter app is emptied although Ctrl+A does nothing there', a
   let text = 'Ann Lee';
   const keys = [];
   const answer = async (command) => {
-    if (/uiautomator/.test(command)) return { stdout: `<hierarchy><node text="${text}" class="android.widget.EditText" focused="true" bounds="[0,0][900,100]" /></hierarchy>` };
+    if (/app_process/.test(command)) return { stdout: `<hierarchy><node text="${text}" class="android.widget.EditText" focused="true" bounds="[0,0][900,100]" /></hierarchy>` };
     if (/^input|^if input/.test(command)) {
       // The first Delete, after a Ctrl+A that nothing took.
       const count = /^if/.test(command) ? 1 : command.split(' ').filter((key) => key === '67').length;

@@ -310,13 +310,17 @@ export async function setPicker(phone, text) {
 
   /** The app may show one language and the phone another, as an app without translations does. */
   const monthOf = async (label) => monthIn(label, await phone.locale()) ?? monthIn(label, 'en');
+  /** Its fields keep what was in them, unless it is taken out first. */
+  const fillFlutter = async (find, value) => {
+    await focus(find);
+    await phone.clear();
+    await fill(find, value);
+  };
   const flutterDate = async () => {
     const [year, month, day] = date.split('-').map(Number);
     const typed = flutterDateField(await phone.read());
     if (typed && !typed.mode) {
-      await focus(flutterField);
-      await phone.clear();
-      await fill(flutterField, writtenDate(date, await phone.locale(), typed.field.attr('text') || typed.field.attr('hint')).text);
+      await fillFlutter(flutterField, writtenDate(date, await phone.locale(), typed.field.attr('text') || typed.field.attr('hint')).text);
       return confirm('date', flutterDone, date);
     }
     if (typed) await tap(typed.mode);
@@ -354,8 +358,8 @@ export async function setPicker(phone, text) {
       await tap(clock.halves[which]);
       await waitFor((nodes) => flutterClock(nodes)?.halves?.[which].checked, `the clock did not take the half of the day of ${time}`);
     }
-    await fill((nodes) => flutterClock(nodes)?.hour, two(halfDay(clock.halves)));
-    await fill((nodes) => flutterClock(nodes)?.minute, two(minute));
+    await fillFlutter((nodes) => flutterClock(nodes)?.hour, two(halfDay(clock.halves)));
+    await fillFlutter((nodes) => flutterClock(nodes)?.minute, two(minute));
     await confirm('time', flutterDone, time);
   };
 
