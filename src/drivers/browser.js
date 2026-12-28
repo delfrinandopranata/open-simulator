@@ -601,7 +601,13 @@ export class BrowserDriver {
   async #checkDate({ stays = false } = {}) {
     if (!this.#dated) return;
     const { field, text } = this.#dated;
-    const look = (el, stays) => (el.getRootNode().activeElement === el && !stays ? null : el.isConnected ? { value: el.value, isRefused: el.ariaInvalid === 'true' } : {});
+    const look = (el, stays) => {
+      if (el.getRootNode().activeElement === el && !stays) return null;
+      if (!el.isConnected) return {};
+      // Atlaskit empties the field and writes the date before it.
+      const drawn = el.value ? [] : [...(el.parentElement?.parentElement?.children ?? [])].filter((e) => !e.children.length && !/placeholder/.test(e.id) && /\d/.test(e.textContent));
+      return { value: el.value || (drawn.length === 1 ? drawn[0].textContent : ''), isRefused: el.ariaInvalid === 'true' };
+    };
     const now = await Promise.race([field.evaluate(look, stays).catch(() => ({})), sleep(REACTION_TIME)]);
     if (!now) return;
     const shows = isOtherDay(now.value ?? '', text) ? `now shows ${now.value}` : now.value === text && now.isRefused ? 'says that it is not valid' : '';

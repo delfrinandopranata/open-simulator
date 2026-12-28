@@ -4,7 +4,7 @@
  *
  * The functions marked "in the page" are sent to the browser, so they cannot use anything outside themselves.
  */
-import { plain, seen } from '../elements.js';
+import { bare, plain, seen } from '../elements.js';
 
 // A frame that is still loading must not hold up the rest of the screen.
 const FRAME_TIMEOUT = 2_000;
@@ -588,7 +588,8 @@ function readElements(view) {
     const text = givenName || (visibleText && saysOnlyForReaders(el) && slottedText(el)) || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && !el.matches('[role=tabpanel]') && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || placeInRow(el) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
-    if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
+    // A finger on the edge between two lines can go to a field in the other one.
+    if (lines.length > 1 && ![0, -5, 5].every((off) => inside(hitAt((x + right) / 2, (y + bottom) / 2 + off), place))) {
       const line = lines
         .map((r) => ({ x: Math.max(r.left, x), y: Math.max(r.top, y), right: Math.min(r.right, right), bottom: Math.min(r.bottom, bottom) }))
         .find((p) => p.right > p.x && p.bottom > p.y && inside(hitAt((p.x + p.right) / 2, (p.y + p.bottom) / 2), place));
@@ -2150,6 +2151,23 @@ function standInOf(select) {
   return { x: (left + right) / 2, y: (top + bottom) / 2, open: field.ariaExpanded === 'true' };
 }
 
+/** Fill a field with one of the words that its `datalist` suggests. The browser draws that list itself, where no tap reaches it. */
+async function chooseSuggestion(hit, option) {
+  const handle = await hit.evaluateHandle((el) => [el.closest('input'), el.closest('label')?.control].find((e) => e?.list && !e.disabled && !e.readOnly));
+  try {
+    const field = handle.asElement();
+    if (!field) return false;
+    const words = await field.evaluate((el) => [...el.list.options].filter((o) => !o.disabled).map((o) => ({ label: o.label || o.value, value: o.value })));
+    const found = words.find((o) => o.value === option) ?? words.find((o) => [o.label, o.value].some((s) => plain(s) === plain(option)));
+    if (!found) throw new Error(`the list has no option "${option}". It has: ${words.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
+    await field.fill(found.value, { timeout: FRAME_TIMEOUT });
+    await field.evaluate((el) => el.dispatchEvent(new Event('change', { bubbles: true })));
+    return true;
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
+}
+
 /** Choose an option of the list at `point`, or of the list whose label is there. */
 export async function selectAt(frame, point, option) {
   const hit = await frame.evaluateHandle(elementAt, point);
@@ -2170,12 +2188,13 @@ export async function selectAt(frame, point, option) {
     }
     const el = list.asElement();
     if (!el) {
+      if (await chooseSuggestion(hit, option)) return undefined;
       const drawn = await hit.evaluate(drawnListAt, point);
       const asked = drawn && (await hit.evaluate((e) => Boolean(e.closest('[role=dialog],[role=alertdialog],dialog'))));
       throw Object.assign(new Error('this is not a list of options. If the page draws its own list, tap it and then tap the option'), { drawn: drawn && { ...drawn, asked } });
     }
     const options = await el.evaluate((e) => [...e.options].map((o) => ({ label: o.label, value: o.value, off: o.disabled || Boolean(o.parentElement.disabled) })));
-    const index = [(o) => seen(o.label) === seen(option), (o) => plain(o.label) === plain(option), (o) => o.value === option].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
+    const index = [(o) => seen(o.label) === seen(option), (o) => plain(o.label) === plain(option), (o) => o.value === option, (o) => bare(o.label) && bare(o.label) === bare(option)].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
     if (index === undefined) {
       const missing = new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
       throw Object.assign(missing, { drawn: (await el.evaluate(standInOf)) ?? undefined });
