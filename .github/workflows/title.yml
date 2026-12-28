@@ -1,0 +1,24 @@
+name: Title
+
+# The title becomes the commit on main, which decides the next version. Apart from CI, so that a new title repeats no other test.
+on:
+  pull_request:
+    types: [opened, reopened, synchronize, edited]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: title-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  title:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - env: { TITLE: '${{ github.event.pull_request.title }}' }
+        run: node automation/title.mjs

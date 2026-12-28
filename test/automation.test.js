@@ -13,7 +13,7 @@ import { fixForward, pack, plan, promote, publish } from '../automation/release.
 import { NAME, REGISTRY, register } from '../automation/registry.mjs';
 import { dependency, lockfileProblems, pickPatch, RULES } from '../automation/repairs.mjs';
 import { AREAS, areaOf, isWeekly, parseCoverage } from '../automation/review.mjs';
-import { commitLevel, nextVersion, releaseNotes } from '../automation/version.mjs';
+import { commitLevel, nextVersion, releaseNotes, subjectProblem } from '../automation/version.mjs';
 import { decide, watch } from '../automation/watchdog.mjs';
 import { fakeRepo } from './helpers/fake-repo.js';
 
@@ -379,6 +379,18 @@ test('release notes explain migration and mention nobody', () => {
   assert.match(text, /## Breaking changes\n\n- Thanks/);
   assert.match(text, /- pass --serial\n- x/);
   assert.doesNotMatch(text, /@someone/);
+});
+
+test('a footer of several lines reaches the release notes whole, and ends where the next one begins', () => {
+  const body = 'Some reason.\n\nBREAKING CHANGE: the option is gone,\n  use --out\nMigration: rename\nit\nReviewed-by: Z\n\nmore';
+  const text = releaseNotes({ version: '2.0.0', previous: '1.0.0', source: 'b'.repeat(40), commits: [{ sha: 'a'.repeat(40), subject: 'feat!: x', body, files: ['src/a.js'] }], repo: REPO });
+  assert.match(text, /- the option is gone, use --out\n- rename it\n\n/);
+  assert.doesNotMatch(text, /Reviewed|more/);
+});
+
+test('a title has to be a Conventional Commit', () => {
+  for (const title of ['feat: a', 'fix(cli): b', 'feat!: c', 'docs(site)!: d: e', 'chore: update x to 1.2.3']) assert.equal(subjectProblem(title), null, title);
+  for (const title of ['', 'Fix it', 'fix:a', 'fix : a', 'fix(): a', 'feature: a', 'Feat: a', 'fix: ']) assert.ok(subjectProblem(title), title);
 });
 
 test('protected files and large changes always need a person', () => {
