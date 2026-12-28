@@ -678,6 +678,38 @@ const pages = (port) => ({
     <label for="city">City</label><div style="display: flex"><input id="city" aria-haspopup="listbox"><div role="button" aria-haspopup="listbox" aria-expanded="false" id="arrow" onclick="cities.hidden = !cities.hidden; ariaExpanded = String(!cities.hidden)" style="width: 40px; height: 24px; background: #00f"></div></div>
     <div role="listbox" id="cities" hidden onclick="hidden = true; arrow.ariaExpanded = 'false'; out.textContent = 'City ' + event.target.textContent"><div role="option">Rome</div><div role="option">Lima</div></div>
     <label for="a">Pieces</label><br><input id="a" size="3" oninput="if (value.length === 3) b.focus(); out.textContent = 'Pieces ' + a.value + b.value"><input id="b" size="3" oninput="a.oninput()">`),
+  // As in SAP's UI5, Syncfusion and Semi Design: a list beside a field that takes text, which opens with a key only, fades in and
+  // closes again when it is tapped before that, names that are not tied to what they name, a number that no key marks, and rows
+  // that tell a screen reader more than they show.
+  '/office-kits': html(`<style>.read { position: absolute; clip: rect(1px, 1px, 1px, 1px) } label { display: block; margin: 20px 0 } #around label { margin: 0 } #cities, #many { width: 200px; background: #eee } [role=option] { height: 40px; line-height: 40px }</style>
+    <p id="out">None</p>
+    <input role="combobox" aria-expanded="false" aria-label="City" id="city"><div role="listbox" id="cities" hidden><div role="option">Rome</div><div role="option">Lima</div></div>
+    <div id="around" style="position: relative; width: 300px; height: 44px"><label for="phone" style="pointer-events: none">Phone</label><input id="phone" oninput="out.textContent = 'Phone ' + (value || 'gone')" onkeydown="if (event.ctrlKey || event.metaKey) event.preventDefault()"></div>
+    <label for="count">Count</label><input id="count" value="0" oninput="value ||= '0'; out.textContent = 'Count ' + value" onkeydown="if (event.ctrlKey || event.metaKey) event.preventDefault()" onfocus="setSelectionRange(0, 0)">
+    <label for="lost">Tags</label><div><input type="hidden"><input aria-label="input value" oninput="out.textContent = 'Tags ' + value"></div>
+    <label>Code</label><div id="digits">${[1, 2, 3].map((n) => `<input size="1" aria-label="Digit ${n}" oninput="nextElementSibling?.focus(); out.textContent = 'Code ' + [...digits.children].map((e) => e.value).join('')">`).join('')}</div>
+    <label for="stars">Stars</label><div><input id="stars" style="display: none"><div role="slider" aria-label="rating" tabindex="0" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0" onkeydown="ariaValueNow = Number(ariaValueNow) + ({ ArrowRight: 1, ArrowLeft: -1 }[event.key] ?? 0); out.textContent = 'Stars ' + ariaValueNow" style="width: 100px; height: 20px; background: #fc0"></div></div>
+    <p style="width: 34px; height: 16px">Dark</p><div role="switch" aria-label="Dark" aria-checked="true" tabindex="0" style="width: 40px; height: 20px; background: #00f"></div>
+    <x-row>Oslo</x-row>
+    <ul role="tree" style="margin: 0"><li role="treeitem" aria-selected="true"><span>Fruit</span><ul role="group"><li role="treeitem">Kiwi</li></ul></li></ul>
+    <button aria-label="Page 4" aria-current="page">4</button>
+    <div role="combobox" aria-expanded="false" tabindex="0" id="towns" style="width: 200px">Towns</div>
+    <div role="dialog" id="many" hidden><input aria-label="Towns"><div role="listbox"><div role="option">Bern</div><div role="option">Kyiv</div></div></div>
+    <script>
+      customElements.define('x-row', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<style>.read { position: absolute; clip: rect(1px, 1px, 1px, 1px) }</style><div role="listitem" tabindex="0" aria-selected="true"><slot></slot><span class="read">Is Active</span></div>'; } });
+      city.onkeydown = ({ key, altKey }) => {
+        if (key !== 'ArrowDown' || !altKey) return;
+        [cities.hidden, cities.style.opacity, city.ariaExpanded] = [false, 0.1, 'true'];
+        const fade = () => { cities.style.opacity = Number(cities.style.opacity) + 0.03; if (cities.style.opacity < 1) requestAnimationFrame(fade); };
+        fade();
+      };
+      const close = () => { cities.hidden = true; city.ariaExpanded = 'false'; };
+      cities.onmousedown = () => { if (cities.style.opacity < 1) close(); };
+      cities.onclick = ({ target }) => { close(); out.textContent = 'City ' + target.textContent; };
+      const chosen = [];
+      towns.onclick = () => { many.hidden = false; towns.ariaExpanded = 'true'; };
+      many.onclick = ({ target }) => { if (target.role === 'option') { chosen.push(target.textContent); towns.textContent = chosen.join(', '); out.textContent = 'Towns ' + chosen; } };
+    </script>`),
   // As in Reflex and Mesop: a switch and a slider with words beside them, a list for several that covers its own name while it
   // is open, and a part that scrolls when a field at its edge gets the focus, so that a slider then lies where the field was.
   '/kit-app': html(`<style>.row { display: flex; gap: 12px; align-items: center; height: 40px } [role=switch], .thumb { width: 36px; height: 20px; background: #00f } .track { position: relative; width: 200px; height: 20px; background: #ddd }
@@ -2016,6 +2048,23 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Volume 27');
         await run({ select: { text: 'City', option: 'Lima' } });
         await see('City Lima');
+      });
+      await t.test('apps made with UI5, Syncfusion and Semi Design: loose names, lists that fade in, numbers and rows', async () => {
+        await run({ open: `${base}/office-kits` });
+        await run({ select: { text: 'City', option: 'Lima' } });
+        await see('City Lima');
+        for (const [name, text] of [['Phone', '555'], ['Count', '42'], ['Tags', 'new'], ['Code', '123'], ['Stars', '4']]) {
+          await run({ type: { into: name, text } });
+          await see(`${name} ${text}`);
+          if (name !== 'Phone') continue;
+          await run('clear');
+          await see('Phone gone');
+        }
+        await run({ assertVisible: { text: 'Dark', state: 'checked' } });
+        for (const text of ['Oslo', 'Fruit', '4']) await run({ assertVisible: { text, exact: true, state: 'selected' } });
+        await run({ select: { text: 'Towns', option: 'Bern' } });
+        await run({ select: { text: 'Towns', option: 'Kyiv' } });
+        await see('Towns Bern,Kyiv');
       });
       await t.test('apps made with Vuestic, Naive UI and Ark UI: lists, sliders and switches', async () => {
         await run({ open: `${base}/more-kits` });

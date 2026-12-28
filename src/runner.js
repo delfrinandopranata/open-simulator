@@ -469,6 +469,15 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
         continue;
       }
     }
+    // A field that takes text can leave the list to its arrow, and say nowhere which one that is. This key opens it as well.
+    if (!found && list.byKey && !isOpen && !late && isSettled) {
+      list = { ...list, byKey: false };
+      if (await isClosed()) {
+        await driver.key('Alt+ArrowDown');
+        opened = Date.now();
+        continue;
+      }
+    }
     // It was open all along, and did not say so: the tap closed it, or changed nothing.
     if (!found && isSettled && shownBefore.length) {
       const now = new Set((await driver.elements()).map(placeOf));
