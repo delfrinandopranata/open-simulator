@@ -1,0 +1,101 @@
+name: Container image
+
+# Puts each release on GitHub Packages, after its public installation worked. It runs by itself,
+# so that it never holds a release back, and does nothing when the newest version is there.
+# How it works: docs/maintenance.md
+on:
+  workflow_run:
+    workflows: [Release, Maintenance]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image
+  cancel-in-progress: false
+
+jobs:
+  plan:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      packages: read
+    outputs:
+      work: ${{ steps.plan.outputs.work }}
+      version: ${{ steps.plan.outputs.version }}
+      kinds: ${{ steps.plan.outputs.kinds }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, persist-credentials: false }
+      - id: plan
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: node automation/image.mjs plan
+
+  build:
+    needs: plan
+    if: needs.plan.outputs.work == 'true' && needs.plan.outputs.kinds != '[]'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: amd64, machine: ubuntu-latest }
+          - { kind: arm64, machine: ubuntu-24.04-arm }
+    name: build (${{ matrix.kind }})
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      packages: write
+    env: { VERSION: '${{ needs.plan.outputs.version }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: 'v${{ needs.plan.outputs.version }}', path: released, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: lts/* }
+      - run: node automation/image.mjs build --dir released --version "$VERSION"
+      - run: node automation/image.mjs check --dir released --version "$VERSION"
+      # Only now, so that nothing that was built could use the sign-in.
+      - name: Publish
+        env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          node automation/image.mjs push --version "$VERSION"
+
+  tag:
+    needs: [plan, build]
+    if: "!cancelled() && needs.plan.outputs.work == 'true' && needs.build.result != 'failure'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      packages: write
+    env: { VERSION: '${{ needs.plan.outputs.version }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, persist-credentials: false }
+      - env: { GH_TOKEN: '${{ github.token }}' }
+        run: |
+          echo "$GH_TOKEN" | docker login ghcr.io --username "$GITHUB_ACTOR" --password-stdin
+          node automation/image.mjs tag --version "$VERSION"
+
+  # Fetches it without signing in, the way people do. Fails when the package is not public.
+  public:
+    needs: [plan, tag]
+    if: "!cancelled() && needs.tag.result == 'success'"
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env: { VERSION: '${{ needs.plan.outputs.version }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: main, persist-credentials: false }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { ref: 'v${{ needs.plan.outputs.version }}', path: released, persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: lts/* }
+      - run: node automation/image.mjs check --dir released --version "$VERSION" --image "ghcr.io/$GITHUB_REPOSITORY:latest"
