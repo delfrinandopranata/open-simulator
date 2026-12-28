@@ -1,6 +1,7 @@
 import { appendFile, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { pathToFileURL } from 'node:url';
 import { exec } from '../exec.js';
+import { idOf } from '../targets.js';
 
 const versionOf = (runtime) => runtime.match(/iOS-(\d+)-(\d+)/)?.slice(1).map(Number) ?? [0, 0];
 
@@ -11,7 +12,7 @@ export function pickSimulator(list, name) {
   const all = Object.entries(list.devices)
     .filter(([runtime]) => runtime.includes('.iOS-'))
     .flatMap(([runtime, devices]) => devices.map((d) => ({ ...d, version: versionOf(runtime) })))
-    .filter((d) => d.isAvailable && (name ? d.name === name || d.udid === name : d.name.startsWith('iPhone')))
+    .filter((d) => d.isAvailable && (name ? idOf(d.name) === idOf(name) || d.udid === name : d.name.startsWith('iPhone')))
     .sort(
       (a, b) =>
         isOn(b) - isOn(a) || b.version[0] - a.version[0] || b.version[1] - a.version[1],
