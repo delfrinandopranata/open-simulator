@@ -5,7 +5,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseForeground, parseUiAutomator, quote } from '../src/drivers/android.js';
 import { createDriver } from '../src/drivers/index.js';
-import { inTheirOrder } from '../src/drivers/page.js';
+import { isAccepted } from '../src/drivers/browser.js';
+import { asWanted, inTheirOrder } from '../src/drivers/page.js';
 import { parseAxe } from '../src/drivers/ios.js';
 import { mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices, UNNEEDED } from '../src/drivers/ios-start.js';
 import { toAddress } from '../src/drivers/address.js';
@@ -355,4 +356,15 @@ test('a control without a name is the closest one beside the words, on their lin
   assert.deepEqual(matchElements(screen, { rightOf: { text: 'Milk' }, nth: 2 }), [bin]);
   assert.deepEqual(matchElements(screen, { rightOf: { text: 'Milk' }, nth: 3 }), []);
   assert.deepEqual(matchElements(screen, { rightOf: { text: 'Bread' } }), []);
+});
+
+test('which files a file field asks for', () => {
+  for (const [name, accept] of [['a.png', 'image/*'], ['A.JPG', '.jpeg'], ['a.pdf', 'image/*, .pdf'], ['a.csv', 'text/csv'], ['a.dat', 'image/*'], ['a.dat', '.dat'], ['a.txt', '*/*']]) assert.ok(isAccepted(name, accept), `${name} for ${accept}`);
+  for (const [name, accept] of [['a.txt', 'image/*'], ['a.txt', '.png'], ['a.dat', '.png'], ['a.md', 'text/plain'], ['a', '.png']]) assert.ok(!isAccepted(name, accept), `${name} for ${accept}`);
+});
+
+test('a date in the way that an empty field asks for', () => {
+  for (const [placeholder, date] of [['mm/dd/yyyy', '07/18/2026'], ['DD.MM.YYYY', '18.07.2026'], ['TT.MM.JJJJ', '18.07.2026'], ['jj/mm/aaaa', '18/07/2026'], ['дд.мм.гггг', '18.07.2026'], ['yyyy/mm/dd', '2026/07/18']]) assert.equal(asWanted('2026-07-18', placeholder), date);
+  for (const placeholder of ['', undefined, 'Your birthday', 'mm/yyyy', 'mmmm dd yyyy', 'dd/dd/yyyy', 'Day of birth']) assert.equal(asWanted('2026-07-18', placeholder), undefined, String(placeholder));
+  assert.equal(asWanted('7/18/2026', 'dd/mm/yyyy'), undefined, 'only a date that can be read in one way');
 });
