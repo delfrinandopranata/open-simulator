@@ -136,9 +136,10 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | What a person does | `tap`, `type`, `select`, `swipe`, `drag`, `zoom`, `upload` |
 | What shows, and what was sent | `assertVisible`, `assertAddress`, `assertSent`, `assertNoErrors`, `compare` with a saved picture |
 | Bad days | `network: offline` or `slow`, `mock` an error of the server, `launch` with `fresh`, as on the first day |
-| Other people's phones | `appearance: dark`, `textSize: largest`, `language`, `rotate`, `location` |
+| Other people's phones | `appearance: dark`, `prefers: reduced motion`, `textSize: largest`, `language`, `rotate`, `location` |
 | What belongs to the device | `biometrics`, `push`, `sms`, `camera`, `addMedia` |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself and lists what is broken |
+| Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow` |
 | Whether everybody can use it | `assertLabels` for screen readers, `assertContrast` for words that are too pale, `assertFits` for pages that scroll sideways or cut words off, `assertTapSize` for buttons too small for a finger, `assertKeyboard` for people without a mouse |
 
 [All steps](docs/reference/steps.md), and which simulator has them. Files written for [Maestro](docs/how-to/run-maestro-tests.md) run as they are.

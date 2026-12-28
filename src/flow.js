@@ -33,6 +33,7 @@ export const ACTIONS = {
   zoom: 'direction',
   rotate: 'orientation',
   appearance: 'mode',
+  prefers: 'what',
   textSize: 'size',
   biometrics: 'state',
   language: 'language',
@@ -67,6 +68,7 @@ export const ACTIONS = {
   explore: null,
   assertTapSize: 'min',
   assertKeyboard: null,
+  assertFast: 'within',
   screenshot: 'name',
   tree: null,
   logs: 'app',
@@ -115,6 +117,7 @@ const FIELDS = {
   zoom: ['direction', ...TARGET, 'x', 'y'],
   rotate: ['orientation'],
   appearance: ['mode'],
+  prefers: ['what'],
   textSize: ['size'],
   biometrics: ['state'],
   language: ['language'],
@@ -149,6 +152,7 @@ const FIELDS = {
   explore: ['screens', 'time', 'send', 'except'],
   assertTapSize: ['min', 'except'],
   assertKeyboard: ['except'],
+  assertFast: ['within', 'jumps'],
   screenshot: ['name'],
   tree: [],
   logs: ['app'],
@@ -156,7 +160,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], assertKeyboard: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], assertKeyboard: [], assertFast: [], prefers: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
@@ -170,6 +174,8 @@ export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 /** What a control can be. "not selected" and "enabled" hold for whatever does not say the opposite. */
 export const STATES = ['checked', 'not checked', 'partly checked', 'pressed', 'not pressed', 'expanded', 'collapsed', 'selected', 'not selected', 'disabled', 'enabled'];
 const MODES = ['light', 'dark'];
+/** What people ask their device for, and pages can ask about. */
+const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
 const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
@@ -351,7 +357,7 @@ export function normalizeStep(step, index = 0) {
   for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
-  for (const name of ['timeout', 'ms', 'delay', 'time']) {
+  for (const name of ['timeout', 'ms', 'delay', 'time', 'within']) {
     const [, count, unit] = /^(\d+(?:\.\d+)?)\s*(ms|s|m)$/.exec(params[name]) ?? []; // "2s" and "500ms" say what is meant
     if (count) params[name] = Math.round(count * { ms: 1, s: 1_000, m: 60_000 }[unit]);
     const v = params[name];
@@ -475,6 +481,8 @@ export function normalizeStep(step, index = 0) {
     if (!PERMISSIONS.includes(params.permission)) fail(`allow needs ${PERMISSIONS.join(', ')}. For a place use the location step, and for a camera or a microphone the camera or microphone step`);
   } else if (action === 'appearance') {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
+  } else if (action === 'prefers') {
+    if (!PREFERENCES.includes(params.what)) fail(`prefers needs ${PREFERENCES.join(', ')}. Dark mode has the appearance step`);
   } else if (action === 'biometrics') {
     if (!BIOMETRICS.includes(params.state)) fail(`biometrics needs ${BIOMETRICS.join(', ')}`);
   } else if (action === 'textSize') {
@@ -506,6 +514,9 @@ export function normalizeStep(step, index = 0) {
   } else if (['type', 'clipboard'].includes(action) && params.secret !== undefined) {
     if (params.text !== undefined) fail(`${action} takes either text or secret, not both`);
     if (params.as !== undefined) fail('as is for a text. A later step can name the same secret');
+  } else if (action === 'assertFast') {
+    const { jumps } = params;
+    if (jumps !== undefined && !(Number.isFinite(jumps) && jumps >= 0)) fail('jumps must be a number from 0 up, such as 0.1');
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
