@@ -1,0 +1,71 @@
+# Command line
+
+This is what `open-simulator --help` prints. `open-simulator run --help` shows one command with its options and examples. Where it is not installed, put `npx -y github:delfrinandopranata/open-simulator#v1` in place of `open-simulator`.
+
+```
+open-simulator: free iOS, Android and browser simulators for coding agents
+
+Examples:
+  open-simulator setup chromium
+  open-simulator run https://example.com --device "Pixel 7"
+  open-simulator cloud flow.yaml --target ios
+
+Commands:
+  open-simulator run <flow>...       Run one or more flows on this machine
+  open-simulator cloud <flow>        Run a flow on a free GitHub machine in your public repository
+  open-simulator list-devices        List the phones, tablets and browsers to choose from
+  open-simulator use <device>        Save the device for later runs
+  open-simulator result <id>         Get the result of a cloud run that you did not wait for
+  open-simulator validate <flow>...  Check one or more flows without starting anything
+  open-simulator init                Add the cloud workflow to this repository
+  open-simulator mcp                 Start the MCP server for an agent
+  open-simulator setup [engine]      Install chromium, webkit or firefox, or the browser that a <flow> needs
+  open-simulator doctor              Show what this machine can run
+
+<flow> is a YAML or JSON file, the steps themselves, or - to read them from standard input.
+An address or an .html file works too: it opens the page and says what is on it.
+run, validate and setup also take a folder of such files.
+
+Options:
+  --target ios|android|browser  Default: the flow's target, then browser
+  --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.
+                                run: "iPhone 17, Pixel 9" runs the flow on each, one after the other
+  --use <device>                Save the device for later runs, the same as the command use
+  --engine <name>               chromium, webkit or firefox (browser only)
+  --api <level>                 Android API level, default 35 (run only)
+  --serial <id>                 run: use this connected Android device instead of a new emulator
+  --allow-physical              run: let --serial name a real phone. Flows can change what is on it
+  --app <path>                  .apk, .app or zipped .app to install first
+  -o, --out <dir>               Report folder, default open-simulator-out
+  --repo <owner/name>           cloud, result: default is this repository
+  --ref <branch>                cloud: default is the default branch
+  --runner <label>              cloud: a free GitHub machine, such as macos-latest for an Apple silicon Mac.
+                                cloud: in a private repository, self-hosted means your own computer, free of charge
+  --push                        cloud: start by pushing a commit to your branch, if you may not start workflows
+  --no-wait                     cloud: only start the run and print its id
+                                result: look once, do not wait
+  --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
+  --upgrade                     init: replace a workflow that an earlier version made and you did not change
+  --json                        run, cloud, result, validate, doctor, list-devices, use: print one JSON result
+  -h, --help                    Show help, also for one command
+  --version                     Print the version
+
+Exit codes: 0 passed, 1 the flow failed, 2 the request is wrong, 3 this machine cannot run it,
+4 GitHub or its report failed, 5 the cloud run has not finished, 130 cancelled.
+
+Documentation: https://simulator.delfrinando.workers.dev/docs/first-flow
+Problems and ideas: https://github.com/delfrinandopranata/open-simulator/issues
+```
+
+## Exit codes
+
+`0` passed, `1` the flow failed, `2` the request is wrong, `3` this machine cannot run it, `4` GitHub or its report failed, `5` the cloud run has not finished, `130` cancelled. Add `--json` to `run`, `cloud`, `result`, `validate` or `doctor` for one JSON answer on standard output.
+
+## Environment variables
+
+| Variable | What it does |
+|---|---|
+| `OPEN_SIMULATOR_SECRET_...` | A value that a flow types without showing it. [How to use it](../how-to/keep-passwords-out-of-reports.md) |
+| `OPEN_SIMULATOR_BROWSER_PATH` | The Chrome or Chromium to use, in place of an installed one |
+| `OPEN_SIMULATOR_IDLE_MINUTES` | How long the MCP server keeps a simulator that nobody uses. Default: 30 |
+| `GITHUB_TOKEN` | Signs in to GitHub for cloud runs where the `gh` CLI is not |

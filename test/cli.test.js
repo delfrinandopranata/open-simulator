@@ -14,7 +14,7 @@ import { help, optionNames } from '../src/help.js';
 import { toMarkdown } from '../src/report.js';
 import { setupBrowser } from '../src/setup.js';
 import { FREE_RUNNERS } from '../src/targets.js';
-import { slug } from '../site/worker.js';
+import { groups } from '../site/worker.js';
 import { fakeGitHub } from './helpers/fake-github.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -57,8 +57,27 @@ test('help shows examples, and every command has a page of its own', () => {
 });
 
 test('the addresses in the help lead to pages of the website', () => {
-  const headings = readFileSync(join(root, 'README.md'), 'utf8').match(/^## .+/gm).map((line) => slug(line.slice(3)));
-  for (const name of ['run', 'cloud', 'result', 'validate', 'init', 'mcp', 'setup', 'doctor', 'list-devices', 'use']) assert.ok(headings.includes(/More: \S+\/docs\/(\S+)/.exec(help(name))[1]), name);
+  const pages = groups(readFileSync(join(root, 'docs/README.md'), 'utf8')).flatMap((g) => g.pages.map((p) => p.slug));
+  for (const name of ['run', 'cloud', 'result', 'validate', 'init', 'mcp', 'setup', 'doctor', 'list-devices', 'use']) assert.ok(pages.includes(/More: \S+\/docs\/(\S+)/.exec(help(name))[1]), name);
+});
+
+test('the lesson for beginners works as it is written: the test fails, and passes after the repair', () => {
+  const lesson = readFileSync(join(root, 'docs/tutorials/first-flow.md'), 'utf8');
+  const [page, repaired] = [...lesson.matchAll(/```html\n([^]*?)```/g)].map(([, text]) => text);
+  const flow = /```yaml\n([^]*?)```/.exec(lesson)[1];
+  const cwd = newDir();
+  writeFileSync(join(cwd, 'shop.html'), page);
+  writeFileSync(join(cwd, 'order.yaml'), flow.replace('assertVisible: Thank you, Ada', 'assertVisible: { text: "Thank you, Ada", timeout: 1000 }'));
+  const look = cli(['run', 'shop.html', '--device', 'Pixel 7'], { cwd });
+  assert.match(look.stdout, /Your name[^]*button "Order tea"[^]*Passed/);
+  const before = cli(['run', 'order.yaml', '--json'], { cwd });
+  assert.equal(before.status, 1);
+  assert.equal(JSON.parse(before.stdout).failedStep, 4);
+  assert.match(before.stdout, /Thank you,/);
+  writeFileSync(join(cwd, 'shop.html'), page.replace(/<button.*\n/, repaired));
+  writeFileSync(join(cwd, 'order.yaml'), flow);
+  const after = cli(['run', 'order.yaml'], { cwd });
+  assert.equal(after.status, 0, after.stdout);
 });
 
 test('a mistyped command or option names the one that was probably meant, and runs nothing', () => {

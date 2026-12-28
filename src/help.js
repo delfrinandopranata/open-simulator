@@ -39,7 +39,7 @@ const COMMANDS = {
     more: `${FLOW}\n${FOLDER}`,
     examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
     options: ['target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
-    page: 'write-a-flow',
+    page: 'steps',
   },
   cloud: {
     usage: 'cloud <flow>',
@@ -47,14 +47,14 @@ const COMMANDS = {
     more: `${FLOW}\nThe repository needs the workflow that init adds.`,
     examples: ['cloud flow.yaml --target ios', 'cloud flow.yaml --target android --app build/app.apk', 'cloud flow.yaml --target ios --no-wait'],
     options: ['target', 'device', 'engine', 'app', 'out', 'json', 'no-wait', 'push', 'repo', 'ref', 'runner', 'allow-paid'],
-    page: 'turn-on-ios-and-android-in-the-cloud',
+    page: 'run-in-the-cloud',
   },
   'list-devices': {
     usage: 'list-devices',
     what: 'List the phones, tablets and browsers to choose from',
     examples: ['list-devices', 'list-devices --target ios', 'list-devices --json'],
     options: ['target', 'json'],
-    page: 'try-it',
+    page: 'choose-a-device',
   },
   use: {
     usage: 'use <device>',
@@ -64,14 +64,14 @@ It counts on every target that has such a device. With --target, later runs go t
 use alone shows the saved device, and use none forgets it.`,
     examples: ['use iphone-17-pro', '--use iphone-17-pro', 'use pixel_7 --target android', 'use none'],
     options: ['target', 'json'],
-    page: 'try-it',
+    page: 'choose-a-device',
   },
   result: {
     usage: 'result <id>',
     what: 'Get the result of a cloud run that you did not wait for',
     examples: ['result 676b1f2a9c01d3e4-5', 'result 676b1f2a9c01d3e4-5 --no-wait --json'],
     options: ['no-wait', 'repo', 'out', 'json'],
-    page: 'turn-on-ios-and-android-in-the-cloud',
+    page: 'run-in-the-cloud',
   },
   validate: {
     usage: 'validate <flow>...',
@@ -79,14 +79,14 @@ use alone shows the saved device, and use none forgets it.`,
     more: `${FLOW}\n${FOLDER}`,
     examples: ['validate flow.yaml', 'validate flows', 'validate - < flow.yaml'],
     options: ['target', 'device', 'engine', 'app', 'json'],
-    page: 'write-a-flow',
+    page: 'steps',
   },
   init: {
     usage: 'init',
     what: 'Add the cloud workflow to this repository',
     examples: ['init', 'init --upgrade'],
     options: ['upgrade'],
-    page: 'turn-on-ios-and-android-in-the-cloud',
+    page: 'run-in-the-cloud',
   },
   mcp: { usage: 'mcp', what: 'Start the MCP server for an agent', examples: ['mcp'], options: [], page: 'connect-your-agent' },
   setup: {
@@ -94,9 +94,9 @@ use alone shows the saved device, and use none forgets it.`,
     what: 'Install chromium, webkit or firefox, or the browser that a <flow> needs',
     examples: ['setup chromium', 'setup --device "iPhone 17"', 'setup flow.yaml'],
     options: ['device', 'engine', 'target'],
-    page: 'try-it',
+    page: 'first-flow',
   },
-  doctor: { usage: 'doctor', what: 'Show what this machine can run', examples: ['doctor', 'doctor --json'], options: ['json'], page: 'if-something-fails' },
+  doctor: { usage: 'doctor', what: 'Show what this machine can run', examples: ['doctor', 'doctor --json'], options: ['json'], page: 'fix-a-problem' },
 };
 
 const EXIT_CODES = `Exit codes: 0 passed, 1 the flow failed, 2 the request is wrong, 3 this machine cannot run it,
@@ -140,7 +140,7 @@ export function help(name) {
     `${FLOW}\nrun, validate and setup also take a folder of such files.`,
     `Options:\n${optionList(Object.keys(OPTIONS))}`,
     EXIT_CODES,
-    `Documentation: ${SITE}/try-it\nProblems and ideas: ${ISSUES}`,
+    `Documentation: ${SITE}/first-flow\nProblems and ideas: ${ISSUES}`,
   ].join('\n\n');
 }
 
