@@ -956,7 +956,12 @@ export class BrowserDriver {
       const stroke = await this.#besideButtons(from, to, on);
       return this.#movesBy(() => this.#slide(...stroke, 0, true));
     }
-    if (!this.#hasFingers || (toScroll && !on)) return scroll();
+    if (!this.#hasFingers || (toScroll && !on)) {
+      if (await scroll()) return true;
+      // Flutter moves its lists itself. A wheel turned over a map would zoom it instead.
+      const isFlutter = !this.profile.hasTouch && (await this.page.mainFrame().evaluate(() => Boolean(document.querySelector('flutter-view,flt-glass-pane'))));
+      return isFlutter && this.#movesBy(() => this.#wheel(from, { x: from.x - to.x, y: from.y - to.y }));
+    }
     if (!on) return (await scroll()) || this.#movesBy(() => this.#slide(from, to));
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
     const slide = async () => this.#slide(...(await this.#besideButtons(from, to, on)));
