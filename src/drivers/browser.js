@@ -9,6 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } f
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { paleWords } from './contrast.js';
+import { misfits } from './fits.js';
 import { findBrowser } from './installed.js';
 import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
@@ -1535,6 +1536,12 @@ export class BrowserDriver {
         .sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x)
         .map(({ role, tag, at }) => `${role} ${tag} at ${at.x},${at.y}`);
     });
+  }
+
+  /** What does not fit on the screen: a page that scrolls sideways or shows small, and what an edge cuts off. */
+  async misfits() {
+    const isPhone = Boolean(this.profile.hasTouch);
+    return this.#answerOf((page) => page.mainFrame().evaluate(misfits, { screenWidth: page.viewportSize().width, isPhone }));
   }
 
   /** Words anywhere on the page that are too pale to read, and how many of them nothing could be said about. */

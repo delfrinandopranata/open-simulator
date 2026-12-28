@@ -88,6 +88,32 @@ async function checkContrast(driver, step, { privacy, signal }) {
   throw new Error(`${count} too pale to read well:\n${lines.slice(0, MAX_PALE).join('\n')}${rest}\nMake the words darker or the background lighter, or the other way round in a dark design`);
 }
 
+/** Fails if the page is wider than the screen, shows as a small desktop page on a phone, or cuts something off at an edge. */
+async function checkFit(driver, step, { privacy, signal }) {
+  const until = Date.now() + FADE_TIME;
+  const place = (e) => ` at ${Math.round(e.at.x)},${Math.round(e.at.y)}`;
+  const { width: screen } = await driver.screenSize();
+  const subject = (e, text) => `${e.name}${text ? ` "${text}"` : ''}`;
+  const line = (e, text) => {
+    if (e.kind === 'small') {
+      const why = e.hasLine ? 'its <meta name="viewport"> does not say width=device-width' : 'it has no <meta name="viewport" content="width=device-width">';
+      return `the page is made for a desktop and shows small on this phone, because ${why}`;
+    }
+    if (e.kind === 'wide') return `${e.name ? `${subject(e, text)}${place(e)}` : 'the page'} is ${Math.round(e.width)} wide and sticks out by ${Math.ceil(e.by)}, so the page scrolls sideways`;
+    return `${subject(e, text)}${place(e)} is cut off on the ${e.side}, ${Math.ceil(e.by)} of ${Math.round(e.width)}`;
+  };
+  let wrong;
+  for (;;) {
+    wrong = (await driver.misfits()).filter((e) => !step.except?.some((text) => line(e, e.text).includes(text)));
+    if (!wrong.length) return {};
+    if (Date.now() > until) break;
+    await sleep(200, signal);
+  }
+  const lines = wrong.slice(0, MAX_MISFITS).map((e) => line(e, privacy.screenHidden ? '' : cutText(privacy.clean(e.text ?? ''))));
+  const rest = wrong.length > MAX_MISFITS ? `\n... and ${wrong.length - MAX_MISFITS} more` : '';
+  throw new Error(`the page does not fit a screen ${screen} wide:\n${lines.join('\n')}${rest}`);
+}
+
 const cutText = (text) => (text.length > MAX_WORDS ? `${text.slice(0, MAX_WORDS)}...` : text);
 
 const cleanElements = (elements, privacy) => elements.map((e) => ({ ...e, text: privacy.clean(e.text), id: privacy.clean(e.id), ...(e.testId && { testId: privacy.clean(e.testId) }) }));
@@ -256,9 +282,10 @@ const KEYS_PER_LOOK = 5;
 const ERRORS_SETTLE = 500;
 const MAX_ERRORS = 10;
 const MAX_UNNAMED = 20;
-/** How long `assertContrast` gives words that are just fading in, in milliseconds, and how much it shows. */
+/** How long `assertContrast` and `assertFits` give what is just fading or sliding in, in milliseconds, and how much it shows. */
 const FADE_TIME = 2_000;
 const MAX_PALE = 20;
+const MAX_MISFITS = 20;
 const MAX_WORDS = 60;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
 const ALLOWED = 0.01;
@@ -1029,6 +1056,8 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
+    case 'assertFits':
+      return checkFit(driver, step, { privacy, signal });
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':

@@ -82,6 +82,12 @@ steps:
         <input placeholder="Your name" style="background: #fff"><button disabled>Not yet</button><p style="opacity: 0">Clear</p><p style="color: #999">Terms apply</p>
   - open: https://shop.example/colors
   - assertContrast: { except: '"Terms apply" #999999 on #ffffff' }
+  # Each browser measures a page that is too wide in its own way.
+  - mock:
+      address: shop.example/wide
+      body: <!doctype html><meta name="viewport" content="width=device-width"><p>Good</p><div style="overflow-x:auto"><p style="width:4000px">In a box that scrolls</p></div><table id="prices" style="width:3000px"><tr><td>Plan</table>
+  - open: https://shop.example/wide
+  - assertFits: { except: 'table#prices "Plan"' }
   # A page sees the time that the flow sets.
   - mock:
       address: shop.example/sale
