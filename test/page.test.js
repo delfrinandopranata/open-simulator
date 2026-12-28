@@ -97,6 +97,11 @@ const pages = (port) => ({
   // As Choices.js 11 does it: its own hidden list lies unseen over the drawn one, and nothing listens to it.
   '/unseen-list': html(`<label for="fruit">Fruit</label><div role="combobox" aria-expanded="false" id="box" style="position: relative; height: 40px; width: 200px; background: #ddd" onclick="opts.hidden = false; box.ariaExpanded = 'true'"><select id="fruit" multiple hidden style="display: block; position: absolute; inset: 0; opacity: 0; pointer-events: none"><option>Pear<option>Plum</select></div>
     <div role="listbox" id="opts" hidden><div role="option" onclick="pick(this)">Pear</div><div role="option" onclick="pick(this)">Plum</div></div><p id="out">Seen</p><script>function pick(e) { out.textContent = 'Chose ' + e.textContent; opts.hidden = true; box.ariaExpanded = 'false'; }</script>`),
+  '/day-cells': html(`<table role="grid"><tr><td role="gridcell" aria-selected="true"><button aria-label="Friday, May 7th">7</button></td><td role="gridcell"><button aria-label="Saturday, May 8th">8</button></td><td role="gridcell" aria-selected="true">Row <button>Remove</button></td></tr></table>`),
+  '/born': html(`<label>Born <input readonly onfocus="cal.hidden = false; cal.querySelector('button').focus()"></label><div role="grid" id="cal" hidden>${Array.from({ length: 31 }, (_, i) => `<span role="gridcell"><button aria-label="May ${i + 1}">${i + 1}</button></span>`).join(' ')}</div>`),
+  // As Headless UI does it: while the list is open, the rest of the page takes no taps.
+  '/inert-list': html(`<div id="rest" inert style="height: 400px"><button onclick="out.textContent = 'Under'" style="margin-top: 40px">Under</button><br><button onclick="out.textContent = 'Saved'" style="margin-top: 200px">Save</button><p id="out">Seen</p></div><div id="opts" role="listbox" style="position: absolute; top: 0; left: 0; width: 150px; background: #eee"><div role="option">Red</div><div role="option">Green</div><div role="option">Blue</div></div>
+    <button onclick="opts.hidden = false; rest.inert = true">Again</button><script>addEventListener('click', (e) => { if (!opts.hidden && e.target.textContent !== 'Again' && !opts.contains(e.target)) { opts.hidden = true; rest.inert = false; } });</script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -1784,6 +1789,25 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/unseen-list` });
         await run({ select: { text: 'Fruit', option: 'Plum' } });
         await see('Chose Plum');
+      });
+      await t.test('a day whose cell says that it is chosen', async () => {
+        await run({ open: `${base}/day-cells` });
+        await run({ assertVisible: { text: 'Friday, May 7th', state: 'selected' } });
+        await run({ assertVisible: { text: '7', exact: true, state: 'selected' } });
+        await run({ assertVisible: { text: 'Saturday, May 8th', state: 'not selected' } });
+        await run({ assertVisible: { text: 'Remove', state: 'not selected' } });
+      });
+      await t.test('a date field that only its calendar fills', async () => {
+        await run({ open: `${base}/born` });
+        await assert.rejects(run({ type: { into: 'Born', text: '2027-05-07' } }), /^Error: "Born" is a field that takes its date from the calendar that is open now. Tap the day there$/);
+      });
+      await t.test('a tap beside an open list that makes the rest of the page inert', async () => {
+        await run({ open: `${base}/inert-list` });
+        assert.match((await run({ tap: 'Save' })).text, /after a tap beside it closed .*Red/);
+        await see('Saved');
+        await run({ tap: 'Again' });
+        await run({ tap: 'Under' });
+        assert.equal(await driver.page.evaluate(() => out.textContent), 'Under');
       });
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });

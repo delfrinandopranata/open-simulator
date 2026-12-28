@@ -608,7 +608,8 @@ export async function runStep(driver, given, { signal } = {}) {
         await driver.clear({ toType: true, text }).catch(async (err) => {
           const cover = tapped.text.match(/covered by .+(?=\)$)/)?.[0];
           if (!/^no text field is selected/.test(err.message)) throw err;
-          const what = cover ?? ((await driver.openOptions?.())?.length ? 'a list of options. Pick one with a select step, which takes a text or id and an option' : 'no text field');
+          const isCalendar = async () => (await driver.elements()).filter((e) => e.role === 'gridcell' && /^\d{1,2}$/.test(e.text)).length >= 28;
+          const what = cover ?? ((await driver.openOptions?.())?.length ? 'a list of options. Pick one with a select step, which takes a text or id and an option' : (await isCalendar()) ? 'a field that takes its date from the calendar that is open now. Tap the day there' : 'no text field');
           throw new Error(`${describe(step.into)} is ${what}`, { cause: err });
         });
       }
