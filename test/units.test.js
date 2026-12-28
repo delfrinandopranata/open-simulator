@@ -193,6 +193,21 @@ test('services are switched off on GitHub machines only, and never over a list t
   for (const needed of ['biomed', 'dmd', 'sleepd', 'diagnosticd']) assert.ok(!UNNEEDED.includes(`com.apple.${needed}`));
 });
 
+test('whole words are meant before parts of words', () => {
+  const at = (text, i, more) => ({ text, id: '', role: 'row', x: 0, y: i * 50, width: 100, height: 40, ...more });
+  const first = (texts, selector) => matchElements(texts.map((text, i) => at(text, i)), selector)[0].text;
+  assert.equal(first(['Row 20', 'Row 2, Milk'], { text: 'Row 2' }), 'Row 2, Milk');
+  assert.equal(first(['Unsaved', 'Save now'], { text: 'save' }), 'Save now');
+  assert.equal(first(['Rezoé', 'Hi Zoé!'], { text: 'zoé' }), 'Hi Zoé!');
+  assert.equal(first(['$50', '$5 off'], { text: '$5' }), '$5 off');
+  assert.equal(first(['Row 20'], { text: 'Row 2' }), 'Row 20', 'a part still counts');
+  assert.equal(first(['Row 20', 'Row 2, Milk'], { text: 'Row 2', nth: 1 }), 'Row 20', 'counted from the top as before');
+  const covered = [at('Row 20', 0), at('Row 2, Milk', 1, { coveredBy: 'a banner' })];
+  assert.equal(matchElements(covered, { text: 'Row 2' })[0].text, 'Row 2, Milk');
+  const form = ['Nickname', 'Full name'].map((text, i) => at(text, i, { role: 'TextField', takes: 'text' }));
+  assert.equal(matchElements(form, { text: 'Name', field: 'text' })[0].text, 'Full name');
+});
+
 test('a place to type is a field, and not a button or a title with the same words', () => {
   const at = (role, text, x, y, more) => ({ role, text, id: '', x, y, width: 100, height: 20, ...more });
   const find = (elements, selector) => matchElements(elements, { field: 'text', ...selector })[0];
