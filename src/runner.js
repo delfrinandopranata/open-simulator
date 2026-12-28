@@ -207,8 +207,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
 async function travel(driver, { route, speed }, signal) {
   const started = Date.now();
   const length = lengthOf(route);
-  for (;;) {
-    const gone = ((Date.now() - started) / 1000) * speedOf(speed);
+  for (let gone = 0; ; gone = ((Date.now() - started) / 1000) * speedOf(speed)) {
     const { latitude, longitude } = placeAfter(route, gone);
     await driver.setLocation(latitude, longitude);
     if (gone >= length) break;
