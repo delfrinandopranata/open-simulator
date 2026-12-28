@@ -1976,6 +1976,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('At -6.2 106.8');
         await run({ location: { latitude: 52.37, longitude: 4.9 } });
         await see('At 52.37 4.9');
+        assert.deepEqual(await run({ location: { route: ['52.37, 4.9', [52.38, 4.9]], speed: '2000 km/h' } }), { text: 'went 1.1 km in 2s' });
+        await see('At 52.38 4.9');
         // Chrome must not refuse other things now, such as copying.
         await run({ open: `${base}/copy` });
         await run({ tap: 'Copy code' });

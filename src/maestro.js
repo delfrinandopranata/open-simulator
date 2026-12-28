@@ -223,6 +223,11 @@ const COMMANDS = {
   stopRecording: () => [],
   addMedia: (value, at) => [value].flat().map((file) => ({ addMedia: at.file(file) })),
   setLocation: ({ latitude, longitude }) => [{ location: { latitude: Number(latitude), longitude: Number(longitude) } }],
+  // The speed there is in meters per second.
+  travel(value) {
+    only(value, ['points', 'speed']);
+    return [{ location: { route: value.points ?? wrong('needs points'), ...(value.speed !== undefined && { speed: `${value.speed} m/s` }) } }];
+  },
   setOrientation: (value) => [{ rotate: /^LANDSCAPE/i.test(value) ? 'landscape' : /^PORTRAIT$/i.test(value) ? 'portrait' : wrong(`${value} does not work here`) }],
   setAirplaneMode: (value) => [{ network: /^enabled$/i.test(value) ? 'offline' : 'online' }],
   setDarkMode: (value) => [{ appearance: /^enabled$/i.test(value) ? 'dark' : 'light' }],
@@ -256,7 +261,7 @@ const COMMANDS = {
 };
 /** Names that a flow of ours can hold as well. */
 const SHARED = ['back', 'swipe', 'assertVisible', 'assertNotVisible', 'addMedia'];
-const NOT_HERE = ['assertNoDefectsWithAI', 'assertTrue', 'assertWithAI', 'evalScript', 'extractTextWithAI', 'runScript', 'setClipboard', 'setPermissions', 'toggleAirplaneMode', 'toggleDarkMode', 'travel'];
+const NOT_HERE = ['assertNoDefectsWithAI', 'assertTrue', 'assertWithAI', 'evalScript', 'extractTextWithAI', 'runScript', 'setClipboard', 'setPermissions', 'toggleAirplaneMode', 'toggleDarkMode'];
 
 const timeoutOf = (value) => (isObject(value) && value.timeout !== undefined ? { timeout: Number(value.timeout) } : {});
 
