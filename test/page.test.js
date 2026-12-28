@@ -445,6 +445,26 @@ const pages = (port) => ({
     <p id="late" style="opacity:.2;transition:opacity .5s">Fading in</p><script>setTimeout(() => { late.style.opacity = 1 }, 300)</script>`),
   '/pictured': html(`<div style="position:relative;height:60px"><img alt="" src="a.png" style="width:300px;height:60px"><b style="position:absolute;left:10px;top:10px;color:#fff">On a photo</b></div>
     <p style="background:linear-gradient(#000, #222);color:#fff">On a gradient</p><p style="color:#fff;text-shadow:0 0 3px #000">With a shadow</p>`),
+  '/roomy': html(`<style>body { margin: 20px; font: 16px/20px sans-serif } .dot { all: unset; display: inline-block; width: 12px; height: 12px; background: #999 }
+      .grown { position: relative; margin: 20px } .grown::after { content: ""; position: absolute; inset: -14px }
+      .gone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0) }</style>
+    <a class="gone" href="#main">Skip</a><p>Read the <a href="/a">terms</a>, <a href="/b">rules</a> and <a href="/c">more</a> first.</p>
+    <p><button class="dot" aria-label="Alone"></button></p>
+    <p><button class="dot grown" aria-label="Grown"></button></p>
+    <a href="/tea"><img alt="Tea" style="width:60px;height:60px;display:block"></a><a href="/tea" style="display:block;font-size:10px;line-height:12px">Tea</a>
+    <div style="margin-top:40px"><label style="display:block;line-height:30px"><input type="checkbox"> Milk</label><label style="display:block;line-height:30px"><input type="checkbox"> Sugar</label></div>
+    <div role="option" style="padding:10px"><input type="checkbox" aria-label="In a row"></div>
+    <button class="dot" disabled>a</button><button class="dot" disabled>b</button>
+    <div style="height:0;overflow:hidden"><button class="dot">c</button><button class="dot">d</button></div>
+    <div style="position:relative;height:60px"><button class="dot">e</button><button class="dot">f</button><div style="position:absolute;inset:0;background:#fff">Menu</div></div>
+    <a href="/l" style="display:block">On its own line</a>
+    <button id="late" class="dot" style="margin-top:40px">g</button><button class="dot">h</button><script>setTimeout(() => (late.style.cssText = 'width:40px;height:40px;margin-right:20px'), 500)</script>`),
+  '/cramped': html(`<style>body { margin: 20px; font: 16px/18px sans-serif } .dot { all: unset; display: inline-block; width: 12px; height: 12px; background: #999 } p { margin: 40px 0 }</style>
+    <p><button class="dot" id="less" aria-label="Less"></button><button class="dot" aria-label="More"></button></p>
+    <p><a href="/1">1</a> | <a href="/2">2</a></p>
+    <a href="/card" style="display:block;position:relative;height:100px;background:#eee">Card <button class="dot" id="remove" style="position:absolute;right:10px;top:10px"></button></a>
+    <p>Read the <a href="/a">terms</a>.</p><p><button style="width:30px;height:30px;padding:0">Mid</button></p>
+    <iframe style="border:0;height:60px;width:200px" srcdoc="<body style='margin:10px'><a style='display:inline-block;width:14px;height:14px;font-size:10px' href='/x'>x</a><a style='display:inline-block;width:14px;height:14px;font-size:10px' href='/y'>y</a>"></iframe>`),
   '/pale': html(`<p style="color:#999">Terms apply</p><p style="color:#999">Until May</p><p>Good</p><div style="opacity:.5"><p style="color:#000">Faded</p></div>
     <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
     <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
@@ -1911,6 +1931,24 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           return true;
         });
         assert.deepEqual(await run({ assertContrast: { except: ['#999999 on #ffffff', 'Faded', 'Large', 'Blue', 'In a', 'Your'] } }), {});
+      });
+      await t.test('controls that are hard to hit', async () => {
+        await run({ open: `${base}/roomy` });
+        assert.deepEqual(await run('assertTapSize'), {}); // waits for what grows
+        await run({ open: `${base}/cramped` });
+        await assert.rejects(run('assertTapSize'), (err) => {
+          const [first, ...lines] = err.message.split('\n');
+          assert.equal(first, '7 controls are hard to hit with a finger:', err.message);
+          assert.match(lines[0], /^button "Less" at \d+,\d+: 12 x 12, too close to button "More"$/);
+          assert.match(lines[2], /^link "1" at \d+,\d+: \d+ x \d+, too close to link "2"$/);
+          assert.match(lines[4], /^button <button#remove> at \d+,\d+: 12 x 12, too close to link "Card"$/);
+          assert.match(lines[5], /^link "x" at \d+,\d+: 14 x 14, too close to link "y"$/);
+          assert.match(lines[7], /^Make each at least 24 x 24 pixels large/);
+          return true;
+        });
+        const except = ['#less', 'More', '"1"', '"2"', '#remove', '"x"', '"y"'];
+        assert.deepEqual(await run({ assertTapSize: { except } }), {});
+        await assert.rejects(run({ assertTapSize: { min: 44, except } }), /^Error: 1 control is hard to hit with a finger:\nbutton "Mid" at \d+,\d+: 30 x 30\nMake each at least 44 x 44/);
       });
       await t.test('sharing from a page', async () => {
         await run({ open: `${base}/share` });
