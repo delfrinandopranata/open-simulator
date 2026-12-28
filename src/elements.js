@@ -5,7 +5,8 @@
  * ignores taps, `reacts` on one that is made for taps, `names` on a text that only names a field, `states`, a list of words such as "checked", and
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
  * page that `inside` can name. `takes` is "text" on a field to type into and "option" on a list to choose
- * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own.
+ * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own,
+ * and `hushed` where only screen readers get to know that name.
  * `unseen` stands on words that name a field and that nobody sees now, as those that an empty field showed. Only a step that looks for a field finds it by them.
  * `shutBy` names an open menu that takes all taps from the page, also from this element. `atEnd` stands on a field that lies at the end of its line, however far from its words.
  */
@@ -140,7 +141,7 @@ function fieldBeside(words, elements, what) {
   const leftwards = RIGHT_TO_LEFT.test(words.text);
   let best;
   for (const e of elements) {
-    if (!takes(e, what) || e.role === 'label' || e.labelled || isApart(e)) continue;
+    if (!takes(e, what) || e.role === 'label' || (e.labelled && !e.hushed) || isApart(e)) continue;
     const { y } = center(words);
     // The knob of a slider is often lower than the words, and not at their middle.
     const sameLine = (y >= e.y && y <= e.y + e.height) || (e.role === 'slider' && center(e).y >= words.y && center(e).y <= words.y + words.height);
@@ -150,12 +151,16 @@ function fieldBeside(words, elements, what) {
     // A list without any mark can stand between, as the words that it shows.
     const isNext = () => what !== 'option' || !elements.some((b) => b !== e && b !== words && b.text && !b.part && b.y >= words.y + words.height - 1 && b.y + b.height <= e.y + 1 && b.x < words.x + words.width && words.x < b.x + b.width);
     const isClose = sameLine ? gap <= 3 * e.height || ((e.role === 'slider' || e.atEnd) && isAlone()) : gap >= 0 && gap <= Math.max(e.height, SHORTEST_ROW) && startOf(e, elements) < words.x + words.width && words.x < e.x + e.width && isNext();
+    // Nobody sees a name for screen readers only, so the words right before such a field name it all the same.
+    if (e.hushed && sameLine && !isAlone()) continue;
     // The words can be as wide as the page, so the row counts first, and then where both begin.
     const rank = [sameLine ? 0 : 1, Math.round(gap), Math.abs(leftwards ? e.x + e.width - words.x - words.width : e.x - words.x)];
     const difference = best && rank.map((r, i) => r - best.rank[i]).find(Boolean);
     // Bootstrap lays the frame of a field over that of the words before it.
     if (gap >= (sameLine ? -2 : 0) && isClose && (!best || difference < 0)) best = { e, rank };
   }
+  // One below them can belong to something else, but then the one after it is not theirs either.
+  if (best?.e.hushed && best.rank[0]) best = undefined;
   return best?.e ?? (within.length === 1 ? within[0] : what === 'text' ? editorBelow(words, elements) : undefined);
 }
 

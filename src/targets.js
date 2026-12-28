@@ -35,3 +35,16 @@ export const FREE_RUNNERS = {
   browser: [...LINUX, ...LINUX_ARM, ...MAC],
   ios: MAC,
 };
+
+/** A device name that needs no quotes in a shell: "iPhone 17 Pro" is iphone-17-pro, and "Galaxy S9+" is galaxy-s9-plus. */
+export const idOf = (name) => name.toLowerCase().replaceAll('+', ' plus').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** The one of these names that is meant, written in full or as its id. */
+export const nameIn = (names, name) => (names.includes(name) ? name : names.find((each) => idOf(each) === idOf(name)));
+/** The phones and tablets that Android's tools know on GitHub's machines, in the way these write them. */
+export const ANDROID_DEVICES = [
+  'pixel_9', 'pixel_9_pro', 'pixel_9_pro_xl', 'pixel_9_pro_fold', 'pixel_9a', 'pixel_8', 'pixel_8_pro', 'pixel_8a', 'pixel_7', 'pixel_7_pro', 'pixel_7a',
+  'pixel_6', 'pixel_6_pro', 'pixel_6a', 'pixel_5', 'pixel_4', 'pixel_4_xl', 'pixel_4a', 'pixel_fold', 'pixel_tablet', 'small_phone', 'medium_phone', 'medium_tablet',
+  'Nexus 5X', 'Nexus 6P', 'Nexus 9', 'Nexus 10',
+];
+/** What Android's tools call a device: pixel_7 for "Pixel 7" and pixel-7. */
+export const androidProfile = (name) => nameIn(ANDROID_DEVICES, name) ?? (/^pixel[ -]/i.test(name) ? idOf(name).replaceAll('-', '_') : name);

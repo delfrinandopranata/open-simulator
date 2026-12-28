@@ -53,6 +53,9 @@ export function fakeRepo(t, { files = {} } = {}) {
     pulls: [],
     issues: [],
     reviews: [],
+    /** Results on a commit, as `{commit: Set of names}`. The branch rule wants `requiredChecks`. */
+    statuses: {},
+    requiredChecks: [],
     writes: [],
     /** Fail the write with this number, as if the job was stopped there. */
     stopAt: Infinity,
@@ -102,7 +105,10 @@ export function fakeRepo(t, { files = {} } = {}) {
         made = { number: ++state.id, state: 'open', draft: false, user: { login: BOT.login }, title: body.title, body: body.body, head: { ref: body.head, repo: { full_name: REPO } }, base: { ref: body.base } };
         state.pulls.push(made);
       } else if (path === '/issues') state.issues.push((made = { number: ++state.id, state: 'open', user: { login: BOT.login }, ...body }));
-      else missing(path);
+      else if (path.startsWith('/statuses/')) {
+        made = body;
+        if (body.state === 'success') (state.statuses[path.slice('/statuses/'.length)] ??= new Set()).add(body.context);
+      } else missing(path);
       wrote(`POST ${path}`);
       return structuredClone(made);
     },
@@ -119,6 +125,8 @@ export function fakeRepo(t, { files = {} } = {}) {
       const head = remote(`refs/heads/${pr.head.ref}`);
       if (head !== body.sha) throw new Error('gh: Head branch was modified (HTTP 409)');
       if (state.reviewRequired) throw new Error('gh: At least 1 approving review is required (HTTP 405)');
+      const waiting = state.requiredChecks.filter((name) => !state.statuses[head]?.has(name));
+      if (waiting.length) throw new Error(`gh: ${waiting.length} of ${state.requiredChecks.length} required status checks are expected (HTTP 405)`);
       const args = ['commit-tree', `${head}^{tree}`, '-p', 'main', '-m', `${body.commit_title}\n\n${body.commit_message}`];
       const sha = git(origin, ...args);
       git(origin, 'update-ref', 'refs/heads/main', sha);

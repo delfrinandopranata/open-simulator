@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
-import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
+import { ANDROID_KEYS as KEYS, androidProfile, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
 import { ScreenReader } from './android-reader.js';
@@ -17,6 +17,10 @@ import { isRightToLeft, isWholeSlider, pictureOf, placeOf, pointOf, shareIn, sha
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const KEYCODE_MOVE_END = 123;
+/** What adb says when a device is there but does not answer. */
+const OFFLINE = /^(adb: |error: )*device offline$/;
+/** How long a lost connection may take to come back. */
+const RECONNECT_TIME = 30_000;
 /** Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there. */
 const EMPTY_FIELD = `if input keycombination 113 29 >/dev/null 2>&1; then input keyevent ${KEYS.delete}; else input keyevent ${KEYCODE_MOVE_END} ${Array(200).fill(KEYS.delete).join(' ')}; fi`;
 const KEYCODE_FORWARD_DEL = 112;
@@ -316,12 +320,13 @@ export class AndroidDriver {
   #screen;
   /** Where the last tap went, if it was a slider, until the next input other than typing. */
   #slider;
+  #lost = false;
   #reader = new ScreenReader((...args) => this.adb(...args));
   #oldCrashes = new Set();
   #booting = new AbortController();
 
   constructor({ device = 'pixel_7', api = 35, serial, allowPhysical = false } = {}) {
-    this.profile = device;
+    this.profile = androidProfile(device);
     this.api = Number(api);
     if (!Number.isInteger(this.api)) throw new UsageError('api must be a number, such as 35');
     this.wanted = serial;
@@ -334,8 +339,25 @@ export class AndroidDriver {
     this.avdmanager = tool('cmdline-tools/latest/bin', 'avdmanager');
   }
 
-  adb(args, options) {
-    return exec(this.adbPath, ['-s', this.serial, ...args], options);
+  /** A busy machine can lose the connection for a moment. The command has not reached the device then, so it is safe to send again. */
+  async adb(args, options) {
+    for (let attempt = 1; ; attempt++) {
+      try {
+        const result = await exec(this.adbPath, ['-s', this.serial, ...args], { ...options, unsent: OFFLINE });
+        this.#lost = false;
+        return result;
+      } catch (err) {
+        if (err.code !== 'unsent' || attempt === 3 || this.#lost) throw err;
+        try {
+          await exec(this.adbPath, ['-s', this.serial, 'wait-for-device'], { timeout: RECONNECT_TIME, signal: options?.signal });
+        } catch (problem) {
+          if (problem instanceof CancelledError) throw problem;
+          // Do not wait again for each command that follows, such as those that put settings back.
+          this.#lost = true;
+          throw new UnavailableError(`the connection to ${this.serial} was lost, and did not come back within ${RECONNECT_TIME / 1000} seconds`);
+        }
+      }
+    }
   }
 
   shell(command, options) {

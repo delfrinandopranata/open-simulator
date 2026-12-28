@@ -10,15 +10,19 @@ import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { sleep } from '../src/exec.js';
 import { findBrowser } from '../src/drivers/installed.js';
+import { help, optionNames } from '../src/help.js';
 import { toMarkdown } from '../src/report.js';
 import { setupBrowser } from '../src/setup.js';
 import { FREE_RUNNERS } from '../src/targets.js';
+import { slug } from '../site/worker.js';
 import { fakeGitHub } from './helpers/fake-github.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const bin = join(root, 'bin/open-simulator.js');
 const cli = (args, options = {}) => spawnSync(process.execPath, [bin, ...args], { encoding: 'utf8', cwd: root, ...options });
 const newDir = () => mkdtempSync(join(tmpdir(), 'os-cli-'));
+// The device that somebody saved on this computer must not change the tests.
+process.env.XDG_CONFIG_HOME = newDir();
 
 test('version, validate and errors have stable exit codes and one JSON answer', () => {
   const { version } = JSON.parse(readFileSync(join(root, 'package.json')));
@@ -33,6 +37,125 @@ test('version, validate and errors have stable exit codes and one JSON answer', 
   assert.equal(cli(['run', '- home', '--target', 'ios']).status, process.platform === 'darwin' ? 0 : 3);
   assert.equal(cli(['nonsense']).status, 2);
   assert.equal(cli(['run', '- type: {secret: absent}']).status, 2);
+});
+
+test('help shows examples, and every command has a page of its own', () => {
+  const short = cli([]);
+  const full = cli(['--help']);
+  assert.deepEqual([short.status, full.status], [0, 0]);
+  assert.ok(short.stdout.length < full.stdout.length / 2);
+  for (const text of ['Examples:', 'Exit codes:', '/issues', ...optionNames.map((name) => `--${name}`)]) assert.ok(full.stdout.includes(text), text);
+  const names = [...full.stdout.matchAll(/^ {2}open-simulator ([\w-]+).* {2,}[A-Z]/gm)].map(([, name]) => name);
+  assert.equal(names.length, 10);
+  for (const name of names) {
+    const page = cli([name, '--help']);
+    assert.match(page.stdout, new RegExp(`Usage: open-simulator ${name}\\b[^]*Examples:[^]*More: https://`), name);
+    assert.equal(cli(['help', name]).stdout, page.stdout);
+    assert.equal(cli([name, '-h']).stdout, page.stdout);
+  }
+  assert.doesNotMatch(cli(['init', '--help']).stdout, /--serial/);
+});
+
+test('the addresses in the help lead to pages of the website', () => {
+  const headings = readFileSync(join(root, 'README.md'), 'utf8').match(/^## .+/gm).map((line) => slug(line.slice(3)));
+  for (const name of ['run', 'cloud', 'result', 'validate', 'init', 'mcp', 'setup', 'doctor', 'list-devices', 'use']) assert.ok(headings.includes(/More: \S+\/docs\/(\S+)/.exec(help(name))[1]), name);
+});
+
+test('a mistyped command or option names the one that was probably meant, and runs nothing', () => {
+  for (const [args, answer] of [
+    [['rnu', 'x.yaml'], 'Did you mean "run"?'],
+    [['help', 'claud'], 'Did you mean "cloud"?'],
+    [['run', 'x.yaml', '--enginee', 'webkit'], 'Did you mean "--engine"?'],
+    [['frobnicate'], 'Run open-simulator --help'],
+    [['run', 'x.yaml', '--frobnicate'], 'Run open-simulator --help'],
+  ]) {
+    const { status, stdout, stderr } = cli(args);
+    assert.deepEqual([status, stdout], [2, ''], args.join(' '));
+    assert.ok(stderr.includes(answer), stderr);
+  }
+});
+
+test('opensim is the same program under a short name, and calls itself so', { skip: process.platform === 'win32' }, () => {
+  const { bin: commands } = JSON.parse(readFileSync(join(root, 'package.json')));
+  assert.equal(commands.opensim, commands['open-simulator']);
+  const short = join(newDir(), 'opensim');
+  symlinkSync(bin, short);
+  const run = (...args) => spawnSync(process.execPath, [short, ...args], { encoding: 'utf8' });
+  assert.match(run('--help').stdout, /opensim run <flow>/);
+  assert.match(run('rnu').stderr, /^opensim: unknown command/);
+});
+
+test('list-devices names every device by an id that needs no quotes', () => {
+  const { stdout, status } = cli(['list-devices']);
+  assert.equal(status, 0);
+  assert.match(stdout, /^ {2}iphone-17-pro +iPhone 17 Pro$/m);
+  const { targets, saved } = JSON.parse(cli(['list-devices', '--json']).stdout);
+  assert.deepEqual([Object.keys(targets), saved], [['browser', 'ios', 'android'], null]);
+  assert.ok(!targets.browser.devices.some((d) => d.id.endsWith('landscape')));
+  for (const { devices } of Object.values(targets)) {
+    assert.ok(devices.length);
+    assert.equal(new Set(devices.map((d) => d.id)).size, devices.length);
+    for (const { id } of devices) assert.match(id, /^[a-z0-9-]+$/);
+  }
+  assert.deepEqual(Object.keys(JSON.parse(cli(['list-devices', '--target', 'ios', '--json']).stdout).targets), ['ios']);
+  assert.equal(cli(['list-devices', '--target', 'tv']).status, 2);
+});
+
+test('list-devices shows the Android phones that the tools here know', { skip: process.platform === 'win32' }, () => {
+  const sdk = newDir();
+  mkdirSync(join(sdk, 'cmdline-tools/latest/bin'), { recursive: true });
+  writeFileSync(join(sdk, 'cmdline-tools/latest/bin/avdmanager'), '#!/bin/sh\necho "Loading local repository..."\necho "[=====] 100% Computing updates..."\necho pixel_8\necho "Nexus 5X"\n', { mode: 0o755 });
+  const { android } = JSON.parse(cli(['list-devices', '--json'], { env: { ...process.env, ANDROID_HOME: sdk } }).stdout).targets;
+  assert.deepEqual(android, { here: true, devices: [{ id: 'pixel-8', name: 'pixel_8' }, { id: 'nexus-5x', name: 'Nexus 5X' }] });
+});
+
+test('use saves a device for later runs, which --device and the flow come before', () => {
+  const env = { ...process.env, XDG_CONFIG_HOME: newDir() };
+  const json = (...args) => JSON.parse(cli([...args, '--json'], { env }).stdout);
+  const deviceOf = (...args) => json('validate', ...args, 'examples/browser.yaml', 'examples/browser.yaml').flows[0].device;
+  assert.equal(deviceOf(), undefined);
+  const chosen = cli(['--use', 'iphone-17-pro'], { env });
+  assert.equal(chosen.status, 0);
+  assert.match(chosen.stdout, /iPhone 17 Pro is the device[^]*webkit/);
+  assert.deepEqual(json('use').saved, { device: 'iPhone 17 Pro' });
+  assert.match(cli(['list-devices'], { env }).stdout, /iphone-17-pro .*in use/);
+  assert.equal(deviceOf(), 'iPhone 17 Pro');
+  assert.equal(deviceOf('--device', 'pixel-9'), 'pixel-9');
+  assert.equal(json('validate', '[home]', '[home]', '--target', 'ios').flows[0].device, 'iPhone 17 Pro');
+  // Android has no iPhone, so it keeps its own default.
+  assert.equal(json('validate', '[home]', '[home]', '--target', 'android').flows[0].device, undefined);
+  assert.equal(json('validate', '{device: Pixel 7, steps: [{open: "https://example.com"}]}', '[home]').flows[0].device, 'Pixel 7');
+
+  assert.equal(cli(['use', 'pixel-7', '--target', 'android'], { env }).status, 0);
+  assert.deepEqual(json('use').saved, { device: 'pixel_7', target: 'android' });
+  assert.equal(json('validate', '- home').target, 'android');
+  assert.equal(json('validate', '- home', '--target', 'browser').target, 'browser');
+  assert.equal(cli(['use', 'medium-phone', '--target', 'android'], { env }).status, 0);
+  assert.equal(json('use').saved.device, 'medium_phone');
+  assert.equal(cli(['use', 'none'], { env }).status, 0);
+  assert.equal(json('validate', '- home').target, 'browser');
+});
+
+test('a device that does not exist is not saved, and --use does not mix with a run', () => {
+  const env = { ...process.env, XDG_CONFIG_HOME: newDir() };
+  const wrong = cli(['use', 'iphone-17-por'], { env });
+  assert.equal(wrong.status, 2);
+  assert.match(wrong.stderr, /Did you mean "iphone-17-pro"\?/);
+  assert.equal(cli(['use', 'pixel-9', '--target', 'ios'], { env }).status, 2);
+  assert.match(cli(['run', '- home', '--use', 'iphone-17-pro'], { env }).stderr, /--device iphone-17-pro/);
+  assert.equal(JSON.parse(cli(['use', '--json'], { env }).stdout).saved, null);
+  mkdirSync(join(env.XDG_CONFIG_HOME, 'open-simulator'));
+  writeFileSync(join(env.XDG_CONFIG_HOME, 'open-simulator/device.json'), 'oops');
+  assert.match(cli(['validate', '- home'], { env }).stderr, /device\.json cannot be read/);
+  assert.equal(cli(['use', 'iphone-17'], { env }).status, 0);
+});
+
+test('a dash reads the flow from standard input', () => {
+  const good = cli(['validate', '-', '--json'], { input: 'target: ios\nsteps:\n  - home\n' });
+  assert.deepEqual([good.status, JSON.parse(good.stdout).target], [0, 'ios']);
+  const empty = cli(['validate', '-'], { input: '' });
+  assert.equal(empty.status, 2);
+  assert.match(empty.stderr, /holds no steps/);
 });
 
 test('run --json prints only the report, and a failed flow exits with 1', () => {
@@ -356,9 +479,10 @@ test('a report folder that cannot be written stops the run before anything start
 });
 
 test('the summary shows texts that look like tags, and says when a run was cancelled', () => {
-  const step = { action: 'assertVisible', text: 'x', ok: false, ms: 1, error: '"x" not on screen. Visible: a|b <b>Sale</b> &lt;' };
+  const step = { action: 'assertVisible', text: 'x', ok: false, ms: 1, error: '"x" not on screen. Visible: a|b C:\\|d <b>Sale</b> &lt;' };
   const report = { ok: false, state: 'cancelled', target: 'browser', device: 'Desktop Chrome', steps: [step] };
-  assert.match(toMarkdown(report), /❌ cancelled on browser[^]*Visible: a\\|b &lt;b>Sale&lt;\/b> &amp;lt;/);
+  assert.match(toMarkdown(report), /❌ cancelled on browser/);
+  assert.ok(toMarkdown(report).includes(String.raw`Visible: a\|b C:\\\|d &lt;b>Sale&lt;/b> &amp;lt;`), 'an even number of backslashes before a | would end the cell');
   assert.match(toMarkdown({ ...report, state: undefined }), /❌ failed on browser/);
   const again = { ...report, steps: [{ action: 'tap', text: 'Refresh', ok: false, retried: true, error: 'x', ms: 1 }] };
   assert.match(toMarkdown(again), /\| 🔁 \| tap \{"text":"Refresh"\} \|/);

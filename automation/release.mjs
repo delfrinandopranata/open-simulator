@@ -61,11 +61,13 @@ const publishedVersions = (releases) =>
     .sort(compareVersions);
 
 /** Decide the next thing to do. Unfinished releases come before new ones. */
-export async function plan({ api, dir = ROOT, head = `origin/${MAIN}` }) {
+export async function plan({ api, dir = ROOT, head = `origin/${MAIN}`, pushed }) {
   const git = gitIn(dir);
   await refresh(git);
   const target = await commitOf(git, head);
   if (!target) throw new Error(`no commit ${head}`);
+  // Every push has a run of its own, so the one of the newest commit releases for all that waited.
+  if (pushed && pushed !== target) return { mode: 'superseded', source: target, reason: `${MAIN} moved on to ${target}, which has a run of its own` };
   const versions = publishedVersions(await api.list('/releases'));
   const latest = versions.at(-1);
   if (!latest) throw new Error('there is no published release to start from');
@@ -305,9 +307,10 @@ async function main() {
       output({ mode: 'none' });
       return summary(`### Release\n\nSkipped: ${allowed.reason}. Nothing was changed.`);
     }
-    const result = await plan({ api, head: opt.head });
+    const pushed = process.env.GITHUB_EVENT_NAME === 'push' ? process.env.GITHUB_SHA : undefined;
+    const result = await plan({ api, head: opt.head, pushed });
     output({ mode: result.mode, version: result.version, source: result.source, commit: await commitOf(gitIn(ROOT), `v${result.version}`) });
-    const text = { none: 'Nothing to release', publish: `Release v${result.version}`, promote: `Finish v${result.version}` }[result.mode];
+    const text = { none: 'Nothing to release', superseded: 'Left to a newer run', publish: `Release v${result.version}`, promote: `Finish v${result.version}` }[result.mode];
     summary(`### Release\n\n**${text}**: ${result.reason}. Source: ${result.source}.`);
     if (result.commits && result.mode === 'publish') {
       summary(releaseNotes({ version: result.version, previous: result.previous, source: result.source, commits: result.commits, repo: REPO }));

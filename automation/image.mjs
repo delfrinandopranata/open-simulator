@@ -115,11 +115,9 @@ async function push({ api, version }) {
   await run('docker', ['push', name], { timeout: 20 * 60_000 });
 }
 
+/** Without annotations: Docker refuses them when the images come from `docker push`. The labels of each image say the same. */
 export const tagArguments = (version) => [
   'buildx', 'imagetools', 'create',
-  '--annotation', `index:org.opencontainers.image.description=${DESCRIPTION}`,
-  '--annotation', `index:org.opencontainers.image.source=https://github.com/${REPO}`,
-  '--annotation', 'index:org.opencontainers.image.licenses=MIT',
   ...[version, majorOf(version), 'latest'].flatMap((tag) => ['--tag', `${IMAGE}:${tag}`]),
   ...Object.values(KINDS).map((kind) => `${IMAGE}:${version}-${kind}`),
 ];

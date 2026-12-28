@@ -5,11 +5,11 @@ import playwright from 'playwright-core';
 import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
-import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
+import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, wordsAt } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -213,12 +213,13 @@ export class BrowserDriver {
   #clipboard;
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
-    this.profile = playwright.devices[device];
-    if (!this.profile) throw new UsageError(`unknown browser device "${device}". Try "iPhone 17", "Pixel 9" or "Desktop Chrome"`);
+    const name = nameIn(Object.keys(playwright.devices), device);
+    if (!name) throw new UsageError(`unknown browser device "${device}". Try "iPhone 17", "Pixel 9" or "Desktop Chrome"`);
+    this.profile = playwright.devices[name];
     this.engine = engine || this.profile.defaultBrowserType;
     if (!ENGINES.includes(this.engine)) throw new UsageError(`unknown engine "${this.engine}". Use ${ENGINES.join(', ')}`);
-    this.device = `${device}, ${this.engine}`;
-    this.name = device;
+    this.device = `${name}, ${this.engine}`;
+    this.name = name;
   }
 
   async start() {
@@ -698,13 +699,17 @@ export class BrowserDriver {
       own.dispose().catch(() => {});
       throw err;
     });
+    const untook = own && text.trim() ? await untaken(own, text).catch((err) => {
+      own.dispose().catch(() => {});
+      throw err;
+    }) : undefined;
     this.#forgetDate();
     if (own && DATE_TEXT.test(text)) this.#dated = { field: own, text: text.trim() };
     else own?.dispose().catch(() => {});
     // Not a mistake where the page itself listens to keys, as a game does.
     if (!editing) return 'no text field was selected, so only the page itself got the keys';
     // Typing can also open another page.
-    return missingValue(this.page.mainFrame()).catch(() => undefined);
+    return (await missingValue(this.page.mainFrame()).catch(() => undefined)) ?? untook;
   }
 
   /** Write once more into a field that was empty, where the page disturbed the typing. Not where the focus went on to another field, as with boxes for one digit each. */
@@ -764,9 +769,10 @@ export class BrowserDriver {
     return !before.text.trim() || after?.text !== before.text;
   }
 
+  /** Returns what the page made of the choice, if it did not keep it. */
   async select(x, y, option) {
     this.#listAt = undefined;
-    await selectAt(this.page.mainFrame(), { x, y }, option);
+    return selectAt(this.page.mainFrame(), { x, y }, option);
   }
 
   /** Tap what opens the file picker, and pick `file`. */

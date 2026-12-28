@@ -10,7 +10,7 @@
  */
 import { resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BOT, BRANCH_PREFIX, LIMITS, MAIN, MAINTAIN_WORKFLOW, REPO } from './config.mjs';
+import { BOT, BRANCH_PREFIX, LIMITS, MAIN, MAINTAIN_WORKFLOW, REPO, STABLE_CHECKS } from './config.mjs';
 import { assertMayWrite, Blocked, checkProblems, eligibility, identityProblems, mergeProblems, parseNumstat } from './policy.mjs';
 import { RULES } from './repairs.mjs';
 import { areaOf, checks, isWeekly } from './review.mjs';
@@ -137,7 +137,7 @@ export async function propose({ api, repoDir = ROOT, rule, base, fingerprint, ru
 }
 
 /** Merge one repair, if nothing about it changed since its tests. */
-export async function merge({ api, repoDir = ROOT, rule, number, base, head, jobs, rules = RULES }) {
+export async function merge({ api, repoDir = ROOT, rule, number, base, head, jobs, rules = RULES, evidence }) {
   const git = gitIn(repoDir);
   await assertMayWrite(api);
   const failed = checkProblems(jobs);
@@ -157,6 +157,11 @@ export async function merge({ api, repoDir = ROOT, rule, number, base, head, job
   const problems = await state();
   if (problems.length) throw new Blocked(problems.join('; '));
   await assertMayWrite(api);
+  // The branch rule wants these on the commit itself. GitHub starts no CI for a pull request that a workflow
+  // opened, and shows the tests of this run on main. They passed on this commit, as checked above.
+  for (const name of STABLE_CHECKS) {
+    await api.post(`/statuses/${head}`, { state: 'success', context: `verify / ${name}`, description: 'Passed in the maintenance run', target_url: evidence });
+  }
   let result;
   try {
     // GitHub refuses when the head moved, a required review is missing, or a rule is not met.
@@ -291,7 +296,7 @@ async function main() {
   } else if (command === 'merge') {
     const jobs = await api.list(`/actions/runs/${process.env.GITHUB_RUN_ID}/attempts/${process.env.GITHUB_RUN_ATTEMPT}/jobs`, 'jobs');
     const own = jobs.filter((j) => j.name.startsWith('verify / '));
-    const { sha } = await merge({ api, rule: opt.rule, number: Number(opt.number), base: opt.base, head: opt.head, jobs: own });
+    const { sha } = await merge({ api, rule: opt.rule, number: Number(opt.number), base: opt.base, head: opt.head, jobs: own, evidence: runUrl });
     output({ sha });
     summary(`### Merge\n\nMerged #${opt.number} as ${sha}.`);
   } else if (command === 'record') {

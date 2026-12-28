@@ -16,9 +16,11 @@ permissions:
   contents: read
 
 # One release at a time, from plan to alias. Two that overlap would both pick the same version.
-# A run that waits may be replaced by a newer one, which plans from the same or a newer main.
+# All of them wait. With only one place in the queue, GitHub would cancel the others, and the badge
+# in the README would say "failing". A run that starts after main moved on leaves the work to the newer one.
 concurrency:
   group: release
+  queue: max
   cancel-in-progress: false
 
 jobs:
@@ -55,6 +57,7 @@ jobs:
 
   verify:
     needs: plan
+    if: needs.plan.outputs.mode != 'superseded'
     uses: ./.github/workflows/verify.yml
     with:
       ref: ${{ needs.plan.outputs.mode == 'publish' && needs.plan.outputs.source || needs.plan.outputs.head }}
