@@ -665,8 +665,8 @@ export async function runStep(driver, given, { signal } = {}) {
         if (found.opens && found.coveredBy && found.states?.includes('expanded')) return await chooseDrawn(driver, step, { x, y, open: true }, { until, signal });
         if (found.role === 'listbox' && !found.coveredBy) return await chooseDrawn(driver, step, { x, y }, { until, signal, within: found });
         try {
-          await driver.select(x, y, step.option);
-          return {};
+          const undone = await driver.select(x, y, step.option);
+          return undone ? { text: undone } : {};
         } catch (err) {
           // So can the list of the choice before, which lies over this one. If it does not close by itself, a tap beside it closes it.
           if (err.drawn && found.coveredBy && covers < 2) {

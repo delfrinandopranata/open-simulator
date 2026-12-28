@@ -52,13 +52,13 @@ export function nextAction(report) {
   if (/covered by/.test(error)) return 'Close what covers the element first, or add a waitFor step before this one. From under a bar at the edge of the screen, a scrollTo step brings it out.';
   if (/still on screen/.test(error)) return 'Raise the timeout of this step if the element takes longer to disappear.';
   if (/not installed/.test(error)) return 'Check the app name, and install the app first with an install step or --app.';
-  if (/secret ".*" is missing/.test(error)) return 'Set the environment variable that the message names, then run the flow again.';
+  if (/secret "[^"]*" is missing/.test(error)) return 'Set the environment variable that the message names, then run the flow again.';
   return 'Look at the final screen and the message of the failed step, then run the flow again.';
 }
 
 export function toMarkdown(report) {
   // GitHub hides what looks like a tag, such as a page text with `<b>` in it.
-  const cell = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/\|/g, '\\|').replace(/\s+/g, ' ');
+  const cell = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/[\\|]/g, '\\$&').replace(/\s+/g, ' ');
   const next = nextAction(report);
   const spent = timeSpent(report);
   return [
