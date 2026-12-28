@@ -435,6 +435,8 @@ npm test
 
 CI also runs [the example flows](examples) on an Android emulator and three browser engines. The iOS simulator has a workflow of its own, because it is much slower. Its failures are visible but do not block a release.
 
+Read [how to contribute](CONTRIBUTING.md) before you open a pull request, and the [code of conduct](CODE_OF_CONDUCT.md). The [roadmap](ROADMAP.md) shows what may come next. The [policies](docs/policies.md) say what happens with your data, and [security problems](SECURITY.md) are reported in private.
+
 The project tests, repairs and releases itself every day at no cost. [How that works](docs/maintenance.md), and how to pause it.
 
 iOS control uses [AXe](https://github.com/cameroncooke/AXe) (GPL-3.0), installed separately. Browsers use [Playwright](https://playwright.dev). open-simulator is [MIT licensed](LICENSE).

@@ -7,11 +7,12 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 | Workflow | When | What it does | Can write |
 |---|---|---|---|
 | [CI](../.github/workflows/ci.yml) | Pull requests | All stable tests, on the pull request merged into `main` | Nothing |
+| [Title](../.github/workflows/title.yml) | Pull requests, also when only the title changes | Checks that the title is a [Conventional Commit](../CONTRIBUTING.md#commit-messages) | Nothing |
 | [Release](../.github/workflows/release.yml) | Every push to `main` | Tests what landed, and publishes it when something users get has changed | Tags and releases, in two small jobs |
 | [Maintenance](../.github/workflows/maintain.yml) | Daily 02:17 UTC (09:17 Jakarta), and 14:43 UTC if that did not happen | Tests everything, looks closer at one area, repairs what a rule can repair, finishes releases | One repair branch and pull request, issues |
 | [Catch up](../.github/workflows/catch-up.yml) | Every push to `main` | Starts Maintenance when no cycle finished for 36 hours | Starts that one workflow |
 | [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
-| [Verify](../.github/workflows/verify.yml) | Called by the first three | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
+| [Verify](../.github/workflows/verify.yml) | Called by CI, Release and Maintenance | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
 | [open-simulator](../.github/workflows/open-simulator.yml) | Started by hand, or by the `cloud` command | One flow in the cloud. It is also the template that `init` gives to users | Nothing |
 
 GitHub often starts scheduled runs late, the first one by almost 7 hours, and may skip one. So there are two starts a day; the second ends at once when a cycle of the same UTC day is done. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
