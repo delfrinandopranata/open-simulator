@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } f
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -701,6 +701,7 @@ export class BrowserDriver {
     // Some pages handle a letter only after a moment, and lose the next one until then. Boxes for one digit each pass
     // the focus on.
     const inPieces = { type: (word) => this.#input((page) => page.keyboard.type(word, { delay: 20 })), press: (key) => this.#input((page) => page.keyboard.press(key)) };
+    if (editing?.isLine && DATE_TEXT.test(text) && (await fillNumberParts(this.page.mainFrame(), text))) return undefined;
     if (editing && (await typeInPieces(this.page.mainFrame(), text, inPieces))) return undefined;
     if (editing && (await isInFlutter(this.page.mainFrame()).catch(() => false))) {
       for (const [i, line] of text.split('\n').entries()) {
@@ -744,7 +745,9 @@ export class BrowserDriver {
       await this.#typeParts(text, editing, delay);
     }
     // PrimeReact reads "2026-07-1" as a whole date and writes over the field before the last digit comes. Pasted, it is whole at once.
-    if (DATE_TEXT.test(text) && (await isWrong(lacksDigits))) {
+    // React Datetime makes "PM" of the "P" by itself, and then the "M" comes as well.
+    const isDoubled = (value) => /[a-z]$/i.test(text) && value === text + text.at(-1);
+    if (DATE_TEXT.test(text) && (await isWrong((value) => lacksDigits(value, text) || isDoubled(value)))) {
       await this.clear();
       await this.#input((page) => page.keyboard.insertText(text));
     }
