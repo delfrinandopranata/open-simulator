@@ -223,6 +223,8 @@ export function parseUiAutomator(xml) {
       ...(/\bSpinner$/.test(attr('class')) && { takes: 'option' }),
       ...(isWholeSlider(node) && { ...placeOf(node), aim: center(box), takes: 'text' }),
       ...(text && holder && { reacts: true }),
+      // The state is that of a switch beside the words, and a tap on them does nothing.
+      ...(text && !holder && states.some((state) => state.endsWith('checked')) && { names: true }),
     };
     return attr('hint') && attr('hint') !== text ? [element, { ...labelOf(node), ...(coveredBy && { coveredBy }) }] : element;
   });

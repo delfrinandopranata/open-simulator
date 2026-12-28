@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { AndroidDriver, asBuilt, findUnnamed, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
+import { findElement } from '../src/elements.js';
 import { runStep } from '../src/runner.js';
 import { createDriver } from '../src/drivers/index.js';
 
@@ -595,6 +596,8 @@ test('a switch on the line of free words tells their state, as in React Native, 
   const elements = parseUiAutomator(`<hierarchy><node class="android.view.ViewGroup" text="" bounds="[0,0][1080,2400]">${page}</node></hierarchy>`);
   const states = Object.fromEntries(elements.filter((e) => e.role === 'TextView').map((e) => [e.text, e.states]));
   assert.deepEqual(states, { 'Wi-Fi': ['checked'], Volume: undefined, Two: undefined, Name: undefined, Sync: ['checked'], Total: undefined });
+  // Words with a state are still words: the box beside "Name" is the switch, and not "Sync".
+  assert.equal(findElement(elements, { rightOf: { text: 'Name' } }).role, 'Switch');
 });
 
 test('controls that TalkBack could not name are those that Android marks', () => {
