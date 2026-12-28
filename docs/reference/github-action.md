@@ -1,0 +1,15 @@
+# Inputs of the GitHub action
+
+`delfrinandopranata/open-simulator@v1` takes these inputs under `with`. [How to use it](../how-to/test-in-github-actions.md).
+
+| Input | What it takes |
+|---|---|
+| `target` | `ios`, `android` or `browser`. iOS needs a Mac, such as `runs-on: macos-26-intel` |
+| `flow` | A flow file, a folder of them, or the steps themselves |
+| `device` | A device name, or several with commas between them |
+| `engine` | `chromium`, `webkit` or `firefox` (browser only) |
+| `app` | An `.apk`, `.app` or zipped `.app` to install first |
+| `artifact` | The name of the uploaded report. Default: `open-simulator` |
+| `retention-days` | How long GitHub keeps the report. Default: the setting of your repository |
+| `all-services` | `true` starts an iPhone with all its services, which is slower. Default: `false` |
+| `allow-paid` | `true` also runs on GitHub's machines in a private repository, which GitHub charges for. Your own computer needs no `true`. Default: `false` |

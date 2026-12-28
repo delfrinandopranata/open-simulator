@@ -17,7 +17,7 @@ The newest release only. `v1` always points to it, so `npx -y github:delfrinando
 ## What to expect from the simulator
 
 - A flow is code. It can open addresses, install apps, and read files that it names. Run only flows that you trust.
-- What a cloud run does in a public repository is public. [What to keep out of a flow](README.md#keep-passwords-out-of-reports) says how to use passwords there.
+- What a cloud run does in a public repository is public. [What to keep out of a flow](docs/how-to/keep-passwords-out-of-reports.md) says how to use passwords there.
 - With `--runner self-hosted`, everybody who can push to the private repository can run code on your computer.
 
 _The form of this page follows the [Basecamp open-source policies](https://github.com/basecamp/policies), [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/)._

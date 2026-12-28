@@ -1,6 +1,6 @@
 /**
  * The website. It holds no documentation of its own: every page is made from README.md, docs/ and examples/
- * on the main branch, so a change that lands there shows on the site within minutes.
+ * on the main branch, and docs/README.md lists them, so a change that lands there shows on the site within minutes.
  */
 const REPO = 'delfrinandopranata/open-simulator';
 const GITHUB = `https://github.com/${REPO}`;
@@ -19,8 +19,25 @@ const FILES = {
   '/llms.txt': ['README.md', 'text/plain; charset=utf-8'],
 };
 
-/** Longer guides with a file of their own. */
-const GUIDES = { 'build-your-app': 'docs/build-your-app.md' };
+/** The list of all pages, in groups. What it links to becomes a page of the site. */
+const INDEX = 'docs/README.md';
+
+/** Addresses of the site before the README was split into pages. Links to them are out there. */
+const MOVED = {
+  'try-it': '/#try-it',
+  'where-each-simulator-runs': '/docs/how-it-works',
+  'turn-on-ios-and-android-in-the-cloud': '/docs/run-in-the-cloud',
+  'write-a-flow': '/docs/steps',
+  'run-your-maestro-tests': '/docs/run-maestro-tests',
+  'test-your-own-android-app': '/docs/test-an-android-app',
+  'test-your-own-ios-app': '/docs/test-an-iphone-app',
+  'private-repositories': '/docs/use-a-private-repository',
+  'exit-codes': '/docs/command-line#exit-codes',
+  'use-it-as-a-test-in-github-actions': '/docs/test-in-github-actions',
+  'if-something-fails': '/docs/fix-a-problem',
+  'support-the-project': `https://github.com/sponsors/${REPO.split('/')[0]}`,
+  develop: '/docs/contributing',
+};
 
 /** The example flows on the front page, each up to the screenshot next to it, and the text marked on it. */
 const DEMOS = [
@@ -42,7 +59,7 @@ export const escape = (text) => text.replace(/[&<>"]/g, (c) => ({ '&': '&amp;', 
 /** The same names that GitHub gives headings, so that links into the README keep working. */
 export const slug = (title) => title.toLowerCase().replace(/[^\p{L}\p{N}\s_-]/gu, '').trim().replace(/\s/g, '-');
 
-const INLINE = /(`+)(.+?)\1(?!`)|\[((?:`[^`]*`|[^[\]`])*)\]\(([^)\s]+)\)|\*\*(.+?)\*\*/g;
+const INLINE = /(`+)(.+?)\1(?!`)|\[((?:`[^`]*`|[^[\]`])*)\]\(([^)\s]+)\)|\*\*(.+?)\*\*|(?<!\w)_(\S.*?\S)_(?!\w)|<(https:[^\s>]+)>/g;
 
 export function inline(text, link) {
   let out = '';
@@ -52,7 +69,9 @@ export function inline(text, link) {
     at = m.index + m[0].length;
     if (m[1]) out += `<code>${escape(m[2])}</code>`;
     else if (m[4]) out += `<a href="${escape(link(m[4]))}">${inline(m[3], link)}</a>`;
-    else out += `<strong>${inline(m[5], link)}</strong>`;
+    else if (m[5]) out += `<strong>${inline(m[5], link)}</strong>`;
+    else if (m[7]) out += `<a href="${escape(link(m[7]))}">${escape(m[7])}</a>`;
+    else out += `<em>${inline(m[6], link)}</em>`;
   }
   return out + escape(text.slice(at));
 }
@@ -60,19 +79,24 @@ export function inline(text, link) {
 /** Cells end at a bar, but not at one inside code or after a backslash. */
 const cells = (row) => row.trim().replace(/^\||\|$/g, '').match(/(?:`[^`]*`|\\\||[^|])+/g).map((c) => c.trim().replaceAll('\\|', '|'));
 
-function table(rows, link) {
+/** `title` is the heading above the table, which names it for a screen reader. */
+function table(rows, link, title) {
   const [head, , ...body] = rows.map(cells);
   const steps = head[0] === 'Step';
+  // The style shows the steps as blocks. Without these roles, some browsers would then no longer call it a table.
+  const role = (name) => (steps ? ` role="${name}"` : '');
   const line = (row) => {
     const id = steps ? ` id="step-${slug(row[0].match(/`(\w+)`/)?.[1] ?? row[0])}"` : '';
-    return `<tr${id}>${row.map((c, i) => (i ? `<td>${inline(c, link)}</td>` : `<th scope="row">${inline(c, link)}</th>`)).join('')}</tr>`;
+    return `<tr${id}${role('row')}>${row.map((c, i) => (i ? `<td${role('cell')}>${inline(c, link)}</td>` : `<th scope="row"${role('rowheader')}>${inline(c, link)}</th>`)).join('')}</tr>`;
   };
-  return `<div class="table${steps ? ' steps' : ''}"><table><thead><tr>${head.map((c) => `<th scope="col">${inline(c, link)}</th>`).join('')}</tr></thead><tbody>${body.map(line).join('')}</tbody></table></div>`;
+  const name = escape(title.replaceAll('`', ''));
+  return `<div class="table${steps ? ' steps' : ''}"${steps ? '' : ` tabindex="0" role="region" aria-label="Table: ${name}"`}><table${role('table')}><caption>${name}</caption><thead${role('rowgroup')}><tr${role('row')}>${head.map((c) => `<th scope="col"${role('columnheader')}>${inline(c, link)}</th>`).join('')}</tr></thead><tbody${role('rowgroup')}>${body.map(line).join('')}</tbody></table></div>`;
 }
 
 /** The Markdown that this repository uses: headings, paragraphs, lists, quotes, tables and code. HTML shows as text. */
-export function markdown(source, link) {
-  const lines = source.split('\n');
+export function markdown(source, link, title = 'Overview') {
+  // Badges are pictures from other sites, which these pages do not load.
+  const lines = source.split('\n').filter((line) => !line.startsWith('[!['));
   const out = [];
   let i = 0;
   const take = (test) => {
@@ -92,18 +116,22 @@ export function markdown(source, link) {
       out.push(`<div class="code"><pre tabindex="0"><code>${escape(code.join('\n'))}</code></pre></div>`);
     } else if (heading) {
       i++;
+      title = heading[2];
       out.push(`<h${heading[1].length} id="${slug(heading[2])}">${inline(heading[2], link)}</h${heading[1].length}>`);
-    } else if (line.startsWith('|')) out.push(table(take((l) => l.startsWith('|')), link));
+    } else if (line.startsWith('|')) out.push(table(take((l) => l.startsWith('|')), link, title));
     else if (line.startsWith('>')) out.push(`<blockquote>${markdown(take((l) => l.startsWith('>')).map((l) => l.replace(/^> ?/, '')).join('\n'), link)}</blockquote>`);
     else if (list) {
       const tag = list[1] === '-' ? 'ul' : 'ol';
       const items = [];
       for (const l of take((l) => /^(-|\d+\.) |^\s+\S/.test(l))) {
         const item = /^(?:-|\d+\.) (.*)/.exec(l);
-        if (item) items.push(item[1]);
-        else items[items.length - 1] += ` ${l.trim()}`;
+        if (item) items.push({ text: item[1], inner: [] });
+        // A list inside this item, or the rest of its text.
+        else if (items.at(-1).inner.length || /^\s+(-|\d+\.) /.test(l)) items.at(-1).inner.push(l);
+        else items.at(-1).text += ` ${l.trim()}`;
       }
-      out.push(`<${tag}>${items.map((t) => `<li>${inline(t, link)}</li>`).join('')}</${tag}>`);
+      const within = (lines) => (lines.length ? markdown(lines.map((l) => l.slice(/^\s*/.exec(lines[0])[0].length)).join('\n'), link) : '');
+      out.push(`<${tag}>${items.map((t) => `<li>${inline(t.text, link)}${within(t.inner)}</li>`).join('')}</${tag}>`);
     } else out.push(`<p>${inline(take((l) => l.trim() && !/^(#{1,6} |```|\||>|- |\d+\. )/.test(l)).join(' ') || lines[i++], link)}</p>`);
   }
   return out.join('\n');
@@ -126,21 +154,33 @@ export function split(readme) {
   return { headline: first, lead: rest.join(' '), points: blocks.find((b) => b.startsWith('- ')) ?? '', pages };
 }
 
-/** Turns a link of a Markdown file into one of the site, or into one to GitHub if the site has no such page. */
-export const linker = (pages, folder = '') => (href) => {
+/** The groups of docs/README.md: `{title, pages}`, and each page with its address and its file. */
+export function groups(index) {
+  const found = [];
+  for (const line of index.split('\n')) {
+    const title = /^## (.+)/.exec(line)?.[1];
+    const page = /^- \[(.+?)\]\(([\w./-]+)\.md\)/.exec(line);
+    if (title) found.push({ title, pages: [] });
+    else if (page && found.length) {
+      const file = new URL(`${page[2]}.md`, `https://x/${INDEX}`).pathname.slice(1);
+      found.at(-1).pages.push({ title: page[1], file, slug: file.split('/').at(-1).slice(0, -3).toLowerCase().replaceAll('_', '-') });
+    }
+  }
+  return found.filter((g) => g.pages.length);
+}
+
+/** Turns a link of the Markdown file `from` into one of the site, or into one to GitHub if the site has no such page. */
+export const linker = (pages, from) => (href) => {
   if (/^https:\/\//.test(href)) {
     if (!href.startsWith(`${GITHUB}#`)) return href;
-    href = href.slice(GITHUB.length);
+    href = `/README.md${href.slice(GITHUB.length)}`;
   }
-  if (href.startsWith('#')) {
-    const id = href.slice(1);
-    const page = folder ? null : pages.find((p) => p.slug === id || p.body.split('\n').some((l) => /^#{3,6} /.test(l) && slug(l.replace(/^#+ /, '')) === id));
-    return !page ? href : page.slug === id ? `/docs/${id}` : `/docs/${page.slug}#${id}`;
-  }
-  const url = new URL(href, `https://x/${folder}`);
-  const path = url.pathname.slice(1);
-  const guide = Object.keys(GUIDES).find((name) => GUIDES[name] === path);
-  return guide ? `/docs/${guide}${url.hash}` : `${GITHUB}/blob/main/${path}${url.hash}`;
+  if (href.startsWith('#')) return href;
+  const { pathname, hash } = new URL(href, `https://x/${from}`);
+  const file = pathname.slice(1);
+  if (file === INDEX) return '/#contents';
+  const page = pages.find((p) => p.file === file);
+  return page ? `/docs/${page.slug}${hash}` : `${GITHUB}/blob/main/${file}${hash}`;
 };
 
 /** An example flow up to the named screenshot. */
@@ -173,7 +213,7 @@ ${path ? `<link rel="canonical" href="${SITE}${path}">\n<meta property="og:url" 
 <script src="/site.js" defer></script>
 <body>
 <a class="skip" href="#main">Skip to content</a>
-<header class="top"><a class="name" href="/">open-simulator</a><nav aria-label="Main"><a href="/docs/connect-your-agent"${here === 'docs' ? ' aria-current="true"' : ''}>Docs</a><a href="${GITHUB}">GitHub</a></nav></header>
+<header class="top"><a class="name" href="/">open-simulator</a><nav aria-label="Main"><a href="/docs/first-flow"${here === 'docs' ? ' aria-current="true"' : ''}>Docs</a><a href="${GITHUB}">GitHub</a></nav></header>
 ${main}
 <footer><p>open-simulator is free and <a href="${GITHUB}/blob/main/LICENSE">MIT licensed</a>. <a href="${GITHUB}">Star it on GitHub</a>, <a href="https://github.com/sponsors/${REPO.split('/')[0]}">sponsor its development</a> or <a href="${GITHUB}/issues">report a problem</a>.</p></footer>
 </body>
@@ -181,16 +221,17 @@ ${main}
 `;
 }
 
-const contents = (pages, guides, here) =>
-  `<ul>${[...pages, ...guides].map((p) => `<li><a href="/docs/${p.slug}"${p.slug === here ? ' aria-current="page"' : ''}>${inline(p.title, String)}</a></li>`).join('')}</ul>`;
+/** The list of pages. Beside a page its groups are no headings, because they would come before that of the page. */
+const contents = (all, here, level = 0) =>
+  all.map((g) => `<div>${level ? `<h${level}>${escape(g.title)}</h${level}>` : `<p class="group">${escape(g.title)}</p>`}<ul aria-label="${escape(g.title)}">${g.pages.map((p) => `<li><a href="/docs/${p.slug}"${p.slug === here ? ' aria-current="page"' : ''}>${inline(p.title, String)}</a></li>`).join('')}</ul></div>`).join('');
 
-async function home(read, readme, guides) {
+async function home(read, readme, all) {
   const { headline, lead, points, pages } = split(readme);
-  const link = linker(pages);
+  const link = linker(all.flatMap((g) => g.pages), 'README.md');
   const flows = await Promise.all(DEMOS.map((d) => read(`examples/${d.target}${d.target === 'browser' ? '' : '-settings'}.yaml`)));
   const section = (name) => {
     const page = pages.find((p) => p.slug === name);
-    return page ? `<section class="prose"><h2 id="${page.slug}">${escape(page.title)}</h2>${markdown(page.body, link)}</section>` : '';
+    return page ? `<section class="prose"><h2 id="${page.slug}">${escape(page.title)}</h2>${markdown(page.body, link, page.title)}</section>` : '';
   };
   const demo = (d, i) => `<div class="demo ${d.target}">
 <pre tabindex="0" aria-label="Flow for ${d.name}"><code>${excerpt(flows[i], d.shot).map((l) => (l.includes(d.found) ? `${/^\s*/.exec(l)[0]}<mark>${escape(l.trim())}</mark>` : escape(l))).join('\n')}</code></pre>
@@ -205,26 +246,27 @@ ${DEMOS.map(demo).join('\n')}
 <section class="points">${markdown(points, link)}</section>
 ${section('try-it')}
 ${section('where-each-simulator-runs')}
-<nav class="contents" aria-labelledby="contents"><h2 id="contents">Documentation</h2>${contents(pages, guides)}</nav>
+<nav class="contents" aria-labelledby="contents"><h2 id="contents">Documentation</h2><div class="groups">${contents(all, '', 3)}</div></nav>
 </main>`;
   return layout({ title: 'open-simulator: free iOS, Android and browser simulators', description: `${headline} ${lead}`, path: '/', main });
 }
 
-function doc(page, pages, guides, folder) {
-  const all = [...pages, ...guides];
-  const next = all[all.findIndex((p) => p.slug === page.slug) + 1];
-  const body = markdown(page.body, linker(pages, folder));
-  const text = body.match(/<p>(.*?)<\/p>/)?.[1].replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot);/g, (_, n) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[n]);
-  const nav = contents(pages, guides, page.slug);
+function doc(page, source, all) {
+  const pages = all.flatMap((g) => g.pages);
+  const next = pages[pages.indexOf(page) + 1];
+  const [, title, text] = /^# (.+)\n([^]*)/.exec(source);
+  const body = markdown(text, linker(pages, page.file), title);
+  // The first paragraph without its Markdown. layout() escapes it.
+  const first = text.replace(/^```[^]*?^```$/gm, '').split(/\n{2,}/).map((part) => part.trim()).find((part) => /^[\w`["*]/.test(part) && !part.startsWith('[![') && !/^\*\*[^*]+\*\*$/.test(part))?.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').replace(/\s+/g, ' ');
   const main = `<div class="docs">
-<nav class="side" aria-label="Documentation">${nav}</nav>
+<nav class="side" aria-label="Documentation">${contents(all, page.slug)}</nav>
 <main id="main" class="prose">
-<details class="menu"><summary>All pages</summary>${nav}</details>
-<h1>${inline(page.title, String)}</h1>
+<details class="menu"><summary>All pages</summary><nav aria-label="All pages">${contents(all, page.slug)}</nav></details>
+<h1>${inline(title, String)}</h1>
 ${body}
-<p class="after">${next ? `<a href="/docs/${next.slug}">Next: ${inline(next.title, String)}</a>` : ''}<a href="${GITHUB}/blob/main/${folder ? GUIDES[page.slug] : 'README.md'}">Edit this page on GitHub</a></p>
+<p class="after">${next ? `<a href="/docs/${next.slug}">Next: ${inline(next.title, String)}</a>` : ''}<a href="${GITHUB}/blob/main/${page.file}">Edit this page on GitHub</a></p>
 </main></div>`;
-  return layout({ title: `${page.title.replaceAll('`', '')} | open-simulator`, description: (text ?? page.title).slice(0, 200), path: `/docs/${page.slug}`, main, here: 'docs' });
+  return layout({ title: `${title.replaceAll('`', '')} | open-simulator`, description: (first ?? title).slice(0, 200), path: `/docs/${page.slug}`, main, here: 'docs' });
 }
 
 export default {
@@ -246,23 +288,19 @@ export default {
       if (path === '/robots.txt') return new Response(`User-agent: *\nAllow: /\nSitemap: ${SITE}/sitemap.xml\n`, { headers: { ...HEADERS, 'content-type': 'text/plain' } });
       if (path.length > 1 && path.endsWith('/')) return new Response(null, { status: 301, headers: { ...HEADERS, location: `/${path.replace(/^\/+|\/+$/g, '')}` } });
 
-      const [readme, ...files] = await Promise.all([read('README.md'), ...Object.values(GUIDES).map(read)]);
-      const { pages } = split(readme);
-      const guides = Object.keys(GUIDES).map((name, i) => {
-        const [, title, body] = /^# (.+)\n([^]*)/.exec(files[i]);
-        return { slug: name, title, body };
-      });
-      if (path === '/') return page(await home(read, readme, guides));
+      const all = groups(await read(INDEX));
+      const pages = all.flatMap((g) => g.pages);
+      if (path === '/') return page(await home(read, await read('README.md'), all));
       if (path === '/docs') return new Response(null, { status: 302, headers: { ...HEADERS, location: `/docs/${pages[0].slug}` } });
       if (path === '/sitemap.xml') {
-        const urls = ['/', ...[...pages, ...guides].map((p) => `/docs/${p.slug}`)];
+        const urls = ['/', ...pages.map((p) => `/docs/${p.slug}`)];
         return new Response(`<?xml version="1.0" encoding="UTF-8"?>\n<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">${urls.map((u) => `<url><loc>${SITE}${u}</loc></url>`).join('')}</urlset>\n`, { headers: { ...HEADERS, 'content-type': 'application/xml' } });
       }
-      const name = path.replace(/^\/docs\//, '');
-      const guide = guides.find((g) => g.slug === name);
-      const found = guide ?? pages.find((p) => p.slug === name);
-      if (found && path.startsWith('/docs/')) return page(doc(found, pages, guides, guide ? 'docs/' : ''));
-      return page(layout({ title: 'Page not found | open-simulator', description: 'This page does not exist.', main: `<main id="main" class="home"><div class="hero"><h1>There is no page at this address</h1></div><nav class="contents" aria-label="Documentation">${contents(pages, guides)}</nav></main>` }), 404);
+      const name = /^\/docs\/([\w-]+)$/.exec(path)?.[1] ?? '';
+      const found = pages.find((p) => p.slug === name);
+      if (found) return page(doc(found, await read(found.file), all));
+      if (Object.hasOwn(MOVED, name)) return new Response(null, { status: 301, headers: { ...HEADERS, location: MOVED[name] } });
+      return page(layout({ title: 'Page not found | open-simulator', description: 'This page does not exist.', main: `<main id="main" class="home"><div class="hero"><h1>There is no page at this address</h1></div><nav class="contents" aria-label="Documentation"><div class="groups">${contents(all, '', 2)}</div></nav></main>` }), 404);
     } catch (err) {
       console.error(err);
       return new Response(`The documentation could not be loaded from GitHub just now. Read it there: ${GITHUB}\n`, { status: 503, headers: { ...HEADERS, 'cache-control': 'no-store', 'content-type': 'text/plain; charset=utf-8', 'retry-after': '60' } });
