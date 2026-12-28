@@ -2158,9 +2158,10 @@ function drawnListAt(el, { x, y }) {
       const [arrow, another] = e.querySelectorAll('button[aria-haspopup=listbox],[role=button][aria-haspopup=listbox]');
       if (arrow) return another ? {} : { arrow: middle(arrow) };
     }
-    // DevExtreme shows its options only for the first letters.
-    const search = field.matches('input[aria-autocomplete=list]:not([readonly])') && !field.value;
-    return field.matches('input[role=combobox][aria-expanded=false]') ? { byKey: true, search } : {};
+    // DevExtreme shows its options only for the first letters, and so does Lion, which marks the box around the field.
+    const typesIn = field.matches('input') ? field : field.querySelector('input[aria-autocomplete]');
+    const looksUp = Boolean(typesIn?.matches('input[aria-autocomplete=list],input[aria-autocomplete=both]')) && !typesIn.readOnly;
+    return typesIn && field.matches('[role=combobox][aria-expanded=false]') ? { byKey: true, search: looksUp && !typesIn.value, holds: looksUp && Boolean(typesIn.value) } : {};
   };
   const opener = `${list},[aria-haspopup=menu],[aria-haspopup=true],[aria-haspopup=dialog],flt-semantics[aria-expanded]`; // Flutter says no more
   // Beside the choices so far, the field is often too narrow to hit, and the sign that takes a choice away lies right there.
@@ -2197,6 +2198,9 @@ function drawnListAt(el, { x, y }) {
   // Vue Select and Vue Multiselect mark the box around the named field.
   const [own] = named && named.matches(opener) ? [named] : named ? [...within(named), named.matches('input') && named.closest('[role=combobox]')].filter(Boolean) : [];
   if (own) return { ...middle(own), ...freeSpot(own, own.parentElement, middle(own)), ...arrowBeside(own) };
+  // A field that offers words says so without being marked as a list in Svelte Select.
+  const field = named || el;
+  if (field.matches('input[aria-autocomplete=list]:not([readonly])')) return { ...(named ? middle(named) : { x, y }), open: false, unmarked: true };
   // Many pages draw a list and say so nowhere. Its label is beside it, before or after.
   const free = el.closest('label');
   const beside = free && !free.control && !free.htmlFor && [free.nextElementSibling, free.previousElementSibling].find((e) => e?.checkVisibility({ visibilityProperty: true }) && e.offsetWidth && e.offsetHeight);
@@ -2204,6 +2208,8 @@ function drawnListAt(el, { x, y }) {
   const [next, more] = beside ? within(beside) : [];
   if (next && !more) return { ...middle(next), ...arrowBeside(next) };
   for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
+    // A field with a label of its own is not that of a list elsewhere in the form.
+    if (field.labels?.length && e.querySelectorAll('label').length > 1) break;
     const inner = within(e);
     if (inner.length > 1 && beside) break;
     if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { ...freeSpot(inner[0], e), open: isOpen(inner[0]) };
