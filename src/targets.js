@@ -27,6 +27,8 @@ export const IOS_KEYS = { enter: 40, escape: 41, delete: 42, tab: 43 };
 const LINUX = ['ubuntu-latest', 'ubuntu-26.04', 'ubuntu-24.04', 'ubuntu-22.04'];
 const LINUX_ARM = ['ubuntu-26.04-arm', 'ubuntu-24.04-arm', 'ubuntu-22.04-arm'];
 const MAC = ['macos-latest', 'macos-26', 'macos-15', 'macos-26-intel', 'macos-15-intel'];
+/** The label of a computer that you connected to your repository yourself. GitHub charges nothing for it. */
+export const OWN_RUNNER = 'self-hosted';
 export const FREE_RUNNERS = {
   // Only the x64 Linux machines have the hardware acceleration that the emulator needs.
   android: LINUX,

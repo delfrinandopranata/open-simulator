@@ -550,7 +550,11 @@ test('workflows are free, pinned, read-only by default and never see pull reques
     for (const [id, job] of Object.entries(workflow.jobs)) {
       if (job.uses) continue;
       assert.ok(job['timeout-minutes'], `${name} ${id} has no time limit`);
-      if (name !== 'open-simulator.yml' || id !== 'run') assert.ok(free.has(job['runs-on']), `${name} ${id}`);
+      if (name !== 'open-simulator.yml' || id !== 'run') {
+        // The template may use the owner's own computer, in a private repository only.
+        const machine = name === 'open-simulator.yml' ? /^\$\{\{ github\.event\.repository\.private && .+ && 'self-hosted' \|\| '([^']+)' \}\}$/.exec(job['runs-on'])?.[1] : job['runs-on'];
+        assert.ok(free.has(machine), `${name} ${id}`);
+      }
       for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/, `${name} ${id} puts an expression into a script`);
       if (Object.values(job.permissions ?? {}).includes('write')) {
         assert.ok(!('pull_request' in workflow.on), `${name} ${id}`);

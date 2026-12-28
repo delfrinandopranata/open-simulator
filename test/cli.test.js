@@ -114,13 +114,13 @@ test('init keeps edits, and upgrades only an untouched older workflow', (t) => {
 });
 
 /** Run the check from the workflow's plan job on one request. */
-function plan(request) {
+function plan(request, { isPrivate = false } = {}) {
   const workflow = parse(readFileSync(join(root, '.github/workflows/open-simulator.yml'), 'utf8'));
   const cwd = newDir();
   const output = join(cwd, 'output');
   writeFileSync(output, '');
   const { run } = workflow.jobs.plan.steps.find((s) => s.id === 'read');
-  const { status } = spawnSync('bash', ['-eo', 'pipefail', '-c', run], { cwd, env: { ...process.env, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_OUTPUT: output, INPUTS: JSON.stringify(request) } });
+  const { status } = spawnSync('bash', ['-eo', 'pipefail', '-c', run], { cwd, env: { ...process.env, GITHUB_EVENT_NAME: 'workflow_dispatch', GITHUB_OUTPUT: output, INPUTS: JSON.stringify(request), PRIVATE: String(isPrivate) } });
   return status === 0 ? JSON.parse(readFileSync(output, 'utf8').replace(/^request=/, '')) : null;
 }
 
@@ -133,6 +133,11 @@ test('the workflow picks a machine only after the same check as the command line
   assert.equal(plan({ target: 'browser', flow: '- home', runner: ['self-hosted'], allow_paid: true }), null);
   assert.equal(plan({ target: 'browser', flow: '- home', runner: 'my-big-one', allow_paid: true }).allow_paid, true);
   assert.equal(plan({ target: 'toaster', flow: '- home' }), null);
+  // In a private repository, GitHub's own machines are the ones that cost money.
+  const closed = { isPrivate: true };
+  for (const target of ['ios', 'android', 'browser']) assert.equal(plan({ target, flow: '- home', runner: 'self-hosted' }, closed).runner, 'self-hosted');
+  for (const runner of ['', 'macos-latest', 'ubuntu-latest', 'my-big-one']) assert.equal(plan({ target: 'browser', flow: '- home', runner }, closed), null, runner);
+  assert.equal(plan({ target: 'browser', flow: '- home', allow_paid: true }, closed).runner, '');
   assert.equal(plan({ target: 'browser', flow: '- home', request_id: 'a\nb=c' }), null);
   assert.equal(plan({ target: 'browser', flow: '- home', extra: 'x' }).extra, undefined);
 });

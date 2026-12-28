@@ -10,15 +10,15 @@ inputs:
   artifact: { description: 'Name of the uploaded report; must start with open-simulator to work with the cloud command', default: 'open-simulator' }
   retention-days: { description: 'Days GitHub keeps the report; empty uses the setting of the repository', default: '' }
   all-services: { description: 'Set to true to start an iPhone with all its services, such as Siri, widgets and push notifications; slower', default: 'false' }
-  allow-paid: { description: 'Set to true to run in a private repository, which GitHub charges for', default: 'false' }
+  allow-paid: { description: 'Set to true to run on GitHub machines in a private repository, which GitHub charges for', default: 'false' }
 runs:
   using: composite
   steps:
     - name: Stop if this run would cost money
-      if: github.event.repository.private && inputs.allow-paid != 'true'
+      if: github.event.repository.private && inputs.allow-paid != 'true' && runner.environment != 'self-hosted'
       shell: bash
       run: |
-        echo "::error::This repository is private, so GitHub charges for this run. Make it public, or set allow-paid to true."
+        echo "::error::This repository is private, so GitHub charges for this run. Run it on your own computer with runs-on: self-hosted, make the repository public, or set allow-paid to true."
         exit 1
     - name: Install open-simulator
       shell: bash
@@ -38,7 +38,7 @@ runs:
     - name: Turn on hardware acceleration
       if: inputs.target == 'android' && runner.os == 'Linux'
       shell: bash
-      run: sudo chmod 666 /dev/kvm
+      run: '[ -w /dev/kvm ] || sudo chmod 666 /dev/kvm'
     - name: Install AXe
       if: inputs.target == 'ios'
       shell: bash

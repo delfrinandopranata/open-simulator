@@ -978,7 +978,7 @@ const pages = (port) => ({
       for (let i = top; i < Math.min(top + 6, 100); i++) list.append(Object.assign(document.createElement('button'), { textContent: 'Entry ' + (i + 1), style: 'position: absolute; left: 0; height: 40px; top: ' + i * 40 + 'px', onclick: () => { out.textContent = 'Chose ' + (i + 1) } })) };
     list.onscroll = draw; draw();
   </script>`),
-  '/labels': html(`<style>td::before { content: attr(data-label) ': ' } td::after { content: 'Only on hover'; opacity: 0 }</style><table><tr><td data-label="Price">49 dollars</td></tr></table>`),
+  '/labels': html(`<style>td::before { content: attr(data-label) ': ' } td::after { content: 'Only on hover'; opacity: 0 }</style><table><tr><td data-label="Price">49 dollars</td><td data-label="Checked"><b>Today</b></td><td><i>Plain</i></td></tr></table>`),
   '/controls': html(`<label><input type="checkbox" onchange="setTimeout(() => { late.disabled = false }, 500)"> <span>Newsletter</span></label>
     <input type="checkbox" id="terms" checked><label for="terms">Terms</label><button id="late" disabled>Send</button><p>Plain words</p>
     <button aria-expanded="false" onclick="this.ariaExpanded = 'true'">Details</button><nav><a href="#home" aria-current="page">Home</a><a href="#shop">Shop</a><a href="#today" aria-current="date">Today</a></nav><div role="tablist"><button role="tab" aria-selected="true">Day</button><button role="tab" aria-selected="false">Week</button></div>`),
@@ -1023,6 +1023,18 @@ const pages = (port) => ({
     <div style="width:40px;height:20px;background:#ccc" onclick="const box = this.firstElementChild; box.checked = !box.checked; out.textContent = '3 ' + (box.checked ? 'on' : 'off')"><input type="checkbox" role="switch" aria-label="Alerts" style="position:absolute;margin:0;width:0;height:0;opacity:0"></div>
     <div style="width:40px;height:20px"><input type="checkbox" aria-label="Secret" style="display:none"></div>
     <div style="position:relative;height:40px"><label for="street" style="position:absolute;left:9px;top:9px">Street</label><div style="position:absolute;inset:0"><input id="street" style="width:100%;height:100%;background:none" oninput="out.textContent = '4 ' + this.value"></div></div>`),
+  '/words-first': html(`<div id="row"><label for="note" style="display: inline-block; width: 120px">Run note</label><div style="display: inline-block; width: 200px"><div id="shown" tabindex="0"><p>Add a note...</p></div><textarea id="note" hidden></textarea></div></div><p id="out">Nothing yet</p>
+    <script>shown.onclick = () => requestAnimationFrame(() => { shown.hidden = true; note.hidden = false; note.focus(); }); note.onblur = () => { note.hidden = true; shown.hidden = false; shown.firstChild.textContent = note.value || 'Add a note...'; out.textContent = 'Kept ' + note.value; };</script>`),
+  '/late-options': html(`<label for="author">Author:</label><div><select id="author" style="position: absolute; width: 1px; height: 1px; clip: rect(0 0 0 0); border: 0; padding: 0; overflow: hidden"><option value=""></option></select><span id="stand-in"><span id="box" role="combobox" aria-expanded="false" tabindex="0" style="display: inline-block; width: 200px; height: 28px; border: 1px solid"></span></span></div><p id="out">Nobody</p>
+    <script>box.onclick = () => { box.ariaExpanded = 'true'; setTimeout(() => { const list = document.body.appendChild(document.createElement('ul')); list.role = 'listbox'; for (const name of ['Ann Lee', 'Bob Ray']) { const row = list.appendChild(document.createElement('li')); row.role = 'option'; row.textContent = name; row.onclick = () => { author.add(new Option(name, name, true, true)); box.textContent = name; box.ariaExpanded = 'false'; out.textContent = 'By ' + author.value; list.remove(); }; } }, 400); };</script>`),
+  '/editors': html(`<style>.bar { height: 34px } .bar i { border-left: 1px solid } .holds { border: 1px solid; position: relative } iframe { width: 300px; height: 60px; border: 0 }</style>
+    <p>Story</p><div class="holds"><div role="menubar" class="bar"><button>File</button><button>View</button></div><div role="toolbar" class="bar"><button>Bold</button><i>|</i><button>Italic</button></div><div id="story" contenteditable="true" role="textbox" aria-label="Rich Text Editor" style="min-height: 30px"></div></div>
+    <p>Letter</p><div class="holds"><div class="bar"><button>Bold</button><button>Italic</button><button>List</button></div><iframe id="letter" srcdoc="<body contenteditable=true><p><br></p></body>"></iframe></div>
+    <p>Code</p><div class="holds"><div class="bar"><button>Bold</button><button>Italic</button><button>List</button></div><div onclick="code.focus()" style="position: relative; height: 40px"><div style="position: absolute; overflow: hidden; width: 3px; height: 0"><textarea id="code" style="position: absolute; width: 900px; height: 1em; border: 0; padding: 0"></textarea></div></div></div>
+    <p>Tasks</p><div class="bar"><button>Copy</button><button>Move</button><button>Close</button></div><p>Or say why</p><textarea></textarea>
+    <p id="out" onclick="this.textContent = [story.innerText, letter.contentDocument.body.innerText, code.value].map((t) => t.trim()).join('/')">Nothing yet</p>`),
+  '/moving-label': html(`<div style="position: relative; height: 60px"><input id="size" style="width: 300px; height: 48px; padding: 0; border: 1px solid"><label id="tag" for="size" style="position: absolute; left: 12px; top: 4px">Size</label></div><p id="out">Nothing yet</p>
+    <script>size.onblur = () => { tag.style.pointerEvents = 'none'; }; size.onfocus = () => { tag.style.pointerEvents = 'auto'; }; size.oninput = () => { out.textContent = 'Size ' + size.value + ' now'; }; size.focus();</script>`),
   '/moment': html(`<button onclick="setTimeout(() => { q.hidden = false; q.focus(); }, 300)">Find</button><input id="q" value="tea" hidden onkeydown="if (event.key === 'Enter') out.textContent = 'Found ' + this.value">
     <button onclick="setTimeout(() => ask.showModal(), 300)">Ask</button><dialog id="ask" onclose="out.textContent = 'Asked'">Sure?</dialog>
     <button onclick="cover.hidden = false; setTimeout(() => (cover.hidden = true), 900)">Load</button><button onclick="cover.hidden = false">Block</button>
@@ -2377,7 +2389,38 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/labels` });
         await see('Price');
         await see('49 dollars');
+        assert.deepEqual((await driver.elements()).map((e) => e.text).filter((text) => /:/.test(text)), ['Price:', 'Checked:']); // also where the value is an element of its own
+        await see('Today');
         await run({ assertNotVisible: 'Only on hover' });
+      });
+      await t.test('a list that gets its options once it opens, beside its own hidden one', async () => {
+        await run({ open: `${base}/late-options` });
+        await run({ select: { text: 'Author', option: 'Bob Ray' } });
+        await see('By Bob Ray');
+        await run({ select: { text: 'Author', option: 'Ann Lee' } });
+        await see('By Ann Lee');
+        await assert.rejects(run({ select: { text: 'Author', option: 'Cy', timeout: 1500 } }), /no option "Cy". It shows: Ann Lee \| Bob Ray/);
+      });
+      await t.test('text editors named above their buttons', async () => {
+        await run({ open: `${base}/editors` });
+        for (const [into, text] of [['Story', 'Once'], ['Letter', 'Dear Ann'], ['Code', 'one two'], ['Story', 'Twice']]) await run({ type: { into, text } });
+        await run({ tap: 'Nothing yet' });
+        await see('Twice/Dear Ann/one two');
+        await assert.rejects(run({ type: { into: 'Tasks', text: 'Lost' } }), /"Tasks" is no text field/);
+      });
+      await t.test('a label that moves away under the finger', async () => {
+        await run({ open: `${base}/moving-label` });
+        await run({ type: { into: 'Size', text: 'XL' } });
+        await see('Size XL now');
+      });
+      await t.test('words that turn into a field when tapped', async () => {
+        await run({ open: `${base}/words-first` });
+        await run({ type: { into: 'Run note', text: 'By hand' } });
+        await run({ tap: 'Nothing yet' });
+        await see('Kept By hand');
+        await run({ type: { into: 'By hand', text: 'Again' } });
+        await run({ tap: 'Kept By hand' });
+        await see('Kept Again');
       });
       await t.test('going back from a new tab to the page that opened it', async () => {
         await run({ open: `${base}/theme` });

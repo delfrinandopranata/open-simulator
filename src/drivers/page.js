@@ -257,7 +257,8 @@ function readElements(view) {
   };
   /** What draws a switch or a box that has no size itself and no label: the element around it, if that is about nothing else. */
   const drawnAround = (el) => {
-    if (el.matches('textarea[aria-label],[role=textbox][aria-label]')) return editorAround(el);
+    // CodeMirror 5, as in EasyMDE, gives its own no name.
+    if (el.matches('textarea[aria-label],[role=textbox][aria-label]') || (el.matches('textarea') && !el.labels.length && parentOf(el)?.offsetHeight <= 3)) return editorAround(el);
     // React Aria hides the slider itself in its knob, as a dot.
     if (el.matches('input[type=range]') && Math.min(el.offsetWidth, parentOf(el)?.offsetWidth) <= 1 && el.checkVisibility({ visibilityProperty: true })) {
       for (let knob = parentOf(el), up = 0; knob && up < 3; knob = parentOf(knob), up++) if (knob.offsetWidth >= 8 && knob.offsetHeight >= 8) return isSeen(knob) ? knob : undefined;
@@ -297,7 +298,9 @@ function readElements(view) {
    * Words that a style writes into an element that is empty otherwise, as in "Nothing here yet" or a badge, or beside the
    * text of one, as the names of the columns in a table made for phones. Not the signs of icon fonts.
    */
-  const styledText = (el, hasText) => {
+  const styledText = (el, hasOwn) => {
+    // The value beside such a name is often an element of its own, as in changedetection.io.
+    const hasText = hasOwn || Boolean(el.firstElementChild && el.matches('td,[role=cell],[data-label]'));
     if ((!hasText && (el.firstElementChild || el.shadowRoot || el.textContent.trim())) || el.matches('input,select,textarea,img,svg *,canvas,video,iframe,br')) return '';
     const { left, top, right, bottom } = el.getBoundingClientRect();
     if (right <= left || right <= shown.left || left >= shown.right || bottom <= shown.top || top >= shown.bottom) return ''; // styles take time to read
@@ -381,7 +384,7 @@ function readElements(view) {
       const [piece, other, more] = group ? group.querySelectorAll('input:not([type=hidden],[type=checkbox],[type=radio],[type=file]),textarea,[role=slider]') : [];
       if (piece && !more && (!other || (!piece.matches('[role=slider]') && other.matches('[role=slider]')))) piecesOf.set(el, { group, piece });
     }
-    for (const el of root.querySelectorAll(root === document ? 'body *' : '*')) {
+    for (const el of root.querySelectorAll(root === document ? `body${editor},body *` : '*')) { // TinyMCE edits the body of a frame
       if (el.shadowRoot) nameBox(el.shadowRoot);
       read(el);
       if (el.shadowRoot) visit(el.shadowRoot);
@@ -585,7 +588,7 @@ function readElements(view) {
     const wanted = !visibleText && (el.matches(editor) ? placeholderOf(el) : el.matches(':placeholder-shown') && el.placeholder);
     const content = givenName && (el.matches('input,textarea,select') || differs || wanted) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value) || (wanted !== givenName && wanted));
     if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(states.length && { states }), ...moving, ...cut, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
-    if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...cut, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (styled && styled !== text) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...cut, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
   const readBareText = () => {
@@ -1630,7 +1633,7 @@ export async function clearSpecial(frame) {
 export async function focusLabelled(frame, point) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
-    await hit.evaluate((el, { x, y }) => {
+    return await hit.evaluate((el, { x, y }) => {
       // A label can let the tap through to what is behind it, as in Syncfusion.
       const isHere = (label) => {
         const { left, top, right, bottom } = label.getBoundingClientRect();
@@ -1640,8 +1643,15 @@ export async function focusLabelled(frame, point) {
       // Or stand before its field and not say so, as in Semi Design.
       const beside = label && !label.control ? [...(label.nextElementSibling?.querySelectorAll('input,select,textarea,button,[role=slider]') ?? [])].filter((e) => e.type !== 'hidden' && e.checkVisibility()) : [];
       const isOne = beside.length === 1 || beside.every((e, i) => e.maxLength === 1 || e.ariaLabel?.endsWith(` ${i + 1}`)); // or one for each digit
-      const field = label?.control ?? (isOne ? beside[0] : null);
+      // Material UI moves the label of an empty field that loses the focus, so a press on it lets go over the field, and that is no click.
+      const field = label?.control ?? (isOne ? beside[0] : null) ?? (label ? null : el);
       if (field?.matches('input:not([type=checkbox],[type=radio],[type=file],[type=button],[type=submit],[readonly]),textarea')) field.focus();
+      // Or belong to a field that hides until its words are tapped, as in Chakra UI.
+      if (!label || !field || field.type === 'hidden' || field.checkVisibility()) return;
+      const shown = [...field.parentElement.children].filter((e) => e.checkVisibility());
+      if (shown.length !== 1 || shown[0].contains(label)) return;
+      const { left, top, width, height } = shown[0].getBoundingClientRect();
+      return { x: left + width / 2, y: top + height / 2 };
     }, { x: point.x, y: point.y });
   } finally {
     await hit.dispose().catch(() => {});
@@ -1944,6 +1954,16 @@ function drawnListAt(el, { x, y }) {
   return { x, y, open: false, unmarked: true };
 }
 
+/** The list that a page draws beside its own hidden one. Select2 gets the options only once it opens, as for the related entries in Django's admin. */
+function standInOf(select) {
+  const { width, height } = select.getBoundingClientRect();
+  const drawn = (width <= 1 || height <= 1) && select.nextElementSibling;
+  const field = drawn && (drawn.matches('[role=combobox]') ? drawn : drawn.querySelector('[role=combobox]'));
+  if (!field) return null;
+  const { left, top, right, bottom } = field.getBoundingClientRect();
+  return { x: (left + right) / 2, y: (top + bottom) / 2, open: field.ariaExpanded === 'true' };
+}
+
 /** Choose an option of the list at `point`, or of the list whose label is there. */
 export async function selectAt(frame, point, option) {
   const hit = await frame.evaluateHandle(elementAt, point);
@@ -1966,7 +1986,10 @@ export async function selectAt(frame, point, option) {
     if (!el) throw Object.assign(new Error('this is not a list of options. If the page draws its own list, tap it and then tap the option'), { drawn: await hit.evaluate(drawnListAt, point) });
     const options = await el.evaluate((e) => [...e.options].map((o) => ({ label: o.label, value: o.value, off: o.disabled || Boolean(o.parentElement.disabled) })));
     const index = [(o) => seen(o.label) === seen(option), (o) => plain(o.label) === plain(option), (o) => o.value === option].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
-    if (index === undefined) throw new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
+    if (index === undefined) {
+      const missing = new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
+      throw Object.assign(missing, { drawn: (await el.evaluate(standInOf)) ?? undefined });
+    }
     if (options[index].off || (await el.isDisabled())) throw new Error(`the option "${options[index].label}" cannot be chosen`);
     // Where several can be chosen, those from before stay, as on a phone and in a list that a page draws.
     const chosen = await el.evaluate((e) => (e.multiple ? [...e.options].flatMap((o, i) => (o.selected ? [i] : [])) : []));

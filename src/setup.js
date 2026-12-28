@@ -100,6 +100,7 @@ async function installBrowser(engine, { signal, onStatus = () => {}, idle = 2 * 
 const EARLIER_TEMPLATES = [
   '97287752f6bd2fa0c7d2f3b0f7fd42a59397667f299719655bc1c95144828b5a',
   'ef2576c3914380ab32df45fd2c80620d8d4310f1c89cf457bef151acaeb5e13a',
+  '8e17d0ce62dd7e1694ebd1a8243da2a4ab86de3d2dcf9bb96bfd71da53643694',
 ];
 const hash = (text) => createHash('sha256').update(text.replaceAll('\r\n', '\n')).digest('hex');
 

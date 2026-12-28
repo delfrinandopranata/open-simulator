@@ -235,14 +235,14 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
     'simulator_cloud_run',
     {
       description:
-        'Run steps on a fresh, free GitHub machine: a real iOS simulator, Android emulator or browser. Takes 1 to 15 minutes, so it usually answers with an id first; then call simulator_cloud_result. Several runs can go on at once. Needs a public repository that has the open-simulator workflow. Each run starts clean, so include every step. Steps and reports in a public repository can be read by anyone.',
+        'Run steps on a fresh, free GitHub machine: a real iOS simulator, Android emulator or browser. Takes 1 to 15 minutes, so it usually answers with an id first; then call simulator_cloud_result. Several runs can go on at once. Needs a public repository that has the open-simulator workflow, or a private one with runner self-hosted. Each run starts clean, so include every step. Steps and reports in a public repository can be read by anyone.',
       inputSchema: {
         target,
         steps,
         device,
         engine,
         app: z.string().optional().describe('Path in the repository of an .apk, .app or zipped .app to install first'),
-        runner: z.string().optional().describe('Free GitHub machine label; default is an Intel Mac for ios. Use macos-latest for apps built only for Apple silicon'),
+        runner: z.string().optional().describe('Free GitHub machine label; default is an Intel Mac for ios. Use macos-latest for apps built only for Apple silicon, or self-hosted in a private repository, for a computer that its owner connected to it'),
         repo: z.string().optional().describe('owner/name; default is the current repository'),
         push: z
           .boolean()
