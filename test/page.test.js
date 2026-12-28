@@ -295,6 +295,12 @@ const pages = (port) => ({
         if (target.value.length >= target.max.length) all[all.indexOf(target) + 1]?.focus(); };</script>`),
   '/finishes-time': html(`<label for="meet">Meeting</label><input id="meet" oninput="if (/ [AP]$/.test(this.value)) this.value += 'M'">`),
   '/named-inside': html(`<section>${['Alpha', 'Beta'].map((n) => `<label for="${n}">${n}</label><div role="combobox" aria-label="Search for option" style="display:flex;width:250px;height:32px;border:1px solid" onclick="list${n}.hidden = false"><input id="${n}" type="search" style="width:20px;border:0"></div><ul id="list${n}" role="listbox" hidden>${['Red', 'Green'].map((c) => `<li role="option" onclick="out.textContent = '${n} ${c}'; list${n}.hidden = true">${c}</li>`).join('')}</ul>`).join('')}</section><p id="out">None</p>`),
+  '/hidden-select': html(`<style>.box{width:220px;height:30px;border:1px solid} .row{height:24px} #rowsPick{position:absolute;width:220px;background:#fff;clip:rect(0,0,0,0)} #rowsPick.shown{clip:auto}</style>
+    <section><label for="pick">Pick</label><select id="pick" style="display:none"><option></option><option>Red</option><option>Green</option></select><div class="box" style="cursor:pointer" onclick="rowsPick.innerHTML = ['Red', 'Green'].map((c) => '<div class=row>' + c + '</div>').join(''); rowsPick.className = 'shown'">Any</div><div id="rowsPick" onclick="out.textContent = 'Pick ' + event.target.textContent; rowsPick.className = ''"></div></section><div style="height:80px"></div>
+    <section><label for="shade">Shade</label><div class="box" style="cursor:pointer" onclick="rowsShade.hidden = false"><select id="shade" style="display:none"><option></option><option>Red</option><option>Green</option></select>Any shade</div><div id="rowsShade" hidden><div class="row" onclick="out.textContent = 'Shade Green'; rowsShade.hidden = true">Green</div></div></section>
+    <p id="out">None</p>`),
+  '/open-select': html(`<label for="many">Many</label><br><select id="many" multiple size="3" onchange="out.textContent = 'Many ' + this.value"><option>Red</option><option>Green</option></select>
+    <section><label id="named">Colours</label><div class="ui search dropdown" style="width:250px;height:34px;position:relative;border:1px solid"><input aria-labelledby="named" style="width:240px;height:30px;border:0;position:absolute"></div><div id="rows"><div style="height:24px;cursor:pointer" onclick="out.textContent = 'Colours Green'">Green</div></div></section><p id="out">None</p>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2241,6 +2247,22 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           await see(`${text} ${option}`);
         }
       });
+      await t.test('a list that a script hides and draws again is chosen from where it shows', async () => {
+        await run({ open: `${base}/hidden-select` });
+        for (const option of ['Green', 'Red']) {
+          await run({ select: { text: 'Pick', option } });
+          await see(`Pick ${option}`);
+        }
+        await run({ select: { text: 'Shade', option: 'Green' } });
+        await see('Shade Green');
+      });
+
+      await t.test('an open list of the browser beside a drawn one keeps its options to itself', async () => {
+        await run({ open: `${base}/open-select` });
+        await run({ select: { text: 'Colours', option: 'Green' } });
+        await see('Colours Green');
+      });
+
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });
         await run({ drag: { text: 'Apple', to: 'Plum' } });

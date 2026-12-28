@@ -644,6 +644,7 @@ function readElements(view) {
       ...moving,
       ...cut,
       ...(takes && { takes }),
+      ...(el.localName === 'option' && { isNative: true }),
       ...opens,
       ...((takes || opens) && (givenName || [...(el.labels ?? [])].some((l) => l.textContent.trim())) && { labelled: true }),
       ...((takes || opens) && givenName && givenName === (el.getAttribute('aria-label') || title) && !namedBy(el) && !el.labels?.length && { hushed: true }),
@@ -2210,6 +2211,8 @@ function drawnListAt(el, { x, y }) {
   if (listsHere?.length === 1 && listsHere[0].checkVisibility({ visibilityProperty: true })) return { x, y, open: true };
   // Flutter's list that can be searched is a field with a button in it.
   if (el.matches('flt-semantics > input') && el.parentElement.querySelector('[role=button]')) return { x, y, open: false, unmarked: true };
+  // Semantic UI says in a class only that a field to search in belongs to a list.
+  if (el.matches('input:not([readonly])') && [el.parentElement, el.parentElement?.parentElement].some((e) => /(^|[\s_-])dropdown(\s|$)/i.test(e?.getAttribute('class') ?? ''))) return { x, y, open: false, unmarked: true };
   // A tap on one of these can send, pay or change something, so it has to say that it opens a list. A field takes text.
   if (el.closest('a,button,[role=button],input:not([readonly]),textarea,[contenteditable],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=slider]')) return null;
   return { x, y, open: false, unmarked: true };
@@ -2223,6 +2226,17 @@ function standInOf(select) {
   if (!field) return null;
   const { left, top, right, bottom } = field.getBoundingClientRect();
   return { x: (left + right) / 2, y: (top + bottom) / 2, open: field.ariaExpanded === 'true' };
+}
+
+/** In the page: where a script draws a list of its own right after one that it hides altogether, as Chosen does, or around it, as Semantic UI. */
+function drawnBeside(select) {
+  const shows = (e) => e && e.offsetWidth >= 40 && e.offsetHeight >= 15 && e.offsetHeight <= 100 && e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const [next, around] = [select.nextElementSibling, select.parentElement];
+  const isAround = shows(around) && getComputedStyle(around).cursor === 'pointer' && !around.querySelector('label') && around.querySelectorAll('select').length === 1;
+  const drawn = isAround ? around : shows(next) && !next.matches('label,select,input,button,a') ? next : null;
+  if (!drawn) return null;
+  const { left, top, width, height } = drawn.getBoundingClientRect();
+  return { x: left + width / 2, y: top + height / 2, open: false, unmarked: true };
 }
 
 /** Fill a field with one of the words that its `datalist` suggests. The browser draws that list itself, where no tap reaches it. */
@@ -2273,6 +2287,8 @@ export async function selectAt(frame, point, option) {
       const missing = new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
       throw Object.assign(missing, { drawn: (await el.evaluate(standInOf)) ?? undefined });
     }
+    const instead = !(await el.isVisible()) && (await el.evaluate(drawnBeside));
+    if (instead) throw Object.assign(new Error('the page hides this list and draws one of its own beside it'), { drawn: instead });
     if (options[index].off || (await el.isDisabled())) throw new Error(`the option "${options[index].label}" cannot be chosen`);
     // Where several can be chosen, those from before stay, as on a phone and in a list that a page draws.
     const chosen = await el.evaluate((e) => (e.multiple ? [...e.options].flatMap((o, i) => (o.selected ? [i] : [])) : []));
