@@ -10,6 +10,7 @@ import { EXIT, UsageError } from './errors.js';
 import { checkOpens, checkRequest, parseFlow } from './flow.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
+import { clearJunit, writeJunit } from './junit.js';
 import { fromMaestro } from './maestro.js';
 import { checkSecrets } from './redact.js';
 import { timeSpent, writeOverview } from './report.js';
@@ -258,8 +259,9 @@ async function command(argv) {
     return code;
   };
 
-  const collect = async ({ warnings, ...run }) => {
+  const collect = async ({ warnings, name: flow = 'flow', ...run }) => {
     let result;
+    await clearJunit(outDir);
     try {
       result = await collectCloudRun({ ...run, outDir, onStatus: log });
     } catch (err) {
@@ -272,6 +274,7 @@ async function command(argv) {
       return EXIT.pending;
     }
     result.steps.forEach((entry) => log(say(entry)));
+    await writeJunit(outDir, [{ name: flow, report: result }]);
     if (result.run.sha) log(`Tested ${result.run.branch} at ${result.run.sha.slice(0, 7)}`);
     return finish(warnings?.length ? { ...result, warnings } : result, ` on ${result.device}`);
   };
@@ -321,18 +324,25 @@ async function command(argv) {
         const done = [];
         // What an earlier run of one flow left here must not pass for the result of these.
         if (several) await clearReport(outDir);
+        await clearJunit(outDir);
+        const junit = () =>
+          writeJunit(outDir, checked.map(({ name: label, flow, chosen }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: chosen.device ?? chosen.target, report: done[i]?.report })));
         for (const each of checked) {
           if (several) log(`\n▶ ${each.name}`);
           try {
             done.push({ name: each.name, ...(await runOne(each, signal)) });
           } catch (err) {
-            if (!several) throw err;
+            done.push({ name: each.name, report: { ok: false, error: problemOf(err) }, code: err.exitCode ?? EXIT.failed });
+            if (!several) {
+              await junit();
+              throw err;
+            }
             // Such as a simulator that did not start. The other flows can still run.
             tell(err, `${each.name}: `);
-            done.push({ name: each.name, report: { ok: false, error: problemOf(err) }, code: err.exitCode ?? EXIT.failed });
           }
           if (signal.aborted) break;
         }
+        await junit();
         if (!several) {
           print(done[0].report);
           return done[0].code;
@@ -368,7 +378,7 @@ async function command(argv) {
           print({ ok: null, state: 'requested', version: VERSION, ...run });
           return EXIT.ok;
         }
-        return collect({ ...run, cancelRun: true, signal });
+        return collect({ ...run, name: labelOf(String(arg), 0), cancelRun: true, signal });
       });
     }
     case 'list-devices': {
