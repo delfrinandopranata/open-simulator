@@ -157,7 +157,7 @@ const MISSING = {
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
-const NETWORK = ['online', 'offline'];
+const NETWORK = ['online', 'offline', 'slow'];
 export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 /** What a control can be. "not selected" and "enabled" hold for whatever does not say the opposite. */
 export const STATES = ['checked', 'not checked', 'partly checked', 'pressed', 'not pressed', 'expanded', 'collapsed', 'selected', 'not selected', 'disabled', 'enabled'];
@@ -458,7 +458,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'rotate') {
     if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
   } else if (action === 'network') {
-    if (!NETWORK.includes(params.state)) fail(`network needs ${NETWORK.join(' or ')}`);
+    if (!NETWORK.includes(params.state)) fail(`network needs ${NETWORK.join(', ')}`);
   } else if (action === 'allow') {
     if (!PERMISSIONS.includes(params.permission)) fail(`allow needs ${PERMISSIONS.join(', ')}. For a place use the location step, and for a camera or a microphone the camera or microphone step`);
   } else if (action === 'appearance') {
@@ -719,6 +719,7 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     }
     const refused = target !== 'browser' && step.permissions && missingOn(target, step.permissions).filter((name) => step.permissions[name] !== 'allow');
     if (refused?.length) throw new UsageError(`step ${i + 1}: ${refused.join(', ')} in permissions cannot be refused on ${target}. When the app asks, tap the answer`);
+    if (step.state === 'slow' && target !== 'browser') throw new UsageError(`step ${i + 1}: network: slow works in browsers only`);
     if (step.action === 'upload' && target !== 'browser') throw new UsageError(`step ${i + 1}: upload works in browsers only`);
     if (step.action === 'dialog' && target !== 'browser') {
       throw new UsageError(`step ${i + 1}: dialog works in browsers only; on ${target}, tap the button of the dialog`);

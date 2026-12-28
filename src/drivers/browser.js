@@ -132,6 +132,10 @@ function typeOf(text) {
   }
 }
 
+/** A weak phone network, with the numbers that Chrome's own tools use for "Slow 4G": bytes per second, and milliseconds. */
+const SLOW = { downloadThroughput: 180_000, uploadThroughput: 84_375 };
+const SLOW_START = 560;
+
 const NOBODY = { username: '', password: '' };
 
 /** The controls of this role in a frame that have no name, each with its tag as the page wrote it and where a tap would go. */
@@ -213,6 +217,8 @@ export class BrowserDriver {
   #devicesScript;
   /** Answers that the flow gives instead of the server, the newest first. */
   #mocks = [];
+  /** While the network is slow: `ended` resolves once it is not any more, and `sessions` keep Chromium slow. */
+  #slow;
   #allowed = new Set();
   /** The requests that got one. */
   #mocked = new WeakSet();
@@ -263,13 +269,14 @@ export class BrowserDriver {
     if (this.engine === 'chromium') await this.context.addInitScript(pickHere, ASKED);
     if (this.engine === 'chromium') await this.context.addInitScript(stayOnPage);
     if (this.profile.hasTouch) await this.context.addInitScript(shareHere, SHARED);
-    if (this.#mocks.length) await this.#answerMocked();
+    if (this.#mocks.length || this.#slow) await this.#takeRequests();
     if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
       this.#receive(page).catch(() => {}); // it can be closed already
       if (this.#mode) page.emulateMedia({ colorScheme: this.#mode }).catch(() => {}); // it can be closed already
       if (this.#turned) this.#turnTab(page).catch(() => {});
+      if (this.#slow) this.#slowDown(page).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#wrong(`error in the page: ${readable(String(err?.message ?? err))}`));
       if (Date.now() - this.#lastDownload?.at < TAB_AFTER_DOWNLOAD) this.#closeEmptyTabs();
@@ -912,8 +919,28 @@ export class BrowserDriver {
   }
 
   async network(state) {
+    const before = this.#slow;
+    this.#slow = undefined;
+    before?.end();
+    await Promise.all((before?.sessions ?? []).map((session) => session.detach().catch(() => {}))); // its page can be closed
     this.#settings.offline = state === 'offline';
     await this.context.setOffline(this.#settings.offline);
+    if (state !== 'slow') return;
+    let end;
+    const ended = new Promise((resolve) => (end = resolve));
+    this.#slow = { sessions: [], end, ended };
+    if (!this.#mocks.length) await this.#takeRequests();
+    await Promise.all(this.#pages.map((page) => this.#slowDown(page).catch((err) => page.isClosed() || Promise.reject(err))));
+  }
+
+  /** Only Chromium can bring data slowly. The late start of each request comes from `#takeRequests`, in every engine. */
+  async #slowDown(page) {
+    if (this.engine !== 'chromium') return;
+    const slow = this.#slow;
+    const session = await this.context.newCDPSession(page);
+    slow.sessions.push(session);
+    await session.send('Network.emulateNetworkConditions', { offline: false, latency: 0, ...SLOW });
+    if (slow !== this.#slow) await session.detach(); // it ended meanwhile
   }
 
   /** From here on, answer requests to an address that holds this one, or let them through to the server again. */
@@ -929,10 +956,11 @@ export class BrowserDriver {
     const ended = new Promise((resolve) => (end = resolve));
     const isOwn = status !== undefined || body !== undefined;
     this.#mocks.unshift({ address, method, isOwn, status: status ?? 200, body: text, contentType: typeOf(text), delay, end, ended });
-    if (first) await this.#answerMocked();
+    if (first && !this.#slow) await this.#takeRequests();
   }
 
-  async #answerMocked() {
+  /** Take every request first, for the answers of `mock` and for a slow network. */
+  async #takeRequests() {
     await this.context.unrouteAll();
     await this.context.route('**/*', async (route) => {
       const request = route.request();
@@ -940,14 +968,15 @@ export class BrowserDriver {
       // Before some requests to another site, the browser asks whether that site allows them.
       const asked = await request.headerValue('access-control-request-method');
       const mock = this.#mocks.find((m) => address.includes(m.address) && (!m.method || m.method === (asked ?? request.method())));
-      if (!mock) return route.fallback();
-      if (mock.isOwn) this.#mocked.add(request);
-      if (mock.delay && !asked) {
-        // The timer must not keep the program alive at the end of a flow.
-        await Promise.race([mock.ended, new Promise((resolve) => setTimeout(resolve, mock.delay).unref())]);
-      }
+      if (mock?.isOwn) this.#mocked.add(request);
+      // The timers must not keep the program alive at the end of a flow.
+      const wait = (time, ended) => Promise.race([ended, new Promise((resolve) => setTimeout(resolve, time).unref())]);
+      const isLate = Boolean(!asked && (mock?.delay || this.#slow));
+      if (isLate && !mock?.delay) await wait(SLOW_START, this.#slow.ended);
       // After a wait, the page can be gone.
-      const send = (work) => (mock.delay ? work.catch(() => {}) : work);
+      const send = (work) => (isLate ? work.catch(() => {}) : work);
+      if (!mock) return send(route.fallback());
+      if (mock.delay && !asked) await wait(mock.delay, mock.ended);
       if (!mock.isOwn) return send(route.fallback());
       if (!asked) this.#note(`${request.method()} ${readable(request.url())} got the answer of the mock step, ${mock.status}`);
       // A page may read an answer from another site only if that site says so.

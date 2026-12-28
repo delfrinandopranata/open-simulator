@@ -31,6 +31,7 @@ What does not work, or works differently from a real device in the hand.
 - After `zoom: in`, a page in a browser is larger than the screen, and `tree` lists only what still shows. Use `swipe` to move over it, or `zoom: out` first.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 
+- `network: slow` holds back the start of each request in every engine. Only Chromium also brings the data slowly, and there not in a frame from another site on a desktop.
 - `assertContrast` cannot judge words on a picture or a gradient, under a filter or a shadow, or where something else is drawn behind or over them. The step says how many it left out; look at those in a screenshot.
 
 ## Web apps we tried
