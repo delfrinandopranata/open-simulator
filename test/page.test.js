@@ -301,6 +301,27 @@ const pages = (port) => ({
     <p id="out">None</p>`),
   '/open-select': html(`<label for="many">Many</label><br><select id="many" multiple size="3" onchange="out.textContent = 'Many ' + this.value"><option>Red</option><option>Green</option></select>
     <section><label id="named">Colours</label><div class="ui search dropdown" style="width:250px;height:34px;position:relative;border:1px solid"><input aria-labelledby="named" style="width:240px;height:30px;border:0;position:absolute"></div><div id="rows"><div style="height:24px;cursor:pointer" onclick="out.textContent = 'Colours Green'">Green</div></div></section><p id="out">None</p>`),
+  '/own-parts': html(`<section><my-label for="tone">Tone</my-label><my-picker id="tone"></my-picker><my-label for="size">Size</my-label><my-picker id="size"></my-picker></section>
+    <div style="width:200px;height:30px;margin-top:90px">As large as a row</div><p id="out">None</p><script>
+    customElements.define('my-label', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<label><slot></slot></label>'; } });
+    customElements.define('my-picker', class extends HTMLElement { connectedCallback() {
+      const root = this.attachShadow({ mode: 'open' });
+      root.innerHTML = '<style>[role=option]{width:200px;height:30px} :host{display:block}</style><button aria-haspopup="true">Any</button><div role="listbox" hidden><div role="option">Red</div><div role="option">Green</div></div>';
+      const list = root.querySelector('[role=listbox]');
+      root.querySelector('button').onclick = () => (list.hidden = !list.hidden);
+      list.onclick = (e) => { out.textContent = this.id + ' ' + e.target.textContent; list.hidden = true; };
+    } });</script>`),
+  '/stacked-parts': html(`<style>section{position:relative;height:200px;padding:20px 60px}</style><section><my-list></my-list><my-switch></my-switch></section><p id="out">None</p><script>
+    customElements.define('my-row', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<div style="height:60px;background:#eee">Row</div>'; } });
+    customElements.define('my-list', class extends HTMLElement { connectedCallback() {
+      this.attachShadow({ mode: 'open' }).innerHTML = '<div style="position:absolute;top:10px;left:40px;width:160px;z-index:1"><my-row></my-row></div>';
+      this.onclick = () => (out.textContent = 'Row chosen');
+      document.onmousedown = (e) => e.composedPath().includes(this) || this.remove();
+    } });
+    customElements.define('my-switch', class extends HTMLElement { connectedCallback() {
+      this.attachShadow({ mode: 'open' }).innerHTML = '<button style="width:80px;height:30px">Wifi</button>';
+      this.onclick = () => (out.textContent = 'Wifi on');
+    } });</script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2261,6 +2282,20 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/open-select` });
         await run({ select: { text: 'Colours', option: 'Green' } });
         await see('Colours Green');
+      });
+
+      await t.test('a list that is a web component opens from a label that is one too', async () => {
+        await run({ open: `${base}/own-parts` });
+        for (const [text, option] of [['Size', 'Green'], ['Tone', 'Red']]) {
+          await run({ select: { text, option } });
+          await see(`${text.toLowerCase()} ${option}`);
+        }
+      });
+
+      await t.test('a web component that lies over another is closed by a tap beside it', async () => {
+        await run({ open: `${base}/stacked-parts` });
+        await run({ tap: 'Wifi' });
+        await see('Wifi on');
       });
 
       await t.test('a row dropped on another changes places with it', async () => {

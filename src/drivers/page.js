@@ -915,7 +915,12 @@ export async function isMovingIn(frame, point, seen) {
           const at = middle(el);
           return Math.hypot(at.x - left - width / 2, at.y - top - height / 2) < 2;
         };
-        return !whole && alike.length > 0 && !alike.some(isThere) && 'left';
+        // Looked for from `document`, what a web component draws inside itself does not come up.
+        const isInside = () => {
+          for (let e = hit; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (e.offsetWidth && isAlike(e) && isThere(e)) return true;
+          return false;
+        };
+        return !whole && alike.length > 0 && !alike.some(isThere) && !isInside() && 'left';
       }
       const endless = document.getAnimations().filter(({ effect, playState }) => playState === 'running' && effect?.target && effect.getComputedTiming().endTime === Infinity);
       return moving.some((el) => !endless.some(({ effect }) => effect.target.contains(el)));
@@ -1085,7 +1090,8 @@ function emptySpot({ x, y, width, height, aim, control, shutBy }, keeper) {
     for (; e; e = parentOf(e)) if (e === outer) return true;
     return false;
   };
-  const stackAt = (root, at) => root.elementsFromPoint(at.x, at.y).flatMap((e) => (e.shadowRoot && e.shadowRoot !== root ? [...stackAt(e.shadowRoot, at).filter((inner) => e.shadowRoot.contains(inner)), e] : [e]));
+  // Inside a web component the answer holds the elements around it, too.
+  const stackAt = (root, at) => root.elementsFromPoint(at.x, at.y).filter((e) => root.contains(e)).flatMap((e) => (e.shadowRoot ? [...stackAt(e.shadowRoot, at), e] : [e]));
   const isMeant = (e) => {
     const r = e.getBoundingClientRect();
     return Math.abs(r.left - x) < 2 && Math.abs(r.top - y) < 2 && Math.abs(r.width - width) < 2 && Math.abs(r.height - height) < 2;
@@ -2177,6 +2183,11 @@ function drawnListAt(el, { x, y }) {
   if (around) return { ...(el.closest('label') && around !== el && around.contains(el.closest('label')) ? middle(around) : { x, y, open: isOpen(around) }), ...arrowBeside(around) };
   // A tap on the label only moves the focus to the list.
   const label = el.closest('label,[id]');
+  // The label can be a web component itself, and so can the list, as in Spectrum.
+  let tied;
+  for (let e = el; e && !tied; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) tied = e.localName.includes('-') && e.getAttribute('for') && e.getRootNode().getElementById?.(e.getAttribute('for'));
+  const drawnIn = tied && tied.shadowRoot?.querySelector(opener);
+  if (drawnIn) return { ...middle(drawnIn), ...arrowBeside(drawnIn) };
   const named = label?.control || (label?.htmlFor && label.getRootNode().getElementById(label.htmlFor)) || (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
   // One that stays open has nothing to open, as in React Widgets.
   if (named && named.matches('[role=listbox]') && named.checkVisibility({ visibilityProperty: true })) {
