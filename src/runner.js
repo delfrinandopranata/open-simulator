@@ -659,6 +659,8 @@ export async function runStep(driver, given, { signal } = {}) {
         const { found } = await waitForElement(driver, { ...list, field: 'option' }, { timeout, signal, toTap: true });
         const { x, y } = await approach(driver, { ...list, field: 'option' }, found);
         const before = await driver.elements();
+        const wheel = found.takes !== 'option' && matchElements(before, { ...list, field: 'text' })[0]?.wheels;
+        if (wheel) throw new Error(`${describe(list)} is a wheel, and iOS does not tell its words. Turn it to a row by its number, such as type: { text: "3", into: … }`);
         await driver.tap(x, y);
         await chooseOnPhone(driver, option, { list: found, before, timeout: Math.max(timeout, OPTION_TIMEOUT), signal });
         return {};

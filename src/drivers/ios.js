@@ -8,6 +8,7 @@ import { exec, sleep } from '../exec.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
 import { AxeServer, coverOf, holds, inSightNear, withOutside } from './ios-outside.js';
 import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js';
+import { FieldHints, nameSwitches, statesInWords } from './ios-names.js';
 import { turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
@@ -171,6 +172,7 @@ function statesOf({ type, subrole, AXValue, enabled }) {
   // Of a radio button on a web page iOS says 0 whether it is chosen or not.
   const isUnsure = type === 'RadioButton' && subrole !== 'AXTabButton' && !on;
   if (SWITCH.test(type) && on !== undefined && !isUnsure) states.push(`${on ? '' : 'not '}${subrole === 'AXTabButton' ? 'selected' : 'checked'}`);
+  if (!SWITCH.test(type) && type !== 'StaticText' && !isField({ type })) states.push(...statesInWords(AXValue));
   if (enabled === false) states.push('disabled');
   return states;
 }
@@ -192,6 +194,8 @@ const CONTROLS = /^(Button|Link|Slider|Switch|CheckBox|RadioButton|PopUpButton|M
 export function findUnnamed(tree) {
   const named = (node) => Boolean([node.AXLabel, node.title, isField(node) && node.AXValue].some((text) => String(text || '').trim()) || node.children?.some(named));
   const visit = (node) => {
+    // Of the keyboard, which stays in the list below the screen once it is closed, an app cannot name the keys.
+    if (/^(UIKeyboard|SystemInputAssistantView)/.test(node.AXUniqueId ?? '')) return [];
     const { width = 0, height = 0 } = node.frame ?? {};
     if (!isField(node) && !CONTROLS.test(node.type ?? '')) return (node.children ?? []).flatMap(visit);
     // A named switch holds a second one without a name, which VoiceOver does not stop at.
@@ -214,8 +218,12 @@ export function isOtherPage(before, after) {
   return texts.filter((e) => now.has(e.text)).length < texts.length / 2;
 }
 
-export function parseAxe(json) {
+/** The fields in a screen, in order. */
+const fieldsIn = (tree) => [tree ?? []].flat().flatMap((node) => [...(isField(node) ? [node] : []), ...fieldsIn(node.children)]);
+
+export function parseAxe(json, hints) {
   const out = [];
+  const fields = hints ? fieldsIn(json) : [];
   const visit = (node, holder) => {
     const f = node.frame ?? {};
     // A switch with a name holds its words and a second switch without a name, the part that a person sees and taps.
@@ -234,15 +242,18 @@ export function parseAxe(json) {
       ...(node.covered && { coveredBy: 'something that another app shows here' }),
       ...(states.length && { states }),
       ...((wheelsIn(node).length || dateButton(node) || isCalendar(node)) && { takes: 'text' }),
+      ...(wheelsIn(node).length && { wheels: wheelsIn(node).length }),
       // An iPhone form shows a date at the end of the line, far from its words.
       ...(dateButton(node) && { atEnd: true }),
       ...(node.type === 'PopUpButton' && { takes: 'option' }),
       ...(aim && { aim }),
     });
+    const hint = fields.includes(node) && hints.of(fields, fields.indexOf(node));
+    if (hint) out.push({ ...out.at(-1), text: hint, id: '', role: 'label', takes: 'text', reacts: true, unseen: true });
     (node.children ?? []).forEach((child) => visit(child, { aim, isWords: node.type === 'StaticText' }));
   };
   [json].flat().forEach((node) => visit(node));
-  return out;
+  return nameSwitches(out);
 }
 
 function screenOf([root]) {
@@ -267,6 +278,8 @@ export class IosDriver {
   /** The same as axe told it. */
   #tree;
   #cover;
+  /** What the fields showed before the flow filled them. */
+  #hints = new FieldHints();
   /** Where the last tap went, until the next input other than typing. `own` tells that it was a field which the app draws itself, `slider` which slider it was, and `wheels` which wheels. */
   #tapped;
   /** Whether the text that comes next replaces what a field held, and nothing showed yet that the field was emptied. */
@@ -448,6 +461,7 @@ export class IosDriver {
    */
   async launch(app, { fresh = false, restart = true } = {}) {
     if (fresh) await this.#forget(app);
+    if (fresh || restart) this.#hints.forget();
     if (app === SAFARI) await this.#calmApps();
     const before = this.#app;
     this.#app = undefined;
@@ -584,6 +598,7 @@ export class IosDriver {
   }
 
   async tap(x, y) {
+    if (x < 0 || y < 0) throw new Error(`${x},${y} is outside the screen. Put a scrollTo step first`);
     // An iPhone switch ignores a finger that is gone at once.
     const onSwitch = this.#seen?.some((e) => e.role === 'CheckBox' && holds(e, { x, y }));
     const own = Boolean(this.#seen) && ownFields(this.#tree).some((f) => holds(f, { x, y }));
@@ -783,6 +798,7 @@ export class IosDriver {
   /** Send text to the field that has the focus, and send again what did not arrive. */
   async #enter(text, send) {
     const own = this.#tapped?.own;
+    const place = this.#tapped;
     const replaces = this.#replaces;
     this.#replaces = false;
     const before = await this.#look(own);
@@ -801,7 +817,11 @@ export class IosDriver {
         await this.clear();
         return this.#enter(text, send);
       }
-      if (typed === text.length) return;
+      if (typed === text.length) {
+        const index = place ? before.fields.findIndex((f) => f.frame && !f.covered && holds(f.frame, place)) : -1;
+        if (index >= 0) this.#hints.learn(before.fields, fields, index);
+        return;
+      }
       if (failure && (typed === undefined || BLOCKED.test(failure.message))) throw failure; // a held key would mix with the rest
       // Text that changed something else than a field went there, and must not go there twice.
       if (!failure && (typed === undefined || (!typed && screen !== before.screen))) return;
@@ -1089,7 +1109,7 @@ export class IosDriver {
   }
 
   async elements() {
-    return (this.#seen = parseAxe((this.#tree = await this.#describe())));
+    return (this.#seen = parseAxe((this.#tree = await this.#describe()), this.#hints));
   }
 
   /** What lies over an element, as text. A list that still moves hides nothing for long, so this looks twice. */
