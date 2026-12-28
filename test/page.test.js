@@ -628,6 +628,60 @@ const pages = (port) => ({
         out.textContent = 'column ' + [40, 130, 190, 390].findIndex((edge) => event.offsetX < edge) + ' ' + row;
       };
     </script>`),
+  // As in Panel, Dash, Shiny and marimo: components with a box and words that are not tied, a label of a field that has none, a label tied to
+  // the box around its field, a hidden list with a drawn one around it, a slider without marks, and a date in pieces inside a component.
+  '/python-app': html(`<style>.irs { display: block; position: relative; width: 300px; height: 20px } .irs-line, .irs-handle { position: absolute; height: 10px; width: 100% } .irs-handle { width: 10px; background: #00f }
+      #town { display: flex; justify-content: space-between; align-items: center; width: 300px } #town > [role=slider] { order: -1; width: 12px; height: 12px; margin-left: 200px; background: #00f }</style>
+    <p id="out">None</p><x-box></x-box><x-flip role="switch" aria-checked="false" style="display: inline-block; width: 120px"></x-flip>
+    <div style="display:flex"><div>Volume:</div><label for="count"></label><input id="count" onchange="out.textContent = 'Volume ' + value"></div>
+    <label for="town">Speed</label><div id="town"><input type="number" onchange="out.textContent = 'Speed ' + value" style="width: 40px"><div role="slider" aria-valuenow="1" tabindex="0"></div></div>
+    <div><label for="hidden">Cities</label><div id="cities" role="combobox" aria-expanded="false" tabindex="0" style="border: 1px solid; height: 30px"><select id="hidden" multiple hidden></select></div>
+      <div id="menu" hidden><div role="option">Rome</div><div role="option">Lima</div></div></div>
+    <label>Born <input type="date" id="born" onkeydown="if (event.key === 'Enter') out.textContent = 'Born ' + value"></label>
+    <label for="size">Size</label><span class="irs"><span class="irs"><span class="irs-line" tabindex="0"></span></span><span class="irs-handle" style="left: 60px"></span></span><input id="size" class="irs-hidden-input" readonly tabindex="-1" value="20" data-min="0" data-max="100" style="position: absolute; width: 0; height: 0; opacity: 0; border: 0; padding: 0">
+    <x-day></x-day>
+    <script>
+      const define = (name, content, start) => customElements.define(name, class extends HTMLElement { connectedCallback() { start(this.attachShadow({ mode: 'open' }), this, content); } });
+      define('x-box', '<input type="checkbox"><b>Agree</b>', (root, host, content) => { root.innerHTML = content; root.firstChild.onchange = (event) => (out.textContent = 'Agree ' + event.target.checked); });
+      define('x-flip', '<div style="float: left">Dark</div><div id="knob" style="float: right; width: 30px; height: 16px; background: #00f"></div>', (root, host, content) => {
+        root.innerHTML = content;
+        root.getElementById('knob').onclick = () => { host.ariaChecked = String(host.ariaChecked !== 'true'); out.textContent = 'Dark ' + host.ariaChecked; };
+      });
+      define('x-day', '<div role="group" aria-label="Day"><span role="spinbutton" aria-valuemax="12">5</span>/<span role="spinbutton" aria-valuemax="31">1</span>/<span role="spinbutton" aria-valuemax="9999">2026</span></div>', (root, host, content) => {
+        root.innerHTML = content;
+        const pieces = [...root.querySelectorAll('[role=spinbutton]')];
+        for (const piece of pieces) {
+          piece.contentEditable = 'true';
+          let typed = '';
+          piece.onfocus = () => (typed = '');
+          piece.onkeydown = (event) => {
+            event.preventDefault();
+            if (event.key === 'ArrowRight') return pieces[0].focus();
+            typed += event.key;
+            piece.textContent = Number(typed);
+            out.textContent = 'Day ' + pieces.map((p) => p.textContent).join('/');
+            if (typed.length === 2 && piece !== pieces[2]) pieces[0].focus();
+          };
+        }
+      });
+      const select = document.getElementById('hidden');
+      cities.onclick = () => { menu.hidden = false; cities.ariaExpanded = 'true'; };
+      menu.onclick = (event) => { select.add(new Option(event.target.textContent, event.target.textContent, true, true)); out.textContent = 'Cities ' + [...select.options].map((o) => o.text); menu.hidden = true; cities.ariaExpanded = 'false'; };
+      const line = document.querySelector('.irs-line');
+      let moved = 0;
+      // It shows what the keys did only now and then.
+      setInterval(() => {
+        if (!moved) return;
+        size.value = Number(size.value) + moved;
+        moved = 0;
+        document.querySelector('.irs-handle').style.left = size.value * 3 + 'px';
+        out.textContent = 'Size ' + size.value;
+      }, 150);
+      line.onkeydown = ({ key }) => {
+        const by = { ArrowRight: 1, ArrowLeft: -1 }[key];
+        moved += by ?? 0;
+      };
+    </script>`),
   '/fading-lists': html(`<style>#row { width: 300px; overflow: hidden } #tabs { display: flex; width: max-content } #tabs button { width: 100px } #cover { position: fixed; inset: 0 } #panel { position: fixed; top: 200px; background: #eee }</style><p id="out">None</p>
     <label for="tag" id="tagname">Tags</label><span id="chip" tabindex="-1">Tea</span><input id="tag">
     <br><label id="cityname">City</label><div id="city" role="combobox" tabindex="0" aria-expanded="false" aria-labelledby="cityname" style="width: 200px">Pick</div>
@@ -1864,6 +1918,30 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertVisible: { text: 'true', inside: 'Row 22', state: 'checked' } });
         await run({ assertVisible: { text: 'Row 20', state: 'selected' } });
         await run({ assertNotVisible: 'Row 19' });
+      });
+      await t.test('apps made with Python: boxes, lists, sliders and dates whose names are not tied to them', async () => {
+        await run({ open: `${base}/python-app` });
+        await run({ tap: 'Agree' });
+        await see('Agree true');
+        await run({ assertVisible: { text: 'Agree', state: 'checked' } });
+        await run({ tap: 'Dark' });
+        await see('Dark true');
+        await run({ assertVisible: { text: 'Dark', state: 'checked' } });
+        for (const [into, text] of [['Volume', '70'], ['Speed', '30']]) {
+          await run({ type: { text, into } });
+          await run({ key: 'tab' });
+          await see(`${into} ${text}`);
+        }
+        await run({ select: { text: 'Cities', option: 'Rome' } });
+        await see('Cities Rome');
+        await run({ select: { text: 'Cities', option: 'Lima' } });
+        await see('Cities Rome,Lima');
+        await run({ type: { text: '2026-07-18\n', into: 'Born' } });
+        await see('Born 2026-07-18');
+        await run({ type: { text: '64', into: 'Size' } });
+        await see('Size 64');
+        await run({ type: { text: '2027-08-19', into: 'Day' } });
+        await see('Day 8/19/2027');
       });
       await t.test('setting a slider that a page draws itself', async () => {
         await run({ open: `${base}/drawn-sliders` });
