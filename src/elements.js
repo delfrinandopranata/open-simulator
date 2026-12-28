@@ -100,6 +100,17 @@ function fieldsOf(matches, elements, what) {
 // Hebrew, Arabic and their relatives.
 const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 
+// The input of a box for tags and the knob of a slider are lower than what is drawn around them.
+const SHORTEST_ROW = 24;
+
+/** Where the box around a field begins, as far as what stands close before it on its line tells: the button for less, or tags chosen before. */
+function startOf(field, elements) {
+  const line = elements.filter((e) => !e.part && e.width > 0 && e.height <= 2 * field.height && center(e).y > field.y && center(e).y < field.y + field.height);
+  let start = field.x;
+  for (let before; (before = line.find((e) => e.x < start && e.x + e.width <= start + 1 && start - e.x - e.width <= field.height)); ) start = before.x;
+  return start;
+}
+
 /** The field that words without any tie to it seem to name: after them on the same line, or right below them. A box around both counts too. */
 function fieldBeside(words, elements, what) {
   // One box around the words and their field.
@@ -114,7 +125,9 @@ function fieldBeside(words, elements, what) {
     const gap = sameLine ? (leftwards ? words.x - e.x - e.width : e.x - words.x - words.width) : e.y - words.y - words.height;
     // The knob of a slider can be anywhere on its line.
     const isAlone = () => !elements.some((other) => other !== e && other !== words && !other.part && other.text && other.y < y && other.y + other.height > y && Math.min(words.x, e.x) < other.x && other.x + other.width < Math.max(words.x + words.width, e.x + e.width));
-    const isClose = sameLine ? gap <= 3 * e.height || (e.role === 'slider' && isAlone()) : gap <= e.height && e.x < words.x + words.width && words.x < e.x + e.width;
+    // A list without any mark can stand between, as the words that it shows.
+    const isNext = () => what !== 'option' || !elements.some((b) => b !== e && b !== words && b.text && !b.part && b.y >= words.y + words.height - 1 && b.y + b.height <= e.y + 1 && b.x < words.x + words.width && words.x < b.x + b.width);
+    const isClose = sameLine ? gap <= 3 * e.height || (e.role === 'slider' && isAlone()) : gap >= 0 && gap <= Math.max(e.height, SHORTEST_ROW) && startOf(e, elements) < words.x + words.width && words.x < e.x + e.width && isNext();
     // The words can be as wide as the page, so the row counts first, and then where both begin.
     const rank = [sameLine ? 0 : 1, Math.round(gap), Math.abs(leftwards ? e.x + e.width - words.x - words.width : e.x - words.x)];
     const difference = best && rank.map((r, i) => r - best.rank[i]).find(Boolean);
