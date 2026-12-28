@@ -197,6 +197,8 @@ const OPTION_TIMEOUT = 5_000;
 const LIST_TIME = 400;
 /** How long a list that closes after the choice gets to go away. */
 const CLOSING_TIME = 300;
+/** How often to look again at a field that moves. One that never comes to rest gets its tap all the same. */
+const MAX_SLIDES = 20;
 /** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
 const KEYS_PER_LOOK = 5;
 
@@ -628,9 +630,15 @@ export async function runStep(driver, given, { signal } = {}) {
       }
       // A list that depends on another one gets its options a moment later.
       let covers = 0;
+      let slides = 0;
       for (const until = Date.now() + (step.timeout ?? OPTION_TIMEOUT); ; ) {
         const { found } = await waitForElement(driver, { ...step, field: 'option' }, { timeout: step.timeout ?? driver.patience, signal });
         const { x, y } = center(found);
+        // The sheet of the choice before can still slide away, and has a field of the same name.
+        if (found.moving && slides++ < MAX_SLIDES) {
+          await sleep(50, signal);
+          continue;
+        }
         // The menu of the choice before can keep all taps for itself. It is often about to close.
         if (found.shutBy && covers < 2) {
           if (++covers === 1 || (await driver.tapBeside?.(found))) await sleep(CLOSING_TIME, signal);
