@@ -45,6 +45,12 @@ steps:
   - type: { text: '2025-12-03', into: Birthday, reveal: true }
   - waitFor: Born 2025-12-03
   - screenshot: wheels
+  # A button that opens a calendar, and a list that opens as a menu.
+  - type: { text: '2025-12-24', into: Meeting, reveal: true }
+  - waitFor: { matches: 'Meet 2025-12-24.* in Attic' }
+  - select: { text: Room, option: Kitchen }
+  - waitFor: { matches: 'Meet 2025-12-24.* in Kitchen' }
+  - screenshot: calendar
   - launch: com.example.demo
   - tap: Share
   - waitFor: Save to Files

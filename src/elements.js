@@ -6,6 +6,7 @@
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
  * page that `inside` can name. `takes` is "text" on a field to type into and "option" on a list to choose
  * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own.
+ * `atEnd` stands on a field that lies at the end of its line, however far from its words.
  */
 const area = (e) => e.width * e.height;
 /** The size with the part that is out of sight. Otherwise the last row of a list, of which little shows, would be the smallest. */
