@@ -33,6 +33,7 @@ export const ACTIONS = {
   zoom: 'direction',
   rotate: 'orientation',
   appearance: 'mode',
+  prefers: 'what',
   textSize: 'size',
   biometrics: 'state',
   language: 'language',
@@ -116,6 +117,7 @@ const FIELDS = {
   zoom: ['direction', ...TARGET, 'x', 'y'],
   rotate: ['orientation'],
   appearance: ['mode'],
+  prefers: ['what'],
   textSize: ['size'],
   biometrics: ['state'],
   language: ['language'],
@@ -158,7 +160,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], assertKeyboard: [], assertFast: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], assertKeyboard: [], assertFast: [], prefers: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [], explore: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
@@ -172,6 +174,8 @@ export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 /** What a control can be. "not selected" and "enabled" hold for whatever does not say the opposite. */
 export const STATES = ['checked', 'not checked', 'partly checked', 'pressed', 'not pressed', 'expanded', 'collapsed', 'selected', 'not selected', 'disabled', 'enabled'];
 const MODES = ['light', 'dark'];
+/** What people ask their device for, and pages can ask about. */
+const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
 const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
 const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
@@ -477,6 +481,8 @@ export function normalizeStep(step, index = 0) {
     if (!PERMISSIONS.includes(params.permission)) fail(`allow needs ${PERMISSIONS.join(', ')}. For a place use the location step, and for a camera or a microphone the camera or microphone step`);
   } else if (action === 'appearance') {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
+  } else if (action === 'prefers') {
+    if (!PREFERENCES.includes(params.what)) fail(`prefers needs ${PREFERENCES.join(', ')}. Dark mode has the appearance step`);
   } else if (action === 'biometrics') {
     if (!BIOMETRICS.includes(params.state)) fail(`biometrics needs ${BIOMETRICS.join(', ')}`);
   } else if (action === 'textSize') {

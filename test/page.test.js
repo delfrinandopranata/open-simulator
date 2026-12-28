@@ -1326,6 +1326,10 @@ const pages = (port) => ({
   '/late': html(`<p>Came late</p><button onclick="this.textContent = 'Bought here'">Buy</button>`),
   '/shop': html(`<a href="/late" target="_blank">Details</a><button onclick="this.textContent = 'Bought there'">Buy</button>`),
   '/stays': html('<button onclick="window.open(`/late`)">Own tab</button>'),
+  '/wishes': html(`<p id="out"></p><a href="/wishes" target="_blank">Another</a><script>
+    const wishes = { calm: '(prefers-reduced-motion: reduce)', strong: '(prefers-contrast: more)', forced: '(forced-colors: active)' };
+    setInterval(() => (out.textContent = 'Wants ' + (Object.keys(wishes).filter((name) => matchMedia(wishes[name]).matches).join(' and ') || 'nothing')), 50);
+  </script>`),
   '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
     const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
   </script>`),
@@ -3167,6 +3171,20 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         // The next one with this name is a new file.
         await run({ upload: { text: 'Open file', file: 'package.json' } });
         await see('Opened package.json true file');
+      });
+      await t.test('what people ask their device for, also in a new tab', async () => {
+        await run({ open: `${base}/wishes` });
+        await see('Wants nothing');
+        await run({ prefers: 'reduced motion' });
+        await see('Wants calm');
+        await run({ prefers: 'more contrast' });
+        await run({ prefers: 'forced colors' });
+        await run({ appearance: 'light' });
+        await see('Wants calm and strong and forced');
+        await run({ tap: 'Another' });
+        await see('Wants calm and strong and forced');
+        await run({ prefers: 'nothing' });
+        await see('Wants nothing');
       });
       await t.test('dark mode, also in a new tab', async () => {
         await run({ open: `${base}/theme` });

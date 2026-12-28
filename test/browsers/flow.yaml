@@ -112,6 +112,19 @@ steps:
   # Each browser measures the speed in its own way, and Tab above has stopped that for the page before.
   - open: https://shop.example/keys
   - assertFast: 10s
+  # What people ask their device for.
+  - mock:
+      address: shop.example/wishes
+      body: |
+        <!doctype html><style>.on { display: none } @media (prefers-reduced-motion: reduce) and (prefers-contrast: more) { .on { display: block } .off { display: none } }</style>
+        <p class="on">Calm and strong</p><p class="off">As always</p>
+  - open: https://shop.example/wishes
+  - assertVisible: As always
+  - prefers: reduced motion
+  - prefers: more contrast
+  - assertVisible: Calm and strong
+  - prefers: nothing
+  - assertVisible: As always
   # A page sees the time that the flow sets.
   - mock:
       address: shop.example/sale

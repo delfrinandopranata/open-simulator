@@ -1032,6 +1032,9 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'appearance':
       await driver.appearance(step.mode);
       return {};
+    case 'prefers':
+      await driver.prefers(step.what);
+      return {};
     case 'biometrics':
       await driver.biometrics(step.state);
       return {};

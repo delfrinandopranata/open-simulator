@@ -145,6 +145,7 @@ test('mistakes are refused before anything starts', () => {
     ['- addMedia: notes.txt', /photo or video/],
     ['- addMedia', /./],
     ['- appearance: blue', /light or dark/],
+    ['- prefers: dark', /prefers needs reduced motion, .*Dark mode has the appearance step/],
     ['- rotate: sideways', /portrait or landscape/],
     ['- biometrics: yes', /enrolled, match, noMatch/],
     ['- language: id_ID', /needs a code such as id-ID/],
