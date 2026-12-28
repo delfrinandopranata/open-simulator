@@ -298,6 +298,8 @@ async function checkTapSize(driver, step, { privacy, signal }) {
 const MAX_BRANCHES = 100;
 /** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
 const KEYS_PER_LOOK = 5;
+/** How long `select` presses keys in the search for an option. In a calendar, they lead to new days without end. */
+const KEYS_TIMEOUT = 30_000;
 
 /** How long `assertNoErrors` waits for errors that are on their way, in milliseconds, and how many it shows. */
 const ERRORS_SETTLE = 500;
@@ -695,7 +697,8 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
         await sleep(50, signal);
       };
       const shown = new Set();
-      for (let known = 0; known < 3 && !signal?.aborted && !(branches && Date.now() >= end); ) {
+      const lastKey = Date.now() + (driver.keysTimeout ?? KEYS_TIMEOUT);
+      for (let known = 0; known < 3 && !signal?.aborted && Date.now() < lastKey && !(branches && Date.now() >= end); ) {
         await press('ArrowDown');
         const now = await find();
         const opened = branches;
@@ -857,7 +860,8 @@ export async function runStep(driver, given, { signal } = {}) {
           // Its name can stand free beside that list, as in RSuite. A tap on the field would then choose for the list before.
           const now = err.drawn && !found.coveredBy ? await driver.elements() : [];
           const isOver = now.some((e) => /^(option|treeitem)$/.test(e.role) && !e.coveredBy && holds(e, err.drawn));
-          const under = found.coveredBy ? found : isOver && now.find((e) => e.opens && e.coveredBy && holds(e, err.drawn));
+          const isUnder = err.drawn?.under && { x: err.drawn.x, y: err.drawn.y, width: 0, height: 0 };
+          const under = found.coveredBy ? found : (isOver && now.find((e) => e.opens && e.coveredBy && holds(e, err.drawn))) || isUnder;
           if (err.drawn && under && covers < 2) {
             if (++covers === 1 || (await driver.tapBeside?.(under))) await sleep(CLOSING_TIME, signal); // a list that fades away is still open
             continue;

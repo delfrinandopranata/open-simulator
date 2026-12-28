@@ -347,6 +347,16 @@ const pages = (port) => ({
   '/hidden-before': html(`<style>.off { position: absolute; clip: rect(0 0 0 0); width: 1px; height: 1px }</style>${['Town', 'Drink'].map((name, i) => `<div><label for="f${i}">${name}</label><div id="s2id_f${i}" class="box" style="width:200px;height:28px;border:1px solid"><a href="javascript:void(0)">None</a></div><select id="f${i}" style="display:none"><option>None</option><option>Rome</option><option>Milk</option></select><i style="display:block;width:200px;height:20px">Hint</i></div>`).join('')}
     <label for="gone">Shape</label><select id="gone" style="display:none"><option>Round</option></select><ul id="drop" style="position:absolute;left:0;top:200px;background:white" hidden></ul><p id="out">None</p>
     <script>for (const box of document.querySelectorAll('.box')) box.onclick = () => { drop.hidden = false; drop.innerHTML = [...box.nextElementSibling.options].map((o) => '<li><div role="option">' + o.text + '</div></li>').join(''); drop.onclick = (e) => { box.firstChild.textContent = e.target.textContent; drop.hidden = true; out.textContent = [...document.querySelectorAll('.box')].map((b) => b.textContent).join(' and '); }; };</script>`),
+  '/under-edge': html(`<style>body { margin: 0 } .box { width: 220px; height: 30px; border: 1px solid; margin: 30px 0 } #days { position: absolute; background: white; width: 130px; padding-left: 130px; height: 330px }</style>
+    <div id="top" style="height:500px"></div><label for="day">Day</label><br><input id="day"><div style="height:40px"></div><label id="kind">Kind</label><div class="box" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="kind">Tea</div><div style="height:900px"></div>
+    <div id="days" hidden>${Array.from({ length: 28 }, (_, i) => `<span role="option" style="display:inline-block;width:32px;padding-left:4px">${i + 1}</span>`).join('')}</div><ul id="drop" style="position:absolute;margin:0;background:white" hidden><li role="option">Tea</li><li role="option">Milk</li></ul><p id="out" style="position:fixed;top:0;right:0">None</p>
+    <script>const box = document.querySelector('.box'); document.getElementById("top").style.height = innerHeight - 110 + 'px';
+    const place = () => { const { top, bottom } = day.getBoundingClientRect(); days.style.top = scrollY + (bottom + 330 < innerHeight ? bottom : top - 340) + 'px'; }; day.onfocus = () => { days.hidden = false; place(); }; addEventListener('scroll', place);
+    document.addEventListener('mousedown', (e) => { if (!days.contains(e.target) && e.target !== day) days.hidden = true; }); days.onmousedown = (e) => e.preventDefault();
+    box.onclick = () => { drop.hidden = false; drop.style.top = box.getBoundingClientRect().bottom + scrollY + 'px'; box.ariaExpanded = 'true'; };
+    drop.onclick = (e) => { box.textContent = e.target.textContent; drop.hidden = true; box.ariaExpanded = 'false'; out.textContent = 'Chose ' + e.target.textContent; };</script>`),
+  '/endless-list': html(`<div role="combobox" aria-label="Week" aria-haspopup="listbox" aria-expanded="false" tabindex="0" style="width:200px;border:1px solid">Pick</div><ul id="weeks" hidden><li role="option">Week 0</li></ul>
+    <script>let week = 0; document.querySelector('[role=combobox]').onclick = (e) => { e.target.ariaExpanded = 'true'; weeks.hidden = false; }; onkeydown = (e) => { if (e.key === 'ArrowDown') weeks.firstChild.textContent = 'Week ' + ++week; };</script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2518,6 +2528,26 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ select: { text: 'Town', option: 'Rome' } });
         await see('Rome and Milk');
         await assert.rejects(run({ select: { text: 'Shape', option: 'Round' } }), /the page hides this list/);
+      });
+
+      await t.test('select finds a list below the edge of the screen, and under an open calendar', async () => {
+        await run({ open: `${base}/under-edge` });
+        await run({ select: { text: 'Kind', option: 'Milk' } });
+        await see('Chose Milk');
+        await run({ open: `${base}/under-edge` });
+        await run({ type: { text: 'Monday', into: 'Day' } });
+        await run({ select: { text: 'Kind', option: 'Milk' } });
+        await see('Chose Milk');
+      });
+
+      await t.test('select gives up in a list that goes on without end', async () => {
+        await run({ open: `${base}/endless-list` });
+        driver.keysTimeout = 500;
+        try {
+          await assert.rejects(run({ select: { text: 'Week', option: 'Never', timeout: 500 } }), /the list has no option "Never"/);
+        } finally {
+          delete driver.keysTimeout;
+        }
       });
 
       await t.test('a row dropped on another changes places with it', async () => {
