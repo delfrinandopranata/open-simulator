@@ -209,7 +209,9 @@ function rightForm(step) {
   if (actions.length > 1) return `. Make ${actions.join(' and ')} steps of their own`;
   const [action] = actions;
   const fields = keys.filter((key) => key !== action);
-  if (!action || !fields.every((name) => FIELDS[action].includes(name))) return '';
+  if (!action) return '';
+  const unknown = fields.find((name) => !FIELDS[action].includes(name));
+  if (unknown) return `. ${action} has no field "${unknown}"`;
   const inside = [...new Set([ACTIONS[action], ...fields])].filter(Boolean);
   return `. Write the fields inside the action: ${action}: { ${inside.map((name) => `${name}: ...`).join(', ')} }`;
 }

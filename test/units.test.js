@@ -116,7 +116,8 @@ test('bad flows name the step at fault', () => {
   assert.throws(() => parseFlow('- {tap: a, type: b}'), /expected one action, got 2\. Make tap and type steps of their own$/);
   assert.throws(() => parseFlow([{ tap: 'Next', text: 'Nope' }]), /expected one action, got 2\. Write the fields inside the action: tap: \{ text: \.\.\. \}$/);
   assert.throws(() => parseFlow(['back', { type: 'open', url: 'a.html' }]), /step 2: .*Write the action as a name: open: \{ \.\.\. \}$/);
-  assert.throws(() => parseFlow([{ tap: 'a', wrong: 'hunter2' }]), /expected one action, got 2$/);
+  assert.throws(() => parseFlow([{ tap: 'a', wrong: 'hunter2' }]), /expected one action, got 2\. tap has no field "wrong"$/);
+  assert.throws(() => parseFlow('- {scrollTo: a, optional: true}'), /got 2\. scrollTo has no field "optional"$/);
 });
 
 test('the app in front is read from the Android activity dump', () => {

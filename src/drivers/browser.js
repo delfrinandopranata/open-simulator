@@ -2,14 +2,14 @@ import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import playwright from 'playwright-core';
-import { aimAt, center, pinchPoints, swipePoints } from '../elements.js';
+import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -146,6 +146,9 @@ export class BrowserDriver {
   answerPatience = 60_000;
   #pages = [];
   #firstTab;
+  #reloading = false;
+  /** The field that got a date last, and what was typed. */
+  #dated;
   /** Where a finger tapped, until the next text. */
   #tapped;
   /** Where the last tap went, until another input. It can have opened a list of options. */
@@ -262,6 +265,7 @@ export class BrowserDriver {
           this.#closeEmptyTabs();
         }
       });
+      page.on('domcontentloaded', () => this.#seeReload(page).catch(() => {})); // it can go on to another page already
       page.on('filechooser', () => this.#uploading || this.#note(NO_FILE));
       page.on('close', () => (this.#pages = this.#pages.filter((p) => p !== page)));
     });
@@ -567,9 +571,25 @@ export class BrowserDriver {
     this.#touchedAt = Date.now();
     const page = this.#pages.at(-1);
     if (page) await Promise.race([page.evaluate(() => new Promise((resolve) => setTimeout(resolve, 30))).catch(() => {}), sleep(REACTION_TIME)]);
+    await this.#checkDate();
     // Until its server answers, a new tab is not known here, and the next step would still use the page before.
     for (const started = Date.now(); this.#comingTabs.size && Date.now() - started < TAB_TIME; ) await sleep(20);
     this.#comingTabs.clear();
+  }
+
+  #forgetDate() {
+    this.#dated?.field.dispose().catch(() => {});
+    this.#dated = undefined;
+  }
+
+  /** Some fields read a date only when the focus leaves them, and make another day of one in an order that they do not know. */
+  async #checkDate() {
+    if (!this.#dated) return;
+    const { field, text } = this.#dated;
+    const value = await Promise.race([field.evaluate((el) => (el.getRootNode().activeElement === el ? undefined : el.isConnected ? el.value : '')).catch(() => ''), sleep(REACTION_TIME)]);
+    if (value === undefined) return;
+    this.#forgetDate();
+    if (isOtherDay(value, text)) this.#note(`the field that got the date ${text} now shows ${value}. Write the date in the order that this field shows`);
   }
 
   /** Hear of new tabs at once, and not only when they have something to show. Only Chromium tells. */
@@ -668,7 +688,13 @@ export class BrowserDriver {
     const delay = editing ? Math.min(editing.single ? 80 : 20, TYPING_TIME / text.length) : 0;
     const own = editing?.isLine && !/[\p{L}\p{N}]/u.test(editing.text) && !text.includes('\n') ? await focused(this.page.mainFrame()).catch(() => undefined) : undefined;
     await this.#typeParts(text, editing, delay);
-    if (own) await this.#mend(own, text, editing, delay).finally(() => own.dispose().catch(() => {}));
+    if (own) await this.#mend(own, text, editing, delay).catch((err) => {
+      own.dispose().catch(() => {});
+      throw err;
+    });
+    this.#forgetDate();
+    if (own && DATE_TEXT.test(text)) this.#dated = { field: own, text: text.trim() };
+    else own?.dispose().catch(() => {});
     // Not a mistake where the page itself listens to keys, as a game does.
     if (!editing) return 'no text field was selected, so only the page itself got the keys';
     // Typing can also open another page.
@@ -972,6 +998,7 @@ export class BrowserDriver {
       throw new Error(`unknown key "${key}". Use a name such as enter, tab, escape, down, pageDown, f5 or ctrl+k`, { cause: err });
     });
     if (names === 'Enter') await this.#react();
+    else if (/Tab$/.test(names)) await this.#checkDate();
   }
 
   /** Press a key that reloads the page, unless the page keeps it for itself. */
@@ -988,7 +1015,15 @@ export class BrowserDriver {
     });
     await this.#input(() => page.keyboard.press(names));
     const kept = await heard.evaluate((h) => h.kept).catch(() => true); // the page went on by itself
-    if (!kept) await page.reload();
+    if (kept) return;
+    this.#reloading = true;
+    await page.reload().finally(() => (this.#reloading = false));
+  }
+
+  /** A page that loads itself again loses what was open or typed in it, and looks just the same. */
+  async #seeReload(page) {
+    if (this.#reloading) return;
+    if (await page.evaluate(() => performance.getEntriesByType('navigation')[0]?.type === 'reload')) this.#note('the page loaded itself again, so what was open or typed in it is gone');
   }
 
   /**
@@ -1126,6 +1161,14 @@ export class BrowserDriver {
   /** Whether an element is still on its way to its place, so that a tap would miss it. */
   async isMoving(element) {
     return isMovingIn(this.page.mainFrame(), aimAt(element), { x: element.x, y: element.y, width: element.width, height: element.height, whole: element.whole }).catch(() => false); // the page can go away meanwhile
+  }
+
+  /** Where words stand in the longer text of `element`: their `start`, `end` and `middle`. Nothing where they are the whole text. */
+  async placeOf(words, element) {
+    if (!words || plain(element.text) === plain(words)) return null;
+    const place = await wordsAt(this.page.mainFrame(), aimAt(element), words).catch(() => null); // the page can go away meanwhile
+    const isIn = ({ x, y }) => x >= element.x && x <= element.x + element.width && y >= element.y && y <= element.y + element.height;
+    return place && Object.values(place).every(isIn) ? place : null;
   }
 
   /** Tap an empty place beside `element`, which closes a list or a calendar that lies over it. Returns whether there was one to tap. */

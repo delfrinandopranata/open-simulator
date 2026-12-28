@@ -231,6 +231,29 @@ const pages = (port) => ({
     <script>const told = []; const tell = (what) => (out.textContent = told.push(what) && told.join(' '));
     card.addEventListener('click', () => tell('card'));
     document.addEventListener('pointerdown', (event) => { if (!list.contains(event.target)) list.hidden = true; });</script>`),
+  // Wagtail and Tagify hide the field of the label, and draw a box for tags after it.
+  '/tag-box': html(`<label for="tags">Tags</label><input id="tags" style="display:none"><ul id="box"><li><input style="width:80px" onkeydown="if (event.key === ',') { event.preventDefault(); tags.value += value + ' '; out.textContent = tags.value; value = ''; }"></li></ul>
+    <p id="out"></p>`),
+  // Strapi reads a date when the focus leaves its field, in the order of the language, and lays an unseen check box over two words.
+  '/dates-late': html(`<label for="day">Day</label><input id="day"><label for="end">End</label><input id="end">
+    <p id="ready">Ready</p><div style="position:relative;width:200px;height:40px"><span>FALSE</span> <span id="yes">TRUE</span>
+    <input type="checkbox" aria-labelledby="ready" style="position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0" onchange="yes.style.color = 'red'; out.textContent = 'Now ' + this.checked"></div>
+    <p id="out"></p><button>Save</button>
+    <script>for (const field of [day, end]) field.addEventListener('blur', () => {
+      const [a, b, c] = field.value.split(/\\D/);
+      if (c) field.value = a > 31 ? '02/28/2026' : [a, b, c].map((n) => n.padStart(2, '0')).join('/');
+    });</script>`),
+  // Home Assistant lays the words of a card, which take no taps, over a button of the same size. On the first visit it loads itself again.
+  '/tiles': html(`<div style="position:relative;width:200px;height:60px"><div onclick="out.textContent = 'Lights are open'" style="position:absolute;inset:0;background:#eee"></div>
+    <div style="position:relative;pointer-events:none;padding:20px"><span>Lights</span></div></div>
+    <div style="position:relative;width:300px;height:300px"><span style="pointer-events:none">Far</span><div id="wall" style="position:absolute;top:0;width:300px;height:40px"></div></div>
+    <p id="out"></p><button onclick="location.reload()">Update</button>`),
+  // Words are chosen by two clicks on one, or by a mouse that moves over them, as in Label Studio.
+  '/words': html(`<p id="text" style="width:300px">Ann met  Bob in <b>Paris</b> last week, and they <i>went on to Rome</i> by train</p>
+    <div contenteditable role="textbox" aria-label="Note" style="margin-top:30px;width:300px">Buy milk and bread</div><p>Chosen: <output id="out"></output></p><p id="held"></p>
+    <script>document.addEventListener('pointerdown', ({ target }) => { held.textContent = 'On ' + target.localName; });
+    document.addEventListener('selectionchange', () => { out.textContent = '[' + getSelection().toString().trim().replace(/\\s+/g, ' ') + ']'; });</script>`),
+  '/words-frame': html(`<p style="height:50px"></p><iframe src="/words" style="width:340px;height:300px;margin-left:10px"></iframe>`),
   '/no-room': html(`<div style="position:fixed;inset:0;background:#ccc" onclick="if (event.target === this) this.remove()"><div role="dialog" style="position:absolute;left:100px;top:100px;width:100px;height:40px"><button style="width:100px;height:40px">Save</button><div style="position:absolute;inset:-5px;background:#fff">Hint</div></div></div>`),
   // Questions of the browser itself, which take all input in a full Chrome until a person answers.
   '/questions': html(`<button style="display:block" onclick="tell(navigator.usb.requestDevice({ filters: [] }))">Device</button>
@@ -2490,6 +2513,60 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ scrollTo: 'Save' });
         await run({ tap: 'Save' });
         await see('Stored');
+      });
+      await t.test('a date that a field turns into another day gets a note, and an unseen check box covers no words', async () => {
+        await run({ open: `${base}/dates-late` });
+        const notes = async (step) => (await run(step), driver.takeNotes());
+        const note = /the field that got the date 2026-12-28 now shows 02\/28\/2026\. Write the date in the order that this field shows/;
+        assert.deepEqual(await notes({ type: { into: 'Day', text: '2026-12-28' } }), []);
+        assert.match((await notes({ tap: 'Save' })).join(), note);
+        assert.deepEqual(await notes({ tap: 'Save' }), []);
+        await run({ type: { into: 'End', text: '2026-12-28' } });
+        assert.match((await notes({ key: 'tab' })).join(), note);
+        await run({ type: { into: 'Day', text: '12/8/2026' } });
+        assert.deepEqual(await notes({ tap: 'Save' }), []);
+        await see('12/08/2026');
+        const { text } = await run({ tap: 'TRUE' });
+        assert.doesNotMatch(text, /covered/);
+        await see('Now true');
+      });
+      await t.test('words over the button of their card are not covered, and a page that loads itself again says so', async () => {
+        await run({ open: `${base}/tiles` });
+        assert.doesNotMatch((await run({ tap: 'Lights' })).text, /covered/);
+        await see('Lights are open');
+        await assert.rejects(run({ tap: { text: 'Far', exact: true, timeout: 100 } }), /covered by div#wall/);
+        driver.takeNotes();
+        await run({ tap: 'Update' });
+        await run({ assertNotVisible: 'Lights are open' });
+        const again = /^the page loaded itself again/;
+        const until = Date.now() + 3000;
+        let notes = [];
+        while (!notes.some((note) => again.test(note)) && Date.now() < until) notes.push(...driver.takeNotes(), await new Promise((resolve) => setTimeout(resolve, 50, '')));
+        assert.ok(notes.some((note) => again.test(note)));
+        await run({ key: 'f5' });
+        await run({ open: `${base}/tiles` });
+        assert.deepEqual(driver.takeNotes(), []);
+      });
+      await t.test('words in a longer text are selected by two taps, and a passage by moving over it', async () => {
+        for (const page of ['words', 'words-frame']) {
+          await run({ open: `${base}/${page}` });
+          if (device === 'Pixel 9') {
+            await run({ longPress: 'went on to Rome by' });
+            await see('On i');
+            continue;
+          }
+          await run({ doubleTap: 'Bob' });
+          await see('[Bob]');
+          await run({ doubleTap: 'milk' });
+          await see('[milk]');
+          await run({ drag: { text: 'Bob in', to: 'last week' } });
+          await see('[Bob in Paris last week]');
+        }
+      });
+      await t.test('the label of a hidden field leads to the box for tags that is drawn after it', async () => {
+        await run({ open: `${base}/tag-box` });
+        await run({ type: { text: 'blue,sky,', into: 'Tags' } });
+        await see('blue sky');
       });
       await t.test('a list or calendar that stays open is closed by a tap beside it, when it covers what is meant', async () => {
         await run({ open: `${base}/stays-open` });

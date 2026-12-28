@@ -88,6 +88,15 @@ function readElements(view) {
     if (el.control === hit || hit.control === el || (label && (inside(hit, label) || label.control === hit))) return undefined;
     // So do a label that floats over its field and the box of that field alone.
     if (el === label && el.control && inside(el.control, hit)) return undefined;
+    // And so does a check box that nobody sees, laid over its own picture, as in Strapi.
+    if (hit.matches('input[type=checkbox],input[type=radio]') && inside(el, hit.parentElement) && getComputedStyle(hit).opacity === '0') return undefined;
+    // Words that take no taps leave them to the card behind them, as in Home Assistant.
+    if (getComputedStyle(el).pointerEvents === 'none') {
+      const size = (e) => e.offsetWidth * e.offsetHeight;
+      let card = parentOf(el);
+      while (card && !inside(hit, card)) card = parentOf(card);
+      if (card && size(card) <= 1.5 * size(hit)) return undefined;
+    }
     return name(hit);
   };
   /** Browsers ignore a tap on these, and on what is inside them. */
@@ -356,7 +365,9 @@ function readElements(view) {
     }
     // Dash ties a label to the box around the field, which browsers ignore. Its slider has a field for the number too.
     for (const el of root.querySelectorAll('label[for]')) {
-      const group = !el.control && root.getElementById(el.htmlFor);
+      // Boxes for tags hide the field with the label, and draw another one right after it, as in Wagtail and Tagify.
+      const isHidden = el.control?.matches('input:not([type=checkbox],[type=radio],[type=file]),textarea') && getComputedStyle(el.control).display === 'none';
+      const group = isHidden ? el.control.nextElementSibling : !el.control && root.getElementById(el.htmlFor);
       const [piece, other, more] = group ? group.querySelectorAll('input:not([type=hidden],[type=checkbox],[type=radio],[type=file]),textarea,[role=slider]') : [];
       if (piece && !more && (!other || (!piece.matches('[role=slider]') && other.matches('[role=slider]')))) piecesOf.set(el, { group, piece });
     }
@@ -1003,6 +1014,59 @@ function emptySpot({ x, y, width, height, aim, control }) {
 }
 const CONTROL = `a[href],button,input,select,textarea,summary,label,[onclick],[draggable=true],${'button,checkbox,combobox,link,menuitem,menuitemcheckbox,menuitemradio,option,radio,searchbox,slider,spinbutton,switch,tab,textbox,treeitem'.replace(/[^,]+/g, '[role=$&]')}`;
 export const emptySpotBeside = (frame, { x, y, width, height }, aim) => frame.evaluate(emptySpot, { x, y, width, height, aim, control: CONTROL });
+
+/** In the page: where these words begin, end and have their middle, in the text around `el`. Null where they are not. */
+function findWords(el, words) {
+  const chars = (text) => [...text.replace(/\s/g, ' ')].flatMap((c) => [...c.toLowerCase()].map((lower) => ({ lower, length: c.length })));
+  const want = words.replace(/\s+/g, ' ').trim().toLowerCase();
+  for (let around = el; around && around !== document.documentElement; around = around.parentElement ?? around.getRootNode().host) {
+    const spots = [];
+    const walker = document.createTreeWalker(around, NodeFilter.SHOW_TEXT);
+    for (let node; (node = walker.nextNode()); ) {
+      let offset = 0;
+      for (const { lower, length } of chars(node.data)) {
+        if (lower !== ' ' || (spots.length && spots.at(-1).lower !== ' ')) spots.push({ lower, node, offset, length });
+        offset += length;
+      }
+    }
+    const start = spots.map(({ lower }) => lower).join('').indexOf(want);
+    if (start < 0) continue;
+    const [first, last] = [spots[start], spots[start + want.length - 1]];
+    const range = document.createRange();
+    range.setStart(first.node, first.offset);
+    range.setEnd(last.node, last.offset + last.length);
+    const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+    if (!lines.length) return null;
+    const row = lines.filter((r) => Math.abs(r.top - lines[0].top) < lines[0].height / 2); // a line can be in several pieces
+    const [top, bottom] = [lines[0], lines.at(-1)];
+    const places = {
+      start: { x: top.left + 0.5, y: (top.top + top.bottom) / 2 },
+      end: { x: bottom.right - 0.5, y: (bottom.top + bottom.bottom) / 2 },
+      middle: { x: (top.left + row.at(-1).right) / 2, y: (top.top + top.bottom) / 2 },
+    };
+    // Something else can lie over them, though not over the middle of the text.
+    const isFree = ({ x, y }) => {
+      const hit = around.getRootNode().elementFromPoint(x, y);
+      return hit && (around.contains(hit) || hit.contains(around));
+    };
+    return Object.values(places).every(isFree) ? places : null;
+  }
+  return null;
+}
+
+/** Where words stand in the text at `point`, also in a frame. */
+export async function wordsAt(frame, point, words) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    const child = await hit.contentFrame();
+    const box = child && (await hit.evaluate(frameBox));
+    if (!box) return await hit.evaluate(findWords, words);
+    const inner = await within(() => wordsAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, words), null);
+    return inner && Object.fromEntries(Object.entries(inner).map(([name, { x, y }]) => [name, { x: box.x + x * box.scale, y: box.y + y * box.scale }]));
+  } finally {
+    await hit.dispose().catch(() => {});
+  }
+}
 
 /** The box of the list at `point`, so that a swipe is no longer than what shows of it. Null when only the page scrolls there. */
 export async function scrollAreaAt(frame, point, sideways) {
@@ -1782,6 +1846,12 @@ export function isMixedUp(value, text) {
 export function lacksDigits(value, text) {
   const left = [...value];
   return [...text].some((c) => /[1-9]/.test(c) && !left.splice(left.indexOf(c), left.includes(c) ? 1 : 0).length);
+}
+
+/** Whether a field that got the date `text` shows another day, in whatever order. Not where it is no date in numbers alone. */
+export function isOtherDay(value, text) {
+  const [has, wanted] = [value, text].map((s) => s.match(/^\s*(\d{1,4})[-/.\s]+(\d{1,2})[-/.\s]+(\d{1,4})\.?\s*$/)?.slice(1).map((n) => n % 100).sort((a, b) => a - b));
+  return Boolean(has && wanted) && has.join() !== wanted.join();
 }
 
 /** What to write instead, when a date or time has no value yet. */

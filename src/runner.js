@@ -583,7 +583,9 @@ export async function runStep(driver, given, { signal } = {}) {
         return { text: `skipped, because ${describe(step)} did not show` };
       }
       const { found, matches, aside } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
-      const { x, y } = await approach(driver, step, found);
+      // Two clicks on a word select it, so of a longer text the words count that the step names.
+      const words = /^(doubleTap|longPress|rightClick)$/.test(step.action) && !found.coveredBy && (await driver.placeOf?.(step.text, found));
+      const { x, y } = words ? { x: Math.round(words.middle.x), y: Math.round(words.middle.y) } : await approach(driver, step, found);
       await driver[step.action](x, y);
       const notes = [
         aside && `after a tap beside it closed ${aside}`,
@@ -677,15 +679,23 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'drag': {
       const timeout = step.timeout ?? driver.patience;
       const place = async (selector, toTap) => {
-        if (isNamed(selector)) return center((await waitForElement(driver, selector, { timeout, signal, toTap })).found);
+        if (isNamed(selector)) {
+          const { found } = await waitForElement(driver, selector, { timeout, signal, toTap });
+          return { ...center(found), found };
+        }
         await checkOnScreen(driver, selector);
         return { x: selector.x, y: selector.y };
       };
       // The end first: what the finger picks up is then the last thing that was looked up.
-      const to = await place(step.to, false);
-      const from = await place(step, true);
+      let to = await place(step.to, false);
+      let from = await place(step, true);
+      // From words to later ones in the same text, which selects all between them.
+      if (from.found && to.x === from.x && to.y === from.y) {
+        const [first, last] = [await driver.placeOf?.(step.text, from.found), await driver.placeOf?.(step.to.text, from.found)];
+        if (first && last) [from, to] = [first.start, last.end];
+      }
       await driver.drag(from, to);
-      return { text: `dragged ${from.x},${from.y} to ${to.x},${to.y}` };
+      return { text: `dragged ${Math.round(from.x)},${Math.round(from.y)} to ${Math.round(to.x)},${Math.round(to.y)}` };
     }
     case 'swipe': {
       let on;
