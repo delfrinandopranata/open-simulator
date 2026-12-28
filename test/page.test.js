@@ -489,6 +489,16 @@ const pages = (port) => ({
     <a href="/card" style="display:block;position:relative;height:100px;background:#eee">Card <button class="dot" id="remove" style="position:absolute;right:10px;top:10px"></button></a>
     <p>Read the <a href="/a">terms</a>.</p><p><button style="width:30px;height:30px;padding:0">Mid</button></p>
     <iframe style="border:0;height:60px;width:200px" srcdoc="<body style='margin:10px'><a style='display:inline-block;width:14px;height:14px;font-size:10px' href='/x'>x</a><a style='display:inline-block;width:14px;height:14px;font-size:10px' href='/y'>y</a>"></iframe>`),
+  '/keyboard': html(`<style>.own { outline: none } .own:focus-visible { box-shadow: 0 0 0 3px blue } .box input { position: absolute; opacity: 0 } .box input:focus-visible + i { border: 2px solid blue } .slow { outline: none; transition: background 1s } .slow:focus { background: yellow }</style>
+    <a href="/a">Home</a><a href="/a" tabindex="-1"><img alt="Home" style="width:20px;height:20px"></a><button>Buy</button><button class="own">Own</button><button class="slow">Slow</button><label class="box" style="cursor:pointer"><input type="checkbox"><i>x</i> Agree</label>
+    <div><input aria-label="City" role="combobox"><button tabindex="-1" aria-label="Open">v</button></div><input type="date" aria-label="Day"><textarea aria-label="Note"></textarea>
+    <div role="tablist"><button role="tab">One</button><button role="tab" tabindex="-1">Two</button></div>
+    <div style="cursor:pointer;padding:10px">Card <a href="/b">More</a></div><button disabled>Off</button><div tabindex="0" role="button">Drawn</div><div onclick="1" style="display:none">Gone</div>
+    <div onclick="1" style="position:fixed;inset:0;z-index:-1"></div><p contenteditable>Edit</p>`),
+  '/no-keyboard': html(`<style>.bare { outline: none } .clear { outline: 2px solid transparent; box-shadow: 0 0 #0000 }</style>
+    <button>Good</button><div class="buy" style="cursor:pointer"><b>Buy</b> now</div><span role="button">Menu</span><a onclick="1">Next</a><button class="bare">Bare</button><button class="clear">Clear</button><button>Fine</button>
+    <label style="cursor:pointer"><input type="file" style="display:none">Upload</label><iframe srcdoc="<div onclick='1'>Framed</div>" style="border:0;height:40px"></iframe><textarea id="code" onkeydown="if (event.key === 'Tab') event.preventDefault()"></textarea>`),
+  '/keyboard-dialog': html(`<div style="cursor:pointer">Behind</div><dialog id="d"><button>Fine</button><div style="cursor:pointer">Close</div></dialog><script>d.showModal()</script>`),
   '/pale': html(`<p style="color:#999">Terms apply</p><p style="color:#999">Until May</p><p>Good</p><div style="opacity:.5"><p style="color:#000">Faded</p></div>
     <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
     <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
@@ -2018,6 +2028,24 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/desktop-only` });
         if (device === 'Desktop Chrome') assert.deepEqual(await run('assertFits'), {});
         else await assert.rejects(run('assertFits'), /made for a desktop and shows small on this phone, because it has no <meta name="viewport"/);
+      });
+      await t.test('a page without a mouse', async () => {
+        await run({ open: `${base}/keyboard` });
+        assert.deepEqual(await run('assertKeyboard'), {});
+        await run({ open: `${base}/no-keyboard` });
+        await assert.rejects(run('assertKeyboard'), (err) => {
+          const [first, ...lines] = err.message.split('\n');
+          assert.equal(first, '8 controls do not work with the keyboard alone:', err.message);
+          assert.match(err.message, /^div\.buy "Buy now" at \d+,\d+: Tab never reaches it$/m);
+          for (const name of ['span "Menu"', 'a "Next"', 'label "Upload"', 'div "Framed"']) assert.match(err.message, new RegExp(`^${name} at \\d+,\\d+: Tab never reaches it$`, 'm'));
+          for (const name of ['bare "Bare"', 'clear "Clear"']) assert.match(err.message, new RegExp(`^button.${name} at \\d+,\\d+: nothing shows that it has the focus$`, 'm'));
+          assert.match(lines[7], /^textarea#code at \d+,\d+: Tab does not leave it$/);
+          return true;
+        });
+        const except = ['div.buy', 'Menu', 'Next', 'Upload', 'Framed', '.bare', '.clear'];
+        await assert.rejects(run({ assertKeyboard: { except } }), /^Error: 1 control does not work with the keyboard alone:\ntextarea#code/);
+        await run({ open: `${base}/keyboard-dialog` });
+        await assert.rejects(run('assertKeyboard'), /^Error: 1 control does .*\ndiv "Close" at/);
       });
       await t.test('sharing from a page', async () => {
         await run({ open: `${base}/share` });

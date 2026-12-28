@@ -37,6 +37,7 @@ What does not work, or works differently from a real device in the hand.
 - `explore` fills in no fields, looks into no frames, and opens each page by its address, so an app has to keep a sign-in over a reload. It holds requests back, but not what a page sends over a WebSocket, and in Firefox and Safari's engine not what a service worker sends. A button that only copies something, or that changes nothing you can see, stands in the list of those where nothing seemed to happen.
 - `assertFits` measures from left to right only. It does not see words that lie over each other or that are cut off at the bottom of a box, does not look into frames, and lists cut-off words only where the box that cuts them belongs to them.
 - `assertTapSize` measures boxes, not shapes: a round button counts with its corners. It knows the areas that a page adds around a small button with `::before`, `::after` or a label, but not one that a script handles without a role or an `onclick`. It also lists the browser's own small check boxes where they stand too close together, which the standard itself lets pass.
+- `assertKeyboard` presses Tab up to 200 times. It does not press Enter, Space or the arrow keys, so it cannot say whether a control works once it is reached. A click handler that a script adds shows only by the hand that the mouse gets there (`cursor: pointer`) or by a role. In embedded pages it finds what Tab does not reach, but does not judge how the focus looks. Options of a drawn list are left out.
 
 ## Web apps we tried
 

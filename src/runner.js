@@ -214,8 +214,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
 async function travel(driver, { route, speed }, signal) {
   const started = Date.now();
   const length = lengthOf(route);
-  for (;;) {
-    const gone = ((Date.now() - started) / 1000) * speedOf(speed);
+  for (let gone = 0; ; gone = ((Date.now() - started) / 1000) * speedOf(speed)) {
     const { latitude, longitude } = placeAfter(route, gone);
     await driver.setLocation(latitude, longitude);
     if (gone >= length) break;
@@ -299,6 +298,24 @@ async function checkTapSize(driver, step, { privacy, signal }) {
   throw new Error(`${count} hard to hit with a finger:\n${lines.slice(0, MAX_SMALL).join('\n')}${rest}\n${advice}`);
 }
 
+/** Fails if a page cannot be used with the keyboard alone. */
+async function checkKeyboard(driver, step, { privacy }) {
+  const nameOf = ({ tag, text }, clean = (words) => words) => `${clean(tag)}${text ? ` "${clean(text)}"` : ''}`;
+  const { missed, unseen, stuck } = await driver.offKeyboard();
+  const problems = [
+    ...missed.map((e) => [e, 'Tab never reaches it']),
+    ...unseen.map((e) => [e, 'nothing shows that it has the focus']),
+    ...(stuck ? [[stuck, 'Tab does not leave it']] : []),
+  ].filter(([e]) => !step.except?.some((text) => nameOf(e).includes(text)));
+  if (!problems.length) return {};
+  const lines = problems.map(([e, what]) => `${privacy.screenHidden ? 'a control' : nameOf(e, (words) => cutText(privacy.clean(words)))} at ${Math.round(e.at.x)},${Math.round(e.at.y)}: ${what}`);
+  const count = lines.length === 1 ? '1 control does' : `${lines.length} controls do`;
+  const rest = lines.length > MAX_KEYLESS ? `\n... and ${lines.length - MAX_KEYLESS} more` : '';
+  const has = (kind) => problems.some(([, what]) => what.includes(kind));
+  const advice = [has('reaches') && 'Use a <button> or a link with an address, or add tabindex="0", a role and a key handler', has('focus') && 'Give :focus-visible an outline', has('leave') && 'Let Tab move on, or leave the field with Escape'].filter(Boolean);
+  throw new Error(`${count} not work with the keyboard alone:\n${lines.slice(0, MAX_KEYLESS).join('\n')}${rest}\n${advice.join('. ')}`);
+}
+
 /** How many closed branches of a tree `select` opens in the search for an option. */
 const MAX_BRANCHES = 100;
 /** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
@@ -315,6 +332,7 @@ const FADE_TIME = 2_000;
 const MAX_PALE = 20;
 const MAX_MISFITS = 20;
 const MAX_SMALL = 20;
+const MAX_KEYLESS = 20;
 const MAX_WORDS = 60;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
 const ALLOWED = 0.01;
@@ -1095,6 +1113,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal });
+    case 'assertKeyboard':
+      return checkKeyboard(driver, step, { privacy });
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':
