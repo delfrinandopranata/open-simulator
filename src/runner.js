@@ -15,6 +15,8 @@ import { VERSION } from './version.js';
 const DEFAULT_TIMEOUT = 15_000;
 // Long enough for a closing dialog, short enough not to slow a flow that always worked.
 const COVERED_TIMEOUT = 3_000;
+/** After this long, what covers the element does not go away by itself. A list for several choices and some calendars wait for a tap beside them. */
+const BESIDE_TIMEOUT = 1_000;
 /** How long a tap waits for a control that says it is disabled, although it can be tapped. */
 const OFF_TIMEOUT = 2_000;
 /** How long the first tap on a page waits at most for the scripts of the page, in milliseconds. */
@@ -69,6 +71,8 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
   const started = Date.now();
   let moves = 0;
   let left;
+  let isBeside = false;
+  let aside;
   for (;;) {
     // A slow Mac can take minutes for one look. What it shows is then too old to be the last word.
     const late = Date.now() - started >= timeout;
@@ -85,6 +89,14 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     const waited = Date.now() - started;
     const ambiguous = selector.exact && matches.length > 1;
     const covered = toTap && found?.coveredBy;
+    if (covered && !isBeside && selector.action !== 'hover' && waited >= Math.min(timeout, BESIDE_TIMEOUT)) {
+      isBeside = true;
+      if (await driver.tapBeside?.(found)) {
+        aside = found.coveredBy;
+        await sleep(100, signal);
+        continue;
+      }
+    }
     // Pointing at a disabled button often shows why it is.
     const disabled = toTap && selector.action !== 'hover' && found?.disabled;
     if (found && !ambiguous && !disabled) {
@@ -105,7 +117,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
         await sleep(30, signal);
         continue;
       }
-      if (!covered && !off) return { found, matches };
+      if (!covered && !off) return { found, matches, aside };
       if (covered && !selector.exact && waited >= Math.min(timeout, COVERED_TIMEOUT)) return { found, matches };
     }
     if (late) {
@@ -570,10 +582,11 @@ export async function runStep(driver, given, { signal } = {}) {
       if (step.optional && !(await isThere(driver, step, { timeout: step.timeout ?? (driver.patience ? SLOW_OPTIONAL_TIMEOUT : OPTIONAL_TIMEOUT), signal }))) {
         return { text: `skipped, because ${describe(step)} did not show` };
       }
-      const { found, matches } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+      const { found, matches, aside } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
       const { x, y } = await approach(driver, step, found);
       await driver[step.action](x, y);
       const notes = [
+        aside && `after a tap beside it closed ${aside}`,
         matches.length > 1 && `the first of ${matches.length} matches`,
         found.coveredBy && `covered by ${found.coveredBy}`,
       ].filter(Boolean);

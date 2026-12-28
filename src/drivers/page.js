@@ -518,8 +518,11 @@ function readElements(view) {
     const at = piece && visiblePart(piece); // also where it shows only once the field has the focus
     const first = at && at.right > at.left && at.bottom > at.top && { x: (at.left + at.right) / 2, y: (at.top + at.bottom) / 2 };
     const isFree = first && inside(hitAt(first.x, first.y), piece);
-    const coveredBy = isFree && inside(hitAt((x + right) / 2, (y + bottom) / 2), group) ? undefined : cover(place, (x + right) / 2, (y + bottom) / 2);
-    const aim = coveredBy ? undefined : isFree ? first : aimOn(place, { x, y, right, bottom });
+    // Something else lies over that part, such as a list that is still open. It is a field all the same.
+    const over = first && !isFree && !isDrawnBox ? hitAt(first.x, first.y) : null;
+    const isUnder = Boolean(over) && !inside(over, group) && !inside(group, over);
+    const coveredBy = isUnder ? name(over) : isFree && inside(hitAt((x + right) / 2, (y + bottom) / 2), group) ? undefined : cover(place, (x + right) / 2, (y + bottom) / 2);
+    const aim = isUnder ? first : coveredBy ? undefined : isFree ? first : aimOn(place, { x, y, right, bottom });
     const width = right - x;
     const height = bottom - y;
     // A list where several can be chosen stays open, and can cover its own name.
@@ -527,7 +530,7 @@ function readElements(view) {
     const isOpenList = Boolean(list && list.matches('[role=combobox][aria-expanded=true]'));
     const states = [...statesOf(el), ...(isOpenList ? ['expanded'] : [])];
     const moving = isSliding(place) && { moving: true };
-    const takes = isFree && !isDrawnBox ? 'text' : taking((el.localName === 'label' && el.control) || el);
+    const takes = (isFree || isUnder) && !isDrawnBox ? 'text' : taking((el.localName === 'label' && el.control) || el);
     // A field that takes no typing mostly shows the choice from a list that a script draws, as in TDesign.
     const opens = (isOpenList || el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
     out.push({
@@ -951,6 +954,55 @@ export const optionsAt = (frame, point) =>
     },
     [],
   );
+
+/**
+ * In the page: an empty place close to the element with this box, for a tap that closes the list or calendar that lies
+ * over it, as a person would. Null where nothing of that kind covers it, or no place is empty.
+ */
+function emptySpot({ x, y, width, height, aim, control }) {
+  const parentOf = (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host;
+  const inside = (e, outer) => {
+    for (; e; e = parentOf(e)) if (e === outer) return true;
+    return false;
+  };
+  const stackAt = (root, at) => root.elementsFromPoint(at.x, at.y).flatMap((e) => (e.shadowRoot && e.shadowRoot !== root ? [...stackAt(e.shadowRoot, at).filter((inner) => e.shadowRoot.contains(inner)), e] : [e]));
+  const isMeant = (e) => {
+    const r = e.getBoundingClientRect();
+    return Math.abs(r.left - x) < 2 && Math.abs(r.top - y) < 2 && Math.abs(r.width - width) < 2 && Math.abs(r.height - height) < 2;
+  };
+  const target = stackAt(document, { x: x + width / 2, y: y + height / 2 }).find(isMeant);
+  const [cover] = stackAt(document, aim);
+  if (!target || !cover || inside(cover, target)) return null;
+  // What opened over the page, such as a list, a calendar or a menu. A question over the whole page stays.
+  let popup;
+  for (let e = cover; e && !inside(target, e); e = parentOf(e)) if (/absolute|fixed/.test(getComputedStyle(e).position) || e.matches(':popover-open')) popup = e;
+  const size = popup?.getBoundingClientRect();
+  if (!popup || size.width * size.height > (innerWidth * innerHeight) / 2 || popup.matches('[aria-modal=true],:modal')) return null;
+  const isEmpty = (at, around) => {
+    const [hit] = stackAt(document, at);
+    if (!hit || inside(hit, popup) || !inside(hit, around) || hit.matches('html,iframe,canvas,video,img,svg,svg *')) return false;
+    // What is around the element as well gets the tap that is meant, too.
+    for (let e = hit; e && !inside(target, e); e = parentOf(e)) if (e.matches(control) || e.isContentEditable) return false;
+    return !/^(pointer|grab|move|text|crosshair)$/.test(getComputedStyle(hit).cursor);
+  };
+  const STEP = 12;
+  for (let around = parentOf(target); around; around = parentOf(around)) {
+    const r = around.getBoundingClientRect();
+    const spots = [];
+    for (let v = Math.max(r.top, 0) + STEP; v < Math.min(r.bottom, innerHeight) - STEP; v += STEP) {
+      for (let u = Math.max(r.left, 0) + STEP; u < Math.min(r.right, innerWidth) - STEP; u += STEP) spots.push({ x: u, y: v });
+    }
+    const far = (at) => Math.hypot(at.x - x - width / 2, at.y - y - height / 2);
+    // A finger is wide, and browsers move its tap to what is close by.
+    const spot = spots.sort((a, b) => far(a) - far(b)).find((at) => [[0, 0], [STEP, 0], [-STEP, 0], [0, STEP], [0, -STEP]].every(([u, v]) => isEmpty({ x: at.x + u, y: at.y + v }, around)));
+    if (spot) return spot;
+    // Around a dialog, a tap can close it.
+    if (around.matches('dialog,[role=dialog],[role=alertdialog],[popover]')) return null;
+  }
+  return null;
+}
+const CONTROL = `a[href],button,input,select,textarea,summary,label,[onclick],[draggable=true],${'button,checkbox,combobox,link,menuitem,menuitemcheckbox,menuitemradio,option,radio,searchbox,slider,spinbutton,switch,tab,textbox,treeitem'.replace(/[^,]+/g, '[role=$&]')}`;
+export const emptySpotBeside = (frame, { x, y, width, height }, aim) => frame.evaluate(emptySpot, { x, y, width, height, aim, control: CONTROL });
 
 /** The box of the list at `point`, so that a swipe is no longer than what shows of it. Null when only the page scrolls there. */
 export async function scrollAreaAt(frame, point, sideways) {
