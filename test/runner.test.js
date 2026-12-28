@@ -538,6 +538,52 @@ test('select opens a list on a phone and taps the option, not the same words bes
   }
 });
 
+test('scrollTo goes on when only the edge of the row shows, and stops where no more comes', async () => {
+  const rows = (last) => [box('Row 1', { x: 0, y: 700, width: 402, height: 80 }), box('Row 2', { x: 0, y: 780, width: 402, height: last })];
+  const driver = fakeDriver({ elements: rows(6), swipe: async () => void (driver.screen = rows(80)) });
+  await runStep(driver, { action: 'scrollTo', text: 'Row 2', timeout: 5_000 });
+  assert.equal(driver.screen[1].height, 80);
+  const end = fakeDriver({ elements: rows(6), swipe: async () => false });
+  await runStep(end, { action: 'scrollTo', text: 'Row 2', timeout: 5_000 });
+  const above = fakeDriver({ elements: [box('Row 1', { x: 0, y: 48, width: 402, height: 6 }), box('Row 2', { x: 0, y: 54, width: 402, height: 80 })], swipe: () => assert.fail('it would only move further away') });
+  await runStep(above, { action: 'scrollTo', text: 'Row 1', timeout: 5_000 });
+});
+
+test('select on a phone tells when the list stays open after the tap', async () => {
+  const driver = phoneWithList({ options: COLORS, chosen: 'Green' });
+  const tap = driver.tap;
+  driver.tap = async (x, y) => void (driver.open || (await tap(x, y)));
+  assert.deepEqual(await choose(driver, 'Blue'), { text: 'the list with "Blue" is still open' });
+});
+
+test('select on a phone scrolls to an option of which only the edge shows', async () => {
+  // As in a Flutter menu: "Chile" shows 2 of its 48 points at the top, or at the bottom, and a tap there misses.
+  const names = ['Austria', 'Brazil', 'Chile', 'Denmark', 'Egypt', 'France'];
+  const field = box('Country', { role: 'Button', x: 32, y: 500, width: 338, height: 34, takes: 'option' });
+  const [top, bottom] = [48, 192];
+  for (const start of [142, -46]) {
+    const list = () =>
+      names.flatMap((text, i) => {
+        const y = Math.max(top, top + i * 48 - driver.scrolled);
+        const height = Math.min(bottom, top + (i + 1) * 48 - driver.scrolled) - y;
+        return height > 0 ? [box(text, { role: 'Button', x: 0, y, width: 402, height })] : [];
+      });
+    const driver = fakeDriver({
+      target: 'ios',
+      elements: async () => (driver.open ? list() : [field]),
+      tap: async (x, y) => {
+        const option = driver.open && list().find((e) => e.height >= 16 && y >= e.y && y <= e.y + e.height);
+        if (option) driver.chosen = option.text;
+        driver.open = driver.open ? !option : true;
+      },
+      swipe: async (direction) => void (driver.scrolled = Math.min(Math.max(driver.scrolled + (direction === 'up' ? 60 : -60), -46), 144)),
+    });
+    Object.assign(driver, { open: false, scrolled: start });
+    await runStep(driver, { action: 'select', text: 'Country', option: 'Chile', timeout: 0 });
+    assert.deepEqual([driver.chosen, driver.open], ['Chile', false], `from ${start}`);
+  }
+});
+
 test('select looks further down and up in a long list on a phone, and says what the list has', async () => {
   const options = Array.from({ length: 40 }, (_, i) => `Room ${i + 1}`);
   for (const [option, first] of [['Room 38', 0], ['Room 2', 20]]) {

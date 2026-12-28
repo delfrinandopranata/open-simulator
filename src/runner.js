@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { aimAt, bare, center, cutsNumber, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
+import { aimAt, bare, center, cutsNumber, distinctMatches, formatElements, edgeOf, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
@@ -313,6 +313,8 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
   const named = on?.inside && isNamed(selector.in);
   const anywhere = !on && !/^(up|down)$/.test(selector.direction) && !PLACES.some((place) => selector[place]);
   const canReveal = anywhere && !selector.matches && !selector.idMatches;
+  // Of the row that comes next only the edge can show, and a tap would miss it.
+  const incoming = { up: 'bottom', down: 'top' }[selector.direction ?? 'up'] ?? 'none';
   const started = Date.now();
   let before;
   let still = 0;
@@ -333,7 +335,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
       continue;
     }
     rests = 0;
-    if (found && !found.coveredBy && !(await driver.coverOf?.(found))) return swipes;
+    if (found && !found.coveredBy && edgeOf(found, elements) !== incoming && !(await driver.coverOf?.(found))) return swipes;
     const now = JSON.stringify(elements);
     // A long empty part or a picture looks the same all the way, so what the browser says about moving counts more.
     still = now === before && !moved ? still + 1 : 0;
@@ -810,8 +812,7 @@ export async function runStep(driver, given, { signal } = {}) {
         const wheel = found.takes !== 'option' && matchElements(before, { ...list, field: 'text' })[0]?.wheels;
         if (wheel) throw new Error(`${describe(list)} is a wheel, and iOS does not tell its words. Turn it to a row by its number, such as type: { text: "3", into: … }`);
         await driver.tap(x, y);
-        await chooseOnPhone(driver, option, { list: found, before, timeout: Math.max(timeout, OPTION_TIMEOUT), signal });
-        return {};
+        return await chooseOnPhone(driver, option, { list: found, before, timeout: Math.max(timeout, OPTION_TIMEOUT), signal });
       }
       // A list that depends on another one gets its options a moment later.
       let covers = 0;
