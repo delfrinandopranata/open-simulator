@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } f
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -34,6 +34,16 @@ const FILE_TYPES = {
   mp4: 'video/mp4', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
+/** Whether a file field with this `accept` offers a file. True too where the kind of the file is not known. */
+export function isAccepted(name, accept) {
+  const kind = (ending) => FILE_TYPES[ending] ?? ending;
+  const ending = extname(name).slice(1).toLowerCase();
+  const type = FILE_TYPES[ending];
+  return accept.toLowerCase().split(',').map((s) => s.trim()).filter(Boolean).some((wanted) => {
+    if (wanted.startsWith('.')) return kind(wanted.slice(1)) === kind(ending);
+    return wanted.startsWith('*') || !type || (wanted.endsWith('/*') ? type.startsWith(wanted.slice(0, -1)) : type === wanted);
+  });
+}
 // A server can take a while to put an export together.
 const DOWNLOAD_TIMEOUT = 30_000;
 /** How long after a download started a new empty tab still counts as opened for it, in milliseconds. */
@@ -727,6 +737,12 @@ export class BrowserDriver {
       await this.clear();
       await this.#input((page) => page.keyboard.insertText(text));
     }
+    // Some take the signs and the order of their own only, as "mm/dd/yyyy" in Grommet.
+    const wanted = asWanted(text, await field.evaluate((el) => el.placeholder).catch(() => ''));
+    if (wanted && (await isWrong((value) => !value || lacksDigits(value, text) || isOtherDay(value, wanted)))) {
+      await this.clear();
+      await this.#input((page) => page.keyboard.type(wanted, { delay }));
+    }
   }
 
   /** A date or a time goes in part by part. */
@@ -751,7 +767,7 @@ export class BrowserDriver {
     }
     if (before?.keeps) return true;
     if (!before) throw new Error('no text field is selected. Tap one first');
-    if (before.fixed) throw new Error('this field cannot be changed');
+    if (before.fixed) throw new Error('this field cannot be changed by typing. If a tap on it opens a calendar or a list, tap the day or the option there');
     if (await clearSpecial(this.page.mainFrame())) return true;
     // In an empty field beside chips, such a key goes to the last chip.
     if (before.isLine && !before.text) return true;
@@ -775,8 +791,7 @@ export class BrowserDriver {
     return selectAt(this.page.mainFrame(), { x, y }, option);
   }
 
-  /** Tap what opens the file picker, and pick `file`. */
-  /** Pick one file, or a list of them. Where no picker opens, drop them there, as on a "Drop files here" area. */
+  /** Pick one file, or a list of them. Where no picker opens, drop them there, as on a "Drop files here" area. Returns what is odd about them, if anything. */
   async upload(x, y, file) {
     const files = [file].flat();
     const missing = files.find((name) => !existsSync(name));
@@ -800,7 +815,10 @@ export class BrowserDriver {
         throw new Error('tapping this did not open a file picker, and it takes no dropped files');
       }
       if (files.length > 1 && !chooser.isMultiple()) throw new Error(ONE_FILE);
+      const accept = await chooser.element().getAttribute('accept').catch(() => null);
       await chooser.setFiles(files.map((name) => resolve(name)));
+      const odd = accept?.trim() && files.find((name) => !isAccepted(name, accept));
+      return odd ? `the page asks for ${accept}, so a person could not easily pick ${basename(odd)}` : undefined;
     } finally {
       this.#uploading = undefined;
     }
@@ -1182,6 +1200,12 @@ export class BrowserDriver {
     const place = await wordsAt(this.page.mainFrame(), aimAt(element), words).catch(() => null); // the page can go away meanwhile
     const isIn = ({ x, y }) => x >= element.x && x <= element.x + element.width && y >= element.y && y <= element.y + element.height;
     return place && Object.values(place).every(isIn) ? place : null;
+  }
+
+  /** Scroll to words in the longer text of `element` where they are out of sight, as in a log. Returns whether anything moved. */
+  async showWords(words, element) {
+    if (!words || plain(element.text) === plain(words)) return false;
+    return Boolean(await wordsAt(this.page.mainFrame(), aimAt(element), words, { show: true }).catch(() => false)); // the page can go away meanwhile
   }
 
   /** Tap an empty place beside `element`, which closes a list or a calendar that lies over it. Returns whether there was one to tap. */

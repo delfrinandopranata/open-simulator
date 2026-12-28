@@ -475,6 +475,7 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
   let opened = Date.now();
   let shownBefore = isOpen ? [] : start.filter((e) => (e.role === 'option' || (list.unmarked && e.reacts && seen(e.text) === seen(option))) && !e.coveredBy).map(placeOf);
   let looked = false;
+  let showed = [];
   let uncut = false;
   let last;
   let stood;
@@ -545,6 +546,7 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     // Further down in a long list, which may hold only the rows in sight.
     if (!found && !looked && elements.length && isSettled) {
       looked = true;
+      showed = elements.map((e) => seen(e.text)).filter((text) => !start.some((e) => seen(e.text) === text)); // looking further can close it, and it can push the rest of the page down
       if (await driver.reveal?.({ text: option, exact: true })) continue;
       if (await driver.searchLists?.(async () => Boolean((await find()).found), { until: Date.now() + SCROLL_TIMEOUT, signal })) continue;
       // Some lists scroll only for a wheel, a finger or keys.
@@ -561,7 +563,8 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       continue;
     }
     if (late) {
-      const options = [...new Set(elements.filter(isOption).map((e) => seen(e.text)))];
+      const marked = elements.filter(isOption).map((e) => seen(e.text));
+      const options = [...new Set(marked.length ? marked : showed)];
       throw new Error(options.length ? `the list has no option "${option}". It shows: ${options.slice(0, 20).join(' | ')}` : `tapping this opened no list with "${option}"`);
     }
     if (signal?.aborted) throw new CancelledError('cancelled');
@@ -629,6 +632,7 @@ export async function runStep(driver, given, { signal } = {}) {
         aside && `after a tap beside it closed ${aside}`,
         matches.length > 1 && `the first of ${matches.length} matches`,
         found.coveredBy && `covered by ${found.coveredBy}`,
+        found.states?.includes('disabled') && 'it says that it is disabled',
       ].filter(Boolean);
       return { text: `${done} ${x},${y}${notes.length ? ` (${notes.join('; ')})` : ''}` };
     }
@@ -705,8 +709,8 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'upload': {
       const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
       const { x, y } = center(found);
-      await driver.upload(x, y, step.file);
-      return {};
+      const odd = await driver.upload(x, y, step.file);
+      return odd ? { text: odd } : {};
     }
     case 'download': {
       const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
@@ -823,6 +827,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return {};
     case 'scrollTo': {
       const swipes = await scrollToElement(driver, step, { timeout: step.timeout ?? driver.scrollPatience ?? SCROLL_TIMEOUT, signal });
+      const [found] = driver.showWords && step.text ? matchElements(await driver.elements(), step) : [];
+      if (found && (await driver.showWords(step.text, found))) return { text: 'found further on in a long text' };
       return { text: swipes ? `found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}` : 'already on screen' };
     }
     case 'dialog':

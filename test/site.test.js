@@ -84,6 +84,7 @@ test('the website shows HTML and code from the documentation as text', () => {
 
 test('the website serves no other file, and says so when GitHub does not answer', async () => {
   for (const path of ['/package.json', '/docs/images', '/docs/__proto__', '/constructor', '/docs/nothing']) assert.equal((await get(path)).status, 404, path);
+  assert.equal((await get('/docs/nothing')).headers.get('cache-control'), 'public, max-age=60');
   const moved = await get('//evil.example/');
   assert.equal(moved.headers.get('location'), '/evil.example');
   assert.equal((await get('/', { method: 'POST' })).status, 405);

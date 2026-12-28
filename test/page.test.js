@@ -131,6 +131,55 @@ const pages = (port) => ({
     <label>Code <input type="number" oninput="const all = document.querySelector('[aria-label=All]'); all.value += this.value; this.value = ''; all.focus()"></label><input aria-label="All">`),
   '/undone-choice': html(`<label>Plan <select onchange="this.value = 'Free'"><option>Free<option>Team</select></label>
     <label>Seats <select onchange="this.options[0].text = 'Seats: ' + this.value"><option>One<option>Two</select></label>`),
+  '/long-texts': html(`<div id="side" style="width:150px;overflow:auto;white-space:nowrap">Monday Tuesday Wednesday Thursday Friday <b>Saturday</b></div>
+    <pre id="log" style="height:60px;overflow:auto"></pre><p id="story" style="white-space:pre"></p>
+    <script>
+      const rows = (word, n, at, end) => Array.from({ length: n }, (_, i) => word + ' ' + i + (i === at ? end : '')).join(String.fromCharCode(10));
+      log.textContent = rows('Step', 50, 40, ' finished');
+      story.textContent = rows('Verse', 90, 70, ' halfway');
+    </script>`),
+  '/rows-of-two-boxes': html(`<style>.row { display: flex; margin: 6px } .row > :first-child { width: 90px } .field { width: 200px; border: 1px solid } #open { position: absolute; background: white; border: 1px solid }</style>
+    <div class="row"><div><label>Town</label></div><div class="field"><input data-options="Lima,Oslo,Quito" placeholder="Search here"></div></div>
+    <div class="row"><div><label>Colors</label></div><div class="field"><span id="chosen"></span><input data-options="Amber,Violet" readonly style="border: 0; padding: 0; width: 100px"></div></div>
+    <div class="row"><div><label>Remark</label></div><div class="field"><input></div></div>
+    <p id="out"></p>
+    <script>
+      const close = () => document.getElementById('open')?.remove();
+      for (const box of document.querySelectorAll('.field:has([data-options])')) {
+        const input = box.querySelector('input');
+        box.onclick = () => {
+          if (document.getElementById('open')) return close();
+          const list = Object.assign(document.createElement('div'), { id: 'open' });
+          document.body.append(list);
+          for (const name of input.dataset.options.split(',')) {
+            const row = Object.assign(document.createElement('div'), { textContent: name });
+            row.onclick = () => {
+              if (input.readOnly) {
+                chosen.append(Object.assign(document.createElement('b'), { textContent: name }));
+                input.style.width = 0;
+              } else input.value = name;
+              out.textContent += name + ';';
+              close();
+            };
+            list.append(row);
+          }
+        };
+      }
+    </script>`),
+  '/masked-dates': html(`<label>Start <input placeholder="mm/dd/yyyy" data-form="^[0-9]{0,2}(/[0-9]{0,2}(/[0-9]{0,4})?)?$"></label>
+    <label>End <input placeholder="TT.MM.JJJJ" data-digits></label><p id="out"></p>
+    <script>
+      for (const el of document.querySelectorAll('input')) {
+        let last = '';
+        el.oninput = () => {
+          const digits = el.value.replace(/[^0-9]/g, '').slice(0, 8);
+          if ('digits' in el.dataset) el.value = [digits.slice(0, 2), digits.slice(2, 4), digits.slice(4)].filter(Boolean).join('.');
+          else if (!new RegExp(el.dataset.form).test(el.value)) el.value = last.length > 4 ? last : '';
+          last = el.value;
+          out.textContent = [...document.querySelectorAll('input')].map((e) => e.value).join(' to ');
+        };
+      }
+    </script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -993,7 +1042,7 @@ const pages = (port) => ({
       onclick = (e) => { if (e.target === document.body || e.target === document.documentElement) menu.hidden = true; };
     </script>`),
   '/files': html(`<button onclick="photo.click()">Choose photo</button><input type="file" id="photo" style="display:none" onchange="out.textContent = 'Got ' + this.files[0].name">
-    <input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><input type="file" id="many" multiple onchange="out.textContent = 'Many ' + [...this.files].map((f) => f.name)"><p id="out"></p><button>Nothing</button><div id="zone" style="height:40px">Drop files here</div>
+    <input type="file" id="shots" aria-label="Shots" accept="image/*,.pdf"><input type="file" id="plain" onchange="out.textContent = 'Plain ' + this.files[0].name"><input type="file" id="many" multiple onchange="out.textContent = 'Many ' + [...this.files].map((f) => f.name)"><p id="out"></p><button>Nothing</button><div id="zone" style="height:40px">Drop files here</div>
     <iframe style="width:250px;height:60px" srcdoc="<p id=zone2>Drop in here</p><script>ondragover = (e) => e.preventDefault(); ondrop = (e) => (zone2.textContent = 'Inside ' + e.dataTransfer.files[0].name)</script>"></iframe><script>
     zone.ondragover = (e) => e.preventDefault();
     zone.ondrop = async (e) => { e.preventDefault(); const [file] = e.dataTransfer.files; out.textContent = 'Dropped ' + e.dataTransfer.files.length + ' ' + file.type + ' ' + (await file.text()).includes('open-simulator'); };
@@ -1391,7 +1440,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Send' });
         await see('Sent');
         assert.match((await run('tree')).text, /^input "" \(checked\) @/m);
-        await run({ tap: 'Why' });
+        assert.match((await run({ tap: 'Why' })).text, /\(it says that it is disabled\)$/);
         await see('Explained');
       });
       await t.test('downloads, and a page that asks for a file', async () => {
@@ -1914,6 +1963,46 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.deepEqual(await run({ select: { text: 'Plan', option: 'Free' } }), {});
         assert.deepEqual(await run({ select: { text: 'Seats', option: 'Two' } }), {});
       });
+      await t.test('scrolling to words in a long text', async () => {
+        await driver.open(`${base}/long-texts`);
+        const at = () => driver.page.evaluate(() => [document.getElementById('side').scrollLeft, document.getElementById('log').scrollTop, scrollY].map((n) => n > 0));
+        const isInSight = (id, words) => driver.page.evaluate(([id, words]) => {
+          const el = document.getElementById(id);
+          const node = [...el.childNodes].at(-1).firstChild ?? el.firstChild;
+          const range = document.createRange();
+          range.setStart(node, node.data.indexOf(words));
+          range.setEnd(node, node.data.indexOf(words) + words.length);
+          const [r, box] = [range.getBoundingClientRect(), el.getBoundingClientRect()];
+          return r.left >= box.left && r.right <= box.right && r.top >= Math.max(0, box.top) && r.bottom <= Math.min(innerHeight, box.bottom);
+        }, [id, words]);
+        assert.equal((await run({ scrollTo: 'Step 1' })).text, 'already on screen');
+        assert.deepEqual(await at(), [false, false, false]);
+        assert.equal((await run({ scrollTo: 'Step 40 finished' })).text, 'found further on in a long text');
+        assert.ok(await isInSight('log', 'Step 40 finished'));
+        assert.equal((await run({ scrollTo: 'Step 4' })).text, 'already on screen', 'one of them is in sight');
+        await run({ scrollTo: 'Saturday' });
+        assert.ok(await isInSight('side', 'Saturday'));
+        await run({ scrollTo: 'Verse 70 halfway' });
+        assert.ok(await isInSight('story', 'Verse 70 halfway'));
+        assert.deepEqual(await at(), [true, true, true]);
+      });
+      await t.test('lists whose label stands in a box of its own', async () => {
+        await driver.open(`${base}/rows-of-two-boxes`);
+        await assert.rejects(run({ type: { text: 'Amber', into: 'Colors' } }), /cannot be changed by typing\. If a tap on it opens/);
+        await driver.open(`${base}/rows-of-two-boxes`);
+        await run({ select: { text: 'Town', option: 'Oslo' } });
+        await run({ select: { text: 'Colors', option: 'Violet' } });
+        await run({ select: { text: 'Colors', option: 'Amber' } });
+        await see('Oslo;Violet;Amber;');
+        await assert.rejects(run({ select: { text: 'Town', option: 'Paris', timeout: 1500 } }), /the list has no option "Paris"\. It shows: Lima \| /);
+        await assert.rejects(run({ select: { text: 'Remark', option: 'Paris', timeout: 1500 } }), /opened no list with "Paris"/);
+      });
+      await t.test('dates in fields that say their own order', async () => {
+        await driver.open(`${base}/masked-dates`);
+        assert.deepEqual(await run({ type: { text: '2026-07-18', into: 'Start' } }), {});
+        assert.deepEqual(await run({ type: { text: '2026-11-05', into: 'End' } }), {});
+        await see('07/18/2026 to 05.11.2026');
+      });
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });
         await run({ drag: { text: 'Apple', to: 'Plum' } });
@@ -2198,7 +2287,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertVisible: { text: 'Card', state: 'not checked' } });
         await run({ select: { text: 'Color', option: 'Blue' } });
         await see('color Blue');
-        await assert.rejects(run({ select: { text: 'Color', option: 'Pink', timeout: 900 } }), /tapping this opened no list with "Pink"/);
+        await assert.rejects(run({ select: { text: 'Color', option: 'Pink', timeout: 900 } }), /the list has no option "Pink"\. It shows: Red \| Blue$/);
         await run({ assertVisible: { text: 'Alerts', state: 'not checked' } });
         await run({ tap: 'Alerts' });
         await run({ assertVisible: { text: 'Alerts', state: 'checked' } });
@@ -2449,8 +2538,9 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         driver.takeNotes();
         await run({ upload: { text: 'Choose photo', file: 'package.json' } });
         await see('Got package.json');
-        await run({ upload: { id: 'plain', file: 'README.md' } });
+        assert.deepEqual(await run({ upload: { id: 'plain', file: 'README.md' } }), {});
         await see('Plain README.md');
+        assert.equal((await run({ upload: { id: 'shots', file: 'README.md' } })).text, 'the page asks for image/*,.pdf, so a person could not easily pick README.md');
         await run({ upload: { id: 'many', file: ['package.json', 'README.md'] } });
         await see('Many package.json,README.md');
         await assert.rejects(run({ upload: { id: 'plain', file: ['package.json', 'README.md'] } }), /this takes one file at a time/);
