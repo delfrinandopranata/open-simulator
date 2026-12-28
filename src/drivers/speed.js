@@ -2,7 +2,7 @@
  * Runs in the page: when its largest part showed, and what jumped while it loaded, as browsers measure it for Core Web
  * Vitals. `isAtRest` says that nothing more came for a while, and not before `atLeast` milliseconds after the page began.
  */
-export async function loading(atLeast) {
+export async function speed(atLeast) {
   const REST = 1_000; // a gap this long ends a series of jumps, and here the wait for more
   const SERIES = 5_000;
   const entriesOf = (type) =>

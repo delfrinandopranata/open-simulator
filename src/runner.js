@@ -303,7 +303,7 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
   const nameOf = ({ tag, text }) => (privacy.screenHidden ? 'a part' : `${privacy.clean(tag)}${text ? ` "${cutText(privacy.clean(text))}"` : ''}`);
   const until = Date.now() + within + SPEED_SETTLES;
-  const look = () => driver.loading({ atLeast: Math.min(within, SHOWS_WITHIN), timeout: until - Date.now() });
+  const look = () => driver.speed({ atLeast: Math.min(within, SHOWS_WITHIN), timeout: until - Date.now() });
   let found = await look();
   while (!found.isAtRest && Date.now() < until) {
     await sleep(200, signal);
