@@ -121,7 +121,8 @@ function fieldBeside(words, elements, what) {
   for (const e of elements) {
     if (!takes(e, what) || e.role === 'label' || e.labelled) continue;
     const { y } = center(words);
-    const sameLine = y >= e.y && y <= e.y + e.height;
+    // The knob of a slider is often lower than the words, and not at their middle.
+    const sameLine = (y >= e.y && y <= e.y + e.height) || (e.role === 'slider' && center(e).y >= words.y && center(e).y <= words.y + words.height);
     const gap = sameLine ? (leftwards ? words.x - e.x - e.width : e.x - words.x - words.width) : e.y - words.y - words.height;
     // The knob of a slider can be anywhere on its line.
     const isAlone = () => !elements.some((other) => other !== e && other !== words && !other.part && other.text && other.y < y && other.y + other.height > y && Math.min(words.x, e.x) < other.x && other.x + other.width < Math.max(words.x + words.width, e.x + e.width));

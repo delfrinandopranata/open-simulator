@@ -628,6 +628,22 @@ const pages = (port) => ({
         out.textContent = 'column ' + [40, 130, 190, 390].findIndex((edge) => event.offsetX < edge) + ' ' + row;
       };
     </script>`),
+  // As in Reflex and Mesop: a switch and a slider with words beside them, a list for several that covers its own name while it
+  // is open, and a part that scrolls when a field at its edge gets the focus, so that a slider then lies where the field was.
+  '/kit-app': html(`<style>.row { display: flex; gap: 12px; align-items: center; height: 40px } [role=switch], .thumb { width: 36px; height: 20px; background: #00f } .track { position: relative; width: 200px; height: 20px; background: #ddd }
+      #cover { position: fixed; inset: 0 } #cities + * { position: relative; background: #fff; width: 200px } #holder { height: 160px; overflow: hidden }</style>
+    <p id="out">None</p>
+    <div class="row"><button role="switch" aria-checked="false" value="on" onclick="ariaChecked = String(ariaChecked !== 'true'); out.textContent = 'Dark ' + ariaChecked"></button><p>Dark</p></div>
+    <div class="row" style="align-items: start"><p style="margin: 0; font: 16px/24px Arial">Volume</p><span class="track" style="margin-top: -2px"><span class="thumb" role="slider" tabindex="0" aria-valuenow="20" onkeydown="ariaValueNow = Number(ariaValueNow) + ({ ArrowRight: 1, ArrowLeft: -1 }[event.key] ?? 0); out.textContent = 'Volume ' + ariaValueNow" style="display: block; width: 12px; height: 12px; margin-left: 80px"></span></span></div>
+    <button role="checkbox" aria-checked="false" value="on" style="width: 20px; height: 20px"></button>
+    <label id="many" style="cursor: pointer">Cities</label><div id="cities" role="combobox" tabindex="0" aria-labelledby="many" aria-expanded="false" aria-controls="places" style="width: 200px; height: 30px; border: 1px solid"></div>
+    <div id="places" role="listbox" aria-multiselectable="true" hidden><div role="option" aria-selected="false">Rome</div><div role="option" aria-selected="false">Lima</div></div>
+    <div id="holder"><div style="height: 130px"></div><label for="day">Day</label> <input id="day" onfocus="holder.scrollTop = 130" oninput="out.textContent = 'Day ' + value"><div style="height: 100px"></div><input type="range" aria-label="Heat" style="display: block; width: 300px; height: 40px; margin: 0"><div style="height: 300px"></div></div>
+    <script>
+      const cover = Object.assign(document.createElement('div'), { id: 'cover', onclick() { this.remove(); places.hidden = true; cities.ariaExpanded = 'false'; } });
+      cities.onclick = () => { document.body.append(cover); document.body.append(places); places.style.cssText = 'position: fixed; top: 400px; left: 10px; background: #fff; width: 200px'; places.hidden = false; cities.ariaExpanded = 'true'; };
+      places.onclick = ({ target }) => { target.ariaSelected = String(target.ariaSelected !== 'true'); cities.textContent = [...places.querySelectorAll('[aria-selected=true]')].map((e) => e.textContent); out.textContent = 'Cities ' + cities.textContent; };
+    </script>`),
   // As in Panel, Dash, Shiny and marimo: components with a box and words that are not tied, a label of a field that has none, a label tied to
   // the box around its field, a hidden list with a drawn one around it, a slider without marks, and a date in pieces inside a component.
   '/python-app': html(`<style>.irs { display: block; position: relative; width: 300px; height: 20px } .irs-line, .irs-handle { position: absolute; height: 10px; width: 100% } .irs-handle { width: 10px; background: #00f }
@@ -1918,6 +1934,21 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertVisible: { text: 'true', inside: 'Row 22', state: 'checked' } });
         await run({ assertVisible: { text: 'Row 20', state: 'selected' } });
         await run({ assertNotVisible: 'Row 19' });
+      });
+      await t.test('apps made with Reflex and Mesop: words beside a switch or a slider, an open list and a field that moves', async () => {
+        await run({ open: `${base}/kit-app` });
+        await run({ assertNotVisible: { text: 'on', exact: true } });
+        await run({ tap: 'Dark' });
+        await see('Dark true');
+        await run({ assertVisible: { text: 'Dark', state: 'checked' } });
+        await run({ type: { text: '27', into: 'Volume' } });
+        await see('Volume 27');
+        await run({ select: { text: 'Cities', option: 'Rome' } });
+        await run({ select: { text: 'Cities', option: 'Lima' } });
+        await see('Cities Rome,Lima');
+        await run({ tap: { x: 5, y: 5 } });
+        await run({ type: { text: '7/18/2026', into: 'Day' } });
+        await see('Day 7/18/2026');
       });
       await t.test('apps made with Python: boxes, lists, sliders and dates whose names are not tied to them', async () => {
         await run({ open: `${base}/python-app` });
