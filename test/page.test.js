@@ -210,6 +210,11 @@ const pages = (port) => ({
   // A page from a server that shows before its scripts work.
   '/asleep': html(`<button id="buy">Buy</button><a id="shop" href="/hidden">Shop</a><select id="city" aria-label="City"><option>Oslo</option><option>Rome</option></select><a href="/asleep">Again</a><p id="out">None</p>
     <script type="module">await import('/wake.js?' + Math.random())</script>`),
+  // A page with a worker that all its tabs share, whose script never counts as loaded.
+  '/shared-worker': html(`<button onclick="out.textContent = 'Worked'">Go</button><p id="out">None</p><script>new SharedWorker('/worker.js')</script>`),
+  '/drawer-form': html(`<button disabled style="position:fixed;top:8px;left:200px">Save</button><button disabled style="position:fixed;top:60px;left:200px">Send</button><button disabled style="position:fixed;top:112px;left:200px">Copy</button>
+    <p>Saves on its own</p><button style="display:block;margin-top:1500px">Copy</button>
+    <div role="dialog" style="position:fixed;inset:0;background:#fff;overflow:auto"><h1>New field</h1><div style="height:2000px"></div><button style="display:block" onclick="this.textContent = 'Stored'">Save</button><button disabled style="display:block;margin:40px 0">Send</button><p>Send later</p></div>`),
   // Questions of the browser itself, which take all input in a full Chrome until a person answers.
   '/questions': html(`<button style="display:block" onclick="tell(navigator.usb.requestDevice({ filters: [] }))">Device</button>
     <button style="display:block" onclick="tell(navigator.credentials.get({ digital: { requests: [{ protocol: 'openid4vp', data: {} }] } }))">Show ID</button><button onclick="clicks.textContent = ++count + ' taps'">Tap</button><p id="clicks"></p><p id="out"></p>
@@ -977,6 +982,7 @@ before(async () => {
         res.end("buy.onclick = () => (out.textContent = 'Bought'); shop.onclick = (e) => { e.preventDefault(); out.textContent = 'Shop'; }; city.onchange = () => (out.textContent = city.value);");
       }, 1_000);
     }
+    if (req.url === '/worker.js') return void res.writeHead(200, { 'content-type': 'text/javascript' }).end('onconnect = () => {};');
     if (req.url === '/more') return void setTimeout(() => res.end(), 2_500);
     if (req.url === '/late') return void setTimeout(answer, 400, req, res);
     if (!name) return void answer(req, res);
@@ -1748,6 +1754,11 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertVisible: 'None' });
         await run({ tap: 'Buy' });
         await see('Bought');
+        await run({ open: `${base}/shared-worker` });
+        const started = Date.now();
+        await run({ tap: 'Go' });
+        await see('Worked');
+        assert.ok(Date.now() - started < 4000, 'the tap waited for the script of a shared worker');
       });
       await t.test('going on after a question of the browser itself', async () => {
         await run({ open: `${base.replace('127.0.0.1', 'localhost')}/questions` });
@@ -2453,6 +2464,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ tap: { text: 'Nowhere', timeout: 100 } }), /"Nowhere" not on screen after 0.1s\. Visible/);
         await see('Top'); // the page stayed where it was
         await run({ scrollTo: 'Send' });
+        // In a dialog, above a page with a button of the same name.
+        await run({ open: `${base}/drawer-form` });
+        await assert.rejects(run({ tap: { text: 'Save', timeout: 100 } }), /^Error: "Save" is disabled after 0\.1s\. Another one is on another part of the page, so put a scrollTo step first$/);
+        await assert.rejects(run({ tap: { text: 'Send', timeout: 100 } }), /"Send" is disabled after 0\.1s$/, 'the other one is disabled too');
+        await assert.rejects(run({ tap: { text: 'Copy', timeout: 100 } }), /"Copy" is disabled after 0\.1s$/, 'the dialog covers the other one as well');
+        await see('New field');
+        await run({ scrollTo: 'Save' });
+        await run({ tap: 'Save' });
+        await see('Stored');
       });
       await t.test('a page after a zoomed one scrolls as fast as any', async () => {
         await run({ open: `${base}/stuck` });
