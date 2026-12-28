@@ -71,7 +71,8 @@ export function writtenDate(date, locale, shown = '') {
 
 /**
  * Set the picker that is on screen, and close it with its button. `phone` can `read` the nodes on screen, `tap` a
- * point, `drag` from one point to another, `write` into the field with the focus and tell its `locale`.
+ * point, `drag` from one point to another, `write` into the field with the focus once it is empty, `replace` what is in it
+ * and tell the `locale`.
  */
 export async function setPicker(phone, text) {
   const { date, time } = whenOf(text);
@@ -94,14 +95,34 @@ export async function setPicker(phone, text) {
     await tap(button);
     await waitFor((now) => pickerOn(now)?.asks !== asks, `the ${asks === 'date' ? 'calendar' : 'clock'} did not close`);
   };
+  /** Give a field the focus. The keyboard that it opens moves the window, and a tap beside the window would close it. */
+  const focus = async (find) => {
+    let last;
+    const field = await waitFor((nodes) => {
+      const found = find(nodes);
+      const place = JSON.stringify(found?.box);
+      const rests = found && place === last;
+      last = place;
+      return rests && found;
+    }, 'the picker shows no field to type into');
+    if (field.attr('focused') !== 'true') await tap(field);
+    return field;
+  };
   /** Type into the field that `find` finds, and see that it is there. `holder` is what shows it afterwards. */
   const fill = async (find, value, holder = find) => {
-    await tap(await waitFor(find, 'the picker shows no field to type into'));
-    await phone.write(value);
-    await waitFor((nodes) => {
-      const box = holder(nodes);
-      return box && [box, ...box.inside].some((node) => node.text && String(numbersIn(node.text)) === String(numbersIn(value)));
-    }, `the picker did not take "${value}"`);
+    // The clock of Material loses the first number after its field was emptied, and other fields do not let go of what is selected.
+    for (const write of [phone.replace, phone.write]) {
+      await focus(find);
+      await write(value);
+      const isIn = await waitFor((nodes) => {
+        const box = holder(nodes);
+        return box && [box, ...box.inside].some((node) => node.text && String(numbersIn(node.text)) === String(numbersIn(value)));
+      }, '', phone.patience / 5).catch(() => false);
+      if (isIn) return;
+      const box = holder(await phone.read());
+      if (!find(await phone.read()) && box) await tap(box);
+    }
+    throw new Error(`the picker did not take "${value}"`);
   };
 
   const plainDate = async () => {
@@ -158,9 +179,8 @@ export async function setPicker(phone, text) {
     const [year, , day] = date.split('-').map(Number);
     const open = (nodes) => field(nodes);
     if (!open(await phone.read())) await tap(await waitFor(toKeys, 'the calendar has no button for typing a date'));
-    const found = await waitFor(open, 'the calendar shows no field to type into');
+    const found = await focus(open);
     const { digits, text: written } = writtenDate(date, await phone.locale(), found.text);
-    await tap(found);
     // Newer versions put the signs between the numbers themselves, and would double them.
     await phone.write(digits);
     if (String(numbersIn(field(await phone.read())?.text)) !== String(numbersIn(written))) await phone.write(written);

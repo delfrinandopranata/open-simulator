@@ -21,7 +21,8 @@ function phoneWith(draw, { locale = 'en-US', field = '', ...state } = {}) {
     read: async () => Object.assign(readNodes(screen()), { screen: SCREEN }),
     tap: async ({ x, y }) => parts().findLast(({ at: [left, top, right, bottom], act }) => act && x >= left && x < right && y >= top && y < bottom)?.act(),
     drag: async (from, to) => void (phone.first = Math.min(Math.max((phone.first ?? 124) + Math.round((from.y - to.y) / 126), 0), phone.years?.[1] ?? 193)),
-    write: async (value) => phone.focus?.(value),
+    write: async (value) => phone.focus?.(value, 'empty'),
+    replace: async (value) => phone.focus?.(value, 'selected'),
   });
 }
 const part = (type, id, text, at, act, extra, inside) => ({ at, act, xml: node(type, id, text, at, { taps: Boolean(act), ...extra }, inside) });
@@ -76,7 +77,7 @@ const plainTime = (halves) => (phone) => [
   ...(phone.keys
     ? [
         part('android.widget.EditText', 'android:id/input_hour', String(halves ? phone.hour % 12 || 12 : phone.hour), [225, 1245, 340, 1385], () => (phone.focus = (v) => (phone.hour = halves ? (Number(v) % 12) + (phone.hour >= 12 ? 12 : 0) : Number(v)))),
-        part('android.widget.EditText', 'android:id/input_minute', two(phone.minute), [356, 1245, 487, 1385], () => (phone.focus = (v) => (phone.minute = Number(v)))),
+        part('android.widget.EditText', 'android:id/input_minute', two(phone.minute), [356, 1245, 487, 1385], () => (phone.focus = (v, how) => how === 'empty' && (phone.minute = Number(v)))),
         ...(halves ? [part('android.widget.Spinner', 'android:id/am_pm_spinner', '', [623, 1259, 855, 1385])] : []),
       ]
     : [
@@ -91,7 +92,7 @@ const materialTime = (phone) => {
   const field = (name, left, value, put) => {
     const at = [left, 729, left + 250, 939];
     const inner = phone.at === name ? node('android.widget.EditText', '', two(value), at, { taps: true }) : node('android.view.View', '', two(value), at, { taps: true });
-    return part('android.widget.FrameLayout', `a.b:id/${name}`, '', at, () => ((phone.at = name), (phone.focus = (v) => (put(v), name === 'material_hour_text_input' && (phone.at = 'material_minute_text_input')))), {}, [inner]);
+    return part('android.widget.FrameLayout', `a.b:id/${name}`, '', at, () => ((phone.at = name), (phone.focus = (v, how) => (put(how === 'empty' ? v.slice(1) : v), name === 'material_hour_text_input' && (phone.at = 'material_minute_text_input')))), {}, [inner]);
   };
   return [
     ...(phone.keys

@@ -854,6 +854,8 @@ export class AndroidDriver {
         tap: ({ x, y }) => this.tap(x, y),
         drag: (from, to) => this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`),
         write: (value) => this.shell(`${EMPTY_FIELD}; input text ${quote(value)}`),
+        // Ctrl+A. Android before 13 has no key combinations.
+        replace: (value) => this.shell(`input keycombination 113 29 >/dev/null 2>&1; input text ${quote(value)}`),
         locale: async () => (locale ??= await this.#locale()),
       },
       text,
