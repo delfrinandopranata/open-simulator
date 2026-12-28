@@ -2033,6 +2033,29 @@ export function asWanted(text, placeholder) {
   return placeholder.trim().replace(/\p{L}+/gu, () => parts.shift());
 }
 
+/** Write a date or time such as 2026-12-25 into small number fields that stand in a row, one for each part, as in React Date Picker. Returns whether these were such fields. */
+export async function fillNumberParts(frame, text) {
+  const start = await focused(frame);
+  const found = await start.evaluateHandle((el) => {
+    const isPart = (e) => e.matches('input[type=number][max]:not([hidden]),select') && !e.disabled && !e.readOnly;
+    const parts = el?.matches('input[type=number][max]') ? [...el.parentElement.children].filter(isPart) : [];
+    return parts.length > 1 ? parts : [];
+  });
+  const parts = [...(await found.getProperties()).values()].map((part) => part.asElement()).filter(Boolean);
+  try {
+    // A list among them is that for AM and PM.
+    const most = await found.evaluate((all) => all.map((e) => (e.matches('select') ? 1 : Number(e.max))));
+    const words = most.length ? inTheirOrder(text, most) : undefined;
+    for (const [i, word] of (words ?? []).entries()) {
+      if (most[i] > 1) await parts[i].fill(String(Number(word)), { timeout: FRAME_TIMEOUT });
+      else await parts[i].selectOption({ index: await parts[i].evaluate((e, back) => e.options.length - back, word === 'a' ? 2 : 1) }, { timeout: FRAME_TIMEOUT });
+    }
+    return Boolean(words);
+  } finally {
+    await Promise.all([start, found, ...parts].map((handle) => handle.dispose().catch(() => {})));
+  }
+}
+
 /** Type a date or time such as 1/8/2026 into a field in pieces. They go on by themselves only after a number that cannot get longer. Returns false in any other field. */
 export async function typeInPieces(frame, text, { type, press }) {
   let words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -2159,7 +2182,8 @@ function drawnListAt(el, { x, y }) {
     const { left, top, width, height } = named.getBoundingClientRect();
     return { ...middle(named), open: true, box: { x: left, y: top, width, height } };
   }
-  const [own] = named && named.matches(opener) ? [named] : named ? within(named) : [];
+  // Vue Select and Vue Multiselect mark the box around the named field.
+  const [own] = named && named.matches(opener) ? [named] : named ? [...within(named), named.matches('input') && named.closest('[role=combobox]')].filter(Boolean) : [];
   if (own) return { ...middle(own), ...freeSpot(own, own.parentElement, middle(own)), ...arrowBeside(own) };
   // Many pages draw a list and say so nowhere. Its label is beside it, before or after.
   const free = el.closest('label');

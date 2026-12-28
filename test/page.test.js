@@ -287,6 +287,14 @@ const pages = (port) => ({
   '/clear-sheets': html(`<p id="out">None</p><div style="position:relative;width:300px;height:56px;cursor:pointer;border:1px solid" onclick="colors.hidden = false"><div style="height:22px;margin-top:17px"></div><label style="position:absolute;left:0;top:18px;pointer-events:none">Color</label></div>
     <div id="colors" hidden style="width:300px">${['Red', 'Green'].map((c) => `<div style="position:relative;height:38px;cursor:pointer" onclick="out.textContent = 'Got ${c}'; colors.hidden = true"><div style="position:absolute;inset:0"></div><span>${c}</span></div>`).join('')}</div>
     <section><p id="kind">Kind</p><div role="listbox" aria-labelledby="kind" tabindex="0" style="width:200px;height:60px;overflow:auto">${['Big', 'Tiny', 'Odd'].map((c) => `<div role="option" style="height:30px" onclick="out.textContent = 'Kind ${c}'">${c}</div>`).join('')}</div><p>Odd</p>${['Town', 'Shop'].map((n) => `<div role="combobox" aria-label="${n}" aria-expanded="false" tabindex="0" style="height:20px"></div>`).join('')}</section>`),
+  '/number-parts': html(`<style>input{width:40px;border:0}</style><p id="out">None</p>
+    <label>Birthday</label><div id="day"><input hidden type="date"><input type="number" name="month" min="1" max="12" placeholder="--">/<input type="number" name="day" min="1" max="31" placeholder="--">/<input type="number" name="year" min="1" max="275760" placeholder="----"></div>
+    <label>Alarm</label><div id="time"><input type="number" name="hour" min="1" max="12" placeholder="--">:<input type="number" name="minute" min="0" max="59" placeholder="--"> <select><option value="">--</option><option value="am">AM</option><option value="pm">PM</option></select></div>
+    <script>for (const box of [day, time]) box.oninput = (event) => { const { target } = event; const all = [...box.querySelectorAll('input[type=number],select')];
+        out.textContent = box.id + ' ' + all.map((e) => e.value).join(' ');
+        if (target.value.length >= target.max.length) all[all.indexOf(target) + 1]?.focus(); };</script>`),
+  '/finishes-time': html(`<label for="meet">Meeting</label><input id="meet" oninput="if (/ [AP]$/.test(this.value)) this.value += 'M'">`),
+  '/named-inside': html(`<section>${['Alpha', 'Beta'].map((n) => `<label for="${n}">${n}</label><div role="combobox" aria-label="Search for option" style="display:flex;width:250px;height:32px;border:1px solid" onclick="list${n}.hidden = false"><input id="${n}" type="search" style="width:20px;border:0"></div><ul id="list${n}" role="listbox" hidden>${['Red', 'Green'].map((c) => `<li role="option" onclick="out.textContent = '${n} ${c}'; list${n}.hidden = true">${c}</li>`).join('')}</ul>`).join('')}</section><p id="out">None</p>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2194,6 +2202,25 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Got Green');
         await run({ select: { text: 'Kind', option: 'Odd' } });
         await see('Kind Odd');
+      });
+      await t.test('a date and a time go into number fields for each part', async () => {
+        await run({ open: `${base}/number-parts` });
+        for (const [into, text, shown] of [['Birthday', '2027-03-09', 'day 3 9 2027'], ['Birthday', '2028-11-12', 'day 11 12 2028'], ['Alarm', '07:35', 'time 7 35 am'], ['Alarm', '12:05', 'time 12 5 pm'], ['Alarm', '00:07', 'time 12 7 am']]) {
+          await run({ type: { into, text } });
+          await see(shown);
+        }
+      });
+      await t.test('a time in words is not written twice where the field finishes it', async () => {
+        await run({ open: `${base}/finishes-time` });
+        await run({ type: { into: 'Meeting', text: '03/09/2027 2:20 PM' } });
+        assert.equal(await driver.page.inputValue('#meet'), '03/09/2027 2:20 PM');
+      });
+      await t.test('a list whose name belongs to the field inside it opens', async () => {
+        await run({ open: `${base}/named-inside` });
+        for (const [text, option] of [['Beta', 'Green'], ['Alpha', 'Red']]) {
+          await run({ select: { text, option } });
+          await see(`${text} ${option}`);
+        }
       });
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });
