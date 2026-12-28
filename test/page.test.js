@@ -322,6 +322,12 @@ const pages = (port) => ({
       this.attachShadow({ mode: 'open' }).innerHTML = '<button style="width:80px;height:30px">Wifi</button>';
       this.onclick = () => (out.textContent = 'Wifi on');
     } });</script>`),
+  '/other-list': html(`<form><p><label for="tint">Tint</label><br><input id="tint" aria-autocomplete="list" style="width:200px" onpointerup="tints.hidden = false"></p><div id="tints" hidden>${['Red', 'Green'].map((c) => `<div style="height:24px" onclick="out.textContent = 'Tint ${c}'; tints.hidden = true">${c}</div>`).join('')}</div>
+    <p><label for="nick">Nickname</label><br><input id="nick" style="width:200px"></p>
+    <p><label for="tags">Tags</label><br><input id="tags" role="combobox" aria-expanded="false" style="width:200px" onclick="choices.hidden = false"></p><ul id="choices" role="listbox" hidden>${['Red', 'Green'].map((c) => `<li role="option" onclick="out.textContent = 'Tags ${c}'; choices.hidden = true">${c}</li>`).join('')}</ul></form><p id="out">None</p>`),
+  '/looks-up': html(`<label for="shade">Shade</label><div id="box" role="combobox" aria-expanded="false" style="width:200px;border:1px solid"><input id="shade" aria-autocomplete="both" style="width:180px;border:0"></div><ul id="list" role="listbox"></ul><p id="out">None</p>
+    <script>shade.oninput = () => { list.innerHTML = ['Red', 'Green', 'Blue'].filter((c) => shade.value && c.toLowerCase().includes(shade.value.toLowerCase())).map((c) => '<li role="option">' + c + '</li>').join(''); box.ariaExpanded = String(list.children.length > 0); };
+    shade.onclick = shade.oninput; list.onclick = (e) => { shade.value = out.textContent = e.target.textContent; list.innerHTML = ''; box.ariaExpanded = 'false'; };</script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2334,6 +2340,24 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/stacked-parts` });
         await run({ tap: 'Wifi' });
         await see('Wifi on');
+      });
+
+      await t.test('a choice never goes into another list of the form', async () => {
+        await run({ open: `${base}/other-list` });
+        await run({ select: { text: 'Tint', option: 'Green' } });
+        await see('Tint Green');
+        await assert.rejects(run({ select: { text: 'Nickname', option: 'Red', timeout: 1000 } }), /not a list|opened no list/);
+        await see('Tint Green');
+        await run({ select: { text: 'Tags', option: 'Red' } });
+        await see('Tags Red');
+      });
+
+      await t.test('a list that shows only what fits the field takes another choice', async () => {
+        await run({ open: `${base}/looks-up` });
+        for (const option of ['Green', 'Blue']) {
+          await run({ select: { text: 'Shade', option } });
+          await see(option);
+        }
       });
 
       await t.test('a row dropped on another changes places with it', async () => {
