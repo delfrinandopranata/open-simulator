@@ -4,10 +4,9 @@
 
 Please do not write the details of a security problem, or of a problem with somebody's conduct, in a public issue.
 
-1. Open the repository's [Security tab](https://github.com/delfrinandopranata/open-simulator/security). If it shows **Report a vulnerability**, use that form. Only the owner of the repository can read what you send.
-2. If the button is not there, [open an issue](https://github.com/delfrinandopranata/open-simulator/issues/new) that says only that you have something to report in private, without any details.
+Use GitHub's private form instead: [Report a vulnerability](https://github.com/delfrinandopranata/open-simulator/security/advisories/new). You need a GitHub account. Only you and those who look after the repository can read it. The form asks about software, so for a problem with conduct, write what happened into the description and leave the rest empty.
 
-Say what somebody could do with the problem, which version you use (`--version`), and the smallest flow that shows it. Leave out real passwords and tokens.
+For a security problem, say what somebody could do with it, which version you use (`--version`), and the smallest flow that shows it. Leave out real passwords and tokens.
 
 This is a small free project without a team on call and without a bounty. A fix is released as soon as it passes the tests, and its release notes say what to do.
 
