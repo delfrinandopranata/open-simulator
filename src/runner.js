@@ -415,8 +415,8 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     const fits = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
     return { elements, found: fits.find(isOption) ?? fits.at(isOpen ? -1 : 0) };
   };
-  const isOver = ({ x, y, width, height }) => list.x >= x && list.x <= x + width && list.y >= y && list.y <= y + height;
-  const isClosed = async () => (await driver.elements()).some((e) => e.opens && !e.coveredBy && isOver(e) && e.states?.includes('collapsed'));
+  const isOver = ({ x, y, width, height }, at) => at.x >= x && at.x <= x + width && at.y >= y && at.y <= y + height;
+  const isClosed = async (at = list) => (await driver.elements()).some((e) => e.opens && !e.coveredBy && isOver(e, at) && e.states?.includes('collapsed'));
   if (!isOpen) await driver.tap(list.x, list.y);
   let opened = Date.now();
   let shownBefore = isOpen ? [] : start.filter((e) => (e.role === 'option' || (list.unmarked && e.reacts && seen(e.text) === seen(option))) && !e.coveredBy).map(placeOf);
@@ -462,7 +462,8 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     if (!found && list.arrow && !isOpen && !late && isSettled) {
       const { arrow, ...field } = list;
       list = field;
-      if (await isClosed()) {
+      // Beside a field that takes text, only the arrow may say whether the list is open.
+      if ((await isClosed()) || (await isClosed(arrow))) {
         await driver.tap(arrow.x, arrow.y);
         opened = Date.now();
         continue;

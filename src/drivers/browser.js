@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, fillSpecial, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMovingIn, isPast, keepOutOfApps, keepsValue, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -51,6 +51,8 @@ const UNLOCK_TIME = 2_000;
 /** How long a key waits after a tap for the field or dialog that the tap brings, in milliseconds. A page may well bring none. */
 const KEY_FOCUS_TIME = 700;
 const TYPING_TIME = 3_000;
+/** A date, a time or both, in numbers. */
+const DATE_TEXT = /^\d+([-/.: ]\d+)+( [ap]m)?\n?$/i;
 /** What the browser says about a page that is just going away. */
 const MOVING = /context was destroyed|navigat|has been closed|Target closed|Cannot find context|detached/i;
 /** How long a tap waits at most for the page to react, in milliseconds. */
@@ -658,15 +660,38 @@ export class BrowserDriver {
       return undefined;
     }
     const delay = editing ? Math.min(editing.single ? 80 : 20, TYPING_TIME / text.length) : 0;
-    // A date or a time goes in part by part.
-    for (const part of editing && /^\d+([-/.: ]\d+)+( [ap]m)?\n?$/i.test(text) ? text.split(/(?<=\d)(?=[-/.: ])/) : [text]) {
-      const skipped = part !== text && (await isPast(this.page.mainFrame(), part[0]).catch(() => false));
-      await this.#input((page) => page.keyboard.type(skipped ? part.slice(1) : part, { delay }), null); // a long text takes its time
-    }
+    const own = editing?.isLine && !/[\p{L}\p{N}]/u.test(editing.text) && !text.includes('\n') ? await focused(this.page.mainFrame()).catch(() => undefined) : undefined;
+    await this.#typeParts(text, editing, delay);
+    if (own) await this.#mend(own, text, editing, delay).finally(() => own.dispose().catch(() => {}));
     // Not a mistake where the page itself listens to keys, as a game does.
     if (!editing) return 'no text field was selected, so only the page itself got the keys';
     // Typing can also open another page.
     return missingValue(this.page.mainFrame()).catch(() => undefined);
+  }
+
+  /** Write once more into a field that was empty, where the page disturbed the typing. Not where the focus went on to another field, as with boxes for one digit each. */
+  async #mend(field, text, editing, delay) {
+    const isWrong = async (check) => {
+      const value = await field.evaluate((el) => (el.getRootNode().activeElement === el ? el.value : undefined)).catch(() => undefined);
+      return value !== undefined && check(value, text);
+    };
+    if (await isWrong(isMixedUp)) {
+      await this.clear();
+      await this.#typeParts(text, editing, delay);
+    }
+    // PrimeReact reads "2026-07-1" as a whole date and writes over the field before the last digit comes. Pasted, it is whole at once.
+    if (DATE_TEXT.test(text) && (await isWrong(lacksDigits))) {
+      await this.clear();
+      await this.#input((page) => page.keyboard.insertText(text));
+    }
+  }
+
+  /** A date or a time goes in part by part. */
+  async #typeParts(text, editing, delay) {
+    for (const part of editing && DATE_TEXT.test(text) ? text.split(/(?<=\d)(?=[-/.: ])/) : [text]) {
+      const skipped = part !== text && (await isPast(this.page.mainFrame(), part[0]).catch(() => false));
+      await this.#input((page) => page.keyboard.type(skipped ? part.slice(1) : part, { delay }), null); // a long text takes its time
+    }
   }
 
   /** Returns false when the text is still there. `toType` leaves alone what cannot be empty but takes a new value. */
