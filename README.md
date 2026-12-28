@@ -5,9 +5,10 @@
 Free iOS, Android and browser simulators for you and your coding agent. Your agent opens your app, taps, types, reads the screen and gets screenshots back.
 
 <p>
-  <img src="docs/images/ios.png" alt="The Settings app on an iPhone 17 Pro simulator" width="48%">
-  <img src="docs/images/android.png" alt="The Settings app on an Android emulator" width="48%">
+  <img src="docs/images/demo.gif" alt="A flow of taps runs on an iPhone 17 Pro simulator, then on an Android emulator" width="100%">
 </p>
+
+These are screenshots of two real runs on GitHub's free machines. The waiting time is left out.
 
 The documentation is also on the [website](https://simulator.delfrinando.workers.dev), with a search for steps.
 
@@ -31,6 +32,8 @@ npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://exampl
 ```
 
 Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed. A Chromium that came with your agent's container is found too, and `OPEN_SIMULATOR_BROWSER_PATH` can point to one in another place.
+
+Did it work for you? [Star it on GitHub](https://github.com/delfrinandopranata/open-simulator), so that others find it too.
 
 ## Where each simulator runs
 

@@ -93,7 +93,7 @@ Releases wait for each other. When several changes land quickly, one release can
 
 ## The website
 
-<https://simulator.delfrinando.workers.dev> is the Cloudflare Worker `simulator`, on the free plan. Its code is [site/worker.js](../site/worker.js). It makes the pages from the README, `docs/build-your-app.md`, `examples/` and the pictures on `main`, so a change to any of them shows on the site within minutes, and nobody has to publish anything. The README's `##` headings become the pages, and their names become the addresses.
+<https://simulator.delfrinando.workers.dev> is the Cloudflare Worker `simulator`, on the free plan. Its code is [site/worker.js](../site/worker.js). It makes the pages from the README, `docs/build-your-app.md`, `examples/` and the pictures (`docs/images/card.png` is the one that shared links show) on `main`, so a change to any of them shows on the site within minutes, and nobody has to publish anything. The README's `##` headings become the pages, and their names become the addresses.
 
 Only a change to `site/worker.js` or `site/wrangler.jsonc` has to be published by hand, by someone signed in to the owner's Cloudflare account:
 

@@ -15,6 +15,7 @@ const FILES = {
   '/images/ios.png': ['docs/images/ios.png', 'image/png'],
   '/images/android.png': ['docs/images/android.png', 'image/png'],
   '/images/browser.png': ['docs/images/browser.png', 'image/png'],
+  '/images/card.png': ['docs/images/card.png', 'image/png'],
   '/llms.txt': ['README.md', 'text/plain; charset=utf-8'],
 };
 
@@ -159,6 +160,11 @@ function layout({ title, description, path, main, here = '' }) {
 <meta property="og:title" content="${escape(title)}">
 <meta property="og:description" content="${escape(description)}">
 <meta property="og:type" content="website">
+<meta property="og:image" content="${SITE}/images/card.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="An iPhone and an Android phone beside the words: Free iOS, Android and browser simulators for your coding agent">
+<meta name="twitter:card" content="summary_large_image">
 <meta name="color-scheme" content="light dark">
 ${path ? `<link rel="canonical" href="${SITE}${path}">\n<meta property="og:url" content="${SITE}${path}">` : '<meta name="robots" content="noindex">'}
 <link rel="icon" href="/icon.svg" type="image/svg+xml">
@@ -169,7 +175,7 @@ ${path ? `<link rel="canonical" href="${SITE}${path}">\n<meta property="og:url" 
 <a class="skip" href="#main">Skip to content</a>
 <header class="top"><a class="name" href="/">open-simulator</a><nav aria-label="Main"><a href="/docs/connect-your-agent"${here === 'docs' ? ' aria-current="true"' : ''}>Docs</a><a href="${GITHUB}">GitHub</a></nav></header>
 ${main}
-<footer><p>open-simulator is free and <a href="${GITHUB}/blob/main/LICENSE">MIT licensed</a>. <a href="https://github.com/sponsors/${REPO.split('/')[0]}">Sponsor its development</a> or <a href="${GITHUB}/issues">report a problem</a>.</p></footer>
+<footer><p>open-simulator is free and <a href="${GITHUB}/blob/main/LICENSE">MIT licensed</a>. <a href="${GITHUB}">Star it on GitHub</a>, <a href="https://github.com/sponsors/${REPO.split('/')[0]}">sponsor its development</a> or <a href="${GITHUB}/issues">report a problem</a>.</p></footer>
 </body>
 </html>
 `;
