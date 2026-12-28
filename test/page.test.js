@@ -102,6 +102,11 @@ const pages = (port) => ({
   // As Headless UI does it: while the list is open, the rest of the page takes no taps.
   '/inert-list': html(`<div id="rest" inert style="height: 400px"><button onclick="out.textContent = 'Under'" style="margin-top: 40px">Under</button><br><button onclick="out.textContent = 'Saved'" style="margin-top: 200px">Save</button><p id="out">Seen</p></div><div id="opts" role="listbox" style="position: absolute; top: 0; left: 0; width: 150px; background: #eee"><div role="option">Red</div><div role="option">Green</div><div role="option">Blue</div></div>
     <button onclick="opts.hidden = false; rest.inert = true">Again</button><script>addEventListener('click', (e) => { if (!opts.hidden && e.target.textContent !== 'Again' && !opts.contains(e.target)) { opts.hidden = true; rest.inert = false; } });</script>`),
+  // Screen readers get another name than the words that people see beside the field.
+  '/other-names': html(`<style>.line { display: flex; gap: 8px; height: 34px }</style>
+    <div class="line"><span>Guests</span><input aria-label="Quantity" oninput="out.textContent = 'Quantity ' + value"></div><div class="line"><input placeholder="Tag" oninput="out.textContent = 'Tag ' + value"></div>
+    <div class="line"><span>Town</span><select aria-label="Pick one" onchange="out.textContent = 'Lives in ' + value"><option>-</option><option>Rome</option></select></div><div class="line"><select><option>-</option><option>Rome</option></select></div>
+    <div class="line"><span>Rows</span><b>Sort</b><input aria-label="Order"></div><div style="height: 40px">Notes</div><input aria-label="Filter" style="display: block"><input placeholder="More" oninput="out.textContent = 'More ' + value"><p id="out">Seen</p>`),
   // As Ant Design Mobile does it: the labels are tied to nothing, and only stand in one row with what they name.
   '/untied-labels': html(`<style>.line { display: flex; height: 44px } .line label { width: 90px } [role=switch] { width: 50px; height: 30px; background: #ccc }</style>
     <div class="line"><div><label>Alerts</label></div><div><div role="switch" aria-label="toggle" aria-checked="false" tabindex="0" onclick="this.ariaChecked = 'true'; out.textContent = 'Alerts on'"></div></div></div>
@@ -121,6 +126,11 @@ const pages = (port) => ({
     <div style="height: 100vh"><div class="row" onclick="ask.hidden = false"><span>Shades</span></div><div class="row" onclick="out.textContent = 'Name tapped'"><span>Name</span></div><p id="out">Seen</p></div>
     <div id="ask" hidden><div id="back" onclick="end('Closed')"></div><div id="box" role="alertdialog"><h2>Shades</h2>${['Red', 'Green', 'Blue'].map((c) => `<button role="checkbox" aria-checked="false" onclick="this.ariaChecked = 'true'">${c}</button>`).join('')}<button onclick="end('Cancelled')">Cancel</button><button onclick="end('Took ' + [...box.querySelectorAll('[aria-checked=true]')].map((e) => e.textContent).join('+'))">OK</button></div></div>
     <script>function end(words) { out.textContent = words; ask.hidden = true; for (const e of box.querySelectorAll('[role=checkbox]')) e.ariaChecked = 'false'; }</script>`),
+  '/picky-fields': html(`<label>Initials <input maxlength="3"></label><label>Amount <input type="number"></label>
+    <label>Postcode <input oninput="this.value = this.value.replace(/[^0-9]/g, '')"></label>
+    <label>Code <input type="number" oninput="const all = document.querySelector('[aria-label=All]'); all.value += this.value; this.value = ''; all.focus()"></label><input aria-label="All">`),
+  '/undone-choice': html(`<label>Plan <select onchange="this.value = 'Free'"><option>Free<option>Team</select></label>
+    <label>Seats <select onchange="this.options[0].text = 'Seats: ' + this.value"><option>One<option>Two</select></label>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -1833,6 +1843,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Under' });
         assert.equal(await driver.page.evaluate(() => out.textContent), 'Under');
       });
+      await t.test('words beside a field with another name for screen readers', async () => {
+        await run({ open: `${base}/other-names` });
+        await run({ type: { into: 'Guests', text: '5' } });
+        await see('Quantity 5');
+        await run({ select: { text: 'Town', option: 'Rome' } });
+        await see('Lives in Rome');
+        await assert.rejects(run({ type: { into: 'Notes', text: 'Hello', timeout: 500 } }), /"Notes" is no text field/);
+        await assert.rejects(run({ type: { into: 'Rows', text: 'Hello', timeout: 500 } }), /"Rows" is no text field/);
+      });
       await t.test('labels that only stand beside what they name', async () => {
         await run({ open: `${base}/untied-labels` });
         await run({ assertVisible: { text: 'Alerts', state: 'not checked' } });
@@ -1876,6 +1895,24 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ select: { text: 'Name', option: 'Ada', timeout: 700 } }), /"Name" is covered by div#back/);
         await run({ tap: 'OK' });
         await see('Took Red');
+      });
+      await t.test('a field that takes nothing of the text, or not all', async () => {
+        await driver.open(`${base}/picky-fields`);
+        const type = (text, into) => run({ type: { text, into } });
+        await assert.rejects(type('twelve', 'Amount'), (err) => /this number field does not take that text\. Example: 12\.5/.test(err.message) && !err.message.includes('twelve'));
+        assert.deepEqual(await type('-3.5', 'Amount'), {});
+        assert.deepEqual(await type('-', 'Amount'), {}, 'the digits can come with the next step');
+        assert.match((await type('north', 'Postcode')).text, /the field is still empty/);
+        assert.deepEqual(await type('10110', 'Postcode'), {});
+        assert.match((await type('north', 'Initials')).text, /the field takes 3 characters at most, so the rest is missing/);
+        assert.deepEqual(await type('ann', 'Initials'), {});
+        assert.deepEqual(await type('7th', 'Code'), {}, 'the page hands the text on to another field');
+      });
+      await t.test('a dropdown list that the page puts back', async () => {
+        await driver.open(`${base}/undone-choice`);
+        assert.equal((await run({ select: { text: 'Plan', option: 'Team' } })).text, 'the page went back to "Free" after that');
+        assert.deepEqual(await run({ select: { text: 'Plan', option: 'Free' } }), {});
+        assert.deepEqual(await run({ select: { text: 'Seats', option: 'Two' } }), {});
       });
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });

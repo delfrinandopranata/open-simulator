@@ -11,6 +11,8 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 | [Release](../.github/workflows/release.yml) | Every push to `main` | Tests what landed, and publishes it when something users get has changed | Tags and releases, in two small jobs |
 | [Maintenance](../.github/workflows/maintain.yml) | Daily 02:17 UTC (09:17 Jakarta), and 14:43 UTC if that did not happen | Tests everything, looks closer at one area, repairs what a rule can repair, finishes releases | One repair branch and pull request, issues |
 | [Catch up](../.github/workflows/catch-up.yml) | Every push to `main` | Starts Maintenance when no cycle finished for 36 hours | Starts that one workflow |
+| [Container image](../.github/workflows/image.yml) | After every Release and Maintenance run | Puts the newest version on GitHub Packages, if it is not there yet | The package |
+| [Container image test](../.github/workflows/image-test.yml) | Pull requests that change the image | Builds and uses the image on Intel and Arm machines | Nothing |
 | [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
 | [Verify](../.github/workflows/verify.yml) | Called by CI, Release and Maintenance | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
 | [open-simulator](../.github/workflows/open-simulator.yml) | Started by hand, or by the `cloud` command | One flow in the cloud. It is also the template that `init` gives to users | Nothing |
@@ -70,7 +72,17 @@ Each release also holds `open-simulator-X.Y.Z.mcpb`: the package with its depend
 
 `registry` in [.github/automation.json](../.github/automation.json) decides what is listed: `false` for nothing, `"once"` for one version, `"always"` for every release. **Only the owner may turn it on.** A listing accepts the [registry's terms](https://modelcontextprotocol.io/registry/terms-of-service) in the owner's name and can be hidden but not erased.
 
-Releases wait for each other. When several changes land quickly, one release can hold them all.
+### The container image
+
+[ghcr.io/delfrinandopranata/open-simulator](https://github.com/delfrinandopranata/open-simulator/pkgs/container/open-simulator) holds the released version with Chrome, Firefox and WebKit, for Intel and Arm machines. GitHub Packages asks for a sign-in to install even public npm packages, but not for public images, so there is an image and no npm package there.
+
+It is made after `v1` moved, by a workflow of its own, so it never holds a release back. If it fails, the next Release or Maintenance run tries again. The tags are the version, the major version and `latest`; the ones that end in `-amd64` and `-arm64` are the parts of a version. The system part and the browsers are built again every week, with the first release of that week.
+
+The last job, `public`, uses the image without signing in. If only that one fails with `denied`, the package is private: **Package settings > Change visibility > Public**.
+
+### Order
+
+Releases wait for each other, up to 100 of them. When several changes land quickly, the run of the newest one releases them all, and the runs before it end at once without testing. No run is cancelled, because the badge in the README would then say "failing" although nothing failed.
 
 `main` keeps `"version": "1.0.0"` in `package.json`; the real version is in the tag.
 
@@ -84,13 +96,28 @@ Releases wait for each other. When several changes land quickly, one release can
 | `somebody else started a draft` | Publish or delete that draft |
 | `v1 points to ..., which is not a release` | Somebody moved it. Point it back to a release |
 | `not permitted to create or approve pull requests` | See the one-time settings below |
-| `GitHub did not allow the merge` | A branch rule wants a review. Review the pull request yourself |
+| `GitHub did not allow the merge` | A [rule on `main`](#who-may-change-what) is not met. The message names it |
 | `main moved after it was tested` | Nothing: the next cycle starts again from the new `main` |
 
 ## One-time settings
 
 - **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests.** Without it, tests and releases work, but unattended repairs stop at a pushed branch.
-- Nothing else. No secrets, no apps, no paid features.
+- The rules below. No secrets, no apps, no paid features.
+
+## Who may change what
+
+Anybody can open issues and pull requests. These settings protect the repository, and all are free for public ones:
+
+| Setting | What it does |
+|---|---|
+| Rule [Tested pull requests only](https://github.com/delfrinandopranata/open-simulator/rules), on `main` | Changes come by pull request, with the seven `verify / ...` checks green on the last commit. Nobody can delete `main` or rewrite its history. It asks for no approval, because a single maintainer could not give one |
+| Rule [Released versions never change](https://github.com/delfrinandopranata/open-simulator/rules), on tags `v*.*.*` | A released version cannot be moved or deleted. `v1` is not covered, because every release moves it |
+| Actions > General | The tests of somebody's first pull request wait until a maintainer has looked at it and presses **Approve and run**. Workflows can only read unless a job asks for more, and actions have to be pinned to a full commit id |
+| Advanced Security | Private reports, alerts and pull requests for dependencies with known problems, no pushes that contain secrets, and CodeQL for JavaScript and the workflows |
+
+Nobody is exempt from the two rules, not even the owner or the automation. When a job in `verify.yml` gets another name, change the name in the rule too, or no pull request can merge. A repair by Maintenance starts no CI, so its merge job writes the results of its own tests on the commit.
+
+Before you press **Approve and run**, read the changes to `.github/`, `automation/`, `package.json` and the tests: that code runs on GitHub's machine, without secrets and without write access.
 
 ## The website
 

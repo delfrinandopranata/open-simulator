@@ -1,0 +1,35 @@
+name: Container image test
+
+# Builds and uses the container image when what makes it changes. Publishes nothing.
+on:
+  pull_request:
+    paths: [automation/image.mjs, automation/image/**, .github/workflows/image-test.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-test-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  image:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { kind: amd64, machine: ubuntu-latest }
+          - { kind: arm64, machine: ubuntu-24.04-arm }
+    name: image (${{ matrix.kind }})
+    runs-on: ${{ matrix.machine }}
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: lts/* }
+      # main always has version 1.0.0 in package.json.
+      - run: node automation/image.mjs build --dir . --version 1.0.0
+      - run: node automation/image.mjs check --dir . --version 1.0.0
+      - run: docker image ls open-simulator-image | tee -a "$GITHUB_STEP_SUMMARY"

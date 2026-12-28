@@ -356,9 +356,10 @@ test('a report folder that cannot be written stops the run before anything start
 });
 
 test('the summary shows texts that look like tags, and says when a run was cancelled', () => {
-  const step = { action: 'assertVisible', text: 'x', ok: false, ms: 1, error: '"x" not on screen. Visible: a|b <b>Sale</b> &lt;' };
+  const step = { action: 'assertVisible', text: 'x', ok: false, ms: 1, error: '"x" not on screen. Visible: a|b C:\\|d <b>Sale</b> &lt;' };
   const report = { ok: false, state: 'cancelled', target: 'browser', device: 'Desktop Chrome', steps: [step] };
-  assert.match(toMarkdown(report), /❌ cancelled on browser[^]*Visible: a\\|b &lt;b>Sale&lt;\/b> &amp;lt;/);
+  assert.match(toMarkdown(report), /❌ cancelled on browser/);
+  assert.ok(toMarkdown(report).includes(String.raw`Visible: a\|b C:\\\|d &lt;b>Sale&lt;/b> &amp;lt;`), 'an even number of backslashes before a | would end the cell');
   assert.match(toMarkdown({ ...report, state: undefined }), /❌ failed on browser/);
   const again = { ...report, steps: [{ action: 'tap', text: 'Refresh', ok: false, retried: true, error: 'x', ms: 1 }] };
   assert.match(toMarkdown(again), /\| 🔁 \| tap \{"text":"Refresh"\} \|/);
