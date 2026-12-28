@@ -2,10 +2,12 @@
 import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { help } from '../src/help.js';
 import { REPO, STABLE_REF } from './config.mjs';
 import { gitIn, ROOT, sha256 } from './tools.mjs';
 import { compareVersions, parseVersion } from './version.mjs';
 
+const HELP_PAGE = 'docs/reference/command-line.md';
 const USES = '      - uses: ./\n';
 
 /** The files that should be different, as `{path: content}`. Throws when a source is not in the shape it knows. */
@@ -18,18 +20,21 @@ export async function generate(dir = ROOT, ref = STABLE_REF) {
   const template = workflow.replace(USES, `      # Build your app here, then pass its path as \`app\`.\n      - uses: ${REPO}@${ref}\n`);
   wanted['templates/open-simulator.yml'] = template;
 
-  const readme = await read('README.md');
+  const git = gitIn(dir);
   const suffix = ref === 'main' ? '' : `#${ref}`;
-  wanted['README.md'] = readme
-    .replace(/(uses: delfrinandopranata\/open-simulator)@[\w.-]+/g, `$1@${ref}`)
-    .replace(/(github:delfrinandopranata\/open-simulator)(#[\w.-]+)?/g, `$1${suffix}`);
+  for (const path of (await git('ls-files', '*.md')).split('\n').filter(Boolean)) {
+    wanted[path] = (await read(path))
+      .replace(/(uses: delfrinandopranata\/open-simulator)@[\w.-]+/g, `$1@${ref}`)
+      .replace(/(github:delfrinandopranata\/open-simulator)(#[\w.-]+)?/g, `$1${suffix}`);
+  }
+  // The page about the command line shows what the program itself prints.
+  if (wanted[HELP_PAGE]) wanted[HELP_PAGE] = wanted[HELP_PAGE].replace(/```\n[^]*?\n```/, () => `\`\`\`\n${help()}\n\`\`\``);
 
   // `init --upgrade` recognizes the untouched templates of every published version.
   const setup = await read('src/setup.js');
   const list = /const EARLIER_TEMPLATES = \[([^\]]*)\];/;
   const known = setup.match(list)?.[1].match(/[\da-f]{64}/g);
   if (!known) throw new Error('src/setup.js has no list of earlier templates');
-  const git = gitIn(dir);
   const tags = (await git('tag', '--list', 'v*.*.*')).split('\n').filter(parseVersion).sort(compareVersions);
   for (const tag of tags) {
     const hash = sha256(`${await git('show', `${tag}:templates/open-simulator.yml`)}\n`);

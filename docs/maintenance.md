@@ -45,7 +45,7 @@ Only a repair that a rule in [automation/repairs.mjs](../automation/repairs.mjs)
 
 | Rule | Repairs |
 |---|---|
-| `generated-files` | The consumer template, version references in the README, and the list of earlier templates |
+| `generated-files` | The consumer template, version references in the documentation, the help on its page, and the list of earlier templates |
 | `dependency-patch` | One direct dependency to its newest patch, public for at least 3 days, with no new packages, scripts, sources or licenses |
 | `popup-close` | The browser driver that lost its page when a popup closed, as v1.0.0 had it |
 
@@ -121,7 +121,7 @@ Before you press **Approve and run**, read the changes to `.github/`, `automatio
 
 ## The website
 
-<https://simulator.delfrinando.workers.dev> is the Cloudflare Worker `simulator`, on the free plan. Its code is [site/worker.js](../site/worker.js). It makes the pages from the README, `docs/build-your-app.md`, `examples/` and the pictures (`docs/images/card.png` is the one that shared links show) on `main`, so a change to any of them shows on the site within minutes, and nobody has to publish anything. The README's `##` headings become the pages, and their names become the addresses.
+<https://simulator.delfrinando.workers.dev> is the Cloudflare Worker `simulator`, on the free plan. Its code is [site/worker.js](../site/worker.js). It makes the front page from the README, `examples/` and the pictures (`docs/images/card.png` is the one that shared links show), and the other pages from the files that [docs/README.md](README.md) lists. All of them come from `main`, so a change shows on the site within minutes, and nobody has to publish anything. The name of a file is its address, so a file that moves or gets another name needs a line in `MOVED` in `site/worker.js`.
 
 Only a change to `site/worker.js` or `site/wrangler.jsonc` has to be published by hand, by someone signed in to the owner's Cloudflare account:
 
@@ -155,5 +155,5 @@ Everything runs on [standard GitHub-hosted machines, which are free for public r
 4. Pick the most important problem: lost data, privacy, wrong results and broken installs come first. Show it with a failing test, fix the cause, and open a pull request.
 5. If all is well, take the area with the least tested lines from the last summary, or compare what the README promises with what happens.
 6. When the same kind of repair comes back, turn it into a rule with a test.
-7. Update the README and these pages in the same pull request as the change that they describe. [A test](../test/docs.test.js) tries every example step in the README.
+7. Update the README and these pages in the same pull request as the change that they describe. [A test](../test/docs.test.js) tries every example step in the reference, and the lesson for beginners.
 8. Do not commit, open a pull request or release just to show activity.

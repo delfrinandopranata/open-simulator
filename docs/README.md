@@ -1,0 +1,48 @@
+# Documentation
+
+[![Newest version](https://img.shields.io/github/v/release/delfrinandopranata/open-simulator?label=version)](https://github.com/delfrinandopranata/open-simulator/releases/latest)
+[![Website](https://img.shields.io/website?url=https%3A%2F%2Fsimulator.delfrinando.workers.dev)](https://simulator.delfrinando.workers.dev)
+[![Documentation sorted after Diátaxis](https://img.shields.io/badge/docs-Di%C3%A1taxis-blue)](https://diataxis.fr)
+[![MIT license](https://img.shields.io/badge/license-MIT-blue)](../LICENSE)
+
+The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.fr) suggests. A page does one of these things only.
+
+## Learn
+
+- [Your first flow](tutorials/first-flow.md)
+
+## Get something done
+
+- [Connect your agent](how-to/connect-your-agent.md)
+- [Choose a device](how-to/choose-a-device.md)
+- [Run iOS and Android in the cloud](how-to/run-in-the-cloud.md)
+- [Test your own Android app](how-to/test-an-android-app.md)
+- [Test your own iOS app](how-to/test-an-iphone-app.md)
+- [Build your Expo or Flutter app for a cloud run](build-your-app.md)
+- [Run several flows, and reuse steps](how-to/run-several-flows.md)
+- [Run your Maestro tests](how-to/run-maestro-tests.md)
+- [Test every change in GitHub Actions](how-to/test-in-github-actions.md)
+- [Use a private repository](how-to/use-a-private-repository.md)
+- [Keep passwords out of reports](how-to/keep-passwords-out-of-reports.md)
+- [Fix a problem](how-to/fix-a-problem.md)
+
+## Look something up
+
+- [Steps of a flow](reference/steps.md)
+- [Command line](reference/command-line.md)
+- [Tools for agents](reference/agent-tools.md)
+- [Inputs of the GitHub action](reference/github-action.md)
+- [Limits](reference/limits.md)
+
+## Understand it
+
+- [How it works](explanation/how-it-works.md)
+
+## The project
+
+- [Roadmap](../ROADMAP.md)
+- [Policies](policies.md)
+- [Security](../SECURITY.md)
+- [Contributing](../CONTRIBUTING.md)
+- [Code of conduct](../CODE_OF_CONDUCT.md)
+- [Maintenance and releases](maintenance.md)

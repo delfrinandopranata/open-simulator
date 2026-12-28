@@ -1,5 +1,9 @@
 # Contributing
 
+[![Conventional Commits 1.0.0](https://img.shields.io/badge/Conventional_Commits-1.0.0-blue)](https://www.conventionalcommits.org/en/v1.0.0/)
+[![Semantic Versioning 2.0.0](https://img.shields.io/badge/SemVer-2.0.0-blue)](https://semver.org)
+[![Contributor Covenant 3.0](https://img.shields.io/badge/Contributor_Covenant-3.0-blue)](CODE_OF_CONDUCT.md)
+
 Thank you for helping. Everybody here follows the [code of conduct](CODE_OF_CONDUCT.md). Report security problems [in private](SECURITY.md).
 
 ## Make a change
@@ -55,6 +59,17 @@ The wording of messages, the look of reports, and everything else in `src/` may 
 ## The command line
 
 We follow the [Command Line Interface Guidelines](https://clig.dev). In short: help with examples for every command, results on standard output, errors on standard error that say what to do, `--json` for programs, no questions that would stop an agent, and no option that takes a password.
+
+## Documentation
+
+We sort pages as [Diátaxis](https://diataxis.fr) does. A new page goes into one of these folders and into [the list of pages](docs/README.md). Do not mix the kinds; link to the other page instead.
+
+| Folder | A page there | Example |
+|---|---|---|
+| `docs/tutorials` | Teaches a beginner by doing. Every step works, and a test runs it | [Your first flow](docs/tutorials/first-flow.md) |
+| `docs/how-to` | Gets one thing done for somebody who knows the basics | [Use a private repository](docs/how-to/use-a-private-repository.md) |
+| `docs/reference` | Describes everything there is, dry and complete | [Steps of a flow](docs/reference/steps.md) |
+| `docs/explanation` | Says why it is the way it is | [How it works](docs/explanation/how-it-works.md) |
 
 ## Accessibility
 
