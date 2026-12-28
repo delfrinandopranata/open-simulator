@@ -9,11 +9,11 @@ import { runStep } from '../src/runner.js';
 import { fakeDriver } from './helpers/fake-driver.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle, placeholder, knob, track } = {}) {
+async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle, placeholder, knob, track, wheels } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, placeholder, knob, track, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, placeholder, knob, track, wheels, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -42,6 +42,15 @@ else {
   }
   if (args[0] === 'tap' && state.button) state.page = 'General';
   if (args[0] === 'tap' && state.tap) state.page = state.tap.page ?? state.page, (failure = state.tap.error);
+  if (/^(tap|drag)$/.test(args[0]) && state.wheels) {
+    // A tap turns a wheel by a few rows, and a pull goes a bit too far. Some rows are not allowed.
+    const at = (name) => Number(args[args.indexOf(name) + 1]);
+    const [x, y] = args[0] === 'tap' ? [at('-x'), at('-y')] : [at('--start-x'), at('--start-y')];
+    const wheel = state.toggle.children.find(({ frame: f }) => x > f.x && x < f.x + f.width);
+    const middle = wheel && wheel.frame.y + wheel.frame.height / 2;
+    const rows = !wheel ? 0 : args[0] === 'tap' ? Math.round((y - middle) / 32) : Math.round((y - at('--end-y')) / 32) + Math.sign(y - at('--end-y'));
+    if (wheel) wheel.AXValue = Math.min(wheel.AXValue + rows, state.wheels.last ?? Infinity);
+  }
   if (args[0] === 'tap' && state.track) {
     // The slider of a page jumps to the finger, unless the finger is on its knob.
     const { min, max, step, knob, lost = [] } = state.track;
@@ -270,6 +279,50 @@ test('old text that was not removed is told from a placeholder and from what an 
   assert.equal(isAppended(['Your name'], ['Your name'], 'name'), false);
   assert.equal(isAppended(['Phone'], ['+1 555'], '555'), false);
   assert.equal(isAppended([''], ['Ada'], 'Ada'), false);
+});
+
+// As an iPhone 17 with iOS 26 lists them: the number of the row in the middle, and no words.
+const wheel = (AXValue, x, width) => ({ type: 'Slider', AXLabel: null, AXUniqueId: null, AXValue, frame: frame(x, 308, width, 291) });
+const turn = async (t, text, children, wheels = {}) => {
+  const { driver, calls } = await withAxe(t, [], { toggle: { type: 'Group', AXLabel: 'Birthday', frame: frame(82, 345, 320, 216), children }, wheels });
+  driver.patienceToMove = 0;
+  const error = await runStep(driver, { action: 'type', text, into: { text: 'Birthday' } }).then(() => undefined, (err) => err.message);
+  const rows = JSON.parse((await driver.axe(['describe-ui'])).stdout)[0].children.at(-1).children.map((n) => n.AXValue);
+  return { error, rows, calls: await calls() };
+};
+
+test('the wheels of a date are turned until they show it, whatever their order', async (t) => {
+  const american = await turn(t, '2025-12-03', [wheel(4996, 109, 133), wheel(4987, 247, 49), wheel(2025, 301, 75)]);
+  assert.deepEqual([american.error, american.rows], [undefined, [4991, 4993, 2024]]);
+  const british = await turn(t, '1990-01-31', [wheel(4987, 109, 49), wheel(4996, 160, 133), wheel(2025, 301, 75)]);
+  assert.deepEqual([british.error, british.rows], [undefined, [4990, 4992, 1989]]);
+  const late = await turn(t, '2030-05-28', [wheel(4996, 109, 133), wheel(4987, 247, 49), wheel(2025, 301, 75)], { last: 5000 });
+  assert.deepEqual([late.error, late.rows], [undefined, [4996, 4987, 2029]]);
+});
+
+test('the wheels of a time are turned until they show it, with and without AM and PM', async (t) => {
+  const half = await turn(t, '09:05', [wheel(4999, 111, 55), wheel(5006, 171, 50), wheel(1, 226, 65)]);
+  assert.deepEqual(half.calls.filter((call) => /^tap .*-y 45\d/.test(call)), [], 'a tap in the middle opens a keyboard');
+  assert.deepEqual([half.error, half.rows], [undefined, [5000, 4985, 0]]);
+  const noon = await turn(t, '12:26', [wheel(4999, 111, 55), wheel(5006, 171, 50), wheel(1, 226, 65)]);
+  assert.deepEqual([noon.error, noon.rows], [undefined, [5003, 5006, 1]]);
+  const whole = await turn(t, '20:59', [wheel(5006, 111, 55), wheel(5006, 171, 50)]);
+  assert.deepEqual([whole.error, whole.rows], [undefined, [5011, 4979]]);
+});
+
+test('a single wheel is turned to a row, and says so where it cannot', async (t) => {
+  assert.deepEqual((await turn(t, '8', [wheel(3, 90, 300)])).rows, [7]);
+  assert.match((await turn(t, '8', [wheel(3, 90, 300)], { last: 5 })).error, /the wheel does not turn to 8. The app may not allow it/);
+  assert.match((await turn(t, 'Blue', [wheel(3, 90, 300)])).error, /wheels take a date like 2026-12-25, a time like 14:30 or, where there is only one, the number of a row/);
+  assert.match((await turn(t, '2026-12-25', [wheel(3, 90, 300)])).error, /do not hold a year, a month and a day/);
+  assert.match((await turn(t, '2025-02-29', [wheel(4996, 109, 133), wheel(4987, 247, 49), wheel(2025, 301, 75)])).error, /there is no day 2025-02-29/);
+});
+
+test('words beside wheels name them, as beside a field', () => {
+  // SwiftUI lists its DatePicker as the words, and beside them a group in a group.
+  const wheels = { type: 'Group', frame: frame(82, 345, 320, 216), children: [{ type: 'Group', frame: frame(82, 345, 320, 216), children: [wheel(4996, 109, 133), wheel(4987, 247, 49), wheel(2025, 301, 75)] }] };
+  const elements = parseAxe([{ ...CONTROLS[0], children: [{ type: 'StaticText', AXLabel: 'Birthday', frame: frame(0, 443, 64, 20) }, wheels] }]);
+  assert.equal(matchElements(elements, { text: 'Birthday', field: 'text' })[0].x, 82);
 });
 
 test('a slider on a web page is set by taps, whatever its smallest and largest values are', async (t) => {

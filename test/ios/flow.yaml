@@ -41,6 +41,11 @@ steps:
   - waitFor: Web tapped
   - screenshot: web
   - launch: com.example.demo
+  - tap: { text: Day, exact: true }
+  - type: { text: '2025-12-03', into: Birthday, reveal: true }
+  - waitFor: Born 2025-12-03
+  - screenshot: wheels
+  - launch: com.example.demo
   - tap: Share
   - waitFor: Save to Files
   - screenshot: share
