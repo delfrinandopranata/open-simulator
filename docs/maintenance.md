@@ -12,6 +12,7 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 | [Catch up](../.github/workflows/catch-up.yml) | Every push to `main` | Starts Maintenance when no cycle finished for 36 hours | Starts that one workflow |
 | [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
 | [Verify](../.github/workflows/verify.yml) | Called by the first three | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
+| [open-simulator](../.github/workflows/open-simulator.yml) | Started by hand, or by the `cloud` command | One flow in the cloud. It is also the template that `init` gives to users | Nothing |
 
 GitHub often starts scheduled runs late, the first one by almost 7 hours, and may skip one. So there are two starts a day; the second ends at once when a cycle of the same UTC day is done. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
 
@@ -114,4 +115,5 @@ Everything runs on [standard GitHub-hosted machines, which are free for public r
 4. Pick the most important problem: lost data, privacy, wrong results and broken installs come first. Show it with a failing test, fix the cause, and open a pull request.
 5. If all is well, take the area with the least tested lines from the last summary, or compare what the README promises with what happens.
 6. When the same kind of repair comes back, turn it into a rule with a test.
-7. Do not commit, open a pull request or release just to show activity.
+7. Update the README and these pages in the same pull request as the change that they describe. [A test](../test/docs.test.js) tries every example step in the README.
+8. Do not commit, open a pull request or release just to show activity.

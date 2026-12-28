@@ -5,5 +5,6 @@
 - Tests: `npm ci`, `node bin/open-simulator.js setup chromium`, `npm test`. Android needs `/dev/kvm`; iOS needs a Mac.
 - After changing `.github/workflows/open-simulator.yml`, run `npm run generate`.
 - Title pull requests `feat:`, `fix:` or `docs:`; the title decides the next version. Add `Migration: ...` lines for things users have to know.
+- Update the README and `docs/` in the same pull request as the change that they describe.
 - Every bug fix comes with a test that fails without it.
 - iOS is supported, but its test is slow and must not block a release.
