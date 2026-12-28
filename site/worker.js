@@ -256,7 +256,8 @@ function doc(page, source, all) {
   const next = pages[pages.indexOf(page) + 1];
   const [, title, text] = /^# (.+)\n([^]*)/.exec(source);
   const body = markdown(text, linker(pages, page.file), title);
-  const first = body.match(/<p>(.*?)<\/p>/)?.[1].replace(/<[^>]+>/g, '').replace(/&(amp|lt|gt|quot);/g, (_, n) => ({ amp: '&', lt: '<', gt: '>', quot: '"' })[n]);
+  // The first paragraph without its Markdown. layout() escapes it.
+  const first = text.replace(/^```[^]*?^```$/gm, '').split(/\n{2,}/).map((part) => part.trim()).find((part) => /^[\w`["*]/.test(part) && !part.startsWith('[![') && !/^\*\*[^*]+\*\*$/.test(part))?.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[`*]/g, '').replace(/\s+/g, ' ');
   const main = `<div class="docs">
 <nav class="side" aria-label="Documentation">${contents(all, page.slug)}</nav>
 <main id="main" class="prose">
