@@ -155,6 +155,7 @@ export class BrowserDriver {
   /** Scripts that the page in front still loads, when the last one came, and whether the page had no input yet. */
   #scripts = new Set();
   #scriptAt = 0;
+  #sharedWorkers = new Set();
   #untouched = false;
   /** The time that the flow set, as it is written there, and whether the open page was loaded with that clock. */
   #clock;
@@ -340,7 +341,9 @@ export class BrowserDriver {
 
   /** Whether a page that had no input yet still loads scripts. Until they ran, its buttons can show without doing anything. */
   isWakingUp() {
-    return this.#untouched && (this.#scripts.size > 0 || Date.now() - this.#scriptAt < SCRIPT_RUN_TIME);
+    // Nobody hears when the script of a shared worker has loaded, as MLflow uses one. The page does not wait for it either.
+    const loading = [...this.#scripts].some((request) => !this.#sharedWorkers.has(request.url()));
+    return this.#untouched && (loading || Date.now() - this.#scriptAt < SCRIPT_RUN_TIME);
   }
 
   /** A note on something that went wrong in the page, which `assertNoErrors` looks for as well. */
@@ -572,7 +575,10 @@ export class BrowserDriver {
   /** Hear of new tabs at once, and not only when they have something to show. Only Chromium tells. */
   async #watchTabs() {
     const session = await this.browser.newBrowserCDPSession();
-    session.on('Target.targetCreated', ({ targetInfo }) => targetInfo.type === 'page' && this.#comingTabs.add(targetInfo.targetId));
+    session.on('Target.targetCreated', ({ targetInfo }) => {
+      if (targetInfo.type === 'page') this.#comingTabs.add(targetInfo.targetId);
+      if (targetInfo.type === 'shared_worker') this.#sharedWorkers.add(targetInfo.url);
+    });
     session.on('Target.targetDestroyed', ({ targetId }) => this.#comingTabs.delete(targetId));
     await session.send('Target.setDiscoverTargets', { discover: true });
   }
@@ -1123,8 +1129,8 @@ export class BrowserDriver {
   }
 
   /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */
-  async reveal({ text, id, exact }, { onlyAsk = false } = {}) {
-    return revealIn(this.page.mainFrame(), { text, id, exact, onlyAsk }).catch(() => false); // the page can go away meanwhile
+  async reveal({ text, id, exact }, { onlyAsk = false, enabled = false } = {}) {
+    return revealIn(this.page.mainFrame(), { text, id, exact, onlyAsk, enabled }).catch(() => false); // the page can go away meanwhile
   }
 
   /** The list at a point, or null when only the page scrolls there. */

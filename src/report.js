@@ -41,6 +41,7 @@ export function nextAction(report) {
   const step = report.steps.at(-1);
   const error = step?.error ?? '';
   if (/^\S+ crashed/.test(error)) return 'Fix the error that the app crashed with. The first line that names your own code shows where it happened.';
+  if (/put a scrollTo step first/.test(error)) return 'Add a scrollTo step with the same text before this one.';
   if (/not on screen/.test(error)) return 'Compare the text with "On screen at the end". Fix the text or id, or raise the timeout of this step if the app is slow.';
   if (/^no such file: /.test(error)) return 'Fix the path, which starts at the folder where you run the command, and build the page first if it is a build result.';
   if (/^the address does not hold/.test(error)) return 'Compare the two addresses. The last screenshot shows the page that opened instead.';

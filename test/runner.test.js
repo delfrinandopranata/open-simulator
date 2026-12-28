@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseFlow } from '../src/flow.js';
+import { toMarkdown } from '../src/report.js';
 import { runFlow, runStep } from '../src/runner.js';
 import { box, fakeDriver } from './helpers/fake-driver.js';
 
@@ -208,6 +209,15 @@ test('a row under a bar is scrolled clear before the tap, and scrollTo does not 
   assert.equal(fixed.calls.filter(([name]) => name === 'uncover').length, 1);
   const search = await runFlow(phone(true), parseFlow([{ scrollTo: 'Row 12' }]), { outDir: await newDir() });
   assert.equal(search.steps[0].output, 'found after 1 swipe');
+});
+
+test('an element further down the page gets that advice, also in the report', async () => {
+  const asked = [];
+  const driver = { ...fakeDriver({ elements: [{ ...box('Save'), disabled: true }] }), reveal: async (...args) => asked.push(args) > 0 };
+  const report = await runFlow(driver, parseFlow([{ tap: { text: 'Save', timeout: 0 } }]), { outDir: await newDir() });
+  assert.match(report.steps[0].error, /"Save" is disabled after 0s\. Another one is on another part of the page/);
+  assert.deepEqual(asked.map(([, how]) => how), [{ onlyAsk: true, enabled: true }]);
+  assert.match(toMarkdown(report), /Add a scrollTo step with the same text/);
 });
 
 test('the HTML report names the failed step, what to do next, and escapes what it shows', async () => {

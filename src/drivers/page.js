@@ -702,13 +702,18 @@ function reveal(at, wanted) {
       const now = middle(el.getBoundingClientRect());
       return now.x >= 0 && now.x <= innerWidth && now.y >= 0 && now.y <= innerHeight;
     };
-    const start = middle(el.getBoundingClientRect());
-    const hit = wanted?.onlyAsk && document.elementFromPoint(start.x, start.y);
-    if (hit && (el.contains(hit) || hit.contains(el))) return false; // it already shows
+    const isOnTop = () => {
+      const { x, y } = middle(el.getBoundingClientRect());
+      const hit = document.elementFromPoint(x, y);
+      return hit && (el.contains(hit) || hit.contains(el));
+    };
+    if (wanted?.onlyAsk && isOnTop()) return false; // it already shows
     if (reached()) {
       if (!wanted?.onlyAsk) return true;
+      // One that something else covers now is still covered after scrolling.
+      const helps = !wanted.enabled || isOnTop();
       for (const [area, left, top] of moved.reverse()) area.scrollTo({ left, top, behavior: 'instant' });
-      return true;
+      return helps;
     }
     for (const [area, left, top] of moved.reverse()) area.scrollTo({ left, top, behavior: 'instant' });
     return false;
@@ -724,6 +729,7 @@ function reveal(at, wanted) {
     for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot) visit(el.shadowRoot);
       if (wanted.id && el.id !== wanted.id && testIdOf(el) !== wanted.id) continue;
+      if (wanted.enabled && el.closest(':disabled,[aria-disabled=true]')) continue;
       if (want) {
         const shows = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) || el.matches('a,button,label,summary,[role]');
         const texts = [el.getAttribute('aria-label'), el.getAttribute('placeholder'), shows && (el.innerText ?? el.textContent), el.matches('input[type=submit],input[type=button]') && el.value, el.getAttribute('alt')].filter(Boolean).map(look);
@@ -746,7 +752,7 @@ function reveal(at, wanted) {
     .some(({ el }) => show(el));
 }
 
-/** Scroll to an element that no swipe over the middle of the screen reaches, also in a frame. With `onlyAsk`, the page stays where it is, and the answer is whether scrolling helps. */
+/** Scroll to an element that no swipe over the middle of the screen reaches, also in a frame. With `onlyAsk`, the page stays where it is, and the answer is whether scrolling helps, with `enabled` to one that takes a tap. */
 export async function revealIn(frame, wanted) {
   const root = await frame.evaluateHandle(() => document);
   if (await root.evaluate(reveal, wanted)) {

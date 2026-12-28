@@ -113,10 +113,15 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
       if (ambiguous) {
         throw new Error(`${describe(selector)} matches ${matches.length} elements ${limit}: ${matches.slice(0, 5).map(at).join('; ')}. Add an id or near, or tap by x and y`);
       }
-      if (disabled) throw new Error(`${describe(selector)} is disabled ${limit}`);
-      if (covered) throw new Error(`${describe(selector)} is covered by ${found.coveredBy} ${limit}`);
       const { optional, matches: pattern, idMatches } = selector;
-      const elsewhere = !optional && !pattern && !idMatches && !PLACES.some((place) => selector[place]) && (await driver.reveal?.(selector, { onlyAsk: true }));
+      const canAsk = !optional && !pattern && !idMatches && !PLACES.some((place) => selector[place]);
+      if (disabled || covered) {
+        // The one that is meant can be further down in a dialog, above a page with one of the same name.
+        const other = canAsk && !selector.nth && (await driver.reveal?.({ ...selector, exact: true }, { onlyAsk: true, enabled: true }));
+        const state = disabled ? 'disabled' : `covered by ${found.coveredBy}`;
+        throw new Error(`${describe(selector)} is ${state} ${limit}${other ? '. Another one is on another part of the page, so put a scrollTo step first' : ''}`);
+      }
+      const elsewhere = canAsk && (await driver.reveal?.(selector, { onlyAsk: true }));
       const why = elsewhere ? 'It is on another part of the page, so put a scrollTo step first' : !optional && (await driver.whyAbsent?.());
       const hint = why ? `. ${why}` : '';
       throw Object.assign(new Error(`${describe(selector)} not on screen ${limit}${hint}. Visible: ${visibleTexts(elements, privacyOf(driver))}`), { absent: true });
