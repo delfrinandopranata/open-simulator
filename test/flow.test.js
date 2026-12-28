@@ -122,6 +122,8 @@ test('mistakes are refused before anything starts', () => {
     ['- allow: camera', /allow needs notifications, clipboard, passkeys\. .* the camera or microphone step/],
     ['- mock: /api/cart', /needs the answer: status, body or both/],
     ['- mock: {address: /, status: 500}', /a part of the address/],
+    ['- mock: {address: /api, delay: 2m}', /delay/],
+    ['- mock: {address: /api, delay: 90s}', /one minute at most/],
     ['- mock: {address: /api, status: 99}', /from 200 to 599/],
     ['- mock: {address: /api, status: 500, method: 7}', /such as GET or POST/],
     ['- network: slow', /online or offline/],

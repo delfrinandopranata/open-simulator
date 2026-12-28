@@ -116,7 +116,7 @@ const FIELDS = {
   timezone: ['zone'],
   clock: ['at', 'forward'],
   network: ['state'],
-  mock: ['address', 'method', 'status', 'body', 'off'],
+  mock: ['address', 'method', 'status', 'body', 'delay', 'off'],
   cookie: ['name', 'value', 'secret', 'address'],
   localStorage: ['name', 'value', 'secret', 'address'],
   allow: ['permission'],
@@ -170,6 +170,7 @@ const PICTURE = /[^/\\]\.(png|jpe?g|gif|webp)$/i;
 const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
 const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
+const MAX_DELAY = 60_000;
 const MAX_STEPS = 500;
 const USUAL_SPEED = '50 km/h';
 const MAX_RETRIES = 10;
@@ -337,7 +338,7 @@ export function normalizeStep(step, index = 0) {
   for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
-  for (const name of ['timeout', 'ms']) {
+  for (const name of ['timeout', 'ms', 'delay']) {
     const [, count, unit] = /^(\d+(?:\.\d+)?)\s*(ms|s)$/.exec(params[name]) ?? []; // "2s" and "500ms" say what is meant
     if (count) params[name] = Math.round(count * (unit === 's' ? 1_000 : 1));
     const v = params[name];
@@ -531,7 +532,8 @@ export function normalizeStep(step, index = 0) {
   }
   if (action === 'mock') {
     if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');
-    if (!params.off && params.status === undefined && params.body === undefined) fail('mock needs the answer: status, body or both, or off: true for the real server');
+    if (params.delay > MAX_DELAY) fail('delay in mock must be one minute at most');
+    if (!params.off && [params.status, params.body, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or both, or a delay for the answer of the server, or off: true for the real server');
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();
