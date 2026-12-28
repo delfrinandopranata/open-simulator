@@ -449,6 +449,20 @@ const pages = (port) => ({
     <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
     <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
     <pale-card></pale-card><script>document.querySelector('pale-card').attachShadow({ mode: 'open' }).innerHTML = '<p style="color:#ddd">In a card</p>';</script>`),
+  '/fits': html(`<style>.gone { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap }</style>
+    <p>Words that go on in the next line as they should, however long they are</p><div style="overflow-x:auto"><table style="width:3000px"><tr><td>Wide table</table></div>
+    <div style="overflow:hidden;display:flex"><p style="flex:none;width:70%">Slide one</p><p style="flex:none;width:70%;white-space:nowrap">Slide two waits for its turn over there</p></div>
+    <p style="width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Shortened on purpose</p><span class="gone">Only for screen readers</span>
+    <nav style="position:fixed;top:0;left:-300px;width:300px"><button>Closed menu</button></nav>
+    <div style="overflow:hidden"><b style="position:relative;left:3000px">Far away</b></div>
+    <p id="late" style="width:9000px">Slides in</p><script>setTimeout(() => (late.style.width = 'auto'), 500)</script>`),
+  '/too-wide': html(`<p>Good</p><table id="prices" style="width:3000px"><tr><td>Plan<td>Price</table><p class="code big">${'x'.repeat(900)}</p>
+    <div style="position:relative;height:40px"><i style="position:absolute;left:2500px;width:900px">Far out</i></div><div style="height:2000px"></div>`),
+  '/cut-off': html(`<style>body { overflow-x: hidden }</style><button id="buy" style="width:60px;overflow:hidden;white-space:nowrap;text-align:left"><span style="display:inline-block">Add to the basket</span></button>
+    <p style="width:3000px">${'Terms and conditions apply '.repeat(20)}</p><button id="next" style="position:absolute;right:-20px;top:200px;width:60px;height:40px" aria-label="Next"></button>
+    <p style="position:relative;left:-30px;top:200px;white-space:nowrap">Starts too early</p><cut-card></cut-card><script>document.querySelector('cut-card').attachShadow({ mode: 'open' }).innerHTML = '<h2 style="width:50px;overflow:hidden;white-space:nowrap;margin-top:200px">In a card</h2>';</script>`),
+  '/desktop-only': '<!doctype html><title>Old</title><p>An old page',
+  '/arabic': html(`<script>document.documentElement.dir = 'rtl'</script><p>Good</p><div id="wide" style="width:3000px">Wide</div>`),
   '/copy': html(`<p>Code</p><button onclick="navigator.clipboard.writeText('SAVE20 for Zo\\u00eb\\nuntil May')">Copy code</button>
     <button onclick="setTimeout(() => navigator.clipboard.writeText('t0ken'), 400)">Copy key</button>`),
   '/bare': html('Hello\n world<div style="height:30px"></div>Behind<div id="note" style="position:absolute;top:40px;height:60px;width:100%;background:#fff">Notice</div><div style="height:5000px"></div>Far below'),
@@ -1908,6 +1922,37 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           return true;
         });
         assert.deepEqual(await run({ assertContrast: { except: ['#999999 on #ffffff', 'Faded', 'Large', 'Blue', 'In a', 'Your'] } }), {});
+      });
+      await t.test('a page that does not fit the screen', async () => {
+        await run({ open: `${base}/fits` });
+        assert.deepEqual(await run('assertFits'), {}); // waits for what moves in
+        await run({ open: `${base}/too-wide` });
+        await assert.rejects(run('assertFits'), (err) => {
+          const [first, ...lines] = err.message.split('\n');
+          assert.match(first, /^the page does not fit a screen \d+ wide:$/);
+          assert.equal(lines.length, 3, err.message);
+          assert.match(lines[0], /^table#prices "Plan Price" at 0,\d+ is 3000 wide and sticks out by \d+, so the page scrolls sideways$/);
+          assert.match(lines[1], /^p\.code "x{60}\.\.\." at 0,\d+ is \d+ wide/);
+          assert.match(lines[2], /^i "Far out" at 2500,\d+ is 900 wide/);
+          return true;
+        });
+        assert.deepEqual(await run({ assertFits: { except: ['table#prices', 'p.code', 'Far out'] } }), {});
+        await run({ open: `${base}/cut-off` });
+        await assert.rejects(run('assertFits'), (err) => {
+          const lines = err.message.split('\n').slice(1);
+          assert.equal(lines.length, 5, err.message);
+          assert.match(err.message, /^span "Add to the basket" at \d+,\d+ is cut off on the right, \d+ of \d+$/m);
+          assert.match(err.message, /^p "Terms and conditions .*\.\.\." at 0,\d+ is cut off on the right/m);
+          assert.match(err.message, /^button#next "Next" at \d+,200 is cut off on the right, 20 of 60$/m);
+          assert.match(err.message, /^p "Starts too early" at -30,\d+ is cut off on the left, 30 of \d+$/m);
+          assert.match(err.message, /^h2 "In a card" at .* is cut off on the right/m);
+          return true;
+        });
+        await run({ open: `${base}/arabic` });
+        await assert.rejects(run('assertFits'), /\ndiv#wide "Wide" at -\d+,\d+ is 3000 wide and sticks out by \d+, so the page scrolls sideways$/);
+        await run({ open: `${base}/desktop-only` });
+        if (device === 'Desktop Chrome') assert.deepEqual(await run('assertFits'), {});
+        else await assert.rejects(run('assertFits'), /made for a desktop and shows small on this phone, because it has no <meta name="viewport"/);
       });
       await t.test('sharing from a page', async () => {
         await run({ open: `${base}/share` });
