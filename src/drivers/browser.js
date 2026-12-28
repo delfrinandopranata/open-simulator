@@ -6,12 +6,16 @@ import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
+import { differences, readPicture } from '../picture.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
+import { untilStill } from '../explore.js';
 import { paleWords } from './contrast.js';
+import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
+import { atStop, focusAgain, unreachable } from './keyboard.js';
 import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
@@ -114,6 +118,17 @@ function opensPage(request) {
   }
 }
 
+/** Whether a request can change something on a server. GraphQL also asks its questions with POST, and says which of them only read. */
+export function changesServer(request) {
+  if (/^(GET|HEAD|OPTIONS)$/i.test(request.method())) return false;
+  try {
+    const all = [JSON.parse(request.postData())].flat();
+    return !all.length || !all.every(({ query }) => typeof query === 'string' && /^\s*(#[^\r\n]*[\r\n]\s*)*(query|fragment|\{)/.test(query) && !/\b(mutation|subscription)\b/.test(query));
+  } catch {
+    return true;
+  }
+}
+
 /** An address as a person reads it. */
 function decoded(address) {
   try {
@@ -139,6 +154,9 @@ const SLOW = { downloadThroughput: 180_000, uploadThroughput: 84_375 };
 const SLOW_START = 560;
 
 const NOBODY = { username: '', password: '' };
+
+/** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
+const MOST_STOPS = 200;
 
 /** What `look` finds in each frame that shows, with the places counted from the corner of the page. */
 async function inFrames(page, look) {
@@ -238,6 +256,10 @@ export class BrowserDriver {
   #devicesScript;
   /** Answers that the flow gives instead of the server, the newest first. */
   #mocks = [];
+  /** What was not sent, while nothing may change on a server. */
+  #held;
+  /** What makes Chromium load past the service workers of pages, for as long as they last. */
+  #workerSessions = [];
   /** While the network is slow: `ended` resolves once it is not any more, and `sessions` keep Chromium slow. */
   #slow;
   #allowed = new Set();
@@ -290,7 +312,7 @@ export class BrowserDriver {
     if (this.engine === 'chromium') await this.context.addInitScript(pickHere, ASKED);
     if (this.engine === 'chromium') await this.context.addInitScript(stayOnPage);
     if (this.profile.hasTouch) await this.context.addInitScript(shareHere, SHARED);
-    if (this.#mocks.length || this.#slow) await this.#takeRequests();
+    if (this.#mocks.length || this.#slow || this.#held) await this.#takeRequests();
     if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
@@ -298,6 +320,7 @@ export class BrowserDriver {
       if (this.#mode) page.emulateMedia({ colorScheme: this.#mode }).catch(() => {}); // it can be closed already
       if (this.#turned) this.#turnTab(page).catch(() => {});
       if (this.#slow) this.#slowDown(page).catch(() => {});
+      if (this.#held && this.engine === 'chromium') this.#passWorkers(page).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
       page.on('pageerror', (err) => this.#wrong(`error in the page: ${readable(String(err?.message ?? err))}`));
       if (Date.now() - this.#lastDownload?.at < TAB_AFTER_DOWNLOAD) this.#closeEmptyTabs();
@@ -994,6 +1017,10 @@ export class BrowserDriver {
       const asked = await request.headerValue('access-control-request-method');
       const mock = this.#mocks.find((m) => address.includes(m.address) && (!m.method || m.method === (asked ?? request.method())));
       if (mock?.isOwn) this.#mocked.add(request);
+      if (this.#held && !mock?.isOwn && !asked && changesServer(request)) {
+        this.#held.push(`${request.method()} ${readable(request.url())}`);
+        return route.abort('aborted');
+      }
       // The timers must not keep the program alive at the end of a flow.
       const wait = (time, ended) => Promise.race([ended, new Promise((resolve) => setTimeout(resolve, time).unref())]);
       const isLate = Boolean(!asked && (mock?.delay || this.#slow));
@@ -1566,6 +1593,61 @@ export class BrowserDriver {
     });
   }
 
+  /** The page once it came to rest, with what a person could tap on it. */
+  async settle({ time, pause }) {
+    const look = async () => {
+      for (let attempt = 1; ; attempt++) {
+        try {
+          return await this.#answerOf((page) => page.mainFrame().evaluate(lookAround));
+        } catch (err) {
+          if (!MOVING.test(err.message) || attempt === 20 || !this.browser?.isConnected()) throw err;
+          await sleep(200);
+        }
+      }
+    };
+    return untilStill(look, { time, pause, isBusy: () => this.#asked.size > 0 || this.isWakingUp() });
+  }
+
+  /** Bring one of the controls from `settle` into sight. Says where to tap it, or why that is not possible. */
+  async bring(key) {
+    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, key));
+  }
+
+  /** How many tabs are open. */
+  tabs() {
+    return this.#pages.length;
+  }
+
+  /** Close the tabs that others opened, so that the first one shows again. */
+  async closeTabs() {
+    const [first, ...others] = this.#pages.includes(this.#firstTab) ? [this.#firstTab, ...this.#pages.filter((page) => page !== this.#firstTab)] : this.#pages;
+    await Promise.all(others.map((page) => page.close().catch(() => {})));
+    this.#pages = [first];
+  }
+
+  /** From here on, let no request through that could change something on a server. Those that were stopped are in `heldBack`. */
+  async holdBack(on) {
+    const wasOn = Boolean(this.#held);
+    if (on === wasOn) return;
+    this.#held = on ? [] : undefined;
+    if (on && !this.#mocks.length && !this.#slow) await this.#takeRequests();
+    if (this.engine !== 'chromium') return;
+    // A service worker sends for the page, past the place where requests can be stopped.
+    if (on) await Promise.all(this.#pages.map((page) => this.#passWorkers(page).catch((err) => page.isClosed() || Promise.reject(err))));
+    else await Promise.all(this.#workerSessions.splice(0).map((session) => session.detach().catch(() => {})));
+  }
+
+  async #passWorkers(page) {
+    const session = await this.context.newCDPSession(page);
+    this.#workerSessions.push(session);
+    await session.send('Network.enable');
+    await session.send('Network.setBypassServiceWorker', { bypass: true });
+  }
+
+  heldBack() {
+    return this.#held ?? [];
+  }
+
   /** What does not fit on the screen: a page that scrolls sideways or shows small, and what an edge cuts off. */
   async misfits() {
     const isPhone = Boolean(this.profile.hasTouch);
@@ -1586,6 +1668,39 @@ export class BrowserDriver {
   /** Buttons, links and fields anywhere on the page that a finger hardly hits. */
   async small(min) {
     return this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(smallTargets, min) }))));
+  }
+
+  /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */
+  async offKeyboard() {
+    const missed = await this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(unreachable) }))));
+    const trail = await this.page.evaluateHandle(() => {
+      document.activeElement?.blur();
+      return [];
+    });
+    const unseen = [];
+    let stuck;
+    for (let i = 0; i < MOST_STOPS; i++) {
+      await this.#input((page) => page.keyboard.press('Tab'));
+      const stop = await trail.evaluate(atStop);
+      if (stop.unseen !== undefined) unseen.push(stop.unseen);
+      if (stop.stuck) ({ stuck } = stop);
+      if (stop.done) break;
+    }
+    const alike = [];
+    for (const index of unseen) if (await this.#looksAlike(trail, index)) alike.push(await trail.evaluate((stops, index) => stops[index].name, index));
+    await trail.evaluate(() => document.activeElement?.blur());
+    await trail.dispose();
+    return { missed, unseen: alike, stuck };
+  }
+
+  /** Whether a stop is the same picture with the focus and without. Browsers draw it on buttons and boxes of their own without a trace in the styles. */
+  async #looksAlike(trail, index) {
+    const clip = await trail.evaluate(focusAgain, index);
+    if (!clip) return true;
+    const picture = async () => readPicture(await this.page.screenshot({ clip, animations: 'disabled', timeout: INPUT_TIMEOUT }), 'the screenshot');
+    const focused = await picture();
+    await trail.evaluate(() => document.activeElement?.blur());
+    return !differences(focused, await picture()).percent;
   }
 
   #readPage() {

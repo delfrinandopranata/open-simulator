@@ -347,6 +347,17 @@ const pages = (port) => ({
   '/hidden-before': html(`<style>.off { position: absolute; clip: rect(0 0 0 0); width: 1px; height: 1px }</style>${['Town', 'Drink'].map((name, i) => `<div><label for="f${i}">${name}</label><div id="s2id_f${i}" class="box" style="width:200px;height:28px;border:1px solid"><a href="javascript:void(0)">None</a></div><select id="f${i}" style="display:none"><option>None</option><option>Rome</option><option>Milk</option></select><i style="display:block;width:200px;height:20px">Hint</i></div>`).join('')}
     <label for="gone">Shape</label><select id="gone" style="display:none"><option>Round</option></select><ul id="drop" style="position:absolute;left:0;top:200px;background:white" hidden></ul><p id="out">None</p>
     <script>for (const box of document.querySelectorAll('.box')) box.onclick = () => { drop.hidden = false; drop.innerHTML = [...box.nextElementSibling.options].map((o) => '<li><div role="option">' + o.text + '</div></li>').join(''); drop.onclick = (e) => { box.firstChild.textContent = e.target.textContent; drop.hidden = true; out.textContent = [...document.querySelectorAll('.box')].map((b) => b.textContent).join(' and '); }; };</script>`),
+  '/under-edge': html(`<style>body { margin: 0 } .box { width: 220px; height: 30px; border: 1px solid; margin: 30px 0 } #days { position: absolute; background: white; width: 130px; padding-left: 130px; height: 330px }</style>
+    <div id="top" style="height:500px"></div><label for="day">Day</label><br><input id="day"><div style="height:40px"></div><label id="kind">Kind</label><div class="box" role="combobox" aria-haspopup="listbox" aria-expanded="false" aria-labelledby="kind">Tea</div><div style="height:900px"></div>
+    <div id="days" hidden>${Array.from({ length: 28 }, (_, i) => `<span role="option" style="display:inline-block;width:32px;padding-left:4px">${i + 1}</span>`).join('')}</div><ul id="drop" style="position:absolute;margin:0;background:white" hidden><li role="option">Tea</li><li role="option">Milk</li></ul><p id="out" style="position:fixed;top:0;right:0">None</p>
+    <script>const box = document.querySelector('.box'); document.getElementById("top").style.height = innerHeight - 110 + 'px';
+    const place = () => { const { top, bottom } = day.getBoundingClientRect(); days.style.top = scrollY + (bottom + 330 < innerHeight ? bottom : top - 340) + 'px'; }; day.onfocus = () => { days.hidden = false; place(); }; addEventListener('scroll', place);
+    document.addEventListener('mousedown', (e) => { if (!days.contains(e.target) && e.target !== day) days.hidden = true; }); days.onmousedown = (e) => e.preventDefault();
+    box.onclick = () => { drop.hidden = false; drop.style.top = box.getBoundingClientRect().bottom + scrollY + 'px'; box.ariaExpanded = 'true'; };
+    drop.onclick = (e) => { box.textContent = e.target.textContent; drop.hidden = true; box.ariaExpanded = 'false'; out.textContent = 'Chose ' + e.target.textContent; };</script>`),
+  '/endless-list': html(`<div role="combobox" aria-label="Week" aria-haspopup="listbox" aria-expanded="false" tabindex="0" style="width:200px;border:1px solid">Pick</div><ul id="weeks" hidden><li role="option">Week 0</li></ul>
+    <script>let week = 0; document.querySelector('[role=combobox]').onclick = (e) => { e.target.ariaExpanded = 'true'; weeks.hidden = false; }; onkeydown = (e) => { if (e.key === 'ArrowDown') weeks.firstChild.textContent = 'Week ' + ++week; };</script>`),
+  '/on-top': html(`<nav>${Array.from({ length: 20 }, (_, i) => `<a href="#">Link ${i}</a> `).join('')}</nav><div role="dialog" style="position:fixed;inset:0;background:white"><ul role="menu"><li role="menuitem">Copy</li><li role="menuitem">Paste</li></ul><p>Copy</p></div>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -478,12 +489,22 @@ const pages = (port) => ({
     <a href="/card" style="display:block;position:relative;height:100px;background:#eee">Card <button class="dot" id="remove" style="position:absolute;right:10px;top:10px"></button></a>
     <p>Read the <a href="/a">terms</a>.</p><p><button style="width:30px;height:30px;padding:0">Mid</button></p>
     <iframe style="border:0;height:60px;width:200px" srcdoc="<body style='margin:10px'><a style='display:inline-block;width:14px;height:14px;font-size:10px' href='/x'>x</a><a style='display:inline-block;width:14px;height:14px;font-size:10px' href='/y'>y</a>"></iframe>`),
+  '/keyboard': html(`<style>.own { outline: none } .own:focus-visible { box-shadow: 0 0 0 3px blue } .box input { position: absolute; opacity: 0 } .box input:focus-visible + i { border: 2px solid blue } .slow { outline: none; transition: background 1s } .slow:focus { background: yellow }</style>
+    <a href="/a">Home</a><a href="/a" tabindex="-1"><img alt="Home" style="width:20px;height:20px"></a><button>Buy</button><button class="own">Own</button><button class="slow">Slow</button><label class="box" style="cursor:pointer"><input type="checkbox"><i>x</i> Agree</label>
+    <div><input aria-label="City" role="combobox"><button tabindex="-1" aria-label="Open">v</button></div><input type="date" aria-label="Day"><textarea aria-label="Note"></textarea>
+    <div role="tablist"><button role="tab">One</button><button role="tab" tabindex="-1">Two</button></div>
+    <div style="cursor:pointer;padding:10px">Card <a href="/b">More</a></div><button disabled>Off</button><div tabindex="0" role="button">Drawn</div><div onclick="1" style="display:none">Gone</div>
+    <div onclick="1" style="position:fixed;inset:0;z-index:-1"></div><p contenteditable>Edit</p>`),
+  '/no-keyboard': html(`<style>.bare { outline: none } .clear { outline: 2px solid transparent; box-shadow: 0 0 #0000 }</style>
+    <button>Good</button><div class="buy" style="cursor:pointer"><b>Buy</b> now</div><span role="button">Menu</span><a onclick="1">Next</a><button class="bare">Bare</button><button class="clear">Clear</button><button>Fine</button>
+    <label style="cursor:pointer"><input type="file" style="display:none">Upload</label><iframe srcdoc="<div onclick='1'>Framed</div>" style="border:0;height:40px"></iframe><textarea id="code" onkeydown="if (event.key === 'Tab') event.preventDefault()"></textarea>`),
+  '/keyboard-dialog': html(`<div style="cursor:pointer">Behind</div><dialog id="d"><button>Fine</button><div style="cursor:pointer">Close</div></dialog><script>d.showModal()</script>`),
   '/pale': html(`<p style="color:#999">Terms apply</p><p style="color:#999">Until May</p><p>Good</p><div style="opacity:.5"><p style="color:#000">Faded</p></div>
     <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
     <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
     <pale-card></pale-card><script>document.querySelector('pale-card').attachShadow({ mode: 'open' }).innerHTML = '<p style="color:#ddd">In a card</p>';</script>`),
-  '/fits': html(`<style>.gone { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap }</style>
-    <p>Words that go on in the next line as they should, however long they are</p><div style="overflow-x:auto"><table style="width:3000px"><tr><td>Wide table</table></div>
+  '/fits': html(`<style>.gone { position: absolute; width: 1px; height: 1px; overflow: hidden; white-space: nowrap } .cut { position: absolute; width: 1px; padding: 0 9px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap }</style>
+    <h2 class="cut">A heading for screen readers</h2><p>Words that go on in the next line as they should, however long they are</p><div style="overflow-x:auto"><table style="width:3000px"><tr><td>Wide table</table></div>
     <div style="overflow:hidden;display:flex"><p style="flex:none;width:70%">Slide one</p><p style="flex:none;width:70%;white-space:nowrap">Slide two waits for its turn over there</p></div>
     <p style="width:80px;overflow:hidden;white-space:nowrap;text-overflow:ellipsis">Shortened on purpose</p><span class="gone">Only for screen readers</span>
     <nav style="position:fixed;top:0;left:-300px;width:300px"><button>Closed menu</button></nav>
@@ -2008,6 +2029,24 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         if (device === 'Desktop Chrome') assert.deepEqual(await run('assertFits'), {});
         else await assert.rejects(run('assertFits'), /made for a desktop and shows small on this phone, because it has no <meta name="viewport"/);
       });
+      await t.test('a page without a mouse', async () => {
+        await run({ open: `${base}/keyboard` });
+        assert.deepEqual(await run('assertKeyboard'), {});
+        await run({ open: `${base}/no-keyboard` });
+        await assert.rejects(run('assertKeyboard'), (err) => {
+          const [first, ...lines] = err.message.split('\n');
+          assert.equal(first, '8 controls do not work with the keyboard alone:', err.message);
+          assert.match(err.message, /^div\.buy "Buy now" at \d+,\d+: Tab never reaches it$/m);
+          for (const name of ['span "Menu"', 'a "Next"', 'label "Upload"', 'div "Framed"']) assert.match(err.message, new RegExp(`^${name} at \\d+,\\d+: Tab never reaches it$`, 'm'));
+          for (const name of ['bare "Bare"', 'clear "Clear"']) assert.match(err.message, new RegExp(`^button.${name} at \\d+,\\d+: nothing shows that it has the focus$`, 'm'));
+          assert.match(lines[7], /^textarea#code at \d+,\d+: Tab does not leave it$/);
+          return true;
+        });
+        const except = ['div.buy', 'Menu', 'Next', 'Upload', 'Framed', '.bare', '.clear'];
+        await assert.rejects(run({ assertKeyboard: { except } }), /^Error: 1 control does not work with the keyboard alone:\ntextarea#code/);
+        await run({ open: `${base}/keyboard-dialog` });
+        await assert.rejects(run('assertKeyboard'), /^Error: 1 control does .*\ndiv "Close" at/);
+      });
       await t.test('sharing from a page', async () => {
         await run({ open: `${base}/share` });
         if (device === 'Desktop Chrome') {
@@ -2518,6 +2557,31 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ select: { text: 'Town', option: 'Rome' } });
         await see('Rome and Milk');
         await assert.rejects(run({ select: { text: 'Shape', option: 'Round' } }), /the page hides this list/);
+      });
+
+      await t.test('select finds a list below the edge of the screen, and under an open calendar', async () => {
+        await run({ open: `${base}/under-edge` });
+        await run({ select: { text: 'Kind', option: 'Milk' } });
+        await see('Chose Milk');
+        await run({ open: `${base}/under-edge` });
+        await run({ type: { text: 'Monday', into: 'Day' } });
+        await run({ select: { text: 'Kind', option: 'Milk' } });
+        await see('Chose Milk');
+      });
+
+      await t.test('select gives up in a list that goes on without end', async () => {
+        await run({ open: `${base}/endless-list` });
+        driver.keysTimeout = 500;
+        try {
+          await assert.rejects(run({ select: { text: 'Week', option: 'Never', timeout: 500 } }), /the list has no option "Never"/);
+        } finally {
+          delete driver.keysTimeout;
+        }
+      });
+
+      await t.test('an error lists what lies on top first, and each text once', async () => {
+        await run({ open: `${base}/on-top` });
+        await assert.rejects(run({ tap: { text: 'Cut', timeout: 100 } }), /Visible: Copy \| Paste \| Link 0 \| /);
       });
 
       await t.test('a row dropped on another changes places with it', async () => {

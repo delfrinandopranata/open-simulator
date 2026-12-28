@@ -10,6 +10,7 @@ import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { androidChanges, missingOn, requestedIn } from '../permissions.js';
 import { ANDROID_KEYS as KEYS, androidProfile, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
+import { readControls } from './android-controls.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
 import { ScreenReader } from './android-reader.js';
@@ -155,7 +156,7 @@ function isInBar(node, other, page) {
  * Android does not tell what lies on top, so this counts only what is outside the list and smaller than it. A web page
  * holds its own bars, so there the place and the size have to tell.
  */
-function coverOf(node, nodes) {
+export function coverOf(node, nodes) {
   const list = listOf(node);
   const control = nearest(node, (n) => n.clickable);
   // What a web page has below the screen is listed too, without a size.
@@ -302,6 +303,22 @@ async function freePort(taken) {
   throw new UnavailableError('no free port for another Android emulator');
 }
 
+/** Google's download servers can break off in the middle of a package. */
+const BROKEN_DOWNLOAD = /Premature EOF|Connection (reset|refused|timed out)|Read timed out|connect timed out|UnknownHostException|SSLException|not a valid zip/i;
+const DOWNLOADS = 3;
+
+/** Let `sdkmanager` install what is missing. It leaves alone what is there. */
+export async function installPackages(sdkmanager, packages, { signal, pause = 5_000 } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await exec(sdkmanager, ['--install', ...packages], { input: 'y\n'.repeat(20), timeout: BOOT_TIMEOUT, signal });
+    } catch (err) {
+      if (attempt === DOWNLOADS || !BROKEN_DOWNLOAD.test(err.message)) throw err;
+      await sleep(pause * attempt, signal);
+    }
+  }
+}
+
 /**
  * By default this starts an emulator of its own and removes it at the end. It
  * never touches a device that is already connected, unless `serial` names it,
@@ -319,6 +336,7 @@ export class AndroidDriver {
   /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
   #apps = new Map();
   #app;
+  #installedApp;
   /** The last look at the screen, as Android told it. */
   #screen;
   /** Where the last tap went, if it was a slider, until the next input other than typing. */
@@ -431,11 +449,7 @@ export class AndroidDriver {
     const { signal } = this.#booting;
     const abi = process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64';
     const image = `system-images;android-${this.api};google_apis;${abi}`;
-    await exec(this.sdkmanager, ['--install', 'emulator', 'platform-tools', image], {
-      input: 'y\n'.repeat(20),
-      timeout: BOOT_TIMEOUT,
-      signal,
-    });
+    await installPackages(this.sdkmanager, ['emulator', 'platform-tools', image], { signal });
     await mkdir(AVD_ENV.ANDROID_AVD_HOME, { recursive: true });
     // A name of its own, so that two runs never share or replace an emulator.
     const name = `open-simulator-${process.pid}-${randomBytes(3).toString('hex')}`;
@@ -582,7 +596,8 @@ export class AndroidDriver {
     const before = await this.#installed();
     // -t also takes the builds that Android Studio marks as for testing only.
     await this.adb(['install', '-r', '-t', ...(grant ? ['-g'] : []), path], { timeout: 5 * 60_000 });
-    return (await this.#installed()).find((app) => !before.includes(app));
+    this.#installedApp = (await this.#installed()).find((app) => !before.includes(app));
+    return this.#installedApp;
   }
 
   /** Put a photo or a video where the gallery and the photo pickers of all apps find it. */
@@ -672,7 +687,8 @@ export class AndroidDriver {
     // An app that runs already would also keep showing the times of the zone before.
     if (restart) await this.shell(`am force-stop ${quote(app)}`);
     const without = permissions && (await this.#setPermissions(app, permissions));
-    await this.#show(app, `-n ${quote(activity)}`);
+    // The screen of another app that this one had opened, such as the photo picker, would stay on top of it.
+    await this.#show(app, `${restart ? '--activity-clear-task ' : ''}-n ${quote(activity)}`);
     return without;
   }
 
@@ -718,6 +734,11 @@ export class AndroidDriver {
     const opened = (await this.#start(intent)).match(/^Activity: ([\w.]+)\//m)?.[1];
     // Android's own chooser is not an app to watch.
     if (opened && opened !== 'android') this.#watch(opened);
+  }
+
+  /** The app that the flow opened last, or else the one that it installed. */
+  get opened() {
+    return this.#app ?? this.#installedApp;
   }
 
   #watch(app) {
@@ -1037,10 +1058,11 @@ export class AndroidDriver {
     await this.shell(`input keyevent ${code}`);
   }
 
-  async swipe(direction, on) {
+  /** A `slow` finger does not throw the list on, so nothing in it is passed over. */
+  async swipe(direction, on, { slow = false } = {}) {
     this.#slider = undefined;
     const [from, to] = swipePoints({ ...(await this.screenSize()), floor: await this.#keyboardTop() }, direction, on);
-    await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`);
+    await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} ${slow ? 1_200 : 300}`);
   }
 
   /** The text on the clipboard. Android itself lets only the app in front read it. */
@@ -1122,6 +1144,12 @@ export class AndroidDriver {
 
   async elements() {
     return parseUiAutomator((this.#screen = await this.#dump()));
+  }
+
+  /** What shows and what can be tapped, for `explore`. `isOwn` tells whether it is a screen of the app or a question about its permissions. */
+  async readScreen() {
+    const screen = readControls(readNodes((this.#screen = await this.#dump())));
+    return { ...screen, isOwn: screen.app === this.opened || PERMISSION_APP.test(screen.app ?? '') };
   }
 
   async #keyboardTop() {

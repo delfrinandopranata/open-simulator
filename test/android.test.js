@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { runStep } from '../src/runner.js';
 import { createDriver } from '../src/drivers/index.js';
@@ -322,8 +322,10 @@ test('an app comes back as it was left, or starts again', async () => {
   await driver.launch('com.example');
   await driver.launch('com.example', { restart: false });
   assert.ok(!(await sent('am force-stop')));
+  assert.ok(!(await calls()).some((args) => args.at(-1).includes('--activity-clear-task')));
   await driver.launch('com.example', { restart: true });
   assert.ok(await sent("am force-stop 'com.example'"));
+  assert.ok((await calls()).some((args) => args.at(-1).startsWith('am start') && args.at(-1).includes('--activity-clear-task')), 'a screen of another app would stay on top');
 });
 
 test('the location and text messages go to the emulator, and a refusal is told', async () => {
@@ -703,4 +705,31 @@ test('a back right after another one waits until the screen rests, or what close
   await phone.back();
   await phone.back();
   assert.deepEqual(sent, ['input keyevent 4', 'look', 'input keyevent 4']);
+});
+
+test('a download of the Android SDK that breaks off is tried again, and a wrong package is not', async () => {
+  const file = join(dir, 'sdkmanager');
+  const manager = async (message, failures) => {
+    await writeFile(join(dir, 'tries'), '');
+    await writeFile(file, `#!${process.execPath}
+const fs = require('node:fs');
+fs.appendFileSync(${JSON.stringify(join(dir, 'tries'))}, process.argv.slice(2).join(' ') + '\\n');
+if (fs.readFileSync(${JSON.stringify(join(dir, 'tries'))}, 'utf8').trim().split('\\n').length <= ${failures}) {
+  console.error(${JSON.stringify(message)});
+  process.exit(1);
+}
+`);
+    await chmod(file, 0o755);
+  };
+  const tries = async () => (await readFile(join(dir, 'tries'), 'utf8')).trim().split('\n');
+  const broken = 'Warning: An error occurred while preparing SDK package Android Emulator: Premature EOF.';
+  await manager(broken, 2);
+  await installPackages(file, ['emulator', 'platform-tools'], { pause: 1 });
+  assert.deepEqual(await tries(), Array(3).fill('--install emulator platform-tools'));
+  await manager(broken, 9);
+  await assert.rejects(installPackages(file, ['emulator'], { pause: 1 }), /Premature EOF/);
+  assert.equal((await tries()).length, 3);
+  await manager('Warning: Failed to find package nothing', 9);
+  await assert.rejects(installPackages(file, ['nothing'], { pause: 1 }), /Failed to find package/);
+  assert.equal((await tries()).length, 1);
 });

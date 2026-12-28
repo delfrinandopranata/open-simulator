@@ -64,7 +64,9 @@ export const ACTIONS = {
   assertLabels: null,
   assertContrast: null,
   assertFits: null,
+  explore: null,
   assertTapSize: 'min',
+  assertKeyboard: null,
   screenshot: 'name',
   tree: null,
   logs: 'app',
@@ -144,7 +146,9 @@ const FIELDS = {
   assertLabels: ['except'],
   assertContrast: ['except'],
   assertFits: ['except'],
+  explore: ['screens', 'time', 'send', 'except'],
   assertTapSize: ['min', 'except'],
+  assertKeyboard: ['except'],
   screenshot: ['name'],
   tree: [],
   logs: ['app'],
@@ -152,8 +156,8 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], open: ['user', 'secret'] };
-const NOT_ON_IOS = { network: [] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], assertKeyboard: [], open: ['user', 'secret'] };
+const NOT_ON_IOS = { network: [], explore: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -180,6 +184,8 @@ const MAX_DELAY = 60_000;
 const MAX_STEPS = 500;
 const USUAL_SPEED = '50 km/h';
 const MAX_RETRIES = 10;
+/** How many pages `explore` opens at most. Each has a picture in the report. */
+const MAX_SCREENS = 200;
 const MAX_COORDINATE = 100_000;
 const MAX_TAP_SIZE = 200;
 
@@ -342,18 +348,19 @@ export function normalizeStep(step, index = 0) {
   checkFields(where, params, FIELDS[action], action);
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
-  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional']) {
+  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
-  for (const name of ['timeout', 'ms', 'delay']) {
-    const [, count, unit] = /^(\d+(?:\.\d+)?)\s*(ms|s)$/.exec(params[name]) ?? []; // "2s" and "500ms" say what is meant
-    if (count) params[name] = Math.round(count * (unit === 's' ? 1_000 : 1));
+  for (const name of ['timeout', 'ms', 'delay', 'time']) {
+    const [, count, unit] = /^(\d+(?:\.\d+)?)\s*(ms|s|m)$/.exec(params[name]) ?? []; // "2s" and "500ms" say what is meant
+    if (count) params[name] = Math.round(count * { ms: 1, s: 1_000, m: 60_000 }[unit]);
     const v = params[name];
     if (v !== undefined && !(Number.isFinite(v) && v >= 0 && v <= MAX_TIMEOUT)) {
       fail(`${action} needs milliseconds from 0 to ${MAX_TIMEOUT}${name === 'ms' ? '' : ` for ${name}`}`);
     }
   }
 
+  if (params.screens !== undefined && !(Number.isInteger(params.screens) && params.screens >= 1 && params.screens <= MAX_SCREENS)) fail(`screens must be a whole number from 1 to ${MAX_SCREENS}`);
   if (params.nth !== undefined && !(Number.isInteger(params.nth) && params.nth !== 0)) fail('nth must be a whole number: 1 is the first from the top, and -1 the last');
   if (action === 'scrollTo' && params.direction !== undefined && !DIRECTIONS.includes(params.direction)) {
     fail(`direction must be ${DIRECTIONS.join(', ')}`);
@@ -547,7 +554,7 @@ export function normalizeStep(step, index = 0) {
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();
-    if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail(`except must be a part of ${action === 'assertNoErrors' ? 'the errors' : 'the lines'} to pass over, or a list of them`);
+    if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail(`except must be a part of ${{ assertNoErrors: 'the errors', explore: 'the problems' }[action] ?? 'the lines'} to pass over, or a list of them`);
   }
   if (action === 'launch' && params.fresh && params.restart === false) fail('launch with fresh always restarts the app; leave out restart');
   if (action === 'launch' && params.permissions !== undefined) {

@@ -14,7 +14,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 validate flow.yaml
 
 | Message | What to do |
 |---|---|
-| `... not on screen after 15s. Visible: ...` | Compare with the visible texts. Fix the text, put a `scrollTo` step first if it is further down, or raise the step's `timeout` if the app is slow. On Android, the message says when the open keyboard takes up a part of the screen: a `back` step closes it |
+| `... not on screen after 15s. Visible: ...` | Compare with the visible texts. What lies on top comes first, such as the words of an open dialog. Fix the text, put a `scrollTo` step first if it is further down, or raise the step's `timeout` if the app is slow. On Android, the message says when the open keyboard takes up a part of the screen: a `back` step closes it |
 | `... not found after 4 swipes, at the end` | Fix the text, or set `direction: down` to look above |
 | `... matches 2 elements` | Add an `id`, or tap by `x` and `y` |
 | `... is outside the screen` | Take `x` and `y` from `tree`. Saved phone screenshots can have 2 or 3 pixels per position |

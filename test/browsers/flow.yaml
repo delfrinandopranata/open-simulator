@@ -88,6 +88,13 @@ steps:
       body: <!doctype html><meta name="viewport" content="width=device-width"><p>Good</p><div style="overflow-x:auto"><p style="width:4000px">In a box that scrolls</p></div><table id="prices" style="width:3000px"><tr><td>Plan</table>
   - open: https://shop.example/wide
   - assertFits: { except: 'table#prices "Plan"' }
+  # Each browser stops requests, and answers a page about them, in its own way.
+  - mock:
+      address: shop.example/explore
+      body: <!doctype html><meta name="viewport" content="width=device-width"><button onclick="fetch('https://shop.example/order', { method:'POST' }).catch(() => {}); this.textContent = 'Ordered'">Order</button> <a href="/explore/two">Two</a>
+  - open: https://shop.example/explore
+  - explore: { screens: 2, time: 60s }
+  - assertVisible: Order
   # Each browser draws its own small check boxes and lines of text.
   - mock:
       address: shop.example/small
@@ -96,6 +103,12 @@ steps:
         <p><button id="less" style="all: unset; width: 12px; height: 12px">-</button><button id="more" style="all: unset; width: 12px; height: 12px">+</button></p>
   - open: https://shop.example/small
   - assertTapSize: { except: ['#less', '#more'] }
+  # Tab stops at other controls in each browser, and each draws the focus in its own way.
+  - mock:
+      address: shop.example/keys
+      body: <!doctype html><meta name="viewport" content="width=device-width"><a href="/">Home</a> <button>Buy</button> <input aria-label="Name"> <input type="checkbox" aria-label="Agree"> <input type="date" aria-label="Day"> <a href="/bare" id="bare" style="outline:none">Bare</a> <div id="fake" style="cursor:pointer">Remove</div>
+  - open: https://shop.example/keys
+  - assertKeyboard: { except: ['div#fake "Remove"', 'a#bare'] }
   # A page sees the time that the flow sets.
   - mock:
       address: shop.example/sale

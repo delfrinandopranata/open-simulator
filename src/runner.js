@@ -3,6 +3,8 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
+import { explore } from './explore.js';
+import { exploreApp } from './explore-app.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
@@ -118,10 +120,15 @@ const cutText = (text) => (text.length > MAX_WORDS ? `${text.slice(0, MAX_WORDS)
 
 const cleanElements = (elements, privacy) => elements.map((e) => ({ ...e, text: privacy.clean(e.text), id: privacy.clean(e.id), ...(e.testId && { testId: privacy.clean(e.testId) }) }));
 
-const visibleTexts = (elements, privacy) =>
-  privacy.screenHidden
-    ? SCREEN_HIDDEN
-    : cleanElements(elements, privacy).map((e) => e.text.slice(0, 200)).filter(Boolean).slice(0, 15).join(' | ') || 'nothing';
+/** The first words on the screen, each once: those on top, as in a dialog, before those that it covers, and no box whose lines are all there on their own. */
+const visibleTexts = (elements, privacy) => {
+  if (privacy.screenHidden) return SCREEN_HIDDEN;
+  const clean = cleanElements(elements, privacy).filter((e) => e.text);
+  const own = new Set(clean.map((e) => e.text));
+  const isBox = (text) => text.includes('\n') && text.split('\n').every((line) => !line.trim() || own.has(line.trim()));
+  const texts = [...clean.filter((e) => !e.coveredBy), ...clean.filter((e) => e.coveredBy)].map((e) => e.text);
+  return [...new Set(texts.filter((text) => !isBox(text)).map((text) => text.slice(0, 200)))].slice(0, 15).join(' | ') || 'nothing';
+};
 
 /** Off, but maybe only for a moment: by its own word, while a menu opens, or a label for a file whose field is not there yet. */
 const saysOff = (e, action) => Boolean(e.asleep || (e.loose && action === 'upload') || e.states?.includes('disabled'));
@@ -207,8 +214,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
 async function travel(driver, { route, speed }, signal) {
   const started = Date.now();
   const length = lengthOf(route);
-  for (;;) {
-    const gone = ((Date.now() - started) / 1000) * speedOf(speed);
+  for (let gone = 0; ; gone = ((Date.now() - started) / 1000) * speedOf(speed)) {
     const { latitude, longitude } = placeAfter(route, gone);
     await driver.setLocation(latitude, longitude);
     if (gone >= length) break;
@@ -292,10 +298,30 @@ async function checkTapSize(driver, step, { privacy, signal }) {
   throw new Error(`${count} hard to hit with a finger:\n${lines.slice(0, MAX_SMALL).join('\n')}${rest}\n${advice}`);
 }
 
+/** Fails if a page cannot be used with the keyboard alone. */
+async function checkKeyboard(driver, step, { privacy }) {
+  const nameOf = ({ tag, text }, clean = (words) => words) => `${clean(tag)}${text ? ` "${clean(text)}"` : ''}`;
+  const { missed, unseen, stuck } = await driver.offKeyboard();
+  const problems = [
+    ...missed.map((e) => [e, 'Tab never reaches it']),
+    ...unseen.map((e) => [e, 'nothing shows that it has the focus']),
+    ...(stuck ? [[stuck, 'Tab does not leave it']] : []),
+  ].filter(([e]) => !step.except?.some((text) => nameOf(e).includes(text)));
+  if (!problems.length) return {};
+  const lines = problems.map(([e, what]) => `${privacy.screenHidden ? 'a control' : nameOf(e, (words) => cutText(privacy.clean(words)))} at ${Math.round(e.at.x)},${Math.round(e.at.y)}: ${what}`);
+  const count = lines.length === 1 ? '1 control does' : `${lines.length} controls do`;
+  const rest = lines.length > MAX_KEYLESS ? `\n... and ${lines.length - MAX_KEYLESS} more` : '';
+  const has = (kind) => problems.some(([, what]) => what.includes(kind));
+  const advice = [has('reaches') && 'Use a <button> or a link with an address, or add tabindex="0", a role and a key handler', has('focus') && 'Give :focus-visible an outline', has('leave') && 'Let Tab move on, or leave the field with Escape'].filter(Boolean);
+  throw new Error(`${count} not work with the keyboard alone:\n${lines.slice(0, MAX_KEYLESS).join('\n')}${rest}\n${advice.join('. ')}`);
+}
+
 /** How many closed branches of a tree `select` opens in the search for an option. */
 const MAX_BRANCHES = 100;
 /** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
 const KEYS_PER_LOOK = 5;
+/** How long `select` presses keys in the search for an option. In a calendar, they lead to new days without end. */
+const KEYS_TIMEOUT = 30_000;
 
 /** How long `assertNoErrors` waits for errors that are on their way, in milliseconds, and how many it shows. */
 const ERRORS_SETTLE = 500;
@@ -306,6 +332,7 @@ const FADE_TIME = 2_000;
 const MAX_PALE = 20;
 const MAX_MISFITS = 20;
 const MAX_SMALL = 20;
+const MAX_KEYLESS = 20;
 const MAX_WORDS = 60;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
 const ALLOWED = 0.01;
@@ -702,7 +729,8 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
         await sleep(50, signal);
       };
       const shown = new Set();
-      for (let known = 0; known < 3 && !signal?.aborted && !(branches && Date.now() >= end); ) {
+      const lastKey = Date.now() + (driver.keysTimeout ?? KEYS_TIMEOUT);
+      for (let known = 0; known < 3 && !signal?.aborted && Date.now() < lastKey && !(branches && Date.now() >= end); ) {
         await press('ArrowDown');
         const now = await find();
         const opened = branches;
@@ -863,7 +891,8 @@ export async function runStep(driver, given, { signal } = {}) {
           // Its name can stand free beside that list, as in RSuite. A tap on the field would then choose for the list before.
           const now = err.drawn && !found.coveredBy ? await driver.elements() : [];
           const isOver = now.some((e) => /^(option|treeitem)$/.test(e.role) && !e.coveredBy && holds(e, err.drawn));
-          const under = found.coveredBy ? found : isOver && now.find((e) => e.opens && e.coveredBy && holds(e, err.drawn));
+          const isUnder = err.drawn?.under && { x: err.drawn.x, y: err.drawn.y, width: 0, height: 0 };
+          const under = found.coveredBy ? found : (isOver && now.find((e) => e.opens && e.coveredBy && holds(e, err.drawn))) || isUnder;
           if (err.drawn && under && covers < 2) {
             if (++covers === 1 || (await driver.tapBeside?.(under))) await sleep(CLOSING_TIME, signal); // a list that fades away is still open
             continue;
@@ -1086,10 +1115,14 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
+    case 'explore':
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, step, { privacy, signal });
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal });
+    case 'assertKeyboard':
+      return checkKeyboard(driver, step, { privacy });
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':
@@ -1129,7 +1162,7 @@ export async function clearReport(dir) {
     return;
   }
   if (typeof old?.target !== 'string' || !Array.isArray(old.steps)) return;
-  const images = [...old.steps.map((s) => s?.screenshot), old.finalScreenshot];
+  const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
   for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
 }
@@ -1207,6 +1240,8 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
     await writeFile(join(outDir, name), png);
     return name;
   };
+  /** The pages that a step went through, each with its picture. */
+  const saveAll = (place, pictures) => Promise.all(pictures.map(async ({ name, png }, i) => ({ name: privacy.clean(name), screenshot: await save(imageName(place, { name: `${i + 1}-${name.slice(0, 40)}` }), png) })));
   const saveProgress = () => writeFile(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
   await saveProgress();
   // Before the first step, because an error page can show the address of a later one.
@@ -1247,13 +1282,15 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
     try {
       if (signal?.aborted) throw new CancelledError('cancelled');
       const skip = await skipped(step.when);
-      const { text, png } = skip ? { text: skip } : await runStep(driver, step, { signal });
+      const { text, png, pictures } = skip ? { text: skip } : await runStep(driver, step, { signal });
       if (text) entry.output = privacy.clean(text);
       if (png) entry.screenshot = await save(imageName(place, entry), png);
+      if (pictures) entry.pictures = await saveAll(place, pictures);
     } catch (err) {
       entry.ok = false;
       entry.error = privacy.clean(String(err?.message ?? err));
       if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
+      if (err?.pictures) entry.pictures = await saveAll(place, err.pictures);
       report.failedStep = place + 1;
     }
     const crash = await crashOf(driver, privacy);
