@@ -180,7 +180,7 @@ function readElements(view) {
     // The words beside a box or a switch that a page draws, when it says that they are its name.
     if (boxNamedBy.get(el)) return statesOf(boxNamedBy.get(el));
     // The number in a badge belongs to the tab too, so its title alone would say nothing about it.
-    const holder = !el.matches(interactive) && el.closest('[role=tab],[role=option],[role=radio],[role=checkbox],[role=switch]');
+    const holder = !el.matches(interactive) && el.closest('[role=tab],[role=option],[role=radio],[role=checkbox],[role=switch],[role=treeitem]');
     if (holder && holder.innerText?.trim() !== el.innerText?.trim()) return statesOf(holder);
     // A label that is not tied to the box that it draws, as in Semantic UI.
     const [hiddenBox, another] = el.matches('label') && !box && el.parentElement ? el.parentElement.querySelectorAll('input[type=checkbox],input[type=radio]') : [];
@@ -252,6 +252,13 @@ function readElements(view) {
     if (!(el.getRootNode() instanceof ShadowRoot) || !el.matches(interactive) || el.matches(container)) return '';
     const nodes = [...el.querySelectorAll('slot')].flatMap((slot) => slot.assignedNodes({ flatten: true }));
     return nodes.map((n) => (n.nodeType === Node.TEXT_NODE ? n.data : (n.innerText ?? ''))).join(' ').replace(/\s+/g, ' ').trim();
+  };
+  /** Whether a control inside a web component has only words for screen readers itself, as a row of SAP's UI5 with "Is Active". */
+  const saysOnlyForReaders = (el) => {
+    if (!(el.getRootNode() instanceof ShadowRoot) || !el.querySelector('slot')) return false;
+    const words = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    while (words.nextNode()) if (words.currentNode.data.trim() && !isForReaders(words.currentNode.parentElement)) return false;
+    return true;
   };
   /** Whether all that `el` holds is in sight. Its text would tell of rows that are not. */
   const showsAll = (el, part) => {
@@ -497,7 +504,7 @@ function readElements(view) {
     const field = drawnFor(el);
     // A field with text in it keeps its name, as it does for a screen reader.
     const givenName = (el.matches('[role=switch]') && namedBy(el)) || el.getAttribute('aria-label') || boxNames.get(el) || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
-    const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && !el.matches('[role=tabpanel]') && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || placeInRow(el) || '';
+    const text = givenName || (visibleText && saysOnlyForReaders(el) && slottedText(el)) || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && !el.matches('[role=tabpanel]') && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || placeInRow(el) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
@@ -552,7 +559,7 @@ function readElements(view) {
     // So is the text in an empty field that says what belongs there.
     const wanted = !visibleText && (el.matches(editor) ? placeholderOf(el) : el.matches(':placeholder-shown') && el.placeholder);
     const content = givenName && (el.matches('input,textarea,select') || differs || wanted) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value) || (wanted !== givenName && wanted));
-    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...cut, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(states.length && { states }), ...moving, ...cut, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
     if (ownText && styled) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...cut, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
@@ -786,9 +793,18 @@ export async function isMovingIn(frame, point, seen) {
       const alike = [...document.querySelectorAll('body *')].slice(0, 5000).filter(isAlike);
       const watched = [hit, ...alike];
       const before = watched.map(middle);
+      // How much of it shows. Syncfusion closes a list again that is tapped while it still fades in.
+      const showing = () => {
+        let share = 1;
+        for (let e = hit; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) share *= Number(getComputedStyle(e).opacity);
+        return share;
+      };
+      const shown = showing();
       // A page in the background draws nothing, and a busy machine takes its time.
       await Promise.race([new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))), new Promise((resolve) => setTimeout(resolve, 500))]);
+      const isAppearing = showing() > shown;
       const moving = watched.filter((el, i) => {
+        if (el === hit && isAppearing) return true;
         const at = middle(el);
         return Math.hypot(at.x - before[i].x, at.y - before[i].y) >= 0.5;
       });
@@ -1330,8 +1346,8 @@ export async function focusSlider(frame, point, { isQuestion = false } = {}) {
       const around = (e) => e && (e.closest('input[type=range],[role=slider]') ?? around(e.getRootNode().host));
       // Its label can stand before it and not say so, as in PrimeReact.
       const label = el?.closest('label');
-      const next = label && !label.control && label.nextElementSibling;
-      const [beside, another] = next ? next.querySelectorAll('input,select,textarea,button,[role=slider]') : [];
+      const next = label && (!label.control ? label.nextElementSibling : !label.control.checkVisibility() && label.control.parentElement);
+      const [beside, another] = next ? [...next.querySelectorAll('input,select,textarea,button,[role=slider]')].filter((e) => e.type !== 'hidden' && e.checkVisibility()) : [];
       const named = !another && beside?.matches('[role=slider]') ? beside : null;
       const slider = drawn || (around(el) ?? (inner?.length === 1 ? inner[0] : named));
       if (isQuestion) return Boolean(slider);
@@ -1361,6 +1377,16 @@ export async function focused(frame) {
     return focused(child);
   }
   return handle;
+}
+
+/** Mark all the text in the field that has the focus, as before writing over it. */
+export async function markText(frame) {
+  const handle = await focused(frame);
+  try {
+    return await handle.evaluate((el) => Boolean(el?.matches('input,textarea') && (el.select() ?? true)));
+  } finally {
+    await handle.dispose().catch(() => {});
+  }
 }
 
 /** The text field that has the focus: what it holds, and whether a person can change it. Null when none has. */
@@ -1459,10 +1485,19 @@ export async function clearSpecial(frame) {
 export async function focusLabelled(frame, point) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
-    await hit.evaluate((el) => {
-      const field = el?.closest('label')?.control;
-      if (field?.matches('input,textarea')) field.focus();
-    });
+    await hit.evaluate((el, { x, y }) => {
+      // A label can let the tap through to what is behind it, as in Syncfusion.
+      const isHere = (label) => {
+        const { left, top, right, bottom } = label.getBoundingClientRect();
+        return label.control && x >= left && x <= right && y >= top && y <= bottom;
+      };
+      const label = el?.closest('label') ?? [...(el?.querySelectorAll('label') ?? [])].find(isHere);
+      // Or stand before its field and not say so, as in Semi Design.
+      const beside = label && !label.control ? [...(label.nextElementSibling?.querySelectorAll('input,select,textarea,button,[role=slider]') ?? [])].filter((e) => e.type !== 'hidden' && e.checkVisibility()) : [];
+      const isOne = beside.length === 1 || beside.every((e, i) => e.maxLength === 1 || e.ariaLabel?.endsWith(` ${i + 1}`)); // or one for each digit
+      const field = label?.control ?? (isOne ? beside[0] : null);
+      if (field?.matches('input:not([type=checkbox],[type=radio],[type=file],[type=button],[type=submit],[readonly]),textarea')) field.focus();
+    }, { x: point.x, y: point.y });
   } finally {
     await hit.dispose().catch(() => {});
   }
@@ -1718,7 +1753,7 @@ function drawnListAt(el, { x, y }) {
       const [arrow, another] = e.querySelectorAll('button[aria-haspopup=listbox],[role=button][aria-haspopup=listbox]');
       if (arrow) return another ? {} : { arrow: middle(arrow) };
     }
-    return {};
+    return field.matches('input[role=combobox][aria-expanded=false]') ? { byKey: true } : {};
   };
   const opener = `${list},[aria-haspopup=menu],[aria-haspopup=true],[aria-haspopup=dialog],flt-semantics[aria-expanded]`; // Flutter says no more
   // Beside the choices so far, the field is often too narrow to hit, and the sign that takes a choice away lies right there.
@@ -1748,6 +1783,9 @@ function drawnListAt(el, { x, y }) {
   const free = el.closest('label');
   const beside = free && !free.control && !free.htmlFor && [free.nextElementSibling, free.previousElementSibling].find((e) => e?.checkVisibility({ visibilityProperty: true }) && e.offsetWidth && e.offsetHeight);
   if (beside) return { ...middle(beside), open: false, unmarked: true };
+  // A field to search in stands above the list that is open already, as in Syncfusion.
+  const listsHere = el.closest('input') && el.closest('[role=dialog]')?.querySelectorAll('[role=listbox]');
+  if (listsHere?.length === 1 && listsHere[0].checkVisibility({ visibilityProperty: true })) return { x, y, open: true };
   // Flutter's list that can be searched is a field with a button in it.
   if (el.matches('flt-semantics > input') && el.parentElement.querySelector('[role=button]')) return { x, y, open: false, unmarked: true };
   // A tap on one of these can send, pay or change something, so it has to say that it opens a list. A field takes text.

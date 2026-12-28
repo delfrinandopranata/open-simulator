@@ -202,7 +202,7 @@ export function distinctMatches(matches) {
 
 /** The states of the best match, with those of what lies at the same place, such as a box and its label. */
 export function statesOf(matches, { target } = {}) {
-  const [best] = matches;
+  const [best] = forTaps(matches); // not a label that has the same words as its switch and is not tied to it
   const same = matches.filter((e) => holds(e, center(best)) || holds(best, center(e)));
   const states = new Set(same.flatMap((e) => [...(e.states ?? []), ...(e.disabled ? ['disabled'] : [])]));
   if (!states.has('disabled')) states.add('enabled');

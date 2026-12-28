@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -714,7 +714,14 @@ export class BrowserDriver {
     await this.page.keyboard.press('ControlOrMeta+A');
     await this.page.keyboard.press('Backspace');
     // Some pages put a text back, such as the 0 of an amount. Only one that is all there was not emptied.
-    const after = await textField(this.page.mainFrame());
+    let after = await textField(this.page.mainFrame());
+    // The number field of SAP's UI5 keeps that key for itself. A person marks the text with the mouse or a finger there.
+    if (before.isLine && after?.text && before.text.includes(after.text) && (await markText(this.page.mainFrame()))) {
+      await this.page.keyboard.press('Backspace');
+      after = await textField(this.page.mainFrame());
+    }
+    // What comes next goes in its place, and not beside it.
+    if (toType && after?.text) await markText(this.page.mainFrame());
     return !before.text.trim() || after?.text !== before.text;
   }
 
