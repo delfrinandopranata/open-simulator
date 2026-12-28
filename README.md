@@ -352,6 +352,7 @@ jobs:
 - On iOS, web pages inside apps, the share sheet, the photo picker and the Face ID question come from other processes. They are read point by point, which takes some seconds on a free cloud Mac and can miss a short line of text that stands alone.
 - `zoom` and `assertCopied` need an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do them.
 - After `zoom: in`, a page in a browser is larger than the screen, and `tree` lists only what still shows. Use `swipe` to move over it, or `zoom: out` first.
+- A web app made with Flutter paints itself into a picture. In a browser, open-simulator switches on the description that Flutter keeps for screen readers, so steps find what it names. A widget without a label for them stays out of sight, and a slider counts in percent. In a Flutter app, `Semantics(identifier: 'pay')` gives a button the id `pay`.
 - `longPress` holds a finger down on Android, iOS and phones in Chromium. Other browsers hold the mouse button, which a page that listens to touches only does not notice.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 

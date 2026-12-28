@@ -274,7 +274,9 @@ function readElements(view) {
   /** The hint in an empty text editor, which the common ones draw from one of these. */
   const placeholderOf = (el) => el.getAttribute('aria-placeholder') || (el.dataset.placeholder ?? el.querySelector('[data-placeholder]')?.dataset.placeholder);
   /** The name that the page gives an element for its tests. */
-  const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa'].map((name) => el?.getAttribute(name)).find(Boolean);
+  const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa', 'flt-semantics-identifier'].map((name) => el?.getAttribute(name)).find(Boolean);
+  /** Flutter numbers what it describes, anew each time. */
+  const idOf = (el) => (el.id.startsWith('flt-semantic-node-') ? '' : el.id);
   const out = [];
   /** Text of an element that has no box of its own (`display: contents`), as in many dialogs that are web components. */
   const readBoxless = (el) => {
@@ -369,7 +371,7 @@ function readElements(view) {
     if (el.matches(parts)) readPart(el);
     const styled = styledText(el, ownText);
     const joined = !ownText && !el.matches(interactive) && joinedText(el);
-    if (!ownText && !styled && !joined && !el.matches(interactive) && !el.matches('img[alt]') && !el.id && !testIdOf(el)) return;
+    if (!ownText && !styled && !joined && !el.matches(interactive) && !el.matches('img[alt]') && !idOf(el) && !testIdOf(el)) return;
     // Text for screen readers is somewhere beside what it names, so a tap belongs on the control around it.
     const holder = !around && !el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive);
     const place = around || (holder && !holder.matches(container) && holder) || el;
@@ -415,8 +417,8 @@ function readElements(view) {
     const opens = (el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
     out.push({
       text: String(text).trim().slice(0, 5000),
-      id: el.id || testIdOf(el) || field?.id || testIdOf(field) || '',
-      ...(el.id && testIdOf(el) && testIdOf(el) !== el.id && { testId: testIdOf(el) }),
+      id: idOf(el) || testIdOf(el) || field?.id || testIdOf(field) || '',
+      ...(idOf(el) && testIdOf(el) && testIdOf(el) !== el.id && { testId: testIdOf(el) }),
       role: el.getAttribute('role') || el.tagName.toLowerCase(),
       x,
       y,
@@ -601,7 +603,7 @@ function reveal(at, wanted) {
   const look = (text) => (wanted.exact ? text.replace(/\s+/g, ' ').trim() : text.replace(/\s+/g, ' ').trim().toLowerCase());
   const want = wanted.text && look(wanted.text);
   /** The name that the page gives an element for its tests. */
-  const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa'].map((name) => el?.getAttribute(name)).find(Boolean);
+  const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa', 'flt-semantics-identifier'].map((name) => el?.getAttribute(name)).find(Boolean);
   const found = [];
   const visit = (root) => {
     for (const el of root.querySelectorAll('*')) {
@@ -705,10 +707,37 @@ const within = (work, fallback) => {
   return Promise.race([work().catch(() => fallback), late]).finally(() => clearTimeout(timer));
 };
 
+/** In the page: ask an app made with Flutter to describe its screen, as a screen reader does. It paints itself into a picture, and has no elements before that. */
+async function describeFlutter() {
+  const views = document.querySelectorAll('flutter-view,flt-glass-pane');
+  if (!views.length) return;
+  const roots = [document, ...[...views].map((view) => view.shadowRoot).filter(Boolean)]; // older versions keep it in there
+  const find = (selector) => roots.flatMap((root) => [...root.querySelectorAll(selector)]);
+  const buttons = find('flt-semantics-placeholder:not([data-asked])');
+  for (const el of buttons) {
+    el.setAttribute('data-asked', '');
+    const { x, y, width, height } = el.getBoundingClientRect();
+    el.dispatchEvent(new MouseEvent('click', { bubbles: true, clientX: x + width / 2, clientY: y + height / 2 })); // on phones only its middle counts
+  }
+  // It comes in parts, the outer ones first.
+  const until = performance.now() + 1500;
+  for (let count = 0, since = until; buttons.length && performance.now() < Math.min(until, since + 150); ) {
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    const now = find('flt-semantics').length;
+    if (now !== count) [count, since] = [now, performance.now()];
+  }
+  // It lays nameless sheets over all of it, which take the focus from a field that is tapped.
+  for (const host of find('flt-semantics-host:not(:has(> style))')) {
+    const style = document.createElement('style');
+    style.textContent = 'flt-semantics:not([role],[aria-label],[flt-tappable]):empty { pointer-events: none !important }';
+    host.append(style);
+  }
+}
+
 /** Every element on screen in this frame and the frames inside it, in the coordinates of this frame. */
 export async function readFrame(frame, view) {
   const [own, ...embedded] = await Promise.all([
-    frame.evaluate(readElements, view),
+    frame.evaluate(describeFlutter).then(() => frame.evaluate(readElements, view)),
     ...frame.childFrames().map((child) => within(() => readChild(child, view), [])),
   ]);
   return [...own, ...embedded.flat()];
@@ -1168,7 +1197,9 @@ const VALUES = {
 export async function focusSlider(frame, point) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
-    await hit.evaluate((el) => {
+    await hit.evaluate(async (el) => {
+      // Flutter switches its own off for a moment after each tap.
+      for (const until = performance.now() + 1500; el?.matches('flt-semantics input[type=range]:disabled') && performance.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 20));
       // Some draw a knob, with the slider itself inside it that takes only keys.
       const inner = el?.querySelectorAll('input[type=range]');
       const slider = el?.closest('input[type=range],[role=slider]') ?? (inner?.length === 1 ? inner[0] : null);
@@ -1302,6 +1333,11 @@ async function drawnSlider(frame) {
       while (track && lengthOf(track) < Math.max(width, height) * 2) track = track.parentElement;
       // Places in a frame count from its own corner.
       const pull = window === top && track && { x: x + width / 2, y: y + height / 2, length: lengthOf(track), isUpright };
+      // Flutter tells only in words where it stands, as in "20%". The numbers mean that it can go both ways.
+      if (el.closest('flt-semantics')) {
+        const words = el.getAttribute('aria-valuetext') ?? '';
+        return { now: parseFloat(words), min: words.includes('%') ? 0 : -Infinity, max: words.includes('%') ? 100 : Infinity, pull: null };
+      }
       return { now: read('aria-valuenow'), min: read('aria-valuemin') ?? 0, max: read('aria-valuemax') ?? 100, pull };
     });
   } finally {
@@ -1446,7 +1482,7 @@ function drawnListAt(el, { x, y }) {
     return { x: (left + right) / 2, y: (top + bottom) / 2, open: isOpen(e) };
   };
   const isOpen = (e) => e.ariaExpanded === 'true';
-  const opener = `${list},[aria-haspopup=menu],[aria-haspopup=true],[aria-haspopup=dialog]`;
+  const opener = `${list},[aria-haspopup=menu],[aria-haspopup=true],[aria-haspopup=dialog],flt-semantics[aria-expanded]`; // Flutter says no more
   // Beside the choices so far, the field is often too narrow to hit, and the sign that takes a choice away lies right there.
   const freeSpot = (field, holder) => {
     if (field.offsetWidth >= 10) return { x, y };
