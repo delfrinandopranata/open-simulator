@@ -303,14 +303,17 @@ function readElements(view) {
       out.push({ text: node.data.trim().replace(/\s+/g, ' ').slice(0, 5000), id: '', role: 'text', x, y, width: right - x, height: bottom - y, ...(reacts(around) && { reacts: true }), ...(coveredBy && { coveredBy }) });
     }
   };
-  /** Name the box or switch of a component that holds nothing else but its words, and does not tie them, as in Bokeh and Panel. */
+  /**
+   * Name the box or switch of a component that holds nothing else but its words, and does not tie them, as in Bokeh and Panel.
+   * Or the switch in a part of a page that is made the same way, where more words can explain it.
+   */
   const nameBox = (root) => {
     const [inner, another] = root.querySelectorAll('a,button,input,select,textarea,summary,label,[role]:not([role=img]),[onclick]');
     const box = inner ?? root.host;
     if (another || !box.matches('input[type=checkbox],input[type=radio],[role=switch]') || box.labels?.length || box.getAttribute('aria-label') || namedBy(box) || box.textContent.trim()) return;
     const drawn = [...root.querySelectorAll(':not(style,script,link)')].filter((el) => !box.contains(el) && el.offsetWidth);
     const [words, more] = drawn.filter((el) => [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()));
-    if (!words || more) return;
+    if (!words || (more && root.host) || (!root.host && reacts(words))) return;
     names.add(words);
     boxNamedBy.set(words, box);
     boxNames.set(box, words.textContent.trim());
@@ -319,6 +322,7 @@ function readElements(view) {
     if (picture) piecesOf.set(box, { group: box, piece: picture, isDrawnBox: true });
   };
   const visit = (root) => {
+    for (const el of root.querySelectorAll('[role=switch]')) if (el.parentElement) nameBox(el.parentElement);
     for (const field of root.querySelectorAll('input[aria-labelledby],textarea[aria-labelledby],select[aria-labelledby]')) {
       for (const el of namesOf(field)) {
         const holder = el.closest(interactive);
@@ -476,8 +480,8 @@ function readElements(view) {
     const holdsMore = !ownText && (el.matches(container) || (el.matches('[role=treeitem]') && el.querySelector('[role=group]'))) && !el.matches('a,button,label,summary,[onclick]') && !showsAll(el, part);
     const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').replace(/^[\s\u200b\u2060]+|[\s\u200b\u2060]+$/g, ''); // a drawing has no innerText, and some editors keep a sign without a width in an empty field
     // Web components name their value for scripts, and show it in a field of their own.
-    // The value of a box, mostly "on", is for the server and not on screen. A bar shows no number either.
-    const value = el.type === 'password' || isBox(el) || el.matches('progress,meter') || el.localName.includes('-') ? '' : el.matches('flt-semantics input[type=range]') ? el.ariaValueText : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
+    // The value of a box or a button, mostly "on", is for the server and not on screen. A bar shows no number either.
+    const value = el.type === 'password' || isBox(el) || el.matches('progress,meter,button') || el.localName.includes('-') ? '' : el.matches('flt-semantics input[type=range]') ? el.ariaValueText : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
     // A field with text in it keeps its name, as it does for a screen reader.
     const givenName = el.getAttribute('aria-label') || boxNames.get(el) || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
@@ -499,11 +503,14 @@ function readElements(view) {
     const aim = coveredBy ? undefined : isFree ? first : aimOn(place, { x, y, right, bottom });
     const width = right - x;
     const height = bottom - y;
-    const states = statesOf(el);
+    // A list where several can be chosen stays open, and can cover its own name.
+    const list = el.matches('label') && (el.control ?? (el.id && el.getRootNode().querySelector(`[role=combobox][aria-labelledby~="${CSS.escape(el.id)}"]`)));
+    const isOpenList = Boolean(list && list.matches('[role=combobox][aria-expanded=true]'));
+    const states = [...statesOf(el), ...(isOpenList ? ['expanded'] : [])];
     const moving = isSliding(place) && { moving: true };
     const takes = isFree && !isDrawnBox ? 'text' : taking((el.localName === 'label' && el.control) || el);
     // A field that takes no typing mostly shows the choice from a list that a script draws, as in TDesign.
-    const opens = (el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
+    const opens = (isOpenList || el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: idOf(el) || testIdOf(el) || field?.id || testIdOf(field) || '',
@@ -1295,23 +1302,25 @@ const VALUES = {
   range: { form: /^-?\d+(\.\d+)?$/, example: '7' },
 };
 
-/** Give the slider at a point the focus. A finger only moves its knob. */
-export async function focusSlider(frame, point) {
+/** Give the slider at a point the focus. A finger only moves its knob. With `isQuestion` it only says whether there is one. */
+export async function focusSlider(frame, point, { isQuestion = false } = {}) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
-    await hit.evaluate(async (el) => {
+    return await hit.evaluate(async (el, isQuestion) => {
       // Flutter switches its own off for a moment after each tap.
-      for (const until = performance.now() + 1500; el?.matches('flt-semantics input[type=range]:disabled') && performance.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 20));
+      for (const until = performance.now() + 1500; !isQuestion && el?.matches('flt-semantics input[type=range]:disabled') && performance.now() < until; ) await new Promise((resolve) => setTimeout(resolve, 20));
       // Some draw a knob, with the slider itself inside it that takes only keys.
       const inner = el?.querySelectorAll('input[type=range]');
       // The slider of Shiny apps, ionRangeSlider, draws itself before the field that keeps its value, and says nothing about it.
       const kept = el?.closest('label')?.control ?? el?.closest('.irs:not(.irs .irs)')?.nextElementSibling;
       const drawn = kept?.matches('.irs-hidden-input') && kept.previousElementSibling?.querySelector('.irs-line');
       const slider = drawn || (el?.closest('input[type=range],[role=slider]') ?? (inner?.length === 1 ? inner[0] : null));
+      if (isQuestion) return Boolean(slider);
       // A knob that only a finger moves cannot have the focus, as in antd-mobile.
       if (slider?.matches('[role=slider]:not([tabindex],input)')) slider.tabIndex = -1;
       slider?.focus();
-    });
+      return Boolean(slider);
+    }, isQuestion);
   } finally {
     await hit.dispose().catch(() => {});
   }

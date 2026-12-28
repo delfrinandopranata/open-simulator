@@ -531,6 +531,9 @@ export class BrowserDriver {
   }
 
   async tap(x, y) {
+    // Asked before, because a page can move when a field gets the focus. Then something else lies there.
+    const page = this.#pages.at(-1);
+    const onSlider = page && (await Promise.race([focusSlider(page.mainFrame(), { x, y }, { isQuestion: true }).catch(() => {}), sleep(REACTION_TIME)]));
     await this.#input(async (page) => {
       if (!this.profile.hasTouch) return page.mouse.click(x, y);
       // Safari's engine shows a page made for desktops smaller on a phone. It counts a touch on the glass, but the mouse on the page.
@@ -538,7 +541,7 @@ export class BrowserDriver {
       await page.touchscreen.tap((x - left) * scale, (y - top) * scale);
     });
     await this.#react();
-    this.#tapped = { x, y };
+    this.#tapped = { x, y, onSlider: onSlider !== false };
     this.#listAt = { x, y };
     this.#keyWaits = this.#touchedAt + KEY_FOCUS_TIME;
   }
@@ -634,8 +637,11 @@ export class BrowserDriver {
 
   /** Returns what is still missing, if anything. */
   async type(text) {
-    if (this.#tapped) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {});
-    if (await setDrawnSlider(this.page.mainFrame(), text, (key) => this.page.keyboard.press(key), (from, to) => this.#slide(from, to))) return undefined;
+    if (this.#tapped?.onSlider) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {});
+    const isSet = await setDrawnSlider(this.page.mainFrame(), text, (key) => this.page.keyboard.press(key), (from, to) => this.#slide(from, to)).catch((err) => {
+      if (!MOVING.test(err.message)) throw err;
+    });
+    if (isSet) return undefined;
     const editing = await this.#findField(async (frame) => ((await fillSpecial(frame, text, (key) => this.page.keyboard.press(key))) ? { filled: true } : textField(frame)));
     if (editing?.filled) return undefined;
     // Some pages handle a letter only after a moment, and lose the next one until then. Boxes for one digit each pass
@@ -665,7 +671,7 @@ export class BrowserDriver {
 
   /** Returns false when the text is still there. `toType` leaves alone what cannot be empty but takes a new value. */
   async clear({ toType = false } = {}) {
-    if (toType && this.#tapped) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not, nor a mouse on some that a page draws
+    if (toType && this.#tapped?.onSlider) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not, nor a mouse on some that a page draws
     const find = () => this.#findField(async (frame) => (toType && (await keepsValue(frame)) ? { keeps: true } : textField(frame)));
     let before = await find();
     // A page can keep a field closed until it has loaded, or for a moment after the tap.
@@ -918,7 +924,7 @@ export class BrowserDriver {
     const wait = this.#keyWaits - Date.now();
     this.#keyWaits = 0;
     if (wait > 0) await Promise.race([focusMoves(this.page.mainFrame(), wait).catch(() => {}), sleep(wait)]);
-    if (this.#tapped && this.profile.hasTouch) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not
+    if (this.#tapped?.onSlider && this.profile.hasTouch) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not
     // A single letter stays as it is: Playwright holds Shift for a capital one.
     const nameOf = (part) => BROWSER_KEYS[part.toLowerCase()] ?? (part.length > 1 ? part[0].toUpperCase() + part.slice(1) : part);
     const names = key.split(/(?<=.)\+/).map(nameOf).join('+');
