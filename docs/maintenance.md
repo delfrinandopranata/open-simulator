@@ -96,13 +96,28 @@ Releases wait for each other. When several changes land quickly, one release can
 | `somebody else started a draft` | Publish or delete that draft |
 | `v1 points to ..., which is not a release` | Somebody moved it. Point it back to a release |
 | `not permitted to create or approve pull requests` | See the one-time settings below |
-| `GitHub did not allow the merge` | A branch rule wants a review. Review the pull request yourself |
+| `GitHub did not allow the merge` | A [rule on `main`](#who-may-change-what) is not met. The message names it |
 | `main moved after it was tested` | Nothing: the next cycle starts again from the new `main` |
 
 ## One-time settings
 
 - **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests.** Without it, tests and releases work, but unattended repairs stop at a pushed branch.
-- Nothing else. No secrets, no apps, no paid features.
+- The rules below. No secrets, no apps, no paid features.
+
+## Who may change what
+
+Anybody can open issues and pull requests. These settings protect the repository, and all are free for public ones:
+
+| Setting | What it does |
+|---|---|
+| Rule [Tested pull requests only](https://github.com/delfrinandopranata/open-simulator/rules), on `main` | Changes come by pull request, with the seven `verify / ...` checks green on the last commit. Nobody can delete `main` or rewrite its history. It asks for no approval, because a single maintainer could not give one |
+| Rule [Released versions never change](https://github.com/delfrinandopranata/open-simulator/rules), on tags `v*.*.*` | A released version cannot be moved or deleted. `v1` is not covered, because every release moves it |
+| Actions > General | The tests of somebody's first pull request wait until a maintainer has looked at it and presses **Approve and run**. Workflows can only read unless a job asks for more, and actions have to be pinned to a full commit id |
+| Advanced Security | Private reports, alerts and pull requests for dependencies with known problems, no pushes that contain secrets, and CodeQL for JavaScript and the workflows |
+
+Nobody is exempt from the two rules, not even the owner or the automation. When a job in `verify.yml` gets another name, change the name in the rule too, or no pull request can merge. A repair by Maintenance starts no CI, so its merge job writes the results of its own tests on the commit.
+
+Before you press **Approve and run**, read the changes to `.github/`, `automation/`, `package.json` and the tests: that code runs on GitHub's machine, without secrets and without write access.
 
 ## The website
 

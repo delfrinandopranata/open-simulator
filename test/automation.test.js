@@ -58,6 +58,8 @@ test('an idle cycle finds a bug, repairs it, merges it and releases one patch th
   const pr = await propose({ api, repoDir: dir, rule: repair.rule, base, fingerprint: repair.fingerprint, rules: offline });
   assert.equal((await propose({ api, repoDir: dir, rule: repair.rule, base, fingerprint: repair.fingerprint, rules: offline })).number, pr.number, 'no second pull request');
   assert.equal(state.pulls.length, 1);
+  // As the rule on main has it.
+  state.requiredChecks = passed.map((job) => job.name);
   const { sha } = await merge({ api, repoDir: dir, rule: repair.rule, number: pr.number, base, head: pr.head, jobs: passed, rules: offline });
   assert.equal(refs()['refs/heads/main'], sha);
   assert.equal(refs()[`refs/heads/${pr.branch}`], undefined, 'its branch is gone');
@@ -115,6 +117,7 @@ test('a repair merges only when it is exactly what was tested', async (t) => {
   land('docs: something else', { 'docs/x.md': 'x' });
   await assert.rejects(attempt(), /main moved/);
   assert.equal(item.state, 'open');
+  assert.deepEqual(Object.keys(state.statuses).filter((commit) => commit !== pr.head), [], 'no result on a commit that was not tested');
   assert.equal(git('ls-remote', 'origin', 'refs/tags/v1.0.1'), '');
 });
 
@@ -558,7 +561,7 @@ test('workflows are free, pinned, read-only by default and never see pull reques
     assert.deepEqual(workflow.permissions, { contents: 'read' }, name);
     assert.doesNotMatch(text, /pull_request_target|secrets\.(?!LOGIN_PASSWORD)/, name);
     if (name !== 'open-simulator.yml') assert.doesNotMatch(text, /allow[-_]paid/, name);
-    for (const [, action] of text.matchAll(/uses: (\S+)/g)) assert.match(action, /^\.\/|@[\da-f]{40}$/, `${name} ${action}`);
+    for (const [, action] of text.matchAll(/\buses: (\S+)/g)) assert.match(action, /^\.\/|@[\da-f]{40}$/, `${name} ${action}`);
     for (const [id, job] of Object.entries(workflow.jobs)) {
       if (job.uses) continue;
       assert.ok(job['timeout-minutes'], `${name} ${id} has no time limit`);
@@ -575,6 +578,7 @@ test('workflows are free, pinned, read-only by default and never see pull reques
       }
     }
   }
+  assert.equal(parse(readFileSync(join(folder, 'maintain.yml'), 'utf8')).jobs.merge.permissions.statuses, 'write', 'the merge puts its test results on the commit');
   assert.match(readFileSync(join(root, 'action.yml'), 'utf8'), /upload-artifact@[\da-f]{40}/);
   const verify = parse(readFileSync(join(folder, 'verify.yml'), 'utf8')).jobs;
   const names = [...verify.unit.strategy.matrix.node.map((n) => `unit (Node ${n})`), 'consumer', ...verify.simulator.strategy.matrix.include.map((i) => i.name)];
