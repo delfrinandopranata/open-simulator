@@ -171,7 +171,7 @@ function readElements(view) {
   /** What a person sees from the look of a control rather than from its text. */
   const statesOf = (el) => {
     const box = el.matches('label') && el.control;
-    if (box && (isBox(box) || isOwnBox(box))) return statesOf(box); // the label has the name, and is often drawn instead of the box
+    if (box && (isBox(box) || isOwnBox(box) || box.matches('[role=checkbox],[role=radio],[role=switch]'))) return statesOf(box); // the label has the name, and is often drawn instead of the box
     const aria = (name) => el.getAttribute(`aria-${name}`);
     // The words beside a box or a switch that a page draws, when it says that they are its name.
     if (boxNamedBy.get(el)) return statesOf(boxNamedBy.get(el));
@@ -1378,7 +1378,7 @@ export function inTheirOrder(text, most) {
   if (!date && !time) return undefined;
   const [year, month, day] = date?.split('-') ?? [];
   const [hour, minute] = time?.split(':') ?? [];
-  const kinds = most.map((max, i) => (max === 59 ? 'minute' : most[i + 1] === 59 ? 'hour' : max > 1900 ? 'year' : max >= 28 ? 'day' : max === 12 ? 'month' : 'half'));
+  const kinds = most.map((max, i) => (max === 59 ? 'minute' : most[i + 1] === 59 ? 'hour' : max > 1900 ? 'year' : max >= 28 ? 'day' : max === 12 && most[i - 1] !== 59 ? 'month' : 'half'));
   const byHalves = kinds.includes('half');
   const parts = { year, month, day, hour: hour && byHalves ? String(hour % 12 || 12) : hour, minute, half: hour && (hour < 12 ? 'a' : 'p') };
   const words = kinds.map((kind) => parts[kind]);
