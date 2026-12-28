@@ -30,6 +30,13 @@ if (args[0] === 'devices') console.log('List of devices attached\\n' + state.dev
 if (args[0] === '-s') {
   const device = state.devices.find((d) => d.serial === args[1]);
   const command = args[3] ?? '';
+  if (args[2] === 'wait-for-device') process.exit(state.gone ? 1 : 0);
+  if (state.offline) {
+    state.offline--;
+    fs.writeFileSync(file, JSON.stringify(state));
+    console.error('adb: device offline');
+    process.exit(1);
+  }
   let m;
   if (command.includes('qemu')) console.log(device.emulator ? '1' : '');
   else if (command.includes('ro.product.model')) console.log('Fake');
@@ -322,6 +329,28 @@ test('turning a borrowed device puts its rotation back', async () => {
   assert.deepEqual([accelerometer_rotation, user_rotation], ['0', '1']);
   await driver.stop();
   assert.deepEqual(await settings('emulator-5580'), mine);
+});
+
+test('a connection that drops for a moment loses no step, and one that stays away is said once', async () => {
+  await setState({ devices: phones() });
+  const driver = (running = await createDriver('android', { serial: 'emulator-5580' }));
+  const change = async (more) => setState({ ...JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')), ...more });
+  const count = async (what) => (await calls()).filter((c) => c.includes(what)).length;
+
+  await change({ offline: 1 });
+  await driver.tap(10, 20);
+  assert.equal(await count('input tap 10 20'), 2, 'sent again');
+  assert.equal(await count('wait-for-device'), 1);
+
+  await change({ offline: 1 });
+  await driver.shell('getprop ro.product.model', { check: false });
+  assert.equal(await count('wait-for-device'), 2, 'also where a failure is allowed');
+
+  await change({ offline: 1_000, gone: true });
+  await assert.rejects(driver.tap(10, 20), /connection to emulator-5580 was lost, and did not come back/);
+  await assert.rejects(driver.tap(10, 20), /device offline/);
+  assert.equal(await count('wait-for-device'), 3, 'no second wait');
+  await change({ offline: 0, gone: false });
 });
 
 test('a borrowed device that went offline comes back online', async () => {
