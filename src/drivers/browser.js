@@ -597,14 +597,17 @@ export class BrowserDriver {
     this.#dated = undefined;
   }
 
-  /** Some fields read a date only when the focus leaves them, and make another day of one in an order that they do not know. */
-  async #checkDate() {
+  /** Some fields read a date only when the focus leaves them, or with the Enter key, and make another day of one in an order that they do not know. */
+  async #checkDate({ stays = false } = {}) {
     if (!this.#dated) return;
     const { field, text } = this.#dated;
-    const value = await Promise.race([field.evaluate((el) => (el.getRootNode().activeElement === el ? undefined : el.isConnected ? el.value : '')).catch(() => ''), sleep(REACTION_TIME)]);
-    if (value === undefined) return;
+    const look = (el, stays) => (el.getRootNode().activeElement === el && !stays ? null : el.isConnected ? { value: el.value, isRefused: el.ariaInvalid === 'true' } : {});
+    const now = await Promise.race([field.evaluate(look, stays).catch(() => ({})), sleep(REACTION_TIME)]);
+    if (!now) return;
+    const shows = isOtherDay(now.value ?? '', text) ? `now shows ${now.value}` : now.value === text && now.isRefused ? 'says that it is not valid' : '';
+    if (stays && !shows) return;
     this.#forgetDate();
-    if (isOtherDay(value, text)) this.#note(`the field that got the date ${text} now shows ${value}. Write the date in the order that this field shows`);
+    if (shows) this.#note(`the field that got the date ${text} ${shows}. Write the date in the order that this field shows`);
   }
 
   /** Hear of new tabs at once, and not only when they have something to show. Only Chromium tells. */
@@ -1028,7 +1031,10 @@ export class BrowserDriver {
       if (!/Unknown key/.test(err.message)) throw err;
       throw new Error(`unknown key "${key}". Use a name such as enter, tab, escape, down, pageDown, f5 or ctrl+k`, { cause: err });
     });
-    if (names === 'Enter') await this.#react();
+    if (names === 'Enter') {
+      await this.#react();
+      await this.#checkDate({ stays: true }); // Elastic UI reads the date then, and keeps the focus
+    }
     else if (/Tab$/.test(names)) await this.#checkDate();
   }
 

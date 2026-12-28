@@ -142,9 +142,19 @@ const pages = (port) => ({
     <div class="row"><div><label>Town</label></div><div class="field"><input data-options="Lima,Oslo,Quito" placeholder="Search here"></div></div>
     <div class="row"><div><label>Colors</label></div><div class="field"><span id="chosen"></span><input data-options="Amber,Violet" readonly style="border: 0; padding: 0; width: 100px"></div></div>
     <div class="row"><div><label>Remark</label></div><div class="field"><input></div></div>
+    <label>Fruit</label><div class="near"><div role="combobox" aria-expanded="false" aria-haspopup="listbox"><input data-list="Fig,Plum"> <button aria-label="open" aria-haspopup="true">v</button></div></div>
+    <label>Drink</label><div class="near" style="padding-left:200px"><input role="combobox" aria-expanded="false" data-list="Tea,Water" style="width:30px"></div>
     <p id="out"></p>
     <script>
       const close = () => document.getElementById('open')?.remove();
+      for (const box of document.querySelectorAll('.near')) {
+        const input = box.querySelector('input');
+        (box.querySelector('button') ?? input).onclick = () => {
+          const list = Object.assign(document.createElement('div'), { id: 'open', role: 'listbox' });
+          for (const name of input.dataset.list.split(',')) list.append(Object.assign(document.createElement('div'), { role: 'option', textContent: name, onclick: () => { out.textContent += name + ';'; close(); } }));
+          document.body.append(list);
+        };
+      }
       for (const box of document.querySelectorAll('.field:has([data-options])')) {
         const input = box.querySelector('input');
         box.onclick = () => {
@@ -179,6 +189,45 @@ const pages = (port) => ({
           out.textContent = [...document.querySelectorAll('input')].map((e) => e.value).join(' to ');
         };
       }
+    </script>`),
+  // DevExtreme: words in a box beside each field, a field without width behind the choices, a list that fades away and one that waits for letters.
+  '/words-beside': html(`<style>.row { display: flex; margin: 6px } .row > :first-child { width: 90px } .tags { width: 200px; height: 30px; border: 1px solid; display: flex } .tag { width: 43px } #tag-0 { width: 72px } .tag i { float: right; width: 30px; height: 28px; position: relative; left: 2px; cursor: pointer }
+      .list { position: absolute; background: white; border: 1px solid; z-index: 1 } .list.gone { z-index: -1 } #sheet { position: relative; background: white }</style>
+    <div id="sheet"><div class="row" style="align-items:start"><div>Loudness</div><div><input type="hidden" value="20"><div role="slider" aria-label="Slider" aria-valuenow="20" aria-valuemin="0" aria-valuemax="100" tabindex="0" style="width:16px;height:16px;margin:30px 0 0 200px;background:gray"></div></div></div>
+    <label for="flat">Depth</label><input id="flat" type="range" style="appearance:none;height:0;display:block">
+    <div class="row"><div>Harbour</div><div><input role="combobox" aria-haspopup="listbox" aria-autocomplete="list" aria-expanded="false"></div></div>
+    <div class="row"><div>Paints</div><div class="tags" aria-labelledby="tag-0"><input role="combobox" readonly aria-haspopup="listbox" aria-expanded="false" style="width:60px;border:0;padding:0"></div></div>
+    <p id="out" style="height:100px"></p></div>
+    <script>
+      const knob = document.querySelector('[role=slider]');
+      knob.onkeydown = ({ key }) => { knob.ariaValueNow = Number(knob.ariaValueNow) + ({ ArrowRight: 1, ArrowLeft: -1 }[key] ?? 0); out.textContent = 'Loudness ' + knob.ariaValueNow; };
+      flat.oninput = () => { out.textContent = 'Depth ' + flat.value; };
+      const [harbour, paints] = document.querySelectorAll('[role=combobox]');
+      const chosen = [];
+      const list = document.createElement('div');
+      const show = (field, names, choose) => {
+        const { left, bottom } = field.parentElement.getBoundingClientRect();
+        list.className = 'list'; list.role = 'listbox'; list.style.left = left + 'px'; list.style.top = bottom + scrollY + 'px';
+        list.replaceChildren(...names.map((name) => Object.assign(document.createElement('div'), { role: 'option', textContent: name, onclick: () => { field.ariaExpanded = 'false'; choose(name); } })));
+        document.body.append(list);
+        field.ariaExpanded = 'true';
+      };
+      paints.parentElement.onclick = ({ target }) => {
+        if (target.matches('i')) { chosen.pop(); target.parentElement.remove(); out.textContent = 'Taken away'; return; }
+        show(paints, ['Ochre', 'Umber', 'Sienna'], (name) => {
+          chosen.push(name);
+          paints.before(Object.assign(document.createElement('div'), { className: 'tag', id: 'tag-' + (chosen.length - 1), role: 'button', innerHTML: name[0] + '<i></i>' }));
+          paints.style.width = '0.1px';
+          out.textContent = 'Paints ' + chosen;
+          list.className = 'list gone';
+          setTimeout(() => { if (list.className !== 'list') list.remove(); }, 1500);
+        });
+      };
+      harbour.oninput = () => {
+        const names = ['Bergen', 'Genoa'].filter((name) => harbour.value && name.startsWith(harbour.value));
+        if (names.length) show(harbour, names, (name) => { harbour.value = name; list.remove(); out.textContent = 'Harbour ' + name; });
+        else list.remove();
+      };
     </script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
@@ -353,11 +402,12 @@ const pages = (port) => ({
   '/tag-box': html(`<label for="tags">Tags</label><input id="tags" style="display:none"><ul id="box"><li><input style="width:80px" onkeydown="if (event.key === ',') { event.preventDefault(); tags.value += value + ' '; out.textContent = tags.value; value = ''; }"></li></ul>
     <p id="out"></p>`),
   // Strapi reads a date when the focus leaves its field, in the order of the language, and lays an unseen check box over two words.
-  '/dates-late': html(`<label for="day">Day</label><input id="day"><label for="end">End</label><input id="end">
+  '/dates-late': html(`<label for="shut">Shut</label><input id="shut" onblur="this.ariaInvalid = 'true'"><label for="day">Day</label><input id="day"><label for="end">End</label><input id="end">
     <p id="ready">Ready</p><div style="position:relative;width:200px;height:40px"><span>FALSE</span> <span id="yes">TRUE</span>
     <input type="checkbox" aria-labelledby="ready" style="position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0" onchange="yes.style.color = 'red'; out.textContent = 'Now ' + this.checked"></div>
     <p id="out"></p><button>Save</button>
-    <script>for (const field of [day, end]) field.addEventListener('blur', () => {
+    <script>for (const field of [day, end]) for (const kind of ['blur', 'keydown']) field.addEventListener(kind, ({ key = 'Enter' }) => {
+      if (key !== 'Enter') return;
       const [a, b, c] = field.value.split(/\\D/);
       if (c) field.value = a > 31 ? '02/28/2026' : [a, b, c].map((n) => n.padStart(2, '0')).join('/');
     });</script>`),
@@ -1994,6 +2044,9 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ select: { text: 'Colors', option: 'Violet' } });
         await run({ select: { text: 'Colors', option: 'Amber' } });
         await see('Oslo;Violet;Amber;');
+        await run({ select: { text: 'Fruit', option: 'Plum' } });
+        await run({ select: { text: 'Drink', option: 'Water' } });
+        await see('Oslo;Violet;Amber;Plum;Water;');
         await assert.rejects(run({ select: { text: 'Town', option: 'Paris', timeout: 1500 } }), /the list has no option "Paris"\. It shows: Lima \| /);
         await assert.rejects(run({ select: { text: 'Remark', option: 'Paris', timeout: 1500 } }), /opened no list with "Paris"/);
       });
@@ -2002,6 +2055,22 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.deepEqual(await run({ type: { text: '2026-07-18', into: 'Start' } }), {});
         assert.deepEqual(await run({ type: { text: '2026-11-05', into: 'End' } }), {});
         await see('07/18/2026 to 05.11.2026');
+      });
+      await t.test('fields with their words in a box beside them, and a list that fades away or waits for letters', async () => {
+        await run({ open: `${base}/words-beside` });
+        await run({ type: { into: 'Loudness', text: '23' } });
+        await see('Loudness 23');
+        await run({ type: { into: 'Depth', text: '30' } });
+        await see('Depth 30');
+        await run({ select: { text: 'Harbour', option: 'Genoa' } });
+        await see('Harbour Genoa');
+        await run({ select: { text: 'Paints', option: 'Ochre' } });
+        await run({ select: { text: 'Paints', option: 'Umber', timeout: 5000 } });
+        await run({ select: { text: 'Paints', option: 'Sienna', timeout: 5000 } });
+        await see('Paints Ochre,Umber,Sienna');
+        await run({ open: `${base}/words-beside` });
+        await assert.rejects(run({ select: { text: 'Harbour', option: 'Lima', timeout: 3000 } }), /tapping this opened no list with "Lima"/);
+        assert.equal(await driver.page.evaluate(() => document.querySelector('[aria-autocomplete]').value), '', 'what was typed does not stay');
       });
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });
@@ -2878,6 +2947,11 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         assert.deepEqual(await notes({ tap: 'Save' }), []);
         await run({ type: { into: 'End', text: '2026-12-28' } });
         assert.match((await notes({ key: 'tab' })).join(), note);
+        await run({ type: { into: 'Day', text: '2026-12-28' } });
+        assert.match((await notes({ key: 'enter' })).join(), note, 'Elastic UI reads it then');
+        assert.deepEqual(await notes({ tap: 'Save' }), []);
+        await run({ type: { into: 'Shut', text: '2026-12-28' } });
+        assert.match((await notes({ tap: 'Save' })).join(), /the field that got the date 2026-12-28 says that it is not valid/);
         await run({ type: { into: 'Day', text: '12/8/2026' } });
         assert.deepEqual(await notes({ tap: 'Save' }), []);
         await see('12/08/2026');

@@ -1637,7 +1637,9 @@ export async function focusSlider(frame, point, { isQuestion = false } = {}) {
       // Its label can stand before it and not say so, as in PrimeReact.
       const label = el?.closest('label');
       const next = label && (!label.control ? label.nextElementSibling : !label.control.checkVisibility() && label.control.parentElement);
-      const [beside, another] = next ? [...next.querySelectorAll('input,select,textarea,button,[role=slider]')].filter((e) => e.type !== 'hidden' && e.checkVisibility()) : [];
+      // DevExtreme's fields have their words in a box before them, which is no label.
+      const words = !label && el?.innerText?.trim() && !el.closest('a,button,[role=button],[contenteditable]') && !el.querySelector('input,textarea,select,[tabindex]') ? el.nextElementSibling : null;
+      const [beside, another] = next || words ? [...(next || words).querySelectorAll('input,select,textarea,button,[role=slider]')].filter((e) => e.type !== 'hidden' && e.checkVisibility()) : [];
       const named = !another && beside?.matches('[role=slider]') ? beside : null;
       const slider = drawn || (around(el) ?? (inner?.length === 1 ? inner[0] : named));
       if (isQuestion) return Boolean(slider);
@@ -1748,8 +1750,9 @@ export async function fillSpecial(frame, text, press) {
       await press(nextTo.key);
       if (Number(await field.evaluate((el) => el.value)) === Number(value)) return true;
     }
+    // Cloudscape's slider has no height, which counts as hidden otherwise.
     // A day that does not exist, like February 30, leaves the field empty without an error.
-    const taken = await field.fill(value, { timeout: FRAME_TIMEOUT }).then(() => field.evaluate((el) => el.value), () => '');
+    const taken = await field.fill(value, { timeout: FRAME_TIMEOUT, force: type === 'range' }).then(() => field.evaluate((el) => el.value), () => '');
     // A slider moves to the nearest value that it has.
     if (!taken || (type === 'range' && Number(taken) !== Number(value))) throw new Error(`this ${type} field does not take that value. Example: ${VALUES[type].example}`);
     return true;
@@ -2073,23 +2076,32 @@ function drawnListAt(el, { x, y }) {
   const isOpen = (e) => e.ariaExpanded === 'true';
   // React Aria opens its list for a finger only on the arrow beside the field, and PrimeReact always where the field takes text.
   const arrowBeside = (field) => {
+    // Downshift marks the box around both, as in Evergreen.
+    const [own, more] = field.matches('input') ? [] : field.querySelectorAll('input ~ button[aria-haspopup]');
+    if (own && !more) return { arrow: middle(own) };
     for (let e = field.matches('input') && field.parentElement, up = 0; e && up < 3; e = e.parentElement, up++) {
       const [arrow, another] = e.querySelectorAll('button[aria-haspopup=listbox],[role=button][aria-haspopup=listbox]');
       if (arrow) return another ? {} : { arrow: middle(arrow) };
     }
-    return field.matches('input[role=combobox][aria-expanded=false]') ? { byKey: true } : {};
+    // DevExtreme shows its options only for the first letters.
+    const search = field.matches('input[aria-autocomplete=list]:not([readonly])') && !field.value;
+    return field.matches('input[role=combobox][aria-expanded=false]') ? { byKey: true, search } : {};
   };
   const opener = `${list},[aria-haspopup=menu],[aria-haspopup=true],[aria-haspopup=dialog],flt-semantics[aria-expanded]`; // Flutter says no more
   // Beside the choices so far, the field is often too narrow to hit, and the sign that takes a choice away lies right there.
-  const freeSpot = (field, holder) => {
-    if (field.offsetWidth >= 10) return { x, y };
-    const { left, top, width, height } = holder.getBoundingClientRect();
-    const spots = [0.6, 0.75, 0.9, 0.45].map((share) => ({ x: left + width * share, y: top + height / 2 }));
-    const isFree = (spot) => {
-      const hit = holder.getRootNode().elementFromPoint(spot.x, spot.y);
-      return holder.contains(hit) && !hit.closest('button,a,[role=button]');
-    };
-    return (width > 60 && spots.find(isFree)) || { x, y };
+  const freeSpot = (field, holder, or = { x, y }) => {
+    if (field.offsetWidth >= 10) return or;
+    for (let e = field.parentElement; e; e = e.parentElement) {
+      const { left, top, width, height } = e.getBoundingClientRect();
+      const spots = width > 60 ? [0.6, 0.75, 0.9, 0.45].map((share) => ({ x: left + width * share, y: top + height / 2 })) : [];
+      // Chromium moves a finger to a button up to 10 points away.
+      const spot = spots.find((at) => [0, -12, 12].every((aside) => {
+        const hit = e.getRootNode().elementFromPoint(at.x + aside, at.y);
+        return e.contains(hit) && !hit.closest('button,a,[role=button]');
+      }));
+      if (spot || e === holder) return spot ?? or;
+    }
+    return or;
   };
   const around = el.closest(opener);
   // Vuestic draws the label inside the box, and a tap on it opens nothing.
@@ -2098,14 +2110,17 @@ function drawnListAt(el, { x, y }) {
   const label = el.closest('label,[id]');
   const named = label?.control || (label?.htmlFor && label.getRootNode().getElementById(label.htmlFor)) || (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
   const [own] = named && named.matches(opener) ? [named] : named ? within(named) : [];
-  if (own) return { ...middle(own), ...arrowBeside(own) };
+  if (own) return { ...middle(own), ...freeSpot(own, own.parentElement, middle(own)), ...arrowBeside(own) };
+  // Many pages draw a list and say so nowhere. Its label is beside it, before or after.
+  const free = el.closest('label');
+  const beside = free && !free.control && !free.htmlFor && [free.nextElementSibling, free.previousElementSibling].find((e) => e?.checkVisibility({ visibilityProperty: true }) && e.offsetWidth && e.offsetHeight);
+  // Further up can be all the other lists of the form.
+  const [next, more] = beside ? within(beside) : [];
+  if (next && !more) return { ...middle(next), ...arrowBeside(next) };
   for (let e = el, up = 0; e && e !== document.body && up < 6; up++, e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) {
     const inner = within(e);
     if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { ...freeSpot(inner[0], e), open: isOpen(inner[0]) };
   }
-  // Many pages draw a list and say so nowhere. Its label is beside it, before or after.
-  const free = el.closest('label');
-  const beside = free && !free.control && !free.htmlFor && [free.nextElementSibling, free.previousElementSibling].find((e) => e?.checkVisibility({ visibilityProperty: true }) && e.offsetWidth && e.offsetHeight);
   if (beside) return { ...middle(beside), open: false, unmarked: true };
   // Or they stand in two boxes of one row, as in TDesign. A list that takes typing looks like any field, and one with choices in it hides its own.
   for (let row = free && !free.control && !free.htmlFor && free.parentElement, up = 0; row && row !== document.body && up < 3; up++, row = row.parentElement) {
