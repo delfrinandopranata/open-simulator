@@ -91,6 +91,18 @@ Releases wait for each other. When several changes land quickly, one release can
 - **Settings > Actions > General > Allow GitHub Actions to create and approve pull requests.** Without it, tests and releases work, but unattended repairs stop at a pushed branch.
 - Nothing else. No secrets, no apps, no paid features.
 
+## The website
+
+<https://simulator.delfrinando.workers.dev> is the Cloudflare Worker `simulator`, on the free plan. Its code is [site/worker.js](../site/worker.js). It makes the pages from the README, `docs/build-your-app.md`, `examples/` and the pictures on `main`, so a change to any of them shows on the site within minutes, and nobody has to publish anything. The README's `##` headings become the pages, and their names become the addresses.
+
+Only a change to `site/worker.js` or `site/wrangler.jsonc` has to be published by hand, by someone signed in to the owner's Cloudflare account:
+
+```bash
+npx wrangler deploy --config site/wrangler.jsonc
+```
+
+Other projects share that account and its 100,000 free requests a day. Do not add a paid plan, a timer or storage for the site.
+
 ## If the schedule stops
 
 GitHub turns off schedules in public repositories after 60 days without activity, and it can skip runs. A schedule cannot report that it is not running, so something outside GitHub has to look. [automation/watchdog.mjs](../automation/watchdog.mjs) needs only Node.js 20 and one file. It starts one cycle if none finished for 36 hours, and turns the schedule back on only if GitHub turned it off for inactivity. A schedule that a person turned off stays off.

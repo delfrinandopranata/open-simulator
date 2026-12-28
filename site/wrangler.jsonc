@@ -1,0 +1,12 @@
+{
+  // The website, on Cloudflare's free plan. How it is published: docs/maintenance.md
+  "name": "simulator",
+  "main": "worker.js",
+  "compatibility_date": "2026-12-17",
+  "workers_dev": true,
+  "preview_urls": false,
+  // Answers from the cache while GitHub is slow or away.
+  "cache": { "enabled": true },
+  // The branch that the pages are made from.
+  "vars": { "REF": "main" }
+}

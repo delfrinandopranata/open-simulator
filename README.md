@@ -9,6 +9,8 @@ Free iOS, Android and browser simulators for you and your coding agent. Your age
   <img src="docs/images/android.png" alt="The Settings app on an Android emulator" width="48%">
 </p>
 
+The documentation is also on the [website](https://simulator.delfrinando.workers.dev), with a search for steps.
+
 - **Works with** Claude Code, Codex, Gemini CLI, Cursor, VS Code, GitHub Copilot and any other MCP client, or from your own terminal.
 - **Costs nothing.** Browsers run where your agent runs. iOS and Android run on the free machines that GitHub gives your public repository.
 - **No account and no server of ours.** Everything stays between you and GitHub.
