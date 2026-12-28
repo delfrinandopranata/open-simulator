@@ -188,6 +188,12 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       }
     }
     let at = isThere();
+    // iOS also lists what lies below the screen.
+    for (let i = 0; at && i < MAX_SCROLLS && (at.aim.y < 0 || (await driver.approach?.(at.aim.x, at.aim.y))); i++) {
+      if (at.aim.y < 0) await driver.swipe('down', undefined, { slow: true });
+      state = await settle();
+      at = isThere();
+    }
     if (at && (await driver.coverOf(at))) {
       await driver.back(); // closes the keyboard
       state = await settle();
@@ -211,10 +217,10 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       let common = 0;
       while (common < path.length && path[common] === goal[common]) common++;
       const steps = path.length - common;
-      if (steps <= MAX_BACK) {
+      if (steps <= MAX_BACK && (!steps || here.state.canGoBack)) {
         const base = pathKey(screen.path.slice(0, common));
         let state = here.state;
-        for (let i = 0; i < steps && state.isOwn; i++) {
+        for (let i = 0; i < steps && state.isOwn && state.canGoBack; i++) {
           await driver.back();
           state = await settle();
         }
@@ -240,8 +246,14 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
     const before = there.isOwn && (await tapOne(control, there));
     if (!before) return void missed++;
     tapped++;
-    const after = await settle();
-    if (await takeTrouble(after, path)) return;
+    let after = await settle();
+    let isBroken = await takeTrouble(after, path);
+    // A busy Mac shows late what a tap did.
+    for (const until = Date.now() + (driver.reactTime ?? 0); !isBroken && after.exact === before.exact && Date.now() < until; ) {
+      after = await settle();
+      isBroken = await takeTrouble(after, path);
+    }
+    if (isBroken) return;
     if (!after.isOwn) {
       if (!after.app || after.app === driver.homeApp) return;
       outside.add(after.app);

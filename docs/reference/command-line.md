@@ -12,7 +12,7 @@ Examples:
 
 Commands:
   open-simulator run <flow>...       Run one or more flows on this machine
-  open-simulator explore <flow>...   Go through a web app or an Android app by itself, and say what is broken
+  open-simulator explore <flow>...   Go through a web app or a phone app by itself, and say what is broken
   open-simulator cloud <flow>        Run a flow on a free GitHub machine in your public repository
   open-simulator list-devices        List the phones, tablets and browsers to choose from
   open-simulator use <device>        Save the device for later runs

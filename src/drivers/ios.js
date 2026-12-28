@@ -8,6 +8,7 @@ import { exec, sleep } from '../exec.js';
 import { iosChanges, missingOn } from '../permissions.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
 import { AxeServer, coverOf, holds, inSightNear, withOutside } from './ios-outside.js';
+import { readIosControls } from './ios-controls.js';
 import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js';
 import { FieldHints, nameSwitches, statesInWords } from './ios-names.js';
 import { turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
@@ -79,7 +80,7 @@ const isWide = ([root]) => (root?.width ? root.width > root.height : undefined);
 /** Whether iOS itself is in front, with its home screen or a question, and not an app. */
 const isSystem = ([root]) => root?.text?.trim() === '';
 
-const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
+export const isField = (node) => /Text(Field|Area|View)|SearchField/.test(node.type ?? '');
 
 /** The places of the fields that the app draws itself, without those behind something that another process draws. */
 function ownFields(tree) {
@@ -166,7 +167,7 @@ const TYPED_AS_IS = CORRECTIONS.flatMap((name) => [`-${name}`, 'NO']);
 const SWITCH = /^(CheckBox|RadioButton)$/;
 
 /** What iOS tells of a control. Of a tab it says whether it is chosen, but of a button or a row it does not. */
-function statesOf({ type, subrole, AXValue, enabled }) {
+export function statesOf({ type, subrole, AXValue, enabled }) {
   const states = [];
   const on = { 0: false, 1: true }[AXValue];
   // Of a radio button on a web page iOS says 0 whether it is chosen or not.
@@ -178,7 +179,7 @@ function statesOf({ type, subrole, AXValue, enabled }) {
 }
 
 /** A filled field shows its name and its content, so that both can be found. */
-function textOf(node) {
+export function textOf(node) {
   const name = String(node.AXLabel || '');
   // A slider says how far along it is. Larger numbers come from wheels, and mean nothing to a person.
   if (node.type === 'Slider' && typeof node.AXValue === 'number') return name && node.AXValue >= 0 && node.AXValue <= 1 ? `${name}: ${Math.round(node.AXValue * 100)}%` : name;
@@ -296,6 +297,12 @@ export class IosDriver {
   #corrections;
   /** The same, also after it crashed. */
   #last;
+  /** What the home screen calls the app that was launched, and the app that was installed last. */
+  #title;
+  #installedApp;
+  /** How long a free cloud Mac may take to show what a tap did, and between two looks of `explore`. */
+  reactTime = 10_000;
+  restTime = 500;
   #steady = false;
   /** What `simctl launch` gets for the language and the time zone of the flow. */
   #language = [];
@@ -432,6 +439,7 @@ export class IosDriver {
       await this.simctl(['install', this.udid, path]);
       const { code, stdout } = await exec('plutil', ['-extract', 'CFBundleIdentifier', 'raw', join(path, 'Info.plist')], { check: false });
       const app = code === 0 ? stdout.trim() : undefined;
+      this.#installedApp = app;
       if (grant) {
         if (!app) throw new Error(`${path} has no readable Info.plist, so its permissions cannot be granted`);
         await this.#setPermissions(app, iosChanges({ all: 'allow' }));
@@ -468,6 +476,7 @@ export class IosDriver {
     if (app === SAFARI) await this.#calmApps();
     const before = this.#app;
     this.#app = undefined;
+    this.#title = undefined;
     if (permissions) await this.#setPermissions(app, iosChanges(permissions));
     const since = Date.now();
     // simctl puts this file inside the data folder of the simulator, whatever the path.
@@ -1140,6 +1149,19 @@ export class IosDriver {
 
   async elements() {
     return (this.#seen = parseAxe((this.#tree = await this.#describe()), this.#hints));
+  }
+
+  /** The app that the flow launched last, or else the one that it installed. */
+  get opened() {
+    return this.#last?.name ?? this.#installedApp;
+  }
+
+  /** What shows and what can be tapped, for `explore`. The first name in front after a launch is that of the app. */
+  async readScreen() {
+    await this.elements();
+    const screen = readIosControls(this.#tree);
+    this.#title ??= screen.app || undefined;
+    return { ...screen, isOwn: screen.isQuestion || Boolean(screen.app && screen.app === this.#title) };
   }
 
   /** What lies over an element, as text. A list that still moves hides nothing for long, so this looks twice. */
