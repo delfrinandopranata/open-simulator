@@ -303,6 +303,22 @@ async function freePort(taken) {
   throw new UnavailableError('no free port for another Android emulator');
 }
 
+/** Google's download servers can break off in the middle of a package. */
+const BROKEN_DOWNLOAD = /Premature EOF|Connection (reset|refused|timed out)|Read timed out|connect timed out|UnknownHostException|SSLException|not a valid zip/i;
+const DOWNLOADS = 3;
+
+/** Let `sdkmanager` install what is missing. It leaves alone what is there. */
+export async function installPackages(sdkmanager, packages, { signal, pause = 5_000 } = {}) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await exec(sdkmanager, ['--install', ...packages], { input: 'y\n'.repeat(20), timeout: BOOT_TIMEOUT, signal });
+    } catch (err) {
+      if (attempt === DOWNLOADS || !BROKEN_DOWNLOAD.test(err.message)) throw err;
+      await sleep(pause * attempt, signal);
+    }
+  }
+}
+
 /**
  * By default this starts an emulator of its own and removes it at the end. It
  * never touches a device that is already connected, unless `serial` names it,
@@ -433,11 +449,7 @@ export class AndroidDriver {
     const { signal } = this.#booting;
     const abi = process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64';
     const image = `system-images;android-${this.api};google_apis;${abi}`;
-    await exec(this.sdkmanager, ['--install', 'emulator', 'platform-tools', image], {
-      input: 'y\n'.repeat(20),
-      timeout: BOOT_TIMEOUT,
-      signal,
-    });
+    await installPackages(this.sdkmanager, ['emulator', 'platform-tools', image], { signal });
     await mkdir(AVD_ENV.ANDROID_AVD_HOME, { recursive: true });
     // A name of its own, so that two runs never share or replace an emulator.
     const name = `open-simulator-${process.pid}-${randomBytes(3).toString('hex')}`;

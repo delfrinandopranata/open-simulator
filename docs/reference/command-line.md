@@ -7,10 +7,12 @@ open-simulator: free iOS, Android and browser simulators for coding agents
 
 Examples:
   open-simulator setup chromium
+  open-simulator demo
   open-simulator run https://example.com --device "Pixel 7"
   open-simulator cloud flow.yaml --target ios
 
 Commands:
+  open-simulator demo                Try it out: run the example that comes with it on a simulated phone
   open-simulator run <flow>...       Run one or more flows on this machine
   open-simulator explore <flow>...   Go through a web app or a phone app by itself, and say what is broken
   open-simulator cloud <flow>        Run a flow on a free GitHub machine in your public repository
@@ -47,7 +49,7 @@ Options:
                                 result: look once, do not wait
   --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
   --upgrade                     init: replace a workflow that an earlier version made and you did not change
-  --json                        run, explore, cloud, result, validate, doctor, list-devices, use: print one JSON result
+  --json                        demo, run, explore, cloud, result, validate, doctor, list-devices, use: print one JSON result
   -h, --help                    Show help, also for one command
   --version                     Print the version
 
