@@ -35,6 +35,7 @@ What does not work, or works differently from a real device in the hand.
 - `assertContrast` cannot judge words on a picture or a gradient, under a filter or a shadow, or where something else is drawn behind or over them. The step says how many it left out; look at those in a screenshot.
 - `assertFits` measures from left to right only. It does not see words that lie over each other or that are cut off at the bottom of a box, does not look into frames, and lists cut-off words only where the box that cuts them belongs to them.
 - `assertTapSize` measures boxes, not shapes: a round button counts with its corners. It knows the areas that a page adds around a small button with `::before`, `::after` or a label, but not one that a script handles without a role or an `onclick`. It also lists the browser's own small check boxes where they stand too close together, which the standard itself lets pass.
+- `assertKeyboard` presses Tab up to 200 times. It does not press Enter, Space or the arrow keys, so it cannot say whether a control works once it is reached. A click handler that a script adds shows only by the hand that the mouse gets there (`cursor: pointer`) or by a role. In embedded pages it finds what Tab does not reach, but does not judge how the focus looks. Options of a drawn list are left out.
 
 ## Web apps we tried
 

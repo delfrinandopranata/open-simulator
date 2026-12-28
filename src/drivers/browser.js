@@ -12,6 +12,7 @@ import { paleWords } from './contrast.js';
 import { misfits } from './fits.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
+import { atStop, unreachable } from './keyboard.js';
 import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
@@ -139,6 +140,9 @@ const SLOW = { downloadThroughput: 180_000, uploadThroughput: 84_375 };
 const SLOW_START = 560;
 
 const NOBODY = { username: '', password: '' };
+
+/** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
+const MOST_STOPS = 200;
 
 /** What `look` finds in each frame that shows, with the places counted from the corner of the page. */
 async function inFrames(page, look) {
@@ -1586,6 +1590,26 @@ export class BrowserDriver {
   /** Buttons, links and fields anywhere on the page that a finger hardly hits. */
   async small(min) {
     return this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(smallTargets, min) }))));
+  }
+
+  /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */
+  async offKeyboard() {
+    const missed = await this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(unreachable) }))));
+    const trail = await this.page.evaluateHandle(() => {
+      document.activeElement?.blur();
+      return [];
+    });
+    const unseen = [];
+    for (let i = 0; i < MOST_STOPS; i++) {
+      await this.#input((page) => page.keyboard.press('Tab'));
+      const stop = await trail.evaluate(atStop);
+      if (stop.unseen) unseen.push(stop.unseen);
+      if (stop.stuck) return { missed, unseen, stuck: stop.stuck };
+      if (stop.done) break;
+    }
+    await trail.evaluate(() => document.activeElement?.blur());
+    await trail.dispose();
+    return { missed, unseen };
   }
 
   #readPage() {
