@@ -63,6 +63,7 @@ export const ACTIONS = {
   assertNoErrors: null,
   assertLabels: null,
   assertContrast: null,
+  assertFits: null,
   assertTapSize: 'min',
   screenshot: 'name',
   tree: null,
@@ -142,6 +143,7 @@ const FIELDS = {
   assertNoErrors: ['except'],
   assertLabels: ['except'],
   assertContrast: ['except'],
+  assertFits: ['except'],
   assertTapSize: ['min', 'except'],
   screenshot: ['name'],
   tree: [],
@@ -150,7 +152,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertTapSize: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {

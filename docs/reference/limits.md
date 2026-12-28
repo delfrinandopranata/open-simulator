@@ -33,6 +33,7 @@ What does not work, or works differently from a real device in the hand.
 
 - `network: slow` holds back the start of each request in every engine. Only Chromium also brings the data slowly, and there not in a frame from another site on a desktop.
 - `assertContrast` cannot judge words on a picture or a gradient, under a filter or a shadow, or where something else is drawn behind or over them. The step says how many it left out; look at those in a screenshot.
+- `assertFits` measures from left to right only. It does not see words that lie over each other or that are cut off at the bottom of a box, does not look into frames, and lists cut-off words only where the box that cuts them belongs to them.
 - `assertTapSize` measures boxes, not shapes: a round button counts with its corners. It knows the areas that a page adds around a small button with `::before`, `::after` or a label, but not one that a script handles without a role or an `onclick`. It also lists the browser's own small check boxes where they stand too close together, which the standard itself lets pass.
 
 ## Web apps we tried
