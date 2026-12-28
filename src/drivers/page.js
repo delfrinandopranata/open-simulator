@@ -308,7 +308,7 @@ function readElements(view) {
    * Or the switch in a part of a page that is made the same way, where more words can explain it.
    */
   const nameBox = (root) => {
-    const [inner, another] = root.querySelectorAll('a,button,input,select,textarea,summary,label,[role]:not([role=img]),[onclick]');
+    const [inner, another] = [...root.querySelectorAll('a,button,input,select,textarea,summary,label,[role]:not([role=img]),[onclick]')].filter((el) => !isUntied(el));
     const box = inner ?? root.host;
     if (another || !box.matches('input[type=checkbox],input[type=radio],[role=switch]') || box.labels?.length || box.getAttribute('aria-label') || namedBy(box) || box.textContent.trim()) return;
     const drawn = [...root.querySelectorAll(':not(style,script,link)')].filter((el) => !box.contains(el) && el.offsetWidth);
@@ -322,7 +322,10 @@ function readElements(view) {
     if (picture) piecesOf.set(box, { group: box, piece: picture, isDrawnBox: true });
   };
   const visit = (root) => {
-    for (const el of root.querySelectorAll('[role=switch]')) if (el.parentElement) nameBox(el.parentElement);
+    for (const el of root.querySelectorAll('[role=switch]')) {
+      // Naive UI draws a form with the words in one box, and the switch in another.
+      for (let around = el.parentElement, up = 0; around && around !== document.body && up < 3 && !boxNames.has(el); around = around.parentElement, up++) nameBox(around);
+    }
     for (const field of root.querySelectorAll('input[aria-labelledby],textarea[aria-labelledby],select[aria-labelledby]')) {
       for (const el of namesOf(field)) {
         const holder = el.closest(interactive);
@@ -467,7 +470,9 @@ function readElements(view) {
     if (!ownText && !styled && !joined && !el.matches(interactive) && !el.matches('img[alt]') && !idOf(el) && !testIdOf(el)) return;
     // Text for screen readers is somewhere beside what it names, so a tap belongs on the control around it.
     const holder = !around && !el.matches(interactive) && isForReaders(el) && el.parentElement?.closest(interactive);
-    const place = around || (holder && !holder.matches(container) && holder) || el;
+    // So does a tap on a box that is cut down to a dot, with another one drawn in its label, as in Ark UI.
+    const drawnIn = !around && isBox(el) && isForReaders(el) && el.labels?.[0];
+    const place = around || drawnIn || (holder && !holder.matches(container) && holder) || el;
     const part = visiblePart(place);
     let { left: x, top: y, right, bottom } = part;
     if (el.matches('option,select') && (right - x <= 1 || bottom - y <= 1)) return; // of a list that a drawn one stands in for
@@ -484,7 +489,7 @@ function readElements(view) {
     const value = el.type === 'password' || isBox(el) || el.matches('progress,meter,button') || el.localName.includes('-') ? '' : el.matches('flt-semantics input[type=range]') ? el.ariaValueText : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
     // A field with text in it keeps its name, as it does for a screen reader.
-    const givenName = el.getAttribute('aria-label') || boxNames.get(el) || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
+    const givenName = (el.matches('[role=switch]') && namedBy(el)) || el.getAttribute('aria-label') || boxNames.get(el) || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
     const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && !el.matches('[role=tabpanel]') && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
@@ -1316,6 +1321,9 @@ export async function focusSlider(frame, point, { isQuestion = false } = {}) {
       const drawn = kept?.matches('.irs-hidden-input') && kept.previousElementSibling?.querySelector('.irs-line');
       const slider = drawn || (el?.closest('input[type=range],[role=slider]') ?? (inner?.length === 1 ? inner[0] : null));
       if (isQuestion) return Boolean(slider);
+      // In Vuestic the keys go to the knob, and what says that it is a slider is drawn around it.
+      const [knob, another] = slider?.matches('[role=slider]:not([tabindex],input)') ? slider.querySelectorAll('[tabindex="0"]') : [];
+      if (knob && !another) return Boolean(knob.focus() ?? true);
       // A knob that only a finger moves cannot have the focus, as in antd-mobile.
       if (slider?.matches('[role=slider]:not([tabindex],input)')) slider.tabIndex = -1;
       slider?.focus();
@@ -1450,7 +1458,8 @@ export async function focusLabelled(frame, point) {
 async function drawnSlider(frame) {
   const handle = await focused(frame);
   try {
-    return await handle.evaluate(async (el) => {
+    return await handle.evaluate(async (own) => {
+      const el = own?.closest('[role=slider]') ?? own;
       // This one has a word for each of its places, such as S, M and L.
       if (el?.matches('input[type=range][aria-valuetext]:not(flt-semantics *)') && /\p{L}/u.test(el.ariaValueText)) return { now: NaN, words: el.ariaValueText, isNative: true };
       const kept = el?.matches('.irs-line') && el.closest('.irs:not(.irs .irs)')?.nextElementSibling;
@@ -1696,7 +1705,8 @@ function drawnListAt(el, { x, y }) {
     return (width > 60 && spots.find(isFree)) || { x, y };
   };
   const around = el.closest(opener);
-  if (around) return { x, y, open: isOpen(around), ...arrowBeside(around) };
+  // Vuestic draws the label inside the box, and a tap on it opens nothing.
+  if (around) return { ...(el.closest('label') && around !== el && around.contains(el.closest('label')) ? middle(around) : { x, y, open: isOpen(around) }), ...arrowBeside(around) };
   // A tap on the label only moves the focus to the list.
   const label = el.closest('label,[id]');
   const named = label?.control || (label?.htmlFor && label.getRootNode().getElementById(label.htmlFor)) || (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
