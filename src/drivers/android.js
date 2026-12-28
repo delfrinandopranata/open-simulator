@@ -9,14 +9,21 @@ import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.j
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
+import { isDialog, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const KEYCODE_MOVE_END = 123;
+/** Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there. */
+const EMPTY_FIELD = `if input keycombination 113 29 >/dev/null 2>&1; then input keyevent ${KEYS.delete}; else input keyevent ${KEYCODE_MOVE_END} ${Array(200).fill(KEYS.delete).join(' ')}; fi`;
 const KEYCODE_PASTE = 279;
 /** A slow app takes the focus a moment after the tap, and loses what is typed before. */
 const FOCUS_TIME = 2_000;
+/** How long a list or a page may take to close on a slow emulator. */
+const BACK_TIME = 1_500;
+/** How long a calendar or a clock may take to open, to turn or to close. */
+const PICKER_TIME = 15_000;
 const CLIPBOARD_TIME = 1_000;
 const DEMO = 'am broadcast -a com.android.systemui.demo -e command';
 const PINCH_MOVES = 12;
@@ -80,7 +87,7 @@ function statesOf(node) {
   return [box && (box.checked ? 'checked' : 'not checked'), (node.selected || row.selected) && 'selected', (node.disabled || row.disabled || box?.disabled) && 'disabled'].filter(Boolean);
 }
 
-function readNodes(xml) {
+export function readNodes(xml) {
   const nodes = [];
   let parent;
   for (const [tag, start] of xml.matchAll(/<(\/?)node\b[^>]*>/g)) {
@@ -281,6 +288,7 @@ export class AndroidDriver {
   #language;
   #zone;
   #steady = false;
+  #wentBack = 0;
   /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
   #apps = new Map();
   #app;
@@ -812,8 +820,10 @@ export class AndroidDriver {
   }
 
   async type(text) {
+    const isReady = await this.#fieldIsReady();
+    if (isWhen(text) && (await this.#picker(isReady))) return this.#setPicker(text);
     // Not a mistake where the app itself listens to keys, as a game does.
-    const lost = (await this.#fieldIsReady()) ? undefined : 'no text field was selected, so only the app itself got the keys';
+    const lost = isReady ? undefined : 'no text field was selected, so only the app itself got the keys';
     if (!/^[\x20-\x7e]*$/.test(text)) await this.#paste(text);
     else {
       // `input` writes a space for every %s, also for one that is part of the text, so that one is sent in two halves.
@@ -821,6 +831,44 @@ export class AndroidDriver {
       await this.shell(parts.join(' && '), { sensitive: true });
     }
     return lost;
+  }
+
+  /** The calendar or the clock that the app opened. One that is a part of the page counts only while no field is selected. */
+  async #picker(isReady) {
+    const nodes = await this.#nodes();
+    return (!isReady || isDialog(nodes)) && pickerOn(nodes);
+  }
+
+  async #nodes(screen) {
+    return Object.assign(readNodes(await this.#dump()), { screen: screen ?? (await this.screenSize()) });
+  }
+
+  async #setPicker(text) {
+    const screen = await this.screenSize();
+    let locale;
+    await setPicker(
+      {
+        patience: PICKER_TIME,
+        pause: 300,
+        read: () => this.#nodes(screen),
+        tap: ({ x, y }) => this.tap(x, y),
+        drag: (from, to) => this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`),
+        write: (value) => this.shell(`${EMPTY_FIELD}; input text ${quote(value)}`),
+        // Ctrl+A. Android before 13 has no key combinations.
+        replace: (value) => this.shell(`input keycombination 113 29 >/dev/null 2>&1; input text ${quote(value)}`),
+        locale: async () => (locale ??= await this.#locale()),
+      },
+      text,
+    );
+  }
+
+  /** The language that the app in front shows. */
+  async #locale() {
+    const front = await this.#foreground();
+    const own = front && (await this.#languageOf(front.app).catch(() => ''));
+    if (own) return own.split(',')[0];
+    const { stdout } = await this.shell('getprop persist.sys.locale; getprop ro.product.locale', { check: false });
+    return stdout.trim().split(/\s+/)[0] || 'en-US';
   }
 
   /** Wait until something on screen takes text. Returns false when nothing does. */
@@ -852,13 +900,12 @@ export class AndroidDriver {
   }
 
   /** Returns false when nothing on screen changed, as when no field is selected or it was empty before. */
-  async clear() {
+  async clear({ toType = false, text = '' } = {}) {
+    if (toType && isWhen(text) && (await this.#picker(await this.#fieldIsReady()))) return true;
     // A screen that never rests cannot be read. The keys are sent all the same.
     const look = () => this.elements().then(JSON.stringify, () => undefined);
     const before = await look();
-    // Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there.
-    const oneByOne = `input keyevent ${KEYCODE_MOVE_END} ${Array(200).fill(KEYS.delete).join(' ')}`;
-    await this.shell(`if input keycombination 113 29 >/dev/null 2>&1; then input keyevent ${KEYS.delete}; else ${oneByOne}; fi`);
+    await this.shell(EMPTY_FIELD);
     if (before === undefined || (await look()) !== before) return true;
     await sleep(500); // a slow emulator can still be drawing
     return (await look()) !== before;
@@ -910,8 +957,11 @@ export class AndroidDriver {
     await this.shell(`input draganddrop ${from.x} ${from.y} ${to.x} ${to.y} 1000`);
   }
 
-  back() {
-    return this.key('back');
+  async back() {
+    // What the last one closed still takes keys for a moment, and this one would be lost with it. Reading the screen waits until it rests.
+    if (Date.now() - this.#wentBack < BACK_TIME) await this.#dump().catch(() => {});
+    await this.key('back');
+    this.#wentBack = Date.now();
   }
 
   home() {

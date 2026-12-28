@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dateButton, numbersIn, setDate, whenOf } from '../src/drivers/ios-calendar.js';
+import { numbersIn, whenOf } from '../src/drivers/dates.js';
+import { dateButton, setDate } from '../src/drivers/ios-calendar.js';
 import { parseAxe } from '../src/drivers/ios.js';
 import { turnsFor } from '../src/drivers/ios-wheels.js';
 import { matchElements } from '../src/elements.js';

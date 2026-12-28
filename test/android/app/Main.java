@@ -2,6 +2,8 @@ package dev.opensimulator.sample;
 
 import android.Manifest;
 import android.app.Activity;
+import android.app.DatePickerDialog;
+import android.app.TimePickerDialog;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
@@ -296,7 +298,7 @@ public class Main extends Activity {
         }
     }
 
-    /** Lists that open over the screen: a short one, and one that is longer than the screen. */
+    /** Lists that open over the screen, a short one and one that is longer than the screen, and a calendar with a clock after it. */
     public static class Choices extends Activity {
         @Override
         protected void onCreate(Bundle state) {
@@ -308,6 +310,13 @@ public class Main extends Activity {
             for (int i = 0; i < rooms.length; i++) rooms[i] = "Room " + (i + 1);
             add(page, "Size", new String[] {"Small", "Medium", "Large"});
             add(page, "Room", rooms);
+            Button when = new Button(this);
+            when.setAllCaps(false);
+            when.setText("Arrival");
+            // As many apps do it: the date, and then the time.
+            when.setOnClickListener((v) -> new DatePickerDialog(this, (d, year, month, day) -> new TimePickerDialog(this, (t, hour, minute) ->
+                when.setText("Arrival " + year + "-" + (month + 1) + "-" + day + " " + hour + ":" + minute), 5, 0, false).show(), 2026, 4, 28).show());
+            page.addView(when, -1, 150);
             setContentView(page);
         }
 
