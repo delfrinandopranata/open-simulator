@@ -80,7 +80,8 @@ try {
   await passes('behind-the-keyboard', [{ open: 'sample-rows://list' }, { tap: 'Find a row' }, { wait: 3000 }, { tap: 'Row 9' }, see('Chosen: Row 9'), { scrollTo: 'Row 25' }, { swipe: 'down' }, see('Find a row'), 'back', 'back', see('Link: ')]);
 
   const choose = (text, option) => [{ select: { text, option } }, see(option)];
-  await passes('lists', [{ open: 'sample-choices://form' }, ...choose('Size', 'Large'), ...choose('Room', 'Room 47'), ...choose('Room', 'Room 3'), see('Large'), 'back', see('Link: ')]);
+  await passes('lists', [{ open: 'sample-choices://form' }, ...choose('Size', 'Large'), ...choose('Room', 'Room 47'), ...choose('Room', 'Room 3'), see('Large'),
+    { type: { text: '2025-12-03 14:30', into: 'Arrival', reveal: true } }, see('Arrival 2025-12-3 14:30'), 'back', see('Link: ')]);
   const noOption = await flow('no-option', [{ open: 'sample-choices://form' }, { select: { text: 'Size', option: 'Huge' } }]);
   assert.match(noOption.steps[1].error, /the list has no option "Huge". It has: .*Medium/);
   await passes('close-list', ['back', 'back', see('Link: ')]);

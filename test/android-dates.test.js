@@ -43,8 +43,10 @@ const plainDate = (locale, last) => (phone) => {
 };
 
 /** The calendars of Material Components and Compose. They take a typed date in the order of the language. */
-const typedDate = (order, { compose = false, last = '9999' } = {}) => (phone) => {
-  const take = (value) => {
+const typedDate = (order, { compose = false, last = '9999', sign } = {}) => (phone) => {
+  const take = (typed) => {
+    // Each number that is full gets its sign, also where one was typed.
+    const value = sign ? typed.replace(order[0] === 2 ? /^(\d\d)(.*?\d\d)/ : /^$/, `$1${sign}$2${sign}`) : typed;
     const groups = compose ? [value.slice(0, 2), value.slice(2, 4), value.slice(4)] : value.split(/\D/);
     phone.field = compose ? groups.join('/') : value;
     const [year, month, day] = order.map((i) => Number(groups[i]));
@@ -89,7 +91,7 @@ const materialTime = (phone) => {
   const field = (name, left, value, put) => {
     const at = [left, 729, left + 250, 939];
     const inner = phone.at === name ? node('android.widget.EditText', '', two(value), at, { taps: true }) : node('android.view.View', '', two(value), at, { taps: true });
-    return part('android.widget.FrameLayout', `a.b:id/${name}`, '', at, () => ((phone.at = name), (phone.focus = put)), {}, [inner]);
+    return part('android.widget.FrameLayout', `a.b:id/${name}`, '', at, () => ((phone.at = name), (phone.focus = (v) => (put(v), name === 'material_hour_text_input' && (phone.at = 'material_minute_text_input')))), {}, [inner]);
   };
   return [
     ...(phone.keys
@@ -119,6 +121,7 @@ test("a date is chosen in Android's own calendar, also years away and in another
 test('a date is typed into the calendars of Material and Compose, in the order of the language', async () => {
   assert.equal(await set(typedDate([2, 0, 1]), '2025-12-03', { field: '05/28/2026' }), '2025-12-03 05:00');
   assert.equal(await set(typedDate([2, 1, 0]), '2025-12-03', { locale: 'de-DE', field: 'TT.MM.JJJJ' }), '2025-12-03 05:00');
+  assert.equal(await set(typedDate([2, 0, 1], { sign: '/' }), '2025-12-03', { field: '05/28/2026' }), '2025-12-03 05:00', 'the field puts the signs in');
   assert.equal(await set(typedDate([2, 0, 1], { compose: true }), '2025-12-03'), '2025-12-03 05:00');
   for (const compose of [false, true]) assert.match(await set(typedDate([2, 0, 1], { compose, last: '2026-06-01' }), '2026-12-03'), /the app does not allow 2026-12-03/);
   assert.equal(writtenDate('2025-12-03', 'ko-KR').text, '2025.12.03.');

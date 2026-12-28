@@ -94,11 +94,14 @@ export async function setPicker(phone, text) {
     await tap(button);
     await waitFor((now) => pickerOn(now)?.asks !== asks, `the ${asks === 'date' ? 'calendar' : 'clock'} did not close`);
   };
-  /** Type into the field that `find` finds, and see that it is there. */
-  const fill = async (find, value) => {
+  /** Type into the field that `find` finds, and see that it is there. `holder` is what shows it afterwards. */
+  const fill = async (find, value, holder = find) => {
     await tap(await waitFor(find, 'the picker shows no field to type into'));
     await phone.write(value);
-    await waitFor((nodes) => String(numbersIn(find(nodes)?.text)) === String(numbersIn(value)), `the picker did not take "${value}"`);
+    await waitFor((nodes) => {
+      const box = holder(nodes);
+      return box && [box, ...box.inside].some((node) => node.text && String(numbersIn(node.text)) === String(numbersIn(value)));
+    }, `the picker did not take "${value}"`);
   };
 
   const plainDate = async () => {
@@ -107,10 +110,11 @@ export async function setPicker(phone, text) {
     const shows = (nodes) => {
       const [first] = daysNow(nodes) ?? [];
       const label = first?.attr('content-desc');
-      return label && { label, year: numbersIn(label).find((n) => n >= 1000) };
+      return label && { label, nodes, year: numbersIn(label).find((n) => n >= 1000) };
     };
-    if (byId(await phone.read(), 'date_picker_year_picker') || (await waitFor(shows, 'the calendar shows no days')).year !== year) {
-      if (!byId(await phone.read(), 'date_picker_year_picker')) await tapId('date_picker_header_year');
+    const first = await waitFor((nodes) => (byId(nodes, 'date_picker_year_picker') ? { nodes } : shows(nodes)), 'the calendar shows no days');
+    if (first.year !== year) {
+      if (first.year) await tap(byId(first.nodes, 'date_picker_header_year'));
       let last;
       for (let same = 0, turns = 0; ; turns++) {
         const list = await waitFor((nodes) => byId(nodes, 'date_picker_year_picker'), 'the calendar shows no list of years');
@@ -132,31 +136,34 @@ export async function setPicker(phone, text) {
         await phone.drag({ x, y: isLater ? bottom : top }, { x, y: isLater ? top : bottom });
       }
     }
+    let now = await waitFor(shows, 'the calendar shows no days');
     for (let turns = 0; ; turns++) {
-      const now = await waitFor(shows, 'the calendar shows no days');
       const at = monthIn(now.label, await phone.locale());
       if (!at) throw new Error(`the name of the month in "${now.label}" is unknown`);
       const missing = (year - now.year) * 12 + month - at;
       if (!missing) break;
-      const button = byId(await phone.read(), missing > 0 ? 'next' : 'prev');
+      const button = byId(now.nodes, missing > 0 ? 'next' : 'prev');
       if (!button || turns === MOST_TURNS) throw refused(date);
       await tap(button);
-      await waitFor((nodes) => shows(nodes) && shows(nodes).label !== now.label, 'the calendar did not turn to another month');
+      const { label } = now;
+      now = await waitFor((nodes) => shows(nodes)?.label !== label && shows(nodes), 'the calendar did not turn to another month');
     }
-    const wanted = daysNow(await phone.read()).find((node) => numbersIn(node.text)[0] === day);
+    const wanted = daysNow(now.nodes).find((node) => numbersIn(node.text)[0] === day);
     if (!wanted || wanted.disabled) throw refused(date);
     await tap(wanted);
     await confirm('date', (nodes) => byId(nodes, 'button1'), date);
   };
 
-  const typedDate = async ({ toKeys, field, button, digitsOnly }) => {
+  const typedDate = async ({ toKeys, field, button }) => {
     const [year, , day] = date.split('-').map(Number);
     const open = (nodes) => field(nodes);
     if (!open(await phone.read())) await tap(await waitFor(toKeys, 'the calendar has no button for typing a date'));
     const found = await waitFor(open, 'the calendar shows no field to type into');
     const { digits, text: written } = writtenDate(date, await phone.locale(), found.text);
     await tap(found);
-    await phone.write(digitsOnly ? digits : written);
+    // Newer versions put the signs between the numbers themselves, and would double them.
+    await phone.write(digits);
+    if (String(numbersIn(field(await phone.read())?.text)) !== String(numbersIn(written))) await phone.write(written);
     // Both write the date above the field once they took it.
     const isTaken = (nodes) => nodes.some((node) => node !== field(nodes) && !node.inside.length && [day, year].every((n) => numbersIn(node.text).includes(n)));
     await waitFor(isTaken, `the app does not allow ${date}, or wants it written in another way than ${written}`);
@@ -181,7 +188,6 @@ export async function setPicker(phone, text) {
       field: (nodes) => fieldIn({ inside: nodes }),
       // The app writes the button itself. In a window over the app, it is the last thing to tap.
       button: (nodes) => (isOver ? nodes.filter((node) => node.clickable && node.box).at(-1) : undefined),
-      digitsOnly: true,
     });
   };
 
@@ -209,7 +215,9 @@ export async function setPicker(phone, text) {
     for (const [name, value] of [['material_hour_text_input', halfDay(half)], ['material_minute_text_input', minute]]) {
       // Only the one that was tapped is a field.
       await tapId(name);
-      await fill((nodes) => fieldIn(byId(nodes, name)), two(value));
+      const box = (nodes) => byId(nodes, name);
+      // After two digits, the clock goes on to the minutes, and the hour is no field any more.
+      await fill((nodes) => fieldIn(box(nodes)), two(value), box);
     }
     await confirm('time', (nodes) => byId(nodes, 'material_timepicker_ok_button'), time);
   };
