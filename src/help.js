@@ -1,0 +1,177 @@
+import { UsageError } from './errors.js';
+import { PROGRAM } from './version.js';
+
+const SITE = 'https://simulator.delfrinando.workers.dev/docs';
+export const ISSUES = 'https://github.com/delfrinandopranata/open-simulator/issues';
+
+/** Every option: how it is written, and what it does. */
+const OPTIONS = {
+  target: ['--target ios|android|browser', "Default: the flow's target, then browser"],
+  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nrun: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
+  use: ['--use <device>', 'Save the device for later runs, the same as the command use'],
+  engine: ['--engine <name>', 'chromium, webkit or firefox (browser only)'],
+  api: ['--api <level>', 'Android API level, default 35 (run only)'],
+  serial: ['--serial <id>', 'run: use this connected Android device instead of a new emulator'],
+  'allow-physical': ['--allow-physical', 'run: let --serial name a real phone. Flows can change what is on it'],
+  app: ['--app <path>', '.apk, .app or zipped .app to install first'],
+  out: ['-o, --out <dir>', 'Report folder, default open-simulator-out'],
+  repo: ['--repo <owner/name>', 'cloud, result: default is this repository'],
+  ref: ['--ref <branch>', 'cloud: default is the default branch'],
+  runner: ['--runner <label>', 'cloud: a free GitHub machine, such as macos-latest for an Apple silicon Mac.\ncloud: in a private repository, self-hosted means your own computer, free of charge'],
+  push: ['--push', 'cloud: start by pushing a commit to your branch, if you may not start workflows'],
+  'no-wait': ['--no-wait', 'cloud: only start the run and print its id\nresult: look once, do not wait'],
+  'allow-paid': ['--allow-paid', 'cloud: allow a private repository or another machine, which GitHub charges for'],
+  upgrade: ['--upgrade', 'init: replace a workflow that an earlier version made and you did not change'],
+  json: ['--json', 'run, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
+  help: ['-h, --help', 'Show help, also for one command'],
+  version: ['--version', 'Print the version'],
+};
+
+const FLOW = `<flow> is a YAML or JSON file, the steps themselves, or - to read them from standard input.
+An address or an .html file works too: it opens the page and says what is on it.`;
+const FOLDER = 'A folder stands for all flow files in it.';
+
+/** Every command, the most used first. */
+const COMMANDS = {
+  run: {
+    usage: 'run <flow>...',
+    what: 'Run one or more flows on this machine',
+    more: `${FLOW}\n${FOLDER}`,
+    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
+    options: ['target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
+    page: 'write-a-flow',
+  },
+  cloud: {
+    usage: 'cloud <flow>',
+    what: 'Run a flow on a free GitHub machine in your public repository',
+    more: `${FLOW}\nThe repository needs the workflow that init adds.`,
+    examples: ['cloud flow.yaml --target ios', 'cloud flow.yaml --target android --app build/app.apk', 'cloud flow.yaml --target ios --no-wait'],
+    options: ['target', 'device', 'engine', 'app', 'out', 'json', 'no-wait', 'push', 'repo', 'ref', 'runner', 'allow-paid'],
+    page: 'turn-on-ios-and-android-in-the-cloud',
+  },
+  'list-devices': {
+    usage: 'list-devices',
+    what: 'List the phones, tablets and browsers to choose from',
+    examples: ['list-devices', 'list-devices --target ios', 'list-devices --json'],
+    options: ['target', 'json'],
+    page: 'try-it',
+  },
+  use: {
+    usage: 'use <device>',
+    what: 'Save the device for later runs',
+    more: `Runs take the device of --device first, then the flow's own, then this one.
+It counts on every target that has such a device. With --target, later runs go to that target too.
+use alone shows the saved device, and use none forgets it.`,
+    examples: ['use iphone-17-pro', '--use iphone-17-pro', 'use pixel_7 --target android', 'use none'],
+    options: ['target', 'json'],
+    page: 'try-it',
+  },
+  result: {
+    usage: 'result <id>',
+    what: 'Get the result of a cloud run that you did not wait for',
+    examples: ['result 676b1f2a9c01d3e4-5', 'result 676b1f2a9c01d3e4-5 --no-wait --json'],
+    options: ['no-wait', 'repo', 'out', 'json'],
+    page: 'turn-on-ios-and-android-in-the-cloud',
+  },
+  validate: {
+    usage: 'validate <flow>...',
+    what: 'Check one or more flows without starting anything',
+    more: `${FLOW}\n${FOLDER}`,
+    examples: ['validate flow.yaml', 'validate flows', 'validate - < flow.yaml'],
+    options: ['target', 'device', 'engine', 'app', 'json'],
+    page: 'write-a-flow',
+  },
+  init: {
+    usage: 'init',
+    what: 'Add the cloud workflow to this repository',
+    examples: ['init', 'init --upgrade'],
+    options: ['upgrade'],
+    page: 'turn-on-ios-and-android-in-the-cloud',
+  },
+  mcp: { usage: 'mcp', what: 'Start the MCP server for an agent', examples: ['mcp'], options: [], page: 'connect-your-agent' },
+  setup: {
+    usage: 'setup [engine]',
+    what: 'Install chromium, webkit or firefox, or the browser that a <flow> needs',
+    examples: ['setup chromium', 'setup --device "iPhone 17"', 'setup flow.yaml'],
+    options: ['device', 'engine', 'target'],
+    page: 'try-it',
+  },
+  doctor: { usage: 'doctor', what: 'Show what this machine can run', examples: ['doctor', 'doctor --json'], options: ['json'], page: 'if-something-fails' },
+};
+
+const EXIT_CODES = `Exit codes: 0 passed, 1 the flow failed, 2 the request is wrong, 3 this machine cannot run it,
+4 GitHub or its report failed, 5 the cloud run has not finished, 130 cancelled.`;
+
+const TITLE = 'open-simulator: free iOS, Android and browser simulators for coding agents';
+
+/** Two columns, with the lines of a longer text below each other. */
+const columns = (rows) => {
+  const width = Math.max(...rows.map(([left]) => left.length)) + 2;
+  return rows.map(([left, right]) => `  ${left.padEnd(width)}${right.replaceAll('\n', `\n${' '.repeat(width + 2)}`)}`).join('\n');
+};
+const PREFIX = /^([a-z]+(?:, [a-z]+)*): /;
+/** What an option does, without what it does for other commands. */
+const forCommand = (text, command) =>
+  text.split('\n').filter((line) => !PREFIX.test(line) || PREFIX.exec(line)[1].split(', ').includes(command)).map((line) => line.replace(/^[a-z, ]+: (.)/, (_, first) => first.toUpperCase())).join('\n');
+const optionList = (names, command) => columns(names.map((name) => [OPTIONS[name][0], command ? forCommand(OPTIONS[name][1], command) : OPTIONS[name][1]]));
+const examples = (list) => `Examples:\n${list.map((e) => `  ${PROGRAM} ${e}`).join('\n')}`;
+const commandList = () => columns(Object.values(COMMANDS).map(({ usage, what }) => [`${PROGRAM} ${usage}`, what]));
+const STARTERS = ['setup chromium', 'run https://example.com --device "Pixel 7"', 'cloud flow.yaml --target ios'];
+
+/** What to show for no command at all. */
+export const shortHelp = () => [TITLE, examples(STARTERS), `Commands:\n${commandList()}`, `All options: ${PROGRAM} --help. One command: ${PROGRAM} run --help`].join('\n\n');
+
+export function help(name) {
+  const command = Object.hasOwn(COMMANDS, name ?? '') && COMMANDS[name];
+  if (command) {
+    return [
+      `${command.what}.`,
+      `Usage: ${PROGRAM} ${command.usage}${command.options.length ? ' [options]' : ''}`,
+      examples(command.examples),
+      ...(command.more ? [command.more] : []),
+      ...(command.options.length ? [`Options:\n${optionList(command.options, name)}`] : []),
+      `More: ${SITE}/${command.page}`,
+    ].join('\n\n');
+  }
+  return [
+    TITLE,
+    examples(STARTERS),
+    `Commands:\n${commandList()}`,
+    `${FLOW}\nrun, validate and setup also take a folder of such files.`,
+    `Options:\n${optionList(Object.keys(OPTIONS))}`,
+    EXIT_CODES,
+    `Documentation: ${SITE}/try-it\nProblems and ideas: ${ISSUES}`,
+  ].join('\n\n');
+}
+
+/** How many letters have to be added, left out, changed or swapped with the next. */
+function distance(a, b) {
+  const d = Array.from({ length: a.length + 1 }, (_, i) => [i, ...Array(b.length).fill(0)]);
+  for (let j = 1; j <= b.length; j++) d[0][j] = j;
+  for (let i = 1; i <= a.length; i++) {
+    for (let j = 1; j <= b.length; j++) {
+      d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+    }
+  }
+  return d[a.length][b.length];
+}
+
+/** The name that was probably meant, if one is close. */
+export function closest(word, names) {
+  const [best] = names.map((name) => [distance(word.toLowerCase(), name), name]).sort((a, b) => a[0] - b[0]);
+  return best[0] <= Math.max(1, Math.floor(best[1].length / 3)) ? best[1] : null;
+}
+
+export function unknownCommand(name) {
+  const meant = closest(name, [...Object.keys(COMMANDS), 'help']);
+  return new UsageError(`unknown command "${name}". ${meant ? `Did you mean "${meant}"?` : `Run ${PROGRAM} --help`}`);
+}
+
+export function unknownOption(name, cause) {
+  const meant = closest(name.replace(/^-+/, ''), Object.keys(OPTIONS));
+  return new UsageError(`unknown option "${name}". ${meant ? `Did you mean "--${meant}"?` : `Run ${PROGRAM} --help`}`, { cause });
+}
+
+export const isCommand = (name) => Object.hasOwn(COMMANDS, name);
+export const optionNames = Object.keys(OPTIONS);

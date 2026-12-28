@@ -5,7 +5,7 @@ import playwright from 'playwright-core';
 import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
-import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../targets.js';
+import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
@@ -213,12 +213,13 @@ export class BrowserDriver {
   #clipboard;
 
   constructor({ device = 'Desktop Chrome', engine } = {}) {
-    this.profile = playwright.devices[device];
-    if (!this.profile) throw new UsageError(`unknown browser device "${device}". Try "iPhone 17", "Pixel 9" or "Desktop Chrome"`);
+    const name = nameIn(Object.keys(playwright.devices), device);
+    if (!name) throw new UsageError(`unknown browser device "${device}". Try "iPhone 17", "Pixel 9" or "Desktop Chrome"`);
+    this.profile = playwright.devices[name];
     this.engine = engine || this.profile.defaultBrowserType;
     if (!ENGINES.includes(this.engine)) throw new UsageError(`unknown engine "${this.engine}". Use ${ENGINES.join(', ')}`);
-    this.device = `${device}, ${this.engine}`;
-    this.name = device;
+    this.device = `${name}, ${this.engine}`;
+    this.name = name;
   }
 
   async start() {
