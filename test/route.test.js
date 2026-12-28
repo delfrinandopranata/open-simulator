@@ -26,7 +26,7 @@ test('a route goes from place to place, also over the date line', () => {
   assert.deepEqual(placeAfter(pacific, lengthOf(pacific) * 0.75), at(0, -179.5));
 });
 
-test('the phone gets places on the way, and the last one exactly', async () => {
+test('the phone gets places on the way, and the last one exactly', async (t) => {
   const places = [];
   const driver = fakeDriver({ setLocation: async (...place) => void places.push(place) });
   const step = normalizeStep({ location: { route: ['10, 20', '10, 20.01', '10.01, 20.01'], speed: '1000 m/s' } });
@@ -34,6 +34,13 @@ test('the phone gets places on the way, and the last one exactly', async () => {
   assert.deepEqual(places[0], [10, 20]);
   assert.deepEqual(places.at(-1), [10.01, 20.01]);
   assert.ok(places.length >= 3 && places.length <= 5, String(places.length));
+  // Also when some time goes by before the first one, as on a busy computer.
+  places.length = 0;
+  let now = 0;
+  const clock = t.mock.method(Date, 'now', () => (now += 100));
+  await runStep(driver, step);
+  clock.mock.restore();
+  assert.deepEqual(places[0], [10, 20]);
   const stop = new AbortController();
   setTimeout(() => stop.abort(), 50);
   await assert.rejects(runStep(driver, normalizeStep({ location: { route: ['10, 20', '10, 20.02'] } }), { signal: stop.signal }));

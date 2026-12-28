@@ -2359,6 +2359,32 @@ async function chooseSuggestion(hit, option) {
   }
 }
 
+/** Where `look` finds a list. When only its label shows, at the edge of the screen, the page scrolls first. `point`, on the label, goes along. Says `under` when a calendar or another list that is open lies there. */
+async function onScreen(hit, look, point = {}) {
+  let drawn = await look();
+  if (!drawn) return drawn;
+  const moved = await hit.evaluate(async (el, { x, y }) => {
+    if (x >= 0 && x < innerWidth && y >= 0 && y < innerHeight) return null;
+    const before = el.getBoundingClientRect();
+    el.scrollIntoView({ block: 'center', inline: 'nearest', behavior: 'instant' });
+    await new Promise((done) => setTimeout(done, 100)); // what floats on the page follows a moment later
+    const now = el.getBoundingClientRect();
+    return { x: now.left - before.left, y: now.top - before.top };
+  }, drawn);
+  if (moved) {
+    point.x += moved.x;
+    point.y += moved.y;
+    drawn = await look();
+  }
+  const under = !drawn.open && (await hit.evaluate((el, { x, y }) => {
+    for (let e = document.elementFromPoint(x, y); e && !e.contains(el); e = e.parentElement) {
+      if (/absolute|fixed/.test(getComputedStyle(e).position) && e.querySelector('[role=option],[role=gridcell]')) return true;
+    }
+    return false;
+  }, drawn));
+  return under ? { ...drawn, under } : drawn;
+}
+
 /** Choose an option of the list at `point`, or of the list whose label is there. */
 export async function selectAt(frame, point, option) {
   const hit = await frame.evaluateHandle(elementAt, point);
@@ -2380,7 +2406,7 @@ export async function selectAt(frame, point, option) {
     const el = list.asElement();
     if (!el) {
       if (await chooseSuggestion(hit, option)) return undefined;
-      const drawn = await hit.evaluate(drawnListAt, point);
+      const drawn = await onScreen(hit, () => hit.evaluate(drawnListAt, point), point);
       const asked = drawn && (await hit.evaluate((e) => Boolean(e.closest('[role=dialog],[role=alertdialog],dialog'))));
       throw Object.assign(new Error('this is not a list of options. If the page draws its own list, tap it and then tap the option'), { drawn: drawn && { ...drawn, asked } });
     }
@@ -2388,9 +2414,9 @@ export async function selectAt(frame, point, option) {
     const index = [(o) => seen(o.label) === seen(option), (o) => plain(o.label) === plain(option), (o) => o.value === option, (o) => bare(o.label) && bare(o.label) === bare(option)].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
     if (index === undefined) {
       const missing = new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
-      throw Object.assign(missing, { drawn: (await el.evaluate(standInOf)) ?? undefined });
+      throw Object.assign(missing, { drawn: (await onScreen(hit, () => el.evaluate(standInOf))) ?? undefined });
     }
-    const instead = !(await el.isVisible()) && (await el.evaluate(drawnBeside));
+    const instead = !(await el.isVisible()) && (await onScreen(hit, () => el.evaluate(drawnBeside)));
     if (instead) throw Object.assign(new Error('the page hides this list and draws one of its own beside it'), { drawn: instead });
     if (options[index].off || (await el.isDisabled())) throw new Error(`the option "${options[index].label}" cannot be chosen`);
     // Where several can be chosen, those from before stay, as on a phone and in a list that a page draws.
