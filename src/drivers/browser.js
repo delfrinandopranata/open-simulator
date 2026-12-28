@@ -13,6 +13,7 @@ import { untilStill } from '../explore.js';
 import { paleWords } from './contrast.js';
 import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
+import { speed } from './speed.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
 import { atStop, focusAgain, unreachable } from './keyboard.js';
@@ -196,6 +197,14 @@ async function unnamedIn(frame, role) {
   return found.filter((e) => e?.box?.width > 0 && e.box.height > 0).map(({ box, ...e }) => ({ ...e, at: center(box) }));
 }
 
+/** The step `prefers` in the words of Playwright. */
+const PREFERS = {
+  'reduced motion': { reducedMotion: 'reduce' },
+  'more contrast': { contrast: 'more' },
+  'forced colors': { forcedColors: 'active' },
+  nothing: { reducedMotion: 'no-preference', contrast: 'no-preference', forcedColors: 'none' },
+};
+
 export class BrowserDriver {
   target = 'browser';
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
@@ -246,7 +255,8 @@ export class BrowserDriver {
   #downloading;
   /** The last download and when it started, to know the empty tab that a link to a file can leave. */
   #lastDownload;
-  #mode;
+  /** How pages look for people with other settings, as `emulateMedia` takes it. */
+  #media = {};
   #turned = false;
   /** Whether a step may have zoomed a page, so that a part of it can be off the screen. */
   #zoomed = false;
@@ -317,7 +327,7 @@ export class BrowserDriver {
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
       this.#receive(page).catch(() => {}); // it can be closed already
-      if (this.#mode) page.emulateMedia({ colorScheme: this.#mode }).catch(() => {}); // it can be closed already
+      if (Object.keys(this.#media).length) page.emulateMedia(this.#media).catch(() => {}); // it can be closed already
       if (this.#turned) this.#turnTab(page).catch(() => {});
       if (this.#slow) this.#slowDown(page).catch(() => {});
       if (this.#held && this.engine === 'chromium') this.#passWorkers(page).catch(() => {});
@@ -1112,8 +1122,18 @@ export class BrowserDriver {
 
   /** `light` or `dark`, for the pages that are open and those that open later. */
   async appearance(mode) {
-    this.#mode = mode;
-    await Promise.all(this.#pages.map((page) => page.emulateMedia({ colorScheme: mode })));
+    await this.#look({ colorScheme: mode });
+  }
+
+  /** What the person asks their device for, in addition to what they asked for before. */
+  async prefers(what) {
+    if (what === 'forced colors' && this.engine === 'webkit') throw new UsageError('Safari has no forced colors. Use Chromium or Firefox');
+    await this.#look(PREFERS[what]);
+  }
+
+  async #look(media) {
+    Object.assign(this.#media, media);
+    await Promise.all(this.#pages.map((page) => page.emulateMedia(this.#media)));
   }
 
   /** Turn the phone. The bars of its browser take another part of the screen then, so Playwright has a size for each way. */
@@ -1668,6 +1688,13 @@ export class BrowserDriver {
   /** Buttons, links and fields anywhere on the page that a finger hardly hits. */
   async small(min) {
     return this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(smallTargets, min) }))));
+  }
+
+  /** How the page in front loaded: when its largest part showed, and what jumped. */
+  async speed({ atLeast, timeout }) {
+    // What still loads can bring the largest part. A page that keeps asking its server never comes to rest.
+    await this.page.waitForLoadState('networkidle', { timeout: Math.max(1, timeout) }).catch(() => {});
+    return this.#answerOf((page) => page.evaluate(speed, atLeast));
   }
 
   /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */
