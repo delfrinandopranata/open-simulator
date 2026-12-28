@@ -105,6 +105,42 @@ const materialTime = (phone) => {
   ];
 };
 
+const halves = (phone) =>
+  [['AM', 613, () => (phone.hour %= 12)], ['PM', 718, () => (phone.hour = (phone.hour % 12) + 12)]].map(([name, top, act]) => {
+    const drawn = part('android.view.View', '', '', [778, top, 904, top + 105], act, {}, [node('android.widget.TextView', '', name, [812, top + 36, 869, top + 89])]);
+    return { ...drawn, xml: drawn.xml.replace('<node ', `<node checked="${(name === 'PM') === phone.hour >= 12}" `) };
+  });
+
+/** The clock of Compose, whose words are only read out. A tap sets every fifth minute, a finger that moves each. */
+const composeTime = (hours, { digits = String } = {}) => (phone) => {
+  const [x, y] = [540, 1263];
+  const onDial = phone.dial === 'minutes' ? Array.from({ length: 12 }, (_, i) => i * 5) : Array.from({ length: hours }, (_, i) => (hours === 12 ? i || 12 : i));
+  const dial = onDial.map((number, i) => {
+    const [angle, radius] = [(i / 12) * 2 * Math.PI, i < 12 ? 265 : 170];
+    const [left, top] = [Math.round(x + Math.sin(angle) * radius) - 40, Math.round(y - Math.cos(angle) * radius) - 40];
+    const at = [left, top, left + 80, top + 80];
+    const act = () => (phone.dial === 'minutes' ? (phone.minute = number) : ((phone.hour = hours === 12 ? (number % 12) + (phone.hour >= 12 ? 12 : 0) : number), (phone.dial = 'minutes')));
+    return part('android.view.View', '', '', at, act, {}, [node('android.view.View', '', '', at, { says: `${digits(number)} o'clock` })]);
+  });
+  phone.drag = async (from, to) => {
+    // The touch counts only after a few points, so where it began must not matter.
+    const angle = Math.atan2(to.x - x, y - to.y);
+    assert.equal(phone.dial, 'minutes');
+    assert.ok(Math.hypot(to.x - x, to.y - y) < 280 && Math.hypot(from.x - x, from.y - y) > 60);
+    phone.minute = (phone.slips = (phone.slips ?? 0) - 1) >= 0 ? 59 : (Math.round((angle / Math.PI) * 30) + 60) % 60;
+  };
+  // Android does not call the one that is chosen clickable.
+  const box = (says, value, left, name) => part('android.view.View', '', '', [left, 622, left + 252, 832], () => (phone.dial = name), { taps: phone.dial !== name }, [node('android.view.View', '', '', [left, 622, left + 252, 832], { says }), node('android.widget.TextView', '', digits(two(value)), [left + 42, 639, left + 211, 815], { says: `${digits(value)} x` })]);
+  return [
+    box('Select hour', hours === 12 ? phone.hour % 12 || 12 : phone.hour, 183),
+    box('Select minutes', phone.minute, 498, 'minutes'),
+    ...(hours === 12 ? halves(phone) : []),
+    ...dial,
+    part('android.view.View', '', 'No', [600, 1726, 740, 1852], () => assert.fail('the wrong button')),
+    part('android.view.View', '', 'Fine', [745, 1726, 897, 1852], close(phone)),
+  ];
+};
+
 const set = async (draw, text, options) => {
   const phone = phoneWith(draw, options);
   const error = await setPicker(phone, text).then(() => undefined, (err) => err.message);
@@ -136,6 +172,20 @@ test('a time is typed into the clocks of Android and Material, with and without 
   }
 });
 
+test('a time is set in the clocks of Compose, on the dial also the minutes between two numbers', async () => {
+  const arabic = (n) => String(n).replace(/\d/g, (d) => String.fromCodePoint(0x660 + Number(d)));
+  for (const time of ['00:05', '14:30', '12:59', '09:47', '23:01'])
+    for (const hours of [12, 24]) {
+      assert.equal(await set(composeTime(hours), time), `2026-05-28 ${time}`, `${hours} hours`);
+      assert.equal(await set(composeTime(hours, { digits: arabic }), time, { dial: 'minutes' }), `2026-05-28 ${time}`, 'in Arabic, with the minutes in front');
+    }
+  assert.equal(await set(composeTime(12), '14:31', { slips: 2 }), '2026-05-28 14:31', 'the finger slipped at first');
+  assert.match(await set(composeTime(12), '14:31', { slips: 9 }), /did not take the minutes of 14:31/);
+  const typed = () => [part('android.widget.EditText', '', '05', [183, 643, 435, 832], () => assert.fail('nothing is typed')), part('android.view.View', '', '', [498, 643, 750, 832], () => {}, {}, [node('android.widget.TextView', '', '00', [558, 668, 690, 807])])];
+  assert.match(await set(typed, '14:31'), /takes its numbers as keys only/);
+  assert.match(await set(composeTime(12), '2025-12-03'), /the app asks for a time, not for a date/);
+});
+
 test('a picker that asks for something else is an error', async () => {
   assert.match(await set(plainTime(true), '2025-12-03'), /the app asks for a time, not for a date/);
   assert.match(await set(plainDate('en-US'), '14:30'), /the app asks for a date, not for a time/);
@@ -146,5 +196,7 @@ test('a picker that asks for something else is an error', async () => {
 test('only dates and times look for a picker, and only a picker is taken for one', () => {
   assert.deepEqual(['2025-12-03', '14:30', '2025-12-03 14:30', 'Ann', '12/03/2025', '2025'].map(isWhen), [true, true, true, false, false, false]);
   assert.equal(pickerOn(readNodes(node('android.widget.EditText', 'a.b:id/date', '2026-05-28', DIALOG, { taps: true }))), undefined);
+  const page = [node('android.widget.EditText', '', '05', [100, 600, 300, 700], { taps: true }), node('android.widget.TextView', '', '12', [400, 600, 600, 700])];
+  assert.equal(pickerOn(Object.assign(readNodes(node('android.widget.FrameLayout', 'android:id/content', '', [0, 0, 1080, 2400], {}, page)), { screen: SCREEN })), undefined, 'two numbers on a page are no clock');
   assert.equal(monthIn('01 11月 2026', 'ja-JP'), 11);
 });

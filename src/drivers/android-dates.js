@@ -1,6 +1,6 @@
 /**
  * The calendars and clocks that Android apps open to ask for a date or a time: Android's own, those of Material
- * Components and the calendar of Compose. Words depend on the language, so ids, numbers and places are used, and the
+ * Components and those of Compose. Words depend on the language, so ids, numbers and places are used, and the
  * names of the months where nothing else tells them. Where a picker takes typing, that is what is used.
  */
 import { plain } from '../elements.js';
@@ -36,6 +36,55 @@ function composeDays(nodes) {
   return days.length >= 28 ? days : undefined;
 }
 
+/** The hour and the minutes that a clock of Compose shows. The chosen one cannot be tapped, so that does not tell them. */
+function composeBoxes(nodes) {
+  const boxes = nodes.filter((node) => node.box && /^\p{Nd}{2}$/u.test(node.text)).sort((a, b) => a.box.x - b.box.x);
+  const [hour, minute] = boxes.map(({ box }) => box);
+  return boxes.length === 2 && hour.x + hour.width <= minute.x && Math.abs(middleOf(hour).y - middleOf(minute).y) < hour.height / 2 ? boxes : undefined;
+}
+
+/** The buttons for the two halves of the day, on a clock that has them: two that touch, and one of them is chosen. */
+function composeHalves(nodes) {
+  const named = nodes.filter((node) => node.box && node.inside.some((inner) => inner.text) && !node.inside.some((inner) => numbersIn(inner.text).length));
+  const isUnder = (a, b) => a.box.x === b.box.x && a.box.width === b.box.width && a.box.y + a.box.height === b.box.y;
+  const isBefore = (a, b) => a.box.y === b.box.y && a.box.height === b.box.height && a.box.x + a.box.width === b.box.x;
+  for (const first of named) {
+    const second = named.find((node) => (isUnder(first, node) || isBefore(first, node)) && node.checked !== first.checked);
+    if (second) return [first, second];
+  }
+  return undefined;
+}
+
+/** What stands on the dial of a clock: twelve hours, all of them, or every fifth minute. */
+const DIALS = { halves: Array.from({ length: 12 }, (_, i) => i + 1), hours: Array.from({ length: 24 }, (_, i) => i), minutes: Array.from({ length: 12 }, (_, i) => i * 5) };
+
+/** The clock of Compose: what its dial shows, the numbers on it, the two boxes above and those for the half of the day. */
+function composeClock(nodes) {
+  const taps = nodes.filter((node) => node.clickable && node.box);
+  // "5 o'clock" is read out for a number on the dial, while the boxes hold the number itself as well.
+  const dial = taps.flatMap((node) => {
+    const [label, ...more] = node.inside.filter((inner) => inner.text);
+    const numbers = label && !more.length ? numbersIn(label.text) : [];
+    return numbers.length === 1 ? [{ node, number: numbers[0] }] : [];
+  });
+  const shown = String(dial.map(({ number }) => number).sort((a, b) => a - b));
+  const shows = Object.keys(DIALS).find((name) => String(DIALS[name]) === shown);
+  if (!shows) return undefined;
+  const boxes = composeBoxes(nodes);
+  if (!boxes) return undefined;
+  const halves = composeHalves(nodes);
+  const points = dial.map(({ node, number }) => ({ number, node, ...middleOf(node.box) }));
+  const middle = (side) => (Math.min(...points.map((point) => point[side])) + Math.max(...points.map((point) => point[side]))) / 2;
+  const [hour, minute] = boxes.map((node) => ({ node, number: numbersIn(node.text)[0] }));
+  return { shows, points, center: { x: middle('x'), y: middle('y') }, hour, minute, halves };
+}
+
+/** Whether the clock of Compose is on screen that is typed into. Only one of its two boxes is a field at a time. */
+function isTypedClock(nodes) {
+  const boxes = isDialog(nodes) && composeBoxes(nodes);
+  return boxes && boxes.filter((node) => fieldIn({ inside: [node] })).length === 1;
+}
+
 /** Which picker is on screen, and whether it asks for a date or a time. */
 export function pickerOn(nodes) {
   const has = (...names) => names.some((name) => byId(nodes, name));
@@ -44,6 +93,8 @@ export function pickerOn(nodes) {
   if (has('date_picker_header_year', 'date_picker_year_picker', 'month_view')) return { kind: 'plain', asks: 'date' };
   if (has('radial_picker', 'input_hour')) return { kind: 'plain', asks: 'time' };
   if (composeDays(nodes)) return { kind: 'compose', asks: 'date' };
+  if (composeClock(nodes)) return { kind: 'compose', asks: 'time' };
+  if (isTypedClock(nodes)) return { kind: 'composeKeys', asks: 'time' };
   return undefined;
 }
 
@@ -124,6 +175,9 @@ export async function setPicker(phone, text) {
     }
     throw new Error(`the picker did not take "${value}"`);
   };
+
+  /** The last thing to tap in a window over the app. */
+  const lastButton = (nodes) => nodes.filter((node) => node.clickable && node.box).at(-1);
 
   const plainDate = async () => {
     const [year, month, day] = date.split('-').map(Number);
@@ -207,7 +261,7 @@ export async function setPicker(phone, text) {
       },
       field: (nodes) => fieldIn({ inside: nodes }),
       // The app writes the button itself. In a window over the app, it is the last thing to tap.
-      button: (nodes) => (isOver ? nodes.filter((node) => node.clickable && node.box).at(-1) : undefined),
+      button: (nodes) => (isOver ? lastButton(nodes) : undefined),
     });
   };
 
@@ -242,7 +296,42 @@ export async function setPicker(phone, text) {
     await confirm('time', (nodes) => byId(nodes, 'material_timepicker_ok_button'), time);
   };
 
-  const ways = { date: { plain: plainDate, material: materialDate, compose: composeDate }, time: { plain: plainTime, material: materialTime } };
+  const chooseHalf = async (halves) => {
+    const which = hour < 12 ? 0 : 1;
+    await tap(halves[which]);
+    await waitFor((nodes) => composeHalves(nodes)?.[which].checked, `the clock did not take the half of the day of ${time}`);
+  };
+  const composeTime = async () => {
+    const isOver = isDialog(await phone.read());
+    const clock = (fits, problem) => waitFor((nodes) => [composeClock(nodes)].find((now) => now && fits(now)), problem);
+    const { halves, hour: hourBox } = await clock(() => true, 'the clock is gone');
+    if (halves) await chooseHalf(halves);
+    await tap(hourBox.node);
+    const hours = await clock((now) => now.shows !== 'minutes', 'the clock shows no hours');
+    const wanted = hours.shows === 'halves' ? halfDay(true) : hour;
+    await tap(hours.points.find((point) => point.number === wanted).node);
+    const { minute: minuteBox } = await clock((now) => now.hour.number === wanted, `the clock did not take the hour of ${time}`);
+    await tap(minuteBox.node);
+    for (let tries = 0; ; tries++) {
+      const { points, center } = await clock((now) => now.shows === 'minutes', 'the clock shows no minutes');
+      // A tap takes every fifth minute only. A finger that moves takes each, and outwards it stays on the same one.
+      const angle = (minute / 60) * 2 * Math.PI;
+      const radius = Math.max(...points.map((point) => Math.hypot(point.x - center.x, point.y - center.y)));
+      const at = (part) => ({ x: Math.round(center.x + Math.sin(angle) * radius * part), y: Math.round(center.y - Math.cos(angle) * radius * part) });
+      await phone.drag(at(0.4), at(1));
+      const isSet = await clock((now) => now.minute.number === minute, `the clock did not take the minutes of ${time}`).catch((err) => {
+        if (tries === 2) throw err;
+      });
+      if (isSet) break;
+    }
+    // As with the calendar, the app writes the button itself.
+    await confirm('time', (nodes) => (isOver ? lastButton(nodes) : undefined), time);
+  };
+  const composeTyped = async () => {
+    throw new Error('this clock takes its numbers as keys only, and loses some of them on the emulator. Set the time on its dial, where the app has a button for it');
+  };
+
+  const ways = { date: { plain: plainDate, material: materialDate, compose: composeDate }, time: { plain: plainTime, material: materialTime, compose: composeTime, composeKeys: composeTyped } };
   for (const asks of [date && 'date', time && 'time'].filter(Boolean)) {
     // A date alone in both is an app that asks for the time next.
     const picker = await waitFor(pickerOn, `the app did not ask for a ${asks}`);
