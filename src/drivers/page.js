@@ -637,6 +637,7 @@ function readElements(view) {
       ...(takes && { takes }),
       ...opens,
       ...((takes || opens) && (givenName || [...(el.labels ?? [])].some((l) => l.textContent.trim())) && { labelled: true }),
+      ...((takes || opens) && givenName && givenName === (el.getAttribute('aria-label') || title) && !namedBy(el) && !el.labels?.length && { hushed: true }),
       ...(coveredBy && { coveredBy }),
     });
     // A name for screen readers is not on screen, but the text in a field is, or the 15 of "Tuesday, December 15th" in a calendar.
@@ -2008,6 +2009,15 @@ export async function missingValue(frame) {
   }
 }
 
+/** Say so when `field` still has the focus and is empty after the typing, as where it takes digits only, or has no room for all of `text`. One for numbers never has room for words, of which it may show an "e". */
+export async function untaken(field, text) {
+  const { type, value, room } = (await field.evaluate((el) => el.getRootNode().activeElement === el && { type: el.type, value: el.value, room: el.maxLength }).catch(() => null)) || {};
+  if (value) return room > 0 && value.length === room && text.length > room ? `the field takes ${room} character${room > 1 ? 's' : ''} at most, so the rest is missing` : undefined;
+  if (type === 'number' && /^[-+]?\d*[.,]?\d*(e[-+]?\d*)?$/i.test(text.trim())) return undefined; // the rest can come with the next step
+  if (type === 'number') throw new Error('this number field does not take that text. Example: 12.5');
+  return type ? 'the field is still empty. The page may take only some characters there, or have used the text already' : undefined;
+}
+
 /** In the page: where to tap for the list that the page draws itself and that `el` belongs to or names, and whether it is open. Null when there is none. `unmarked` when only a tap can tell that it is a list. */
 function drawnListAt(el, { x, y }) {
   const list = '[role=combobox],[aria-haspopup=listbox]';
@@ -2107,6 +2117,16 @@ export async function selectAt(frame, point, option) {
     // Where several can be chosen, those from before stay, as on a phone and in a list that a page draws.
     const chosen = await el.evaluate((e) => (e.multiple ? [...e.options].flatMap((o, i) => (o.selected ? [i] : [])) : []));
     await el.selectOption([...new Set([...chosen, index])].map((i) => ({ index: i })));
+    // A page can turn a choice down, or put its list back to "Move to..." once it has used it.
+    const now = await el
+      .evaluate((e) => new Promise((done) => {
+        const look = () => done(e.isConnected && !e.multiple ? { index: e.selectedIndex, label: e.selectedOptions[0]?.label ?? '' } : null);
+        requestAnimationFrame(look);
+        setTimeout(look, 100);
+      }))
+      .catch(() => null); // the choice can open another page
+    if (now && now.index !== index && seen(now.label) !== seen(options[index].label)) return `the page went back to "${seen(now.label)}" after that`;
+    return undefined;
   } finally {
     await Promise.all([hit, list].map((h) => h.dispose().catch(() => {})));
   }
