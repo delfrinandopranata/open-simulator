@@ -82,6 +82,10 @@ test('only requests that read are let through', () => {
   assert.equal(changesServer(request('POST', '{"query":"query A { a } mutation B { b }"}')), true);
   assert.equal(changesServer(request('POST', '[{"query":"{ a }"},{"query":"mutation { b }"}]')), true);
   assert.equal(changesServer(request('POST', '[]')), true);
+  assert.equal(changesServer(request('POST', JSON.stringify({ query: '# The cart\n  # of today\nquery { cart }' }))), false);
+  const started = Date.now();
+  assert.equal(changesServer(request('POST', JSON.stringify({ query: '#'.padEnd(5_000, ' #') }))), true);
+  assert.ok(Date.now() - started < 1_000, 'a long line of signs takes no time');
   assert.equal(changesServer(request('POST')), true);
 });
 

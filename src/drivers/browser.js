@@ -120,7 +120,7 @@ export function changesServer(request) {
   if (/^(GET|HEAD|OPTIONS)$/i.test(request.method())) return false;
   try {
     const all = [JSON.parse(request.postData())].flat();
-    return !all.length || !all.every(({ query }) => typeof query === 'string' && /^\s*(#.*\s+)*(query|fragment|\{)/.test(query) && !/\b(mutation|subscription)\b/.test(query));
+    return !all.length || !all.every(({ query }) => typeof query === 'string' && /^\s*(#[^\r\n]*[\r\n]\s*)*(query|fragment|\{)/.test(query) && !/\b(mutation|subscription)\b/.test(query));
   } catch {
     return true;
   }

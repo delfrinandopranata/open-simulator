@@ -92,7 +92,8 @@ export function lookAround(wanted) {
           control.isFile = el.hasAttribute('download') || FILE.test(el.pathname);
           control.isOutside = el.origin !== location.origin;
         }
-      } else if (el.protocol !== 'javascript:') control.isOutside = true; // such as mailto:
+      } else if (el.protocol === 'data:') control.isFile = true;
+      else if (!/^(javascript|vbscript):$/.test(el.protocol)) control.isOutside = true; // such as mailto:
     }
     control.isOver = Boolean(veil && isPartOf(el, veil));
     controls.push(control);
