@@ -50,5 +50,5 @@ export function readControls(nodes) {
   }
   const texts = shown.filter((node) => node.text && !spoken.has(node)).map((node) => ({ text: node.text, id: node.attr('resource-id') }));
   const lookOf = (wordsIn) => shown.map((n) => [nameOf(n), wordsIn(n.text), n.checked, n.selected, n.disabled, ...Object.values(n.box)].join('|')).join('\n');
-  return { app: nodes[0]?.attr('package'), texts, controls, scrolls: shown.some((node) => node.scrollable), look: lookOf((text) => text), calm: lookOf((text) => text.replace(/\d+/g, '#')) };
+  return { app: nodes[0]?.attr('package'), texts, controls, scrolls: shown.some((node) => node.scrollable), canGoBack: true, look: lookOf((text) => text), calm: lookOf((text) => text.replace(/\d+/g, '#')) };
 }

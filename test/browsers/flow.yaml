@@ -95,6 +95,14 @@ steps:
   - open: https://shop.example/explore
   - explore: { screens: 2, time: 60s }
   - assertVisible: Order
+  # Each browser draws its own small check boxes and lines of text.
+  - mock:
+      address: shop.example/small
+      body: |
+        <!doctype html><meta name="viewport" content="width=device-width"><p>Read the <a href="/terms">terms</a> first.</p><button style="width: 48px; height: 48px">Buy</button>
+        <p><button id="less" style="all: unset; width: 12px; height: 12px">-</button><button id="more" style="all: unset; width: 12px; height: 12px">+</button></p>
+  - open: https://shop.example/small
+  - assertTapSize: { except: ['#less', '#more'] }
   # A page sees the time that the flow sets.
   - mock:
       address: shop.example/sale

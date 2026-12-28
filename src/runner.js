@@ -197,7 +197,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
         throw new Error(`${describe(selector)} is ${state} ${limit}${other ? '. Another one is on another part of the page, so put a scrollTo step first' : ''}`);
       }
       const elsewhere = canAsk && (await driver.reveal?.(selector, { onlyAsk: true }));
-      const why = elsewhere ? 'It is on another part of the page, so put a scrollTo step first' : !optional && (await driver.whyAbsent?.());
+      const why = elsewhere ? 'It is on another part of the page, so put a scrollTo step first' : ((canAsk && (await driver.whyHidden?.(selector))) || (!optional && (await driver.whyAbsent?.())));
       const hint = why ? `. ${why}` : '';
       throw Object.assign(new Error(`${describe(selector)} not on screen ${limit}${hint}. Visible: ${visibleTexts(elements, privacyOf(driver))}`), { absent: true });
     }
@@ -275,6 +275,25 @@ const LIST_TIME = 400;
 const CLOSING_TIME = 300;
 /** How often to look again at a field that moves. One that never comes to rest gets its tap all the same. */
 const MAX_SLIDES = 20;
+/** Fails if buttons or links are too small to hit with a finger, or too close to others. */
+async function checkTapSize(driver, step, { privacy, signal }) {
+  const nameOf = ({ kind, text, tag }, clean = (words) => words) => `${kind} ${text ? `"${clean(text)}"` : clean(tag)}`;
+  const until = Date.now() + FADE_TIME;
+  let small;
+  for (;;) {
+    small = (await driver.small(step.min)).filter((e) => !step.except?.some((text) => nameOf(e).includes(text) || e.tag.includes(text)));
+    if (!small.length || Date.now() > until) break;
+    await sleep(200, signal);
+  }
+  if (!small.length) return {};
+  const shown = (e) => (privacy.screenHidden ? e.kind : nameOf(e, (words) => cutText(privacy.clean(words))));
+  const lines = small.map((e) => `${shown(e)} at ${Math.round(e.at.x)},${Math.round(e.at.y)}: ${e.width} x ${e.height}${e.near ? `, too close to ${shown(e.near)}` : ''}`);
+  const count = small.length === 1 ? '1 control is' : `${small.length} controls are`;
+  const rest = lines.length > MAX_SMALL ? `\n... and ${lines.length - MAX_SMALL} more` : '';
+  const advice = step.min ? `Make each at least ${step.min} x ${step.min} pixels large, for example with padding` : 'Make each at least 24 x 24 pixels large, for example with padding, or leave more room around it';
+  throw new Error(`${count} hard to hit with a finger:\n${lines.slice(0, MAX_SMALL).join('\n')}${rest}\n${advice}`);
+}
+
 /** How many closed branches of a tree `select` opens in the search for an option. */
 const MAX_BRANCHES = 100;
 /** How far to go down a drawn list with the arrow key before the next look, so that no option is skipped. */
@@ -284,10 +303,11 @@ const KEYS_PER_LOOK = 5;
 const ERRORS_SETTLE = 500;
 const MAX_ERRORS = 10;
 const MAX_UNNAMED = 20;
-/** How long `assertContrast` and `assertFits` give what is just fading or sliding in, in milliseconds, and how much it shows. */
+/** How long `assertContrast`, `assertFits` and `assertTapSize` give what is just fading or sliding in, in milliseconds, and how much they show. */
 const FADE_TIME = 2_000;
 const MAX_PALE = 20;
 const MAX_MISFITS = 20;
+const MAX_SMALL = 20;
 const MAX_WORDS = 60;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
 const ALLOWED = 0.01;
@@ -548,8 +568,10 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     const named = elements.filter((e) => seen(e.text) === seen(option));
     const alike = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
     const fits = alike.length ? alike : elements.filter((e) => isOption(e) && bare(e.text) && bare(e.text) === bare(option));
-    // The field shows what was typed, too.
-    return { elements, found: fits.find(isOption) ?? (typed ? undefined : fits.filter((e) => isInside(center(e))).at(isOpen ? -1 : 0)) };
+    // The field shows what was typed, too. A row can be marked as nothing, as in Ant Design, but it takes taps and stands above or below the field.
+    const field = typed && elements.find((e) => e.takes && holds(e, list));
+    const isRow = (e) => field && e.reacts && e.x < field.x + field.width && e.x + e.width > field.x && (e.y >= field.y + field.height || e.y + e.height <= field.y);
+    return { elements, found: fits.find(isOption) ?? (typed ? fits.find(isRow) : fits.filter((e) => isInside(center(e))).at(isOpen ? -1 : 0)) };
   };
   const isClosed = async (at = list) => (await look()).some((e) => e.opens && !e.coveredBy && holds(e, at) && e.states?.includes('collapsed'));
   if (!isOpen) await driver.tap(list.x, list.y);
@@ -1062,6 +1084,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return (driver.target === 'browser' ? explore : exploreApp)(driver, step, { privacy, signal });
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
+    case 'assertTapSize':
+      return checkTapSize(driver, step, { privacy, signal });
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':

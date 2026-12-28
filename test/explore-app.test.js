@@ -37,6 +37,7 @@ function teaApp(screens) {
     opened: APP,
     restTime: 5,
     launch: async () => {
+      if (app.front.includes('vending')) throw new Error(`${APP} did not come to the front`);
       Object.assign(app, { stack: ['home'], scroll: 0, front: APP, starts: app.starts + 1 });
     },
     readScreen: async () => {
@@ -55,7 +56,8 @@ function teaApp(screens) {
       app.scroll = Math.min(most, Math.max(0, app.scroll + (direction === 'up' ? 700 : -700)));
     },
     back: async () => {
-      if (app.stack.length > 1) app.stack.pop();
+      if (app.front !== APP) app.front = APP;
+      else if (app.stack.length > 1) app.stack.pop();
       else app.front = 'com.example.launcher';
       app.scroll = 0;
     },

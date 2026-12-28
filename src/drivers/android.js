@@ -675,7 +675,8 @@ export class AndroidDriver {
     // An app that runs already would also keep showing the times of the zone before.
     if (restart) await this.shell(`am force-stop ${quote(app)}`);
     const without = permissions && (await this.#setPermissions(app, permissions));
-    await this.#show(app, `-n ${quote(activity)}`);
+    // The screen of another app that this one had opened, such as the photo picker, would stay on top of it.
+    await this.#show(app, `${restart ? '--activity-clear-task ' : ''}-n ${quote(activity)}`);
     return without;
   }
 

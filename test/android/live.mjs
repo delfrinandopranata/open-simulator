@@ -202,6 +202,8 @@ env: { NAME: Ada }
     { tap: { text: 'Photo taken on', timeout: SLOW } },
     see('Photo: 320 x 200'),
   ]);
+  // The picker is a screen of another app, and has to go when the app starts again.
+  await passes('start-over-another-app', [{ tap: 'Choose photo' }, { assertNotVisible: 'Choose photo' }, { launch: { app: APP, restart: true } }, see('No photo')]);
   await passes('location', [
     { install: apk },
     { launch: APP },

@@ -322,8 +322,10 @@ test('an app comes back as it was left, or starts again', async () => {
   await driver.launch('com.example');
   await driver.launch('com.example', { restart: false });
   assert.ok(!(await sent('am force-stop')));
+  assert.ok(!(await calls()).some((args) => args.at(-1).includes('--activity-clear-task')));
   await driver.launch('com.example', { restart: true });
   assert.ok(await sent("am force-stop 'com.example'"));
+  assert.ok((await calls()).some((args) => args.at(-1).startsWith('am start') && args.at(-1).includes('--activity-clear-task')), 'a screen of another app would stay on top');
 });
 
 test('the location and text messages go to the emulator, and a refusal is told', async () => {

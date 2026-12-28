@@ -15,6 +15,8 @@ const SAME_SCREEN = 0.6;
 const MAX_SCROLLS = 5;
 /** How far to go back, before starting the app again is quicker. */
 const MAX_BACK = 2;
+/** How often to go back, to get out of another app. */
+const MAX_OUT = 3;
 /** How long a screen has to come to rest, and an app to show its first one, in milliseconds. */
 const SETTLE_TIME = 5_000;
 const SETTLE_PAUSE = 300;
@@ -241,7 +243,15 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
     const after = await settle();
     if (await takeTrouble(after, path)) return;
     if (!after.isOwn) {
-      if (after.app && after.app !== driver.homeApp) outside.add(after.app);
+      if (!after.app || after.app === driver.homeApp) return;
+      outside.add(after.app);
+      let state = after;
+      for (let i = 0; i < MAX_OUT && !state.isOwn && state.canGoBack && state.app !== driver.homeApp; i++) {
+        await driver.back();
+        state = await settle();
+      }
+      const at = state.isOwn && find(state);
+      if (at) here = { screen: at, state };
       return;
     }
     if (after.exact === before.exact) {

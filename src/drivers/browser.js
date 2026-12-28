@@ -12,8 +12,9 @@ import { untilStill } from '../explore.js';
 import { paleWords } from './contrast.js';
 import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
+import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -151,6 +152,25 @@ const SLOW = { downloadThroughput: 180_000, uploadThroughput: 84_375 };
 const SLOW_START = 560;
 
 const NOBODY = { username: '', password: '' };
+
+/** What `look` finds in each frame that shows, with the places counted from the corner of the page. */
+async function inFrames(page, look) {
+  const lists = await Promise.all(
+    page.frames().map(async (frame) => {
+      const list = await look(frame);
+      if (frame === page.mainFrame()) return list;
+      const holder = await frame.frameElement();
+      const box = await holder.boundingBox();
+      if (!box) return undefined;
+      const edge = await holder.evaluate((el) => ({ x: el.clientLeft, y: el.clientTop }));
+      return { ...list, found: list.found.map((e) => ({ ...e, at: { x: e.at.x + box.x + edge.x, y: e.at.y + box.y + edge.y } })) };
+    }),
+  );
+  return lists.filter(Boolean);
+}
+
+/** From the top of the page to its end. */
+const inOrder = (lists) => lists.flatMap((list) => list.found).sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x);
 
 /** The controls of this role in a frame that have no name, each with its tag as the page wrote it and where a tap would go. */
 async function unnamedIn(frame, role) {
@@ -1311,6 +1331,14 @@ export class BrowserDriver {
     return moved;
   }
 
+  /** Why something with this name is in the page and does not show, where only the pointer makes it show. */
+  async whyHidden({ text, id }) {
+    const words = await hoverPlaceIn(this.page.mainFrame(), { text, id }).catch(() => null);
+    if (words === null) return undefined;
+    const [part, beside] = words ? [`the row of "${words}"`, `beside "${words}"`] : ['its part of the page', 'beside it'];
+    return this.profile.hasTouch ? `It shows only after a tap on ${part}, on a spot ${beside} that does nothing else` : `It shows only while the pointer is over ${part}, so put a hover step on that first`;
+  }
+
   /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */
   async reveal({ text, id, exact }, { onlyAsk = false, enabled = false } = {}) {
     return revealIn(this.page.mainFrame(), { text, id, exact, onlyAsk, enabled }).catch(() => false); // the page can go away meanwhile
@@ -1624,23 +1652,17 @@ export class BrowserDriver {
   /** Words anywhere on the page that are too pale to read, and how many of them nothing could be said about. */
   async pale() {
     return this.#answerOf(async (page) => {
-      const lists = await Promise.all(
-        page.frames().map(async (frame) => {
-          const isFrame = frame !== page.mainFrame();
-          const { found, unclear } = await frame.evaluate(paleWords, isFrame);
-          if (!isFrame) return { found, unclear };
-          const holder = await frame.frameElement();
-          const box = await holder.boundingBox();
-          if (!box) return { found: [], unclear: 0 };
-          const edge = await holder.evaluate((el) => ({ x: el.clientLeft, y: el.clientTop }));
-          return { found: found.map((e) => ({ ...e, at: { x: e.at.x + box.x + edge.x, y: e.at.y + box.y + edge.y } })), unclear };
-        }),
-      );
-      return {
-        found: lists.flatMap((list) => list.found).sort((a, b) => a.at.y - b.at.y || a.at.x - b.at.x),
-        unclear: lists.reduce((sum, list) => sum + list.unclear, 0),
-      };
+      const lists = await inFrames(page, async (frame) => {
+        const { found, unclear } = await frame.evaluate(paleWords, frame !== page.mainFrame());
+        return { found, rest: unclear };
+      });
+      return { found: inOrder(lists), unclear: lists.reduce((sum, list) => sum + list.rest, 0) };
     });
+  }
+
+  /** Buttons, links and fields anywhere on the page that a finger hardly hits. */
+  async small(min) {
+    return this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(smallTargets, min) }))));
   }
 
   #readPage() {
