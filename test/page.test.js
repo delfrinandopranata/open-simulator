@@ -102,6 +102,16 @@ const pages = (port) => ({
   // As Headless UI does it: while the list is open, the rest of the page takes no taps.
   '/inert-list': html(`<div id="rest" inert style="height: 400px"><button onclick="out.textContent = 'Under'" style="margin-top: 40px">Under</button><br><button onclick="out.textContent = 'Saved'" style="margin-top: 200px">Save</button><p id="out">Seen</p></div><div id="opts" role="listbox" style="position: absolute; top: 0; left: 0; width: 150px; background: #eee"><div role="option">Red</div><div role="option">Green</div><div role="option">Blue</div></div>
     <button onclick="opts.hidden = false; rest.inert = true">Again</button><script>addEventListener('click', (e) => { if (!opts.hidden && e.target.textContent !== 'Again' && !opts.contains(e.target)) { opts.hidden = true; rest.inert = false; } });</script>`),
+  // As Ant Design Mobile does it: the labels are tied to nothing, and only stand in one row with what they name.
+  '/untied-labels': html(`<style>.line { display: flex; height: 44px } .line label { width: 90px } [role=switch] { width: 50px; height: 30px; background: #ccc }</style>
+    <div class="line"><div><label>Alerts</label></div><div><div role="switch" aria-label="toggle" aria-checked="false" tabindex="0" onclick="this.ariaChecked = 'true'; out.textContent = 'Alerts on'"></div></div></div>
+    <div class="line"><div><label>Guests</label></div><div><button onclick="out.textContent = 'Fewer'">-</button><input value="2" oninput="out.textContent = 'Guests ' + value"><button>+</button></div></div>
+    <div class="line"><div><label>From and to</label></div><div><input value="a" oninput="out.textContent = 'From ' + value"><input value="b"></div></div><p id="out">Seen</p>`),
+  // As Ionic does it: a list opens as a question, and only its button takes the choice.
+  '/ask-list': html(`<style>body { margin: 0 } .row { height: 40px } .row span { pointer-events: none } #back { position: fixed; inset: 0; background: #0003 } #box { position: fixed; top: 150px; left: 40px; width: 250px; background: #fff } #box [role=checkbox] { display: block; width: 100% }</style>
+    <div style="height: 100vh"><div class="row" onclick="ask.hidden = false"><span>Shades</span></div><div class="row" onclick="out.textContent = 'Name tapped'"><span>Name</span></div><p id="out">Seen</p></div>
+    <div id="ask" hidden><div id="back" onclick="end('Closed')"></div><div id="box" role="alertdialog"><h2>Shades</h2>${['Red', 'Green', 'Blue'].map((c) => `<button role="checkbox" aria-checked="false" onclick="this.ariaChecked = 'true'">${c}</button>`).join('')}<button onclick="end('Cancelled')">Cancel</button><button onclick="end('Took ' + [...box.querySelectorAll('[aria-checked=true]')].map((e) => e.textContent).join('+'))">OK</button></div></div>
+    <script>function end(words) { out.textContent = words; ask.hidden = true; for (const e of box.querySelectorAll('[role=checkbox]')) e.ariaChecked = 'false'; }</script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -1808,6 +1818,28 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ tap: 'Again' });
         await run({ tap: 'Under' });
         assert.equal(await driver.page.evaluate(() => out.textContent), 'Under');
+      });
+      await t.test('labels that only stand beside what they name', async () => {
+        await run({ open: `${base}/untied-labels` });
+        await run({ assertVisible: { text: 'Alerts', state: 'not checked' } });
+        await run({ tap: 'Alerts' });
+        await see('Alerts on');
+        await run({ assertVisible: { text: 'Alerts', state: 'checked' } });
+        await run({ type: { into: 'Guests', text: '5' } });
+        await see('Guests 5');
+        await run({ type: { into: 'From and to', text: 'Cleo' } });
+        await see('From Cleo');
+      });
+      await t.test('a list that opens as a question with buttons', async () => {
+        await run({ open: `${base}/ask-list` });
+        assert.equal((await run({ select: { text: 'Shades', option: 'Red' } })).text, 'the question stays open until a tap on one of its buttons: "Cancel", "OK"');
+        await run({ select: { text: 'Shades', option: 'Blue' } });
+        await run({ tap: 'OK' });
+        await see('Took Red+Blue');
+        await run({ select: { text: 'Shades', option: 'Red' } });
+        await assert.rejects(run({ select: { text: 'Name', option: 'Ada', timeout: 700 } }), /"Name" is covered by div#back/);
+        await run({ tap: 'OK' });
+        await see('Took Red');
       });
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });
