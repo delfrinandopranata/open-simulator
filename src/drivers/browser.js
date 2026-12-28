@@ -575,7 +575,7 @@ export class BrowserDriver {
   async doubleTap(x, y) {
     await this.#input(async (page) => {
       // In the other engines two touches are no double click, which is what most pages listen to.
-      if (!this.#hasFingers) return page.mouse.dblclick(x, y);
+      if (!this.#hasFingers) return page.mouse.dblclick(x, y, { delay: 50 }); // Flutter takes two clicks less than 40 ms apart for one
       const { left, top } = await this.#glass(page);
       await page.touchscreen.tap(x - left, y - top);
       await sleep(DOUBLE_TAP_GAP);
@@ -959,8 +959,9 @@ export class BrowserDriver {
     if (!this.#hasFingers || (toScroll && !on)) {
       if (await scroll()) return true;
       // Flutter moves its lists itself. A wheel turned over a map would zoom it instead.
-      const isFlutter = !this.profile.hasTouch && (await this.page.mainFrame().evaluate(() => Boolean(document.querySelector('flutter-view,flt-glass-pane'))));
-      return isFlutter && this.#movesBy(() => this.#wheel(from, { x: from.x - to.x, y: from.y - to.y }));
+      if (!(await this.page.mainFrame().evaluate(() => Boolean(document.querySelector('flutter-view,flt-glass-pane'))))) return false;
+      if (this.#hasFingers) return this.#movesBy(() => this.#slide(from, to));
+      return !this.profile.hasTouch && this.#movesBy(() => this.#wheel(from, { x: from.x - to.x, y: from.y - to.y }));
     }
     if (!on) return (await scroll()) || this.#movesBy(() => this.#slide(from, to));
     // Rows that react to a finger need a real one, which scrolls too. Playwright moves no finger in the other engines.
