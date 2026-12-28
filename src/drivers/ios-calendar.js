@@ -47,14 +47,24 @@ export const dateButtonAt = (tree, point) =>
     .map(dateButton)
     .find(Boolean);
 
-/** A calendar: the button that opens the wheels for the month and the year, those wheels, and the days in their order. */
-export function calendarIn(tree) {
-  const nodes = all(tree);
-  const holder = nodes.find((node) => node.children?.some((child) => child.AXUniqueId === YEAR_BUTTON));
-  if (!holder) return undefined;
-  // Each holds its number. Once the month was changed, they can lie deeper than before.
-  const days = all(holder.children).filter((node) => node.type === 'Button' && !String(node.AXUniqueId ?? '').startsWith(OF_CALENDAR) && node.children?.some((child) => /^\p{Nd}+$/u.test(child.AXLabel ?? '')));
-  return { year: holder.children.find((node) => node.AXUniqueId === YEAR_BUTTON), days };
+const isDay = (node) => node.type === 'Button' && !String(node.AXUniqueId ?? '').startsWith(OF_CALENDAR) && node.children?.some((child) => /^\p{Nd}+$/u.test(child.AXLabel ?? ''));
+
+/** The nodes around the button for the year, from the outside in. `point` tells which calendar is meant where a screen has several. */
+function aroundYear(nodes, point) {
+  for (const node of nodes ?? []) {
+    if (node.children?.some((child) => child.AXUniqueId === YEAR_BUTTON) && (!point || holds(node.frame, point))) return [node];
+    const inner = aroundYear(node.children, point);
+    if (inner) return [node, ...inner];
+  }
+  return undefined;
+}
+
+/** A calendar: the button that opens the wheels for the month and the year, and the days in their order. They lie beside the line with the month. */
+export function calendarIn(tree, point) {
+  const around = aroundYear([tree ?? []].flat(), point);
+  if (!around) return undefined;
+  const days = around.toReversed().map((node) => all(node.children).filter(isDay)).find((found) => found.length);
+  return { year: around.at(-1).children.find((node) => node.AXUniqueId === YEAR_BUTTON), days: days ?? [] };
 }
 
 /** What lies over the screen until a tap beside it. */
@@ -134,7 +144,7 @@ export async function setDate(phone, { point, button }, text) {
 
   if (!button) {
     if (time) throw new Error('this calendar takes a date only');
-    return pickDay(calendarIn);
+    return pickDay((tree) => calendarIn(tree, point));
   }
   if (date && !button.date) throw new Error('this field takes a time only');
   if (time && !button.time) throw new Error('this field takes a date only');

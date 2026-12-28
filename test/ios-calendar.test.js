@@ -21,16 +21,19 @@ function phoneWith({ time, inline = false, monthFirst = true, last, months = (m)
       : node('Button', 'Date Picker', [241, 359, 129, 34], { AXValue: date() });
   const days = () => Array.from({ length: new Date(Date.UTC(phone.year, phone.month, 0)).getUTCDate() }, (_, i) =>
     node('Button', `some day, ${i + 1}`, [64 + (i % 7) * 43, 489 + Math.floor(i / 7) * 38, 43, 38], { enabled: !last || i + 1 <= last, children: [node('StaticText', String(i + 1), [70 + (i % 7) * 43, 496 + Math.floor(i / 7) * 38, 12, 24])] }));
-  const calendar = () =>
-    node('Button', 'Month', [54, 418, 320, 38], {
+  // The days are no part of the line with the month.
+  const calendar = () => {
+    const month = node('Button', 'Month', [54, 418, 320, 38], {
       AXValue: 'some month',
       children: [
         node('Button', 'Previous', [285, 418, 43, 38], { AXUniqueId: 'DatePicker.PreviousMonth' }),
         node('Button', 'Next', [329, 418, 43, 38], { AXUniqueId: 'DatePicker.NextMonth' }),
         node('Button', 'Year', [70, 418, 102, 38], { AXUniqueId: phone.wheels ? 'DatePicker.Hide' : 'DatePicker.Show' }),
-        ...(phone.wheels ? [node('Group', null, [54, 456, 320, 260], { children: monthFirst ? [wheel(4992 + phone.month - 1, 108, 133), wheel(phone.year - 1, 246, 75)] : [wheel(phone.year - 1, 108, 75), wheel(4992 + phone.month - 1, 190, 133)] })] : days()),
+        ...(phone.wheels ? [node('Group', null, [54, 456, 320, 260], { children: monthFirst ? [wheel(4992 + phone.month - 1, 108, 133), wheel(phone.year - 1, 246, 75)] : [wheel(phone.year - 1, 108, 75), wheel(4992 + phone.month - 1, 190, 133)] })] : []),
       ],
     });
+    return node('Group', null, [54, 402, 320, 332], { children: [month, node('Group', null, [54, 472, 320, 16]), node('Group', null, [54, 488, 320, 231], { children: phone.wheels ? [] : days() })] });
+  };
   const clockWheels = () => node('Group', null, [139, 469, 232, 204], { children: [wheel(4992 + ((phone.hour + 11) % 12), 165, 55), wheel(4980 + phone.minute, 225, 50), wheel(phone.hour < 12 ? 0 : 1, 280, 65)] });
   const tree = () => [
     node('Application', 'Demo', SCREEN, { children: [node('StaticText', time ? 'Meeting' : 'Birthday', [32, time ? 432 : 367, 64, 20]), ...(inline ? [calendar()] : [field()])] }),
@@ -39,7 +42,7 @@ function phoneWith({ time, inline = false, monthFirst = true, last, months = (m)
   const tap = async (point) => {
     phone.taps.push(point);
     const over = !inline && phone.open;
-    const parts = phone.open === 'date' ? calendar().children : [];
+    const parts = phone.open === 'date' ? calendar().children.flatMap((n) => n.children) : [];
     const hit = parts.find((n) => inside(n.frame, point));
     if (hit?.AXLabel === 'Year') phone.wheels = !phone.wheels;
     else if (hit?.AXLabel.startsWith('some day')) hit.enabled && takes && (phone.day = Number(numbersIn(hit.AXLabel)[0]));
