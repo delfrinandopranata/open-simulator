@@ -644,6 +644,7 @@ function readElements(view) {
       ...moving,
       ...cut,
       ...(takes && { takes }),
+      ...(el.localName === 'option' && { isNative: true }),
       ...opens,
       ...((takes || opens) && (givenName || [...(el.labels ?? [])].some((l) => l.textContent.trim())) && { labelled: true }),
       ...((takes || opens) && givenName && givenName === (el.getAttribute('aria-label') || title) && !namedBy(el) && !el.labels?.length && { hushed: true }),
@@ -914,7 +915,12 @@ export async function isMovingIn(frame, point, seen) {
           const at = middle(el);
           return Math.hypot(at.x - left - width / 2, at.y - top - height / 2) < 2;
         };
-        return !whole && alike.length > 0 && !alike.some(isThere) && 'left';
+        // Looked for from `document`, what a web component draws inside itself does not come up.
+        const isInside = () => {
+          for (let e = hit; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (e.offsetWidth && isAlike(e) && isThere(e)) return true;
+          return false;
+        };
+        return !whole && alike.length > 0 && !alike.some(isThere) && !isInside() && 'left';
       }
       const endless = document.getAnimations().filter(({ effect, playState }) => playState === 'running' && effect?.target && effect.getComputedTiming().endTime === Infinity);
       return moving.some((el) => !endless.some(({ effect }) => effect.target.contains(el)));
@@ -1084,7 +1090,8 @@ function emptySpot({ x, y, width, height, aim, control, shutBy }, keeper) {
     for (; e; e = parentOf(e)) if (e === outer) return true;
     return false;
   };
-  const stackAt = (root, at) => root.elementsFromPoint(at.x, at.y).flatMap((e) => (e.shadowRoot && e.shadowRoot !== root ? [...stackAt(e.shadowRoot, at).filter((inner) => e.shadowRoot.contains(inner)), e] : [e]));
+  // Inside a web component the answer holds the elements around it, too.
+  const stackAt = (root, at) => root.elementsFromPoint(at.x, at.y).filter((e) => root.contains(e)).flatMap((e) => (e.shadowRoot ? [...stackAt(e.shadowRoot, at), e] : [e]));
   const isMeant = (e) => {
     const r = e.getBoundingClientRect();
     return Math.abs(r.left - x) < 2 && Math.abs(r.top - y) < 2 && Math.abs(r.width - width) < 2 && Math.abs(r.height - height) < 2;
@@ -2176,6 +2183,11 @@ function drawnListAt(el, { x, y }) {
   if (around) return { ...(el.closest('label') && around !== el && around.contains(el.closest('label')) ? middle(around) : { x, y, open: isOpen(around) }), ...arrowBeside(around) };
   // A tap on the label only moves the focus to the list.
   const label = el.closest('label,[id]');
+  // The label can be a web component itself, and so can the list, as in Spectrum.
+  let tied;
+  for (let e = el; e && !tied; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) tied = e.localName.includes('-') && e.getAttribute('for') && e.getRootNode().getElementById?.(e.getAttribute('for'));
+  const drawnIn = tied && tied.shadowRoot?.querySelector(opener);
+  if (drawnIn) return { ...middle(drawnIn), ...arrowBeside(drawnIn) };
   const named = label?.control || (label?.htmlFor && label.getRootNode().getElementById(label.htmlFor)) || (label?.id && label.getRootNode().querySelector(`[aria-labelledby~="${CSS.escape(label.id)}"]`));
   // One that stays open has nothing to open, as in React Widgets.
   if (named && named.matches('[role=listbox]') && named.checkVisibility({ visibilityProperty: true })) {
@@ -2210,6 +2222,8 @@ function drawnListAt(el, { x, y }) {
   if (listsHere?.length === 1 && listsHere[0].checkVisibility({ visibilityProperty: true })) return { x, y, open: true };
   // Flutter's list that can be searched is a field with a button in it.
   if (el.matches('flt-semantics > input') && el.parentElement.querySelector('[role=button]')) return { x, y, open: false, unmarked: true };
+  // Semantic UI says in a class only that a field to search in belongs to a list.
+  if (el.matches('input:not([readonly])') && [el.parentElement, el.parentElement?.parentElement].some((e) => /(^|[\s_-])dropdown(\s|$)/i.test(e?.getAttribute('class') ?? ''))) return { x, y, open: false, unmarked: true };
   // A tap on one of these can send, pay or change something, so it has to say that it opens a list. A field takes text.
   if (el.closest('a,button,[role=button],input:not([readonly]),textarea,[contenteditable],[role=checkbox],[role=radio],[role=switch],[role=tab],[role=slider]')) return null;
   return { x, y, open: false, unmarked: true };
@@ -2223,6 +2237,17 @@ function standInOf(select) {
   if (!field) return null;
   const { left, top, right, bottom } = field.getBoundingClientRect();
   return { x: (left + right) / 2, y: (top + bottom) / 2, open: field.ariaExpanded === 'true' };
+}
+
+/** In the page: where a script draws a list of its own right after one that it hides altogether, as Chosen does, or around it, as Semantic UI. */
+function drawnBeside(select) {
+  const shows = (e) => e && e.offsetWidth >= 40 && e.offsetHeight >= 15 && e.offsetHeight <= 100 && e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const [next, around] = [select.nextElementSibling, select.parentElement];
+  const isAround = shows(around) && getComputedStyle(around).cursor === 'pointer' && !around.querySelector('label') && around.querySelectorAll('select').length === 1;
+  const drawn = isAround ? around : shows(next) && !next.matches('label,select,input,button,a') ? next : null;
+  if (!drawn) return null;
+  const { left, top, width, height } = drawn.getBoundingClientRect();
+  return { x: left + width / 2, y: top + height / 2, open: false, unmarked: true };
 }
 
 /** Fill a field with one of the words that its `datalist` suggests. The browser draws that list itself, where no tap reaches it. */
@@ -2273,6 +2298,8 @@ export async function selectAt(frame, point, option) {
       const missing = new Error(`the list has no option "${option}". It has: ${options.slice(0, 20).map((o) => seen(o.label)).join(' | ')}`);
       throw Object.assign(missing, { drawn: (await el.evaluate(standInOf)) ?? undefined });
     }
+    const instead = !(await el.isVisible()) && (await el.evaluate(drawnBeside));
+    if (instead) throw Object.assign(new Error('the page hides this list and draws one of its own beside it'), { drawn: instead });
     if (options[index].off || (await el.isDisabled())) throw new Error(`the option "${options[index].label}" cannot be chosen`);
     // Where several can be chosen, those from before stay, as on a phone and in a list that a page draws.
     const chosen = await el.evaluate((e) => (e.multiple ? [...e.options].flatMap((o, i) => (o.selected ? [i] : [])) : []));

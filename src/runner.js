@@ -502,29 +502,31 @@ function whatIsLeft(elements, before, at) {
 
 /** Open a list that the page draws itself, and tap the option. What has the same words but was there before is not the option. */
 async function chooseDrawn(driver, { option }, list, { until, signal, within }) {
+  // The options of a list of the browser's own, which stand open where several can be chosen, are never those of a drawn one.
+  const look = async () => (await driver.elements()).filter((e) => !e.isNative);
   const isInside = ({ x, y }) => !within || (x >= within.x && x <= within.x + within.width && y >= within.y && y <= within.y + within.height);
   const isOption = (e) => /^(option|menuitem|menuitemradio|menuitemcheckbox|treeitem)$/.test(e.role) && isInside(center(e));
-  const start = await driver.elements();
+  const start = await look();
   // The options of a list that still fades away, from the choice before, come back at the same places.
-  const fading = new Set(start.filter((e) => e.coveredBy && isOption(e)).map(placeOf));
+  const fading = new Set(start.filter((e) => e.coveredBy && (isOption(e) || (list.unmarked && seen(e.text) === seen(option)))).map(placeOf));
   const before = new Set(start.map(placeOf).filter((place) => !fading.has(place)));
   // It can be open from the choice before.
   const isOpen = Boolean(within || list.open);
   const fresh = (elements) => elements.filter((e) => e.text && !e.part && !e.coveredBy && (isOpen || !before.has(placeOf(e))));
   let typed = false;
   const find = async () => {
-    const elements = fresh(await driver.elements());
+    const elements = fresh(await look());
     const named = elements.filter((e) => seen(e.text) === seen(option));
     const alike = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
     const fits = alike.length ? alike : elements.filter((e) => isOption(e) && bare(e.text) && bare(e.text) === bare(option));
     // The field shows what was typed, too.
     return { elements, found: fits.find(isOption) ?? (typed ? undefined : fits.filter((e) => isInside(center(e))).at(isOpen ? -1 : 0)) };
   };
-  const isClosed = async (at = list) => (await driver.elements()).some((e) => e.opens && !e.coveredBy && holds(e, at) && e.states?.includes('collapsed'));
+  const isClosed = async (at = list) => (await look()).some((e) => e.opens && !e.coveredBy && holds(e, at) && e.states?.includes('collapsed'));
   if (!isOpen) await driver.tap(list.x, list.y);
   let opened = Date.now();
   let shownBefore = isOpen ? [] : start.filter((e) => (e.role === 'option' || (list.unmarked && e.reacts && seen(e.text) === seen(option))) && !e.coveredBy).map(placeOf);
-  let looked = false;
+  let hasLooked = false;
   let showed = [];
   let uncut = false;
   let last;
@@ -537,7 +539,7 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     const isSettled = texts === last && Date.now() - opened >= LIST_TIME;
     last = texts;
     // After scrolling, a list that holds only the rows in sight can still put them in their places.
-    if (found && looked && placeOf(found) !== stood && ++moves < 20) {
+    if (found && hasLooked && placeOf(found) !== stood && ++moves < 20) {
       stood = placeOf(found);
       await sleep(100, signal);
       continue;
@@ -554,10 +556,10 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       await driver.tap(x, y);
       // A list that fades away would take the next step for its own. One for several choices stays.
       for (const gone = Date.now() + CLOSING_TIME; Date.now() < gone; await sleep(50, signal)) {
-        const now = await driver.elements();
+        const now = await look();
         if (!now.some((e) => placeOf(e) === placeOf(found))) return whatIsLeft(now, start, { x, y });
       }
-      return whatIsLeft(await driver.elements(), start, { x, y });
+      return whatIsLeft(await look(), start, { x, y });
     }
     const late = Date.now() >= until;
     // It was still closing after the choice before, and has to open again.
@@ -594,7 +596,7 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
     }
     // It was open all along, and did not say so: the tap closed it, or changed nothing.
     if (!found && isSettled && shownBefore.length) {
-      const now = new Set((await driver.elements()).map(placeOf));
+      const now = new Set((await look()).map(placeOf));
       if (!shownBefore.some((place) => now.has(place))) await driver.tap(list.x, list.y);
       for (const place of shownBefore) before.delete(place);
       shownBefore = [];
@@ -602,14 +604,14 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       continue;
     }
     // Further down in a long list, which may hold only the rows in sight.
-    if (!found && !looked && elements.length && isSettled) {
-      looked = true;
+    if (!found && !hasLooked && elements.length && isSettled) {
+      hasLooked = true;
       showed = elements.map((e) => seen(e.text)).filter((text) => !start.some((e) => seen(e.text) === text)); // looking further can close it, and it can push the rest of the page down
       if (await driver.reveal?.({ text: option, exact: true })) continue;
       if (await driver.searchLists?.(async () => Boolean((await find()).found), { until: Date.now() + SCROLL_TIMEOUT, signal })) continue;
       // It can be in a branch of a tree that is still closed. Opening one draws its rows, and can push others out of sight.
       const words = async () => {
-        const now = await driver.elements();
+        const now = await look();
         const count = (elements, e) => elements.filter((other) => other.text === e.text).length;
         // The list can push another tree of the page aside, whose rows then stand at new places.
         return fresh(now).filter((e) => (isOpen ? isOption(e) : count(now, e) > count(start, e))).map(center);
