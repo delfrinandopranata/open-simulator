@@ -1114,8 +1114,11 @@ function emptySpot({ x, y, width, height, aim, control, shutBy }, keeper) {
 const CONTROL = `a[href],button,input,select,textarea,summary,label,[onclick],[draggable=true],${'button,checkbox,combobox,link,menuitem,menuitemcheckbox,menuitemradio,option,radio,searchbox,slider,spinbutton,switch,tab,textbox,treeitem'.replace(/[^,]+/g, '[role=$&]')}`;
 export const emptySpotBeside = (frame, { x, y, width, height, shutBy }, aim) => frame.evaluate(emptySpot, { x, y, width, height, shutBy, aim, control: CONTROL });
 
-/** In the page: where these words begin, end and have their middle, in the text around `el`. Null where they are not. */
-function findWords(el, words) {
+/**
+ * In the page: where these words begin, end and have their middle, in the text around `el`. Null where they are not. With `show`,
+ * scroll to them instead where a list or the edge of the screen hides them all, and return whether that moved anything.
+ */
+function findWords(el, { words, show }) {
   const chars = (text) => [...text.replace(/\s/g, ' ')].flatMap((c) => [...c.toLowerCase()].map((lower) => ({ lower, length: c.length })));
   const want = words.replace(/\s+/g, ' ').trim().toLowerCase();
   for (let around = el; around && around !== document.documentElement; around = around.parentElement ?? around.getRootNode().host) {
@@ -1128,13 +1131,43 @@ function findWords(el, words) {
         offset += length;
       }
     }
-    const start = spots.map(({ lower }) => lower).join('').indexOf(want);
+    const text = spots.map(({ lower }) => lower).join('');
+    const linesAt = (start) => {
+      const [first, last] = [spots[start], spots[start + want.length - 1]];
+      const range = document.createRange();
+      range.setStart(first.node, first.offset);
+      range.setEnd(last.node, last.offset + last.length);
+      return [...range.getClientRects()].filter((r) => r.width > 0);
+    };
+    const start = text.indexOf(want);
     if (start < 0) continue;
-    const [first, last] = [spots[start], spots[start + want.length - 1]];
-    const range = document.createRange();
-    range.setStart(first.node, first.offset);
-    range.setEnd(last.node, last.offset + last.length);
-    const lines = [...range.getClientRects()].filter((r) => r.width > 0);
+    if (show) {
+      const areas = [];
+      for (let e = around; e; e = e.parentElement ?? e.getRootNode().host) {
+        const { overflowX, overflowY } = getComputedStyle(e);
+        if (e === document.documentElement) areas.push({ e, left: 0, top: 0, right: innerWidth, bottom: innerHeight });
+        else if (/auto|scroll/.test(overflowX + overflowY) && e !== document.body) {
+          const { left, top } = e.getBoundingClientRect();
+          areas.push({ e, left: left + e.clientLeft, top: top + e.clientTop, right: left + e.clientLeft + e.clientWidth, bottom: top + e.clientTop + e.clientHeight });
+        }
+      }
+      const isOut = (r, a) => ({ x: r.left < a.left - 1 || r.left + Math.min(r.width, 20) > a.right + 1, y: r.top < a.top - 1 || r.bottom > a.bottom + 1 });
+      for (let at = start; at >= 0; at = text.indexOf(want, at + 1)) {
+        const [line] = linesAt(at);
+        if (!line || areas.every((a) => !isOut(line, a).x && !isOut(line, a).y)) return false;
+      }
+      let moved = false;
+      for (const { e } of areas) {
+        const [line] = linesAt(start);
+        const box = e === document.documentElement ? { left: 0, top: 0, right: innerWidth, bottom: innerHeight } : e.getBoundingClientRect();
+        const out = isOut(line, box);
+        const from = [e.scrollLeft, e.scrollTop];
+        e.scrollBy({ left: out.x ? (line.left + line.right - box.left - box.right) / 2 : 0, top: out.y ? (line.top + line.bottom - box.top - box.bottom) / 2 : 0, behavior: 'instant' });
+        moved ||= e.scrollLeft !== from[0] || e.scrollTop !== from[1];
+      }
+      return moved;
+    }
+    const lines = linesAt(start);
     if (!lines.length) return null;
     const row = lines.filter((r) => Math.abs(r.top - lines[0].top) < lines[0].height / 2); // a line can be in several pieces
     const [top, bottom] = [lines[0], lines.at(-1)];
@@ -1177,15 +1210,15 @@ function scrollFromUnder({ x, y }) {
 
 export const uncoverAt = (frame, point) => frame.evaluate(scrollFromUnder, point);
 
-/** Where words stand in the text at `point`, also in a frame. */
-export async function wordsAt(frame, point, words) {
+/** Where words stand in the text at `point`, also in a frame. With `show`, scroll to them, and return whether that moved anything. */
+export async function wordsAt(frame, point, words, { show = false } = {}) {
   const hit = await frame.evaluateHandle(elementAt, point);
   try {
     const child = await hit.contentFrame();
     const box = child && (await hit.evaluate(frameBox));
-    if (!box) return await hit.evaluate(findWords, words);
-    const inner = await within(() => wordsAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, words), null);
-    return inner && Object.fromEntries(Object.entries(inner).map(([name, { x, y }]) => [name, { x: box.x + x * box.scale, y: box.y + y * box.scale }]));
+    if (!box) return await hit.evaluate(findWords, { words, show });
+    const inner = await within(() => wordsAt(child, { x: (point.x - box.x) / box.scale, y: (point.y - box.y) / box.scale }, words, { show }), null);
+    return show ? inner : inner && Object.fromEntries(Object.entries(inner).map(([name, { x, y }]) => [name, { x: box.x + x * box.scale, y: box.y + y * box.scale }]));
   } finally {
     await hit.dispose().catch(() => {});
   }
@@ -1941,6 +1974,17 @@ export function inTheirOrder(text, most) {
   return isFit ? given : undefined;
 }
 
+/** A date such as 2026-12-25 in the way that an empty field asks for: 12/25/2026 for "mm/dd/yyyy", 25.12.2026 for "TT.MM.JJJJ". */
+export function asWanted(text, placeholder) {
+  const [, year, month, day] = text.trim().match(/^(\d{4})-(\d\d)-(\d\d)$/) ?? [];
+  const groups = placeholder?.trim().match(/^(\p{L}+)[-/. ]+(\p{L}+)[-/. ]+(\p{L}+)$/u)?.slice(1).map((s) => s.toLowerCase());
+  if (!year || !groups?.every((s) => new Set(s).size === 1)) return undefined;
+  const isMonth = (s) => /^[mμм]{1,2}$/.test(s);
+  const parts = groups.map((s) => (isMonth(s) ? month : s.length === 4 ? year : s.length < 3 ? day : undefined));
+  if (new Set(groups.map((s) => (isMonth(s) ? 'm' : s.length === 4 ? 'y' : 'd'))).size < 3 || !parts.every(Boolean)) return undefined;
+  return placeholder.trim().replace(/\p{L}+/gu, () => parts.shift());
+}
+
 /** Type a date or time such as 1/8/2026 into a field in pieces. They go on by themselves only after a number that cannot get longer. Returns false in any other field. */
 export async function typeInPieces(frame, text, { type, press }) {
   let words = text.match(/[\p{L}\p{N}]+/gu) ?? [];
@@ -2063,6 +2107,14 @@ function drawnListAt(el, { x, y }) {
   const free = el.closest('label');
   const beside = free && !free.control && !free.htmlFor && [free.nextElementSibling, free.previousElementSibling].find((e) => e?.checkVisibility({ visibilityProperty: true }) && e.offsetWidth && e.offsetHeight);
   if (beside) return { ...middle(beside), open: false, unmarked: true };
+  // Or they stand in two boxes of one row, as in TDesign. A list that takes typing looks like any field, and one with choices in it hides its own.
+  for (let row = free && !free.control && !free.htmlFor && free.parentElement, up = 0; row && row !== document.body && up < 3; up++, row = row.parentElement) {
+    const [field, another] = row.querySelectorAll('input:not([type=hidden],[type=checkbox],[type=radio]),textarea,select');
+    if (!field) continue;
+    if (another || !field.matches('input[type=text],input:not([type])')) break;
+    const { x: left, y: top } = middle(field);
+    return { x: left, y: top, open: false, unmarked: true };
+  }
   // A field to search in stands above the list that is open already, as in Syncfusion.
   const listsHere = el.closest('input') && el.closest('[role=dialog]')?.querySelectorAll('[role=listbox]');
   if (listsHere?.length === 1 && listsHere[0].checkVisibility({ visibilityProperty: true })) return { x, y, open: true };
