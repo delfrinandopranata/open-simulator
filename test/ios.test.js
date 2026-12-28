@@ -3,17 +3,17 @@ import { chmod, mkdir, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
-import { formatElements } from '../src/elements.js';
+import { formatElements, matchElements } from '../src/elements.js';
 import { findUnnamed, IosDriver, isAppended, isOtherPage, parseAxe, typedLength } from '../src/drivers/ios.js';
 import { runStep } from '../src/runner.js';
 import { fakeDriver } from './helpers/fake-driver.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle, placeholder, knob } = {}) {
+async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle, placeholder, knob, track } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, placeholder, knob, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, placeholder, knob, track, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -42,6 +42,14 @@ else {
   }
   if (args[0] === 'tap' && state.button) state.page = 'General';
   if (args[0] === 'tap' && state.tap) state.page = state.tap.page ?? state.page, (failure = state.tap.error);
+  if (args[0] === 'tap' && state.track) {
+    // The slider of a page jumps to the finger, unless the finger is on its knob.
+    const { min, max, step, knob, lost = [] } = state.track;
+    const { x, width } = state.toggle.frame;
+    const share = Math.min(1, Math.max(0, (Number(args[args.indexOf('-x') + 1]) - x - knob / 2) / (width - knob)));
+    const middle = x + knob / 2 + ((Number(state.toggle.AXValue) - min) / (max - min)) * (width - knob);
+    if (!lost.shift() && Math.abs(Number(args[args.indexOf('-x') + 1]) - middle) > knob / 2) state.toggle.AXValue = (min + Math.round((share * (max - min)) / step) * step).toFixed(2);
+  }
   if (args[0] === 'drag' && state.knob) {
     // As iOS does it: the knob stays put for the first points, and stops at the ends and at its steps.
     const [from, to] = ['--start-x', '--end-x'].map((name) => Number(args[args.indexOf(name) + 1]));
@@ -264,6 +272,21 @@ test('old text that was not removed is told from a placeholder and from what an 
   assert.equal(isAppended([''], ['Ada'], 'Ada'), false);
 });
 
+test('a slider on a web page is set by taps, whatever its smallest and largest values are', async (t) => {
+  const set = async (percent, track, AXValue) => {
+    const { driver } = await withAxe(t, [], { toggle: { type: 'Slider', AXLabel: 'Amount', AXValue, frame: frame(77, 300, 130, 17) }, track });
+    driver.patienceToMove = 0;
+    const error = await runStep(driver, { action: 'type', text: percent, into: { text: 'Amount' } }).then(() => undefined, (err) => err.message);
+    return error ?? (await driver.axe(['describe-ui']).then(({ stdout }) => JSON.parse(stdout)[0].children.at(-1).AXValue));
+  };
+  assert.equal(await set('80%', { min: 0, max: 100, step: 1, knob: 28 }, '50.00'), '80.00');
+  assert.equal(await set('25%', { min: -20, max: 20, step: 1, knob: 16 }, '0.00'), '-10.00');
+  assert.equal(await set('7%', { min: 0, max: 100, step: 1, knob: 20 }, '50.00'), '7.00');
+  assert.equal(await set('0%', { min: 1, max: 5, step: 1, knob: 28 }, '1.00'), '1.00');
+  assert.equal(await set('80%', { min: 0, max: 100, step: 1, knob: 28, lost: [true, true] }, '50.00'), '80.00', 'a lost tap is sent again');
+  assert.match(await set('60%', { min: 1, max: 5, step: 1, knob: 28 }, '3.00'), /the slider stops at (50|75)%, not at 60%/);
+});
+
 test('a slider is dragged until it is at a percentage, and shows it', async (t) => {
   const slider = (more) => ({ type: 'Slider', AXLabel: 'Volume', AXValue: 0.8, frame: frame(100, 300, 120, 30), ...more });
   const set = async (text, knob, more) => {
@@ -413,6 +436,24 @@ test('the state of switches, tabs and disabled buttons can be checked', async ()
   await assert.rejects(is('Cart', 'selected'), /not "selected"/);
   await assert.rejects(is('Pay', 'not selected'), /not "not selected"/, 'iOS does not tell whether a button is chosen');
   assert.equal(formatElements(elements).split('\n').filter((line) => line.includes('CheckBox')).length, 3, 'each switch once');
+});
+
+test('a radio button on a web page is not called "not checked", because iOS says so of a chosen one too', async () => {
+  const radio = { type: 'RadioButton', subrole: null, AXLabel: 'Card', AXValue: 0, enabled: true, frame: frame(8, 347, 64, 23) };
+  const elements = parseAxe([{ ...CONTROLS[0], children: [radio] }]);
+  const is = (state) => runStep(fakeDriver({ target: 'ios', elements: () => elements }), { action: 'assertVisible', text: 'Card', state, timeout: 0 });
+  await assert.rejects(is('checked'), /The screen says nothing about its state/);
+  await assert.rejects(is('not checked'), /The screen says nothing about its state/);
+});
+
+test('the answer to the question of a page goes to the field below it, and not to the words', () => {
+  // As Safari on iOS 26 lists what `prompt` opens.
+  const question = { type: 'StaticText', AXUniqueId: 'SFDialogViewMessageText', AXLabel: null, frame: frame(20, 345, 362, 54), children: [
+    { type: 'TextArea', AXLabel: null, AXValue: 'Your name?', frame: frame(20, 345, 362, 54), children: [{ type: 'StaticText', AXLabel: 'Your name?', frame: frame(40, 361, 89, 22) }] },
+  ] };
+  const answer = { type: 'TextField', AXLabel: null, AXValue: '', frame: frame(40, 399, 322, 36) };
+  const [first] = matchElements(parseAxe([{ ...CONTROLS[0], children: [question, answer] }]), { text: 'Your name?', field: 'text' });
+  assert.deepEqual([first.role, first.y], ['TextField', 399]);
 });
 
 test('a tap on the words of a switch goes to the switch, whose "1" is no text', async () => {

@@ -124,6 +124,19 @@ test('a page that answers with the nearest thing needs few questions', async () 
   assert.ok(count < 120, `${count} questions`);
 });
 
+test('of two radio buttons side by side on a page, both are found', async () => {
+  const [gift, card, cash, email] = [
+    node('CheckBox', 'Gift wrap', frame(8, 307, 98, 23), { pid: OTHER }),
+    node('RadioButton', 'Card', frame(8, 347, 64, 23), { pid: OTHER }),
+    node('RadioButton', 'Cash', frame(77, 347, 67, 23), { pid: OTHER }),
+    node('TextField', 'Email', frame(58, 387, 240, 34), { pid: OTHER }),
+  ];
+  // Between two lines, Safari names the field below although the radio button is nearer.
+  const ask = async ({ x, y }) => (y < 330 ? gift : y < 346 ? email : y < 371 ? (x < 75 ? card : cash) : email);
+  const elements = await read(screen(node('Group', null, frame(0, 62, 402, 778))), ask);
+  assert.deepEqual(elements.slice(-4).map((e) => e.text), ['Gift wrap', 'Card', 'Cash', 'Email']);
+});
+
 test('the clock is left out, and a question of iOS is read', async () => {
   const front = [node('Application', ' ', frame(0, 0, 402, 874), { children: [node('Group', null, frame(0, 0, 402, 874)), node('Group', null, frame(30, 291, 64, 64))] })];
   const clock = part(node('StaticText', '12:30 PM', frame(52, 22, 45, 20), { pid: 300 }), frame(0, 0, 402, 60));

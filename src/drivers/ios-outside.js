@@ -75,6 +75,8 @@ const COLUMNS = [0.1, 0.3, 0.5, 0.7, 0.9];
 /** Around a row where something is, for single lines of text and small buttons side by side. */
 const LINE = 15;
 const COLUMN = 36;
+/** How far beside a line of text or a button the next one is looked for. */
+const BESIDE = 16;
 const MOST_POINTS = 300;
 /** For how long a screen that was all the app's own is not asked again while its empty groups stay the same. */
 const TRUST_TIME = 5_000;
@@ -260,8 +262,9 @@ export async function withOutside(tree, ask, memory = {}) {
     if (shifts.has(node.pid)) blanks.push({ point, radius: distance(f, point) });
     return true;
   };
+  const isInside = (point) => [...found.values()].some(({ node }) => shifts.has(node.pid) && holds(onScreen(node), point));
   const isKnown = (point) =>
-    [...found.values()].some(({ node }) => shifts.has(node.pid) && holds(onScreen(node), point)) ||
+    isInside(point) ||
     blanks.some((b) => Math.hypot(b.point.x - point.x, b.point.y - point.y) < b.radius);
   /** Whether something is at or near that point. */
   const look = async (x, y) => {
@@ -280,6 +283,18 @@ export async function withOutside(tree, ask, memory = {}) {
   }
   for (const row of rows) {
     for (const y of [row, row - LINE, row + LINE]) for (let x = COLUMN / 2; x < width; x += COLUMN) await look(x, y);
+  }
+  // A page does not always answer with the nearest thing, which hides one of two radio buttons side by side. What is found
+  // here is looked at in turn, so a whole line is read.
+  for (const { node } of found.values()) {
+    if (!shifts.has(node.pid) || SHELLS.test(node.type)) continue;
+    const f = onScreen(node);
+    if (f.height > SMALLEST.width) continue;
+    for (const x of [f.x + f.width + BESIDE, f.x - BESIDE]) {
+      const point = { x, y: f.y + f.height / 2 };
+      const isOutside = x > 0 && x < width && point.y > STATUS_BAR && point.y < height && open.has(groupAt(point));
+      if (isOutside && !isInside(point) && answers.size < MOST_POINTS) await take(await at(x, point.y));
+    }
   }
   if (!found.size) return tree;
 
