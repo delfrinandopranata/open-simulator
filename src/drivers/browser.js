@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces, uncoverAt, wordsAt } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -59,6 +59,8 @@ const MOVING = /context was destroyed|navigat|has been closed|Target closed|Cann
 const REACTION_TIME = 200;
 const INPUT_TIMEOUT = 15_000;
 const DRAG_MOVES = 15;
+/** How long a finger rests before it draws. Kits that wait before they drag take a quarter of a second, and a long press begins at half a second. */
+const BOARD_GRIP_TIME = 300;
 const DRAG_PAUSE = 16;
 const WHEEL_NOTCH = 100;
 const PAN_REST = 100;
@@ -1219,7 +1221,9 @@ export class BrowserDriver {
   async drag(from, to) {
     // A phone's browser drags such an element itself once a finger has rested on it. Here Chromium does that for a mouse only.
     const byBrowser = this.#hasFingers && (await isDraggableAt(this.page.mainFrame(), from).catch(() => false)); // the page can go away meanwhile
-    await this.#slide(from, to, GRIP_TIME, byBrowser);
+    // Only where a finger can scroll as well does a page wait for a long rest. A drawing board takes one for something else, and draws nothing.
+    const isBoard = this.#hasFingers && !byBrowser && (await takesFingersAt(this.page.mainFrame(), from).catch(() => false));
+    await this.#slide(from, to, isBoard ? BOARD_GRIP_TIME : GRIP_TIME, byBrowser);
   }
 
   /** Move a finger, or the mouse where Playwright has no finger that moves. It rests at both ends for `rest` milliseconds. */

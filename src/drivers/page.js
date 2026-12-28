@@ -179,6 +179,16 @@ function readElements(view) {
     const { clip, clipPath } = getComputedStyle(el);
     return width <= 1 || height <= 1 || clip !== 'auto' || /^inset\((50|100)%/.test(clipPath);
   };
+  /** Whether a plain button or link is the one in use of its row, where the page tells it by a class alone, as Payload's tabs do. */
+  const isMarked = (el) => {
+    const isInUse = (e) => /(^|[\s_-])(active|selected|current)(__[\w-]+)?(\s|$)/i.test(e.getAttribute('class') ?? '');
+    if (!el.matches('a,button,[role=button]') || el.closest('[role=menu],[role=listbox],[role=grid]') || ['aria-selected', 'aria-current', 'aria-pressed', 'aria-expanded', 'aria-checked'].some((name) => el.hasAttribute(name))) return false;
+    // Each can stand in an item of its own, which then has the class.
+    const item = el.parentElement?.childElementCount === 1 ? el.parentElement : el;
+    if (!isInUse(el) && !isInUse(item)) return false;
+    const others = [...(item.parentElement?.children ?? [])].filter((e) => e !== item && e.localName === item.localName);
+    return others.length > 0 && others.every((e) => (e.matches('a,button,[role=button]') || e.querySelector('a,button,[role=button]')) && !isInUse(e) && !(e.childElementCount === 1 && isInUse(e.firstElementChild)));
+  };
   /** Where a slider or a progress bar stands. */
   const valueOf = (el) => {
     const own = el.matches('input[type=range],progress[value],meter');
@@ -209,7 +219,7 @@ function readElements(view) {
       !isPlain && { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
       { true: 'pressed', false: 'not pressed', mixed: 'partly pressed' }[aria('pressed')],
       // A menu, a list of pages or a row of steps marks where the person is. A calendar marks today the same way, which nobody chose.
-      (aria('selected') === 'true' || (/-tab$/.test(el.localName) && !aria('selected') && el.active === true) || /^(page|step|location|true)$/.test(aria('current'))) && 'selected',
+      (aria('selected') === 'true' || isMarked(el) || (/-tab$/.test(el.localName) && !aria('selected') && el.active === true) || /^(page|step|location|true)$/.test(aria('current'))) && 'selected',
       { true: 'expanded', false: 'collapsed' }[aria('expanded')],
       valueOf(el),
       (el.matches(':disabled') || aria('disabled') === 'true') && 'disabled',
@@ -293,6 +303,19 @@ function readElements(view) {
     const isCut = (e) => (e.scrollHeight > e.clientHeight + 1 || e.scrollWidth > e.clientWidth + 1) && styleOf(e).clips;
     const isWord = (e) => [...e.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim());
     return inner.length < 200 && !inner.some((e) => isCut(e) || (isWord(e) && isElsewhere(e) && isSeen(e)));
+  };
+  /** The words of a tall cell or row, as in the week of a calendar, without those that are scrolled out of sight above or below. */
+  const wordsInView = (el, { top, bottom }) => {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT);
+    const range = document.createRange();
+    const words = [];
+    for (let seen = 0; walker.nextNode() && seen < 500; seen++) {
+      if (!walker.currentNode.data.trim()) continue;
+      range.selectNodeContents(walker.currentNode);
+      const { top: from, bottom: to, width } = range.getBoundingClientRect();
+      if (width && (from + to) / 2 > top && (from + to) / 2 < bottom) words.push(walker.currentNode.data.trim());
+    }
+    return words.join('\n');
   };
   /**
    * Words that a style writes into an element that is empty otherwise, as in "Nothing here yet" or a badge, or beside the
@@ -521,13 +544,16 @@ function readElements(view) {
     const size = rect.width * rect.height;
     const cut = size > (right - x) * (bottom - y) * 1.01 && { whole: size };
     const holdsMore = !ownText && (el.matches(container) || (el.matches('[role=treeitem]') && el.querySelector('[role=group]'))) && !el.matches('a,button,label,summary,[onclick]') && !showsAll(el, part);
-    const visibleText = holdsMore ? '' : (el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').replace(/^[\s\u200b\u2060]+|[\s\u200b\u2060]+$/g, ''); // a drawing has no innerText, and some editors keep a sign without a width in an empty field
+    const isCutCell = !ownText && rect.height > bottom - y + 1 && el.matches('[role=row],[role=gridcell],[role=cell]');
+    const visibleText = holdsMore ? '' : (isCutCell ? wordsInView(el, part) : el.matches('select') ? (el.selectedOptions[0]?.label ?? '') : ownText || el.matches(interactive) ? (el.innerText ?? (ownText ? el.textContent : '')) : '').replace(/^[\s\u200b\u2060]+|[\s\u200b\u2060]+$/g, ''); // a drawing has no innerText, and some editors keep a sign without a width in an empty field
     // Web components name their value for scripts, and show it in a field of their own.
     // The value of a box or a button, mostly "on", is for the server and not on screen. A bar shows no number either.
     const value = el.type === 'password' || isBox(el) || el.matches('progress,meter,button') || el.localName.includes('-') ? '' : el.matches('flt-semantics input[type=range]') ? el.ariaValueText : el.type === 'file' ? [...el.files].map((f) => f.name).join(', ') : el.value;
     const field = drawnFor(el);
     // A field with text in it keeps its name, as it does for a screen reader.
-    const givenName = (el.matches('[role=switch]') && namedBy(el)) || el.getAttribute('aria-label') || boxNames.get(el) || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
+    // A button that shows no more than a sign or the key for it, as the tools of Excalidraw, says in its title what it does.
+    const title = visibleText && visibleText.length <= 2 && el.matches('button,label,[role=button]') && (el.control?.getAttribute('aria-label') || el.getAttribute('title')?.trim());
+    const givenName = (el.matches('[role=switch]') && namedBy(el)) || el.getAttribute('aria-label') || boxNames.get(el) || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el)) || (title && title.length > 2 && title);
     const text = givenName || (visibleText && saysOnlyForReaders(el) && slottedText(el)) || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && !el.matches('[role=tabpanel]') && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || placeInRow(el) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
@@ -963,6 +989,18 @@ export const isDraggableAt = (frame, point) =>
     point,
     (el) => {
       for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (e.getAttribute('draggable') === 'true') return true;
+      return false;
+    },
+    false,
+  );
+
+/** Whether the page keeps every movement of a finger at `point` for itself, as a drawing board does, so that none can scroll. */
+export const takesFingersAt = (frame, point) =>
+  askAt(
+    frame,
+    point,
+    (el) => {
+      for (let e = el; e; e = e.assignedSlot ?? e.parentElement ?? e.getRootNode().host) if (getComputedStyle(e).touchAction === 'none') return true;
       return false;
     },
     false,

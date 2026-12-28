@@ -1042,6 +1042,17 @@ const pages = (port) => ({
 <button aria-haspopup="listbox" onclick="kinds.hidden = false">Contains</button><div id="kinds" role="listbox" hidden><div role="option" onclick="out.textContent = 'By start'; kinds.hidden = true">Starts with</div></div><p id="out">Seen</p>`),
   '/drawer': html(`<div style="padding: 60px 20px"><label for="title">Title</label><br><input id="title" style="width: 200px"></div><p id="out" style="margin-top: 200px">Seen</p>
 <div role="dialog" aria-label="New tag" style="position: fixed; left: 10px; top: 0; right: 0; height: 200px; background: white"><div style="position: absolute; left: 0; right: 0; top: 60px; height: 70px"><label for="gone" style="display: block; height: 44px">Name</label><input style="width: 200px" oninput="out.textContent = 'Tag ' + this.value"></div></div>`),
+  '/class-tabs': html(`<div><button class="tab tab--active" onclick="choose(this)">Content</button><button class="tab" onclick="choose(this)">Details</button></div>
+<ul><li class="item is-current"><a href="#one">Overview</a></li><li class="item"><a href="#two">History</a></li></ul>
+<p><button class="Tab_active__x1Y2z">Weeks</button><button class="Tab_active__x1Y2z">Months</button></p>
+<p><button class="btn-interactive">Save</button><button class="btn">Discard</button></p>
+<div role="menu"><button class="active">Copy</button><button>Paste</button></div>
+<script>const choose = (b) => { document.querySelector('.tab--active').classList.remove('tab--active'); b.classList.add('tab--active'); };</script>`),
+  '/draw-board': html(`<div style="width: 300px; height: 300px; touch-action: none; background: #eee"><div id="board" style="height: 300px"></div></div><p id="out">Nothing drawn</p>
+<script>let from, held; board.onpointerdown = (e) => { board.setPointerCapture(e.pointerId); from = e; held = e.pointerType === 'touch' && setTimeout(() => { from = undefined; }, 500); };
+board.onpointermove = () => clearTimeout(held); board.onpointerup = (e) => { if (from) out.textContent = 'Drew ' + Math.round(e.x - from.x) + ' by ' + Math.round(e.y - from.y); };</script>`),
+  '/tall-cell': html(`<div style="height: 200px; overflow: auto"><div role="grid"><div role="row"><div role="gridcell" id="day" style="height: 1500px; position: relative" onclick="out.textContent = 'Empty hour'"><b style="position: absolute; top: 20px">Breakfast</b><button style="position: absolute; top: 900px" onclick="out.textContent = 'Opened'; event.stopPropagation()">Lunch</button></div></div></div></div><p id="out">Seen</p>`),
+  '/tool-keys': html(`<label title="Rectangle - R or 2" style="display: inline-block; width: 40px"><input type="radio" name="tool" aria-label="Rectangle" style="opacity: 0; position: absolute" onchange="out.textContent = 'Rectangle'"><span>2</span></label><button title="Close the panel" onclick="out.textContent = 'Closed'">x</button><button title="Goes back one step">Undo</button><p id="out">Seen</p>`),
   '/moving-label': html(`<div style="position: relative; height: 60px"><input id="size" style="width: 300px; height: 48px; padding: 0; border: 1px solid"><label id="tag" for="size" style="position: absolute; left: 12px; top: 4px">Size</label></div><p id="out">Nothing yet</p>
     <script>size.onblur = () => { tag.style.pointerEvents = 'none'; }; size.onfocus = () => { tag.style.pointerEvents = 'auto'; }; size.oninput = () => { out.textContent = 'Size ' + size.value + ' now'; }; size.focus();</script>`),
   '/moment': html(`<button onclick="setTimeout(() => { q.hidden = false; q.focus(); }, 300)">Find</button><input id="q" value="tea" hidden onkeydown="if (event.key === 'Enter') out.textContent = 'Found ' + this.value">
@@ -2725,6 +2736,37 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ type: { into: 'Name', text: 'Green' } });
         await see('Tag Green');
         assert.ok(Date.now() - start < 2500, 'waited for the field behind the dialog');
+      });
+      await t.test('a tab that only a class marks as the open one is selected', async () => {
+        await run({ open: `${base}/class-tabs` });
+        const selected = async () => (await driver.elements()).filter((e) => e.states?.includes('selected') && /^(button|a)$/.test(e.role)).map((e) => e.text);
+        assert.deepEqual(await selected(), ['Content', 'Overview']);
+        await run({ tap: 'Details' });
+        await run({ assertVisible: { text: 'Details', state: 'selected', timeout: 1500 } });
+        await run({ assertVisible: { text: 'Content', state: 'not selected', timeout: 1500 } });
+        assert.deepEqual(await selected(), ['Details', 'Overview']);
+      });
+      await t.test('a finger draws on a board without a long rest', async () => {
+        await run({ open: `${base}/draw-board` });
+        await run({ drag: { x: 60, y: 60, to: { x: 200, y: 160 } } });
+        await see('Drew 140 by 100');
+      });
+      await t.test('a tall cell has only the words that show', async () => {
+        await run({ open: `${base}/tall-cell` });
+        await assert.rejects(run({ tap: { text: 'Lunch', timeout: 300 } }), /"Lunch" not on screen/);
+        await see('Seen');
+        await run({ scrollTo: 'Lunch' });
+        await run({ tap: 'Lunch' });
+        await see('Opened');
+      });
+      await t.test('a button that shows only a sign or a key goes by its title too', async () => {
+        await run({ open: `${base}/tool-keys` });
+        await run({ tap: 'Rectangle' });
+        await see('Rectangle');
+        await run({ tap: 'Close the panel' });
+        await see('Closed');
+        await run({ tap: { text: 'x', exact: true } });
+        await run({ tap: { text: 'Undo', exact: true } });
       });
       await t.test('a second choice waits until the sheet of the first is away', async () => {
         await run({ open: `${base}/sliding-sheet` });
