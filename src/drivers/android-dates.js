@@ -1,10 +1,11 @@
 /**
  * The calendars and clocks that Android apps open to ask for a date or a time: Android's own, those of Material
- * Components and those of Compose. Words depend on the language, so ids, numbers and places are used, and the
+ * Components, and those of Compose and Flutter. Words depend on the language, so ids, numbers and places are used, and the
  * names of the months where nothing else tells them. Where a picker takes typing, that is what is used.
  */
 import { plain } from '../elements.js';
 import { sleep } from '../exec.js';
+import { flutterClock, flutterDateField, flutterDialog, flutterDone, flutterField, flutterMonth, flutterPicker, flutterYears } from './android-flutter.js';
 import { numbersIn, whenOf } from './dates.js';
 
 const middleOf = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
@@ -20,6 +21,9 @@ export function isDialog(nodes) {
   const [screen, content] = [nodes.screen, byId(nodes, 'content')?.box];
   return Boolean(content && screen && content.width < screen.width);
 }
+
+/** Whether a picker lies over the page, so that a field with the focus does not matter. Flutter draws its own into the window of the app. */
+export const isOverPage = (nodes) => isDialog(nodes) || Boolean(flutterDialog(nodes));
 
 /** The days of the month that Compose shows. It gives them no id, but each says its whole date. */
 function composeDays(nodes) {
@@ -92,6 +96,8 @@ export function pickerOn(nodes) {
   if (has('material_timepicker_view', 'material_textinput_timepicker')) return { kind: 'material', asks: 'time' };
   if (has('date_picker_header_year', 'date_picker_year_picker', 'month_view')) return { kind: 'plain', asks: 'date' };
   if (has('radial_picker', 'input_hour')) return { kind: 'plain', asks: 'time' };
+  const flutter = flutterPicker(nodes);
+  if (flutter) return { kind: 'flutter', asks: flutter };
   if (composeDays(nodes)) return { kind: 'compose', asks: 'date' };
   if (composeClock(nodes)) return { kind: 'compose', asks: 'time' };
   if (isTypedClock(nodes)) return { kind: 'composeKeys', asks: 'time' };
@@ -122,7 +128,7 @@ export function writtenDate(date, locale, shown = '') {
 
 /**
  * Set the picker that is on screen, and close it with its button. `phone` can `read` the nodes on screen, `tap` a
- * point, `drag` from one point to another, `write` into the field with the focus once it is empty, `replace` what is in it
+ * point, `drag` from one point to another, `clear` the field with the focus, `write` into it once it is empty, `replace` what is in it
  * and tell the `locale`.
  */
 export async function setPicker(phone, text) {
@@ -179,6 +185,28 @@ export async function setPicker(phone, text) {
   /** The last thing to tap in a window over the app. */
   const lastButton = (nodes) => nodes.filter((node) => node.clickable && node.box).at(-1);
 
+  /** Choose a year in a list that scrolls. `listOf` finds the place of the list and the years that it shows. */
+  const chooseYear = async (year, listOf) => {
+    let last;
+    for (let same = 0, turns = 0; ; turns++) {
+      const { box, years } = await waitFor(listOf, 'the calendar shows no list of years');
+      const wanted = years.find((node) => numbersIn(node.text)[0] === year);
+      // A row that is cut off would get the tap of what lies beside the list.
+      if (wanted && middleOf(wanted.box).y > box.y + 5 && middleOf(wanted.box).y < box.y + box.height - 5) {
+        if (wanted.disabled) throw refused(date);
+        return tap(wanted);
+      }
+      const now = String(years.map((node) => node.text));
+      same = now === last ? same + 1 : 0;
+      last = now;
+      if (!years.length || same === LOOKS_AT_END || turns === MOST_TURNS) throw refused(date);
+      const { x } = middleOf(box);
+      const [top, bottom] = [Math.round(box.y + box.height * 0.15), Math.round(box.y + box.height * 0.85)];
+      const isLater = year > numbersIn(years[Math.floor(years.length / 2)].text)[0];
+      await phone.drag({ x, y: isLater ? bottom : top }, { x, y: isLater ? top : bottom });
+    }
+  };
+
   const plainDate = async () => {
     const [year, month, day] = date.split('-').map(Number);
     const daysNow = (nodes) => byId(nodes, 'month_view')?.inside.filter((node) => numbersIn(node.text).length === 1 && node.attr('content-desc'));
@@ -190,26 +218,10 @@ export async function setPicker(phone, text) {
     const first = await waitFor((nodes) => (byId(nodes, 'date_picker_year_picker') ? { nodes } : shows(nodes)), 'the calendar shows no days');
     if (first.year !== year) {
       if (first.year) await tap(byId(first.nodes, 'date_picker_header_year'));
-      let last;
-      for (let same = 0, turns = 0; ; turns++) {
-        const list = await waitFor((nodes) => byId(nodes, 'date_picker_year_picker'), 'the calendar shows no list of years');
-        const { box } = list;
-        const years = list.inside.filter((node) => numbersIn(node.text).length === 1 && node.box);
-        const wanted = years.find((node) => numbersIn(node.text)[0] === year);
-        // A row that is cut off would get the tap of what lies beside the list.
-        if (wanted && middleOf(wanted.box).y > box.y + 5 && middleOf(wanted.box).y < box.y + box.height - 5) {
-          await tap(wanted);
-          break;
-        }
-        const now = String(years.map((node) => node.text));
-        same = now === last ? same + 1 : 0;
-        last = now;
-        if (!years.length || same === LOOKS_AT_END || turns === MOST_TURNS) throw refused(date);
-        const { x } = middleOf(box);
-        const [top, bottom] = [Math.round(box.y + box.height * 0.15), Math.round(box.y + box.height * 0.85)];
-        const isLater = year > numbersIn(years[Math.floor(years.length / 2)].text)[0];
-        await phone.drag({ x, y: isLater ? bottom : top }, { x, y: isLater ? top : bottom });
-      }
+      await chooseYear(year, (nodes) => {
+        const list = byId(nodes, 'date_picker_year_picker');
+        return list && { box: list.box, years: list.inside.filter((node) => numbersIn(node.text).length === 1 && node.box) };
+      });
     }
     let now = await waitFor(shows, 'the calendar shows no days');
     for (let turns = 0; ; turns++) {
@@ -296,6 +308,57 @@ export async function setPicker(phone, text) {
     await confirm('time', (nodes) => byId(nodes, 'material_timepicker_ok_button'), time);
   };
 
+  /** The app may show one language and the phone another, as an app without translations does. */
+  const monthOf = async (label) => monthIn(label, await phone.locale()) ?? monthIn(label, 'en');
+  const flutterDate = async () => {
+    const [year, month, day] = date.split('-').map(Number);
+    const typed = flutterDateField(await phone.read());
+    if (typed && !typed.mode) {
+      await focus(flutterField);
+      await phone.clear();
+      await fill(flutterField, writtenDate(date, await phone.locale(), typed.field.attr('text') || typed.field.attr('hint')).text);
+      return confirm('date', flutterDone, date);
+    }
+    if (typed) await tap(typed.mode);
+    let now = await waitFor(flutterMonth, 'the calendar shows no days');
+    if (now.year !== year) {
+      await tap(now.years);
+      await chooseYear(year, flutterYears);
+      now = await waitFor((nodes) => [flutterMonth(nodes)].find((open) => open?.year === year), `the calendar did not turn to ${year}`);
+    }
+    for (let turns = 0; ; turns++) {
+      const at = await monthOf(now.label);
+      if (!at) throw new Error(`the name of the month in "${now.label}" is unknown`);
+      const missing = (year - now.year) * 12 + month - at;
+      if (!missing) break;
+      const button = missing > 0 ? now.after : now.before;
+      if (button.disabled || turns === MOST_TURNS) throw refused(date);
+      await tap(button);
+      const { label } = now;
+      now = await waitFor((nodes) => [flutterMonth(nodes)].find((open) => open && open.label !== label), 'the calendar did not turn to another month');
+    }
+    const wanted = now.days.find((one) => one.day === day);
+    if (!wanted) throw refused(date);
+    await tap(wanted.node);
+    await confirm('date', flutterDone, date);
+  };
+  const flutterTime = async () => {
+    const which = hour < 12 ? 0 : 1;
+    let clock = flutterClock(await phone.read());
+    if (!clock.isTyped) {
+      if (!clock.mode) throw new Error('this clock has a dial only, and no button for typing the time');
+      await tap(clock.mode);
+      clock = await waitFor((nodes) => [flutterClock(nodes)].find((now) => now?.isTyped), 'the clock did not change to typing');
+    }
+    if (clock.halves && !clock.halves[which].checked) {
+      await tap(clock.halves[which]);
+      await waitFor((nodes) => flutterClock(nodes)?.halves?.[which].checked, `the clock did not take the half of the day of ${time}`);
+    }
+    await fill((nodes) => flutterClock(nodes)?.hour, two(halfDay(clock.halves)));
+    await fill((nodes) => flutterClock(nodes)?.minute, two(minute));
+    await confirm('time', flutterDone, time);
+  };
+
   const chooseHalf = async (halves) => {
     const which = hour < 12 ? 0 : 1;
     await tap(halves[which]);
@@ -331,7 +394,7 @@ export async function setPicker(phone, text) {
     throw new Error('this clock takes its numbers as keys only, and loses some of them on the emulator. Set the time on its dial, where the app has a button for it');
   };
 
-  const ways = { date: { plain: plainDate, material: materialDate, compose: composeDate }, time: { plain: plainTime, material: materialTime, compose: composeTime, composeKeys: composeTyped } };
+  const ways = { date: { plain: plainDate, material: materialDate, compose: composeDate, flutter: flutterDate }, time: { plain: plainTime, material: materialTime, compose: composeTime, composeKeys: composeTyped, flutter: flutterTime } };
   for (const asks of [date && 'date', time && 'time'].filter(Boolean)) {
     // A date alone in both is an app that asks for the time next.
     const picker = await waitFor(pickerOn, `the app did not ask for a ${asks}`);

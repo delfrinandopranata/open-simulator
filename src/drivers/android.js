@@ -9,15 +9,17 @@ import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.j
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
-import { isDialog, isWhen, pickerOn, setPicker } from './android-dates.js';
+import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
-import { isRightToLeft, isWholeSlider, pictureOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from './android-slider.js';
+import { Labels } from './android-labels.js';
+import { isRightToLeft, isWholeSlider, pictureOf, placeOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from './android-slider.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const KEYCODE_MOVE_END = 123;
 /** Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there. */
 const EMPTY_FIELD = `if input keycombination 113 29 >/dev/null 2>&1; then input keyevent ${KEYS.delete}; else input keyevent ${KEYCODE_MOVE_END} ${Array(200).fill(KEYS.delete).join(' ')}; fi`;
+const KEYCODE_FORWARD_DEL = 112;
 const KEYCODE_PASTE = 279;
 /** A slow app takes the focus a moment after the tap, and loses what is typed before. */
 const FOCUS_TIME = 2_000;
@@ -109,7 +111,7 @@ export function readNodes(xml) {
       const [x, y, right, bottom] = bounds.slice(1).map(Number);
       node.box = { x, y, width: right - x, height: bottom - y };
     }
-    node.text = attr('text') || attr('content-desc');
+    node.text = attr('text') || attr('content-desc') || attr('hint');
     nodes.push(node);
     if (!tag.endsWith('/>')) parent = node;
   }
@@ -184,6 +186,9 @@ export function keyboardTop(dump) {
   return top && Number(top);
 }
 
+/** What names a field that has something in it. Flutter keeps the label in sight above the field; elsewhere the hint is gone, and only names the field for a step. */
+const labelOf = ({ attr, parent, box }) => ({ text: attr('hint'), id: '', role: 'label', ...box, takes: 'text', reacts: true, ...(!nearest(parent, (at) => at.attr('class') === 'android.view.View') && { unseen: true }) });
+
 export function parseUiAutomator(xml) {
   const nodes = readNodes(xml);
   return nodes.flatMap((node) => {
@@ -194,7 +199,7 @@ export function parseUiAutomator(xml) {
     const states = text || node.checkable ? statesOf(node) : [];
     let holder = node;
     while (holder && !holder.clickable && !holder.checkable) holder = holder.parent;
-    return {
+    const element = {
       text,
       id: attr('resource-id'),
       role: attr('class').split('.').pop(),
@@ -202,9 +207,10 @@ export function parseUiAutomator(xml) {
       ...(states.length && { states }),
       ...(coveredBy && { coveredBy }),
       ...(/\bSpinner$/.test(attr('class')) && { takes: 'option' }),
-      ...(isWholeSlider(node) && { takes: 'text' }),
+      ...(isWholeSlider(node) && { ...placeOf(node), aim: center(box), takes: 'text' }),
       ...(text && holder && { reacts: true }),
     };
+    return attr('hint') && attr('hint') !== text ? [element, { ...labelOf(node), ...(coveredBy && { coveredBy }) }] : element;
   });
 }
 
@@ -214,7 +220,7 @@ export function parseUiAutomator(xml) {
  */
 export function findUnnamed(xml) {
   const marked = [...xml.matchAll(/<node\b[^>]*\sNAF="true"[^>]*>/g)].map(([node]) => node.replace(/\/?>$/, '/>')).join('');
-  return parseUiAutomator(marked).filter((e) => e.role !== 'EditText' && e.width > 0 && e.height > 0);
+  return parseUiAutomator(marked).filter((e) => e.role !== 'EditText' && !e.text && e.width > 0 && e.height > 0);
 }
 
 /** The app in front, from `dumpsys activity activities`, as `{app, activity}`. */
@@ -300,6 +306,7 @@ export class AndroidDriver {
   #screen;
   /** Where the last tap went, if it was a slider, until the next input other than typing. */
   #slider;
+  #labels = new Labels((...args) => this.adb(...args));
   #oldCrashes = new Set();
   #booting = new AbortController();
 
@@ -489,6 +496,7 @@ export class AndroidDriver {
     const borrowed = this.#borrowed;
     this.#borrowed = undefined;
     const problems = [];
+    if (borrowed) await this.#labels.remove().catch((err) => problems.push(`a file for reading labels: ${err.message}`));
     if (borrowed && this.#steady) await this.shell(`${DEMO} exit`).catch((err) => problems.push(`the status bar: ${err.message}`));
     for (const [name, value] of Object.entries(borrowed ?? {})) {
       if (name === NIGHT) {
@@ -847,11 +855,11 @@ export class AndroidDriver {
   /** The calendar or the clock that the app opened. One that is a part of the page counts only while no field is selected. */
   async #picker(isReady) {
     const nodes = await this.#nodes();
-    return (!isReady || isDialog(nodes)) && pickerOn(nodes);
+    return (!isReady || isOverPage(nodes)) && pickerOn(nodes);
   }
 
   async #nodes(screen) {
-    return Object.assign(readNodes(await this.#dump()), { screen: screen ?? (await this.screenSize()) });
+    return Object.assign(readNodes(await this.#read()), { screen: screen ?? (await this.screenSize()) });
   }
 
   async #setPicker(text) {
@@ -864,6 +872,7 @@ export class AndroidDriver {
         read: () => this.#nodes(screen),
         tap: ({ x, y }) => this.tap(x, y),
         drag: (from, to) => this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`),
+        clear: () => this.#empty(),
         write: (value) => this.shell(`${EMPTY_FIELD}; input text ${quote(value)}`),
         // Ctrl+A. Android before 13 has no key combinations.
         replace: (value) => this.shell(`input keycombination 113 29 >/dev/null 2>&1; input text ${quote(value)}`),
@@ -946,17 +955,31 @@ export class AndroidDriver {
     }
   }
 
+  /** Empty the field with the focus. Returns what the screen showed before and after, or nothing where it could not be read. */
+  async #empty() {
+    // A screen that never rests cannot be read. The keys are sent all the same.
+    const look = () => this.elements().then(JSON.stringify, () => undefined);
+    const textNow = () => readNodes(this.#screen ?? '').find((node) => node.attr('focused') === 'true' && /EditText$/.test(node.attr('class')))?.attr('text') ?? '';
+    const before = await look();
+    const text = before === undefined ? '' : textNow();
+    await this.shell(EMPTY_FIELD);
+    if (before === undefined) return {};
+    const after = await look();
+    const left = after === undefined || text.length < 2 ? 0 : textNow().length;
+    if (!left || left !== text.length - 1) return { before, after };
+    // Flutter does not take Ctrl+A from here, so only one sign is gone. A tap can have put the cursor anywhere.
+    await this.shell(`input keyevent ${KEYCODE_MOVE_END} ${Array(left).fill(KEYS.delete).join(' ')} ${Array(left).fill(KEYCODE_FORWARD_DEL).join(' ')}`);
+    return { before, after };
+  }
+
   /** Returns false when nothing on screen changed, as when no field is selected or it was empty before. */
   async clear({ toType = false, text = '' } = {}) {
     if (toType && this.#slider) return true;
     if (toType && isWhen(text) && (await this.#picker(await this.#fieldIsReady()))) return true;
-    // A screen that never rests cannot be read. The keys are sent all the same.
-    const look = () => this.elements().then(JSON.stringify, () => undefined);
-    const before = await look();
-    await this.shell(EMPTY_FIELD);
-    if (before === undefined || (await look()) !== before) return true;
+    const { before, after } = await this.#empty();
+    if (before === undefined || after !== before) return true;
     await sleep(500); // a slow emulator can still be drawing
-    return (await look()) !== before;
+    return (await this.elements().then(JSON.stringify, () => undefined)) !== before;
   }
 
   async key(key) {
@@ -1042,7 +1065,7 @@ export class AndroidDriver {
   }
 
   async elements() {
-    return parseUiAutomator((this.#screen = await this.#dump()));
+    return parseUiAutomator((this.#screen = await this.#read()));
   }
 
   async #keyboardTop() {
@@ -1074,7 +1097,12 @@ export class AndroidDriver {
 
   /** Without what the app hides from screen readers. */
   async unnamed() {
-    return findUnnamed(await this.#dump('--compressed')).map(describeUnnamed);
+    return findUnnamed(await this.#labels.addTo(await this.#dump('--compressed'))).map(describeUnnamed);
+  }
+
+  /** The screen with the labels of its fields. */
+  async #read() {
+    return this.#labels.addTo(await this.#dump());
   }
 
   async #dump(option = '') {

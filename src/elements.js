@@ -6,6 +6,7 @@
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
  * page that `inside` can name. `takes` is "text" on a field to type into and "option" on a list to choose
  * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own.
+ * `unseen` stands on words that name a field and that nobody sees now, as those that an empty field showed. Only a step that looks for a field finds it by them.
  * `shutBy` names an open menu that takes all taps from the page, also from this element. `atEnd` stands on a field that lies at the end of its line, however far from its words.
  */
 const area = (e) => e.width * e.height;
@@ -69,6 +70,7 @@ export function matchElements(elements, { near, nth, ...selector }) {
   }
   if (PLACES.some((place) => selector[place])) return matchInPlace(elements, selector);
   const { text, id, exact, matches, idMatches, field } = selector;
+  if (!field && elements.some((e) => e.unseen)) return matchElements(elements.filter((e) => !e.unseen), selector);
   const forStep = (list) => (field ? (fieldsOf(list, elements, field) ?? list) : list);
   const idPattern = idMatches && wholeText(idMatches);
   const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!id || idsOf(e).includes(id)) && (!idPattern || idsOf(e).some((own) => idPattern.test(own))));
@@ -268,7 +270,7 @@ const short = (text) => (text.length > 200 ? `${text.slice(0, 200)}…` : text);
 
 export function formatElements(elements) {
   return elements
-    .filter((e) => (e.text || e.id || e.states || TAPPABLE.test(e.role)) && e.width > 0 && e.height > 0)
+    .filter((e) => !e.unseen && (e.text || e.id || e.states || TAPPABLE.test(e.role)) && e.width > 0 && e.height > 0)
     .map((e) => {
       const { x, y } = aimAt(e);
       return `${e.role || 'element'} ${JSON.stringify(short(e.text))}${e.id ? ` id=${e.id}` : ''}${e.testId ? ` testid=${e.testId}` : ''}${e.states ? ` (${e.states.join(', ')})` : ''} @${x},${y}`;

@@ -1,0 +1,22 @@
+#!/usr/bin/env bash
+# Build src/drivers/android-labels.dex, always with the same tools, so that everyone gets the same bytes.
+# Usage: build.sh <out.dex>, or build.sh --check to compare the one in the repository with its source.
+set -euo pipefail
+here=$(cd "$(dirname "$0")" && pwd)
+kept=$here/../../../src/drivers/android-labels.dex
+sdk=${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}
+tools=$sdk/build-tools/36.0.0
+platform=$sdk/platforms/android-36/android.jar
+if [ ! -x "$tools/d8" ] || [ ! -f "$platform" ]; then
+  yes | "$sdk/cmdline-tools/latest/bin/sdkmanager" 'build-tools;36.0.0' 'platforms;android-36' >/dev/null
+fi
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+javac -nowarn --release 11 -g:none -cp "$platform" -d "$work" "$here/Labels.java"
+"$tools/d8" --release --min-api 26 --lib "$platform" --output "$work" "$work"/*.class
+if [ "$1" = --check ]; then
+  cmp "$work/classes.dex" "$kept" || { echo "src/drivers/android-labels.dex does not come from Labels.java. Run test/android/labels/build.sh src/drivers/android-labels.dex" >&2; exit 1; }
+else
+  cp "$work/classes.dex" "$1"
+fi

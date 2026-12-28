@@ -5,7 +5,7 @@
 const holds = (box, { x, y }) => x >= box.x && x <= box.x + box.width && y >= box.y && y <= box.y + box.height;
 
 /** From the edge of a slider to where its track begins, in dp, measured on Android 15. */
-const INSETS = { android: 16, material: 22, compose: 12, web: 8 };
+const INSETS = { android: 16, material: 22, compose: 12, web: 8, flutter: 24 };
 const isSlider = (node) => /SeekBar$/.test(node.attr('class'));
 const within = (node, name) => {
   for (let at = node.parent; at; at = at.parent) if (name.test(at.attr('class'))) return true;
@@ -15,9 +15,17 @@ const isKnob = (node) => {
   for (let at = node.parent; at; at = at.parent) if (isSlider(at)) return true;
   return false;
 };
+/** Flutter calls only the knob a slider. The nameless view around it is as wide as the slider. */
+const flutterSlider = (node) => {
+  const around = node.parent;
+  const isLine = around?.box && node.box && around.box.y === node.box.y && around.box.height === node.box.height && around.box.width > node.box.width;
+  return isLine && node.box.width === node.box.height && around.attr('class') === 'android.view.View' && !within(node, /ComposeView$|\.WebView$/) ? around : undefined;
+};
+/** The place of a whole slider. */
+export const placeOf = (slider) => (flutterSlider(slider) ?? slider).box;
 /** Material's sliders hold their knobs. */
-const knobsOf = (slider) => slider.inside.filter((node) => isSlider(node) && node.box);
-const kindOf = (slider) => (knobsOf(slider).length ? 'material' : within(slider, /\.WebView$/) ? 'web' : within(slider, /ComposeView$/) ? 'compose' : 'android');
+const knobsOf = (slider) => (flutterSlider(slider) ?? slider).inside.filter((node) => isSlider(node) && node.box);
+const kindOf = (slider) => (flutterSlider(slider) ? 'flutter' : knobsOf(slider).length ? 'material' : within(slider, /\.WebView$/) ? 'web' : within(slider, /ComposeView$/) ? 'compose' : 'android');
 
 /** A web page has a direction of its own, whatever the language of the phone. */
 const goesLeft = (slider, isMirrored) => isMirrored && kindOf(slider) !== 'web';
@@ -26,7 +34,7 @@ const goesLeft = (slider, isMirrored) => isMirrored && kindOf(slider) !== 'web';
 export const isWholeSlider = (node) => isSlider(node) && !isKnob(node);
 
 /** The slider at a point. */
-export const sliderAt = (nodes, point) => nodes.findLast((node) => node.box && isWholeSlider(node) && holds(node.box, point));
+export const sliderAt = (nodes, point) => nodes.findLast((node) => node.box && isWholeSlider(node) && holds(placeOf(node), point));
 
 /** How far along a slider a text like "80%" means, from 0 to 1. */
 export function shareIn(text) {
@@ -36,7 +44,7 @@ export function shareIn(text) {
 }
 
 function trackOf(slider, density) {
-  const { x, y, width, height } = slider.box;
+  const { x, y, width, height } = placeOf(slider);
   const inset = (INSETS[kindOf(slider)] * density) / 160;
   const length = width - 2 * inset;
   // In Compose, each knob of a slider with two of them is all that Android tells of it.
@@ -62,7 +70,8 @@ export function shareOf(slider, { density, isMirrored = false }) {
 }
 
 /** What a slider looks like, cut out of the raw picture that `screencap` prints. */
-export function pictureOf({ box: { x, y, width, height } }, raw) {
+export function pictureOf(slider, raw) {
+  const { x, y, width, height } = placeOf(slider);
   const [across, down] = [raw.readUInt32LE(0), raw.readUInt32LE(4)];
   const start = raw.length - across * down * 4; // the header is longer on newer versions
   const rows = Array.from({ length: Math.min(height, down - y) }, (_, i) => start + ((y + i) * across + x) * 4);

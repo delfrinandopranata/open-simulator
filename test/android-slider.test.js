@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { AndroidDriver, parseUiAutomator, readNodes } from '../src/drivers/android.js';
-import { isRightToLeft, pictureOf, pointOf, shareIn, sliderAt, supportsRtl } from '../src/drivers/android-slider.js';
+import { isRightToLeft, pictureOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from '../src/drivers/android-slider.js';
 import { matchElements } from '../src/elements.js';
 import { runStep } from '../src/index.js';
 
@@ -137,4 +137,19 @@ test('the knob inside a slider is not a field of its own', () => {
   const elements = parseUiAutomator(page(SLIDERS.material));
   assert.deepEqual(elements.filter((e) => e.takes).map((e) => e.text), ['Tone']);
   assert.equal(matchElements(elements, { text: 'Tone', field: 'text' })[0].width, 1000);
+});
+
+test('a slider of Flutter is as wide as the view around its knob', () => {
+  const [left, right] = [42, 1038];
+  const flutter = (knob) => readNodes(page(node('android.view.View', [left, 1407, right, 1533], '', node('android.view.View', [0, 0, 1080, 2400]) + bar([knob, 1407, knob + 126, 1533], '30%'))));
+  const at = { x: 540, y: 1470 };
+  const slider = sliderAt(flutter(303), at);
+  assert.ok(Math.abs(shareOf(slider, { density: 420 }) - 0.3) < 0.002);
+  assert.equal(pointOf(slider, 0.8, { density: 420 }).x, 801);
+  assert.ok(sliderAt(flutter(738), at), 'the slider stays the same one when its knob moves away');
+  const [element] = parseUiAutomator(page(node('android.view.View', [left, 1407, right, 1533], '', bar([303, 1407, 429, 1533], '30%')))).filter((e) => e.takes);
+  assert.deepEqual([element.x, element.width, element.aim], [42, 996, { x: 366, y: 1470 }]);
+  // Two knobs stay refused.
+  const range = readNodes(page(node('android.view.View', [left, 1407, right, 1533], '', bar([303, 1407, 429, 1533], '30%') + bar([603, 1407, 729, 1533], '60%'))));
+  assert.throws(() => pointOf(sliderAt(range, at), 0.5, { density: 420 }), /has one knob/);
 });
