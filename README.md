@@ -9,6 +9,7 @@
 
 [![MIT license](https://img.shields.io/badge/license-MIT-blue)](LICENSE)
 [![On GitHub Marketplace](https://img.shields.io/badge/GitHub_Marketplace-listed-blue)](https://github.com/marketplace/actions/open-simulator)
+[![Container image](https://img.shields.io/badge/container-ghcr.io-blue)](https://github.com/delfrinandopranata/open-simulator/pkgs/container/open-simulator)
 [![Node.js 20.3 or later](https://img.shields.io/badge/Node.js-20.3_or_later-blue)](https://nodejs.org)
 [![Listed in the MCP Registry](https://img.shields.io/badge/MCP_Registry-listed-blue)](https://registry.modelcontextprotocol.io/?q=open-simulator)
 [![Conventional Commits 1.0.0](https://img.shields.io/badge/Conventional_Commits-1.0.0-blue)](https://www.conventionalcommits.org/en/v1.0.0/)
@@ -64,6 +65,14 @@ opensim run https://example.com
 ```
 
 [Choose a device](docs/how-to/choose-a-device.md) says what `--use` changes, and how to get the real simulator instead of a browser.
+
+With Docker, nothing else has to be installed:
+
+```bash
+docker run --rm -v "$PWD:/work" --user "$(id -u):$(id -g)" ghcr.io/delfrinandopranata/open-simulator run flow.yaml
+```
+
+[Run it with Docker](docs/how-to/run-with-docker.md) also shows the image as an MCP server. It runs browsers, not iOS or Android.
 
 ## Connect your agent
 
