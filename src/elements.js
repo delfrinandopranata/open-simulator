@@ -20,6 +20,8 @@ const INVISIBLE = /[\u00ad\u200b\u200e\u200f\u202a-\u202e\u2060\u2066-\u2069\ufe
 export const seen = (text) => text.normalize().replace(INVISIBLE, '').replace(/\s+/g, ' ').trim();
 // Android writes "Don’t allow" with a curly apostrophe and pages write "Loading…" and "1 – 2", and nobody types it that way.
 export const plain = (text) => seen(text).toLowerCase().replace(/[‘’]/g, "'").replace(/[“”]/g, '"').replace(/…/g, '...').replace(/[‐‑‒–—−]/g, '-');
+/** The same without its small pictures, such as the flag before a country. */
+export const bare = (text) => plain(text.replace(/[\p{Extended_Pictographic}\p{Emoji_Modifier}\p{Regional_Indicator}\u200d\ufe0f]/gu, ''));
 const label = (e) => plain(e.text);
 
 /** A pattern for a whole text, in capital letters or not. Throws where it is no regular expression. */

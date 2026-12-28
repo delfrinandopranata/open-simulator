@@ -229,6 +229,13 @@ const pages = (port) => ({
         else list.remove();
       };
     </script>`),
+  // The middle of the second label lies between its two lines, right under the first field.
+  '/two-lines': html(`<div style="width:360px;font:16px serif"><label>City <input style="width:180px"></label>
+    <label>Week <input type="week" id="week" style="width:150px"></label></div>`),
+  '/pictures-and-suggestions': html(`<div style="width:300px;font:16px/18px monospace"><label for="pet">Pet</label> <select id="pet" onchange="out.textContent = 'Pet ' + this.value"><option>None<option value="d">&#x1F436; Dog</select><br>
+    <label>Port <input list="ports" onchange="out.textContent = 'Port ' + this.value"></label><datalist id="ports"><option value="Oslo"><option value="GOA">Genoa</datalist></div>
+    <button aria-haspopup="listbox" onclick="lands.hidden = false">Land</button><div id="lands" role="listbox" hidden>
+    <div role="option" onclick="out.textContent = 'Land PL'; lands.hidden = true">&#x1F1F5;&#x1F1F1; Poland</div><div role="option">&#x1F1F5;&#x1F1F9; Portugal</div></div><p id="out"></p>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -402,7 +409,7 @@ const pages = (port) => ({
   '/tag-box': html(`<label for="tags">Tags</label><input id="tags" style="display:none"><ul id="box"><li><input style="width:80px" onkeydown="if (event.key === ',') { event.preventDefault(); tags.value += value + ' '; out.textContent = tags.value; value = ''; }"></li></ul>
     <p id="out"></p>`),
   // Strapi reads a date when the focus leaves its field, in the order of the language, and lays an unseen check box over two words.
-  '/dates-late': html(`<label for="shut">Shut</label><input id="shut" onblur="this.ariaInvalid = 'true'"><label for="day">Day</label><input id="day"><label for="end">End</label><input id="end">
+  '/dates-late': html(`<label for="drawn">Drawn</label><div id="before"><div id="box"><input id="drawn" onkeydown="if (event.key === 'Enter') { this.value = ''; box.before(Object.assign(document.createElement('div'), { textContent: '2/28/2026' })); }"></div></div><label for="shut">Shut</label><input id="shut" onblur="this.ariaInvalid = 'true'"><label for="day">Day</label><input id="day"><label for="end">End</label><input id="end">
     <p id="ready">Ready</p><div style="position:relative;width:200px;height:40px"><span>FALSE</span> <span id="yes">TRUE</span>
     <input type="checkbox" aria-labelledby="ready" style="position:absolute;inset:0;width:100%;height:100%;margin:0;opacity:0" onchange="yes.style.color = 'red'; out.textContent = 'Now ' + this.checked"></div>
     <p id="out"></p><button>Save</button>
@@ -2072,6 +2079,25 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ select: { text: 'Harbour', option: 'Lima', timeout: 3000 } }), /tapping this opened no list with "Lima"/);
         assert.equal(await driver.page.evaluate(() => document.querySelector('[aria-autocomplete]').value), '', 'what was typed does not stay');
       });
+      await t.test('options with a picture before their words, and a field that suggests words', async () => {
+        await run({ open: `${base}/pictures-and-suggestions` });
+        await run({ select: { text: 'Pet', option: 'Dog' } });
+        await see('Pet d');
+        await run({ select: { text: 'Land', option: 'Poland' } });
+        await see('Land PL');
+        await run({ select: { text: 'Port', option: 'oslo' } });
+        await see('Port Oslo');
+        await run({ select: { text: 'Port', option: 'Genoa' } });
+        await see('Port GOA');
+        await assert.rejects(run({ select: { text: 'Port', option: 'Rome', timeout: 100 } }), /the list has no option "Rome"\. It has: Oslo \| Genoa/);
+      });
+      await t.test('a finger on a label over two lines stays off the field in the other line', async () => {
+        await run({ open: `${base}/two-lines` });
+        await run({ tap: 'City' });
+        await run({ key: 'tab' });
+        await run({ tap: 'Week' });
+        assert.equal(await driver.page.evaluate(() => document.activeElement.id), 'week');
+      });
       await t.test('a row dropped on another changes places with it', async () => {
         await run({ open: `${base}/sort-list` });
         await run({ drag: { text: 'Apple', to: 'Plum' } });
@@ -2950,6 +2976,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ type: { into: 'Day', text: '2026-12-28' } });
         assert.match((await notes({ key: 'enter' })).join(), note, 'Elastic UI reads it then');
         assert.deepEqual(await notes({ tap: 'Save' }), []);
+        await run({ type: { into: 'Drawn', text: '2026-12-28' } });
+        assert.match((await notes({ key: 'enter' })).join(), /2026-12-28 now shows 2\/28\/2026/, 'Atlaskit writes it beside the empty field');
         await run({ type: { into: 'Shut', text: '2026-12-28' } });
         assert.match((await notes({ tap: 'Save' })).join(), /the field that got the date 2026-12-28 says that it is not valid/);
         await run({ type: { into: 'Day', text: '12/8/2026' } });
