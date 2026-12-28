@@ -336,3 +336,19 @@ test('of several with the same words, a tap is meant for what reacts to it', () 
   const android = parseUiAutomator(`<hierarchy>${node('TextView', false, '[0,0][50,20]')}${node('View', true, '[0,40][300,88]', '>')}${node('TextView', false, '[100,50][150,70]')}</node></hierarchy>`);
   assert.deepEqual(forTaps(android).map((e) => e.y), [40, 50]);
 });
+
+test('a control without a name is the closest one beside the words, on their line', () => {
+  const at = (role, text, x, y, width = 40, more = {}) => ({ role, text, x, y, width, height: 40, ...more });
+  const row = at('listitem', 'Milk', 0, 100, 400);
+  const box = at('CheckBox', '', 10, 100, 40, { states: ['not checked'] });
+  const words = at('span', 'Milk', 60, 110, 100, { height: 20 });
+  const [pen, bin] = [at('ImageButton', '', 300, 100), at('Button', 'Remove', 350, 100)];
+  const above = at('button', '', 170, 40);
+  const picture = at('img', '', 200, 100);
+  const screen = [above, row, picture, bin, pen, words, box];
+  assert.deepEqual(matchElements(screen, { leftOf: { text: 'Milk' } }), [box]);
+  assert.deepEqual(matchElements(screen, { rightOf: { text: 'Milk' } }), [pen]);
+  assert.deepEqual(matchElements(screen, { rightOf: { text: 'Milk' }, nth: 2 }), [bin]);
+  assert.deepEqual(matchElements(screen, { rightOf: { text: 'Milk' }, nth: 3 }), []);
+  assert.deepEqual(matchElements(screen, { rightOf: { text: 'Bread' } }), []);
+});

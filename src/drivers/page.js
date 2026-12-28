@@ -195,8 +195,10 @@ function readElements(view) {
     const [hiddenBox, another] = el.matches('label') && !box && el.parentElement ? el.parentElement.querySelectorAll('input[type=checkbox],input[type=radio]') : [];
     if (hiddenBox && !another && !el.contains(hiddenBox) && !isSeen(hiddenBox)) return statesOf(hiddenBox);
     const checked = isBox(el) || (isOwnBox(el) && !aria('checked')) ? (el.indeterminate ? 'mixed' : String(el.checked ?? el.selected)) : aria('checked');
+    // Web Awesome says "not checked" of every plain entry in a menu, also of the one in use.
+    const isPlain = checked === 'false' && el.getAttribute('role') === 'menuitem';
     return [
-      { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
+      !isPlain && { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
       { true: 'pressed', false: 'not pressed', mixed: 'partly pressed' }[aria('pressed')],
       // A menu, a list of pages or a row of steps marks where the person is. A calendar marks today the same way, which nobody chose.
       (aria('selected') === 'true' || (/-tab$/.test(el.localName) && !aria('selected') && el.active === true) || /^(page|step|location|true)$/.test(aria('current'))) && 'selected',

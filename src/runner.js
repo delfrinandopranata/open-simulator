@@ -38,6 +38,7 @@ const describe = ({ text, id, matches, idMatches, nth, ...rest }) =>
     matches && `/${matches}/`,
     id && `id=${id}`,
     idMatches && `id=/${idMatches}/`,
+    !(text || matches || id || idMatches) && 'the control',
     ...Object.entries(PLACE_WORDS).map(([place, words]) => rest[place] && `${words} ${describe(rest[place])}`),
   ]
     .filter(Boolean)
