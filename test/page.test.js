@@ -634,9 +634,12 @@ const pages = (port) => ({
     <div id="menu" popover="manual" style="inset: auto; top: 100px; left: 10px; width: 100px; height: 60px; overflow: auto; margin: 0"><button onclick="more.showPopover()">More</button>
       <div id="more" popover="manual" style="position: absolute; inset: auto; top: 0; left: 100px; margin: 0"><button onclick="out.textContent = 'Went deep'; menu.hidePopover(); more.hidePopover()">Deep</button></div></div>
     <p id="hour" style="margin-top: 200px">Start</p><div role="group" aria-labelledby="hour" id="time"><span role="spinbutton" tabindex="0" aria-label="Hours" aria-valuemax="23">--</span>:<span role="spinbutton" tabindex="-1" aria-label="Minutes" aria-valuemax="59">--</span></div>
+    <x-stars id="stars" role="slider" aria-label="Stars" tabindex="0" aria-valuenow="0" aria-valuemin="0" aria-valuemax="5" onmousedown="event.preventDefault()" onkeydown="ariaValueNow = Number(ariaValueNow) + ({ ArrowRight: 1, ArrowLeft: -1 }[event.key] ?? 0); out.textContent = 'Stars ' + ariaValueNow" style="display: block; width: 100px"></x-stars>
+    <ul role="radiogroup" style="display: flex; list-style: none; padding: 0">${[1, 2, 3].map((n) => `<li role="radio" aria-posinset="${n}" aria-setsize="3" aria-checked="false" onclick="ariaChecked = 'true'; out.textContent = 'Mood ${n}'" style="width: 20px; height: 20px; background: #fc0"></li>`).join('')}</ul>
     <x-ask id="box" style="display: block">Really now?</x-ask>
     <script>
       customElements.define('x-ask', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<dialog><slot></slot></dialog>'; } });
+      stars.attachShadow({ mode: 'open' }).innerHTML = '<div style="height: 20px; background: #fc0"></div>';
       const pieces = [...time.children];
       for (const [i, piece] of pieces.entries()) piece.onkeydown = ({ key }) => {
         if (key === 'ArrowRight') return pieces[1].focus();
@@ -663,6 +666,18 @@ const pages = (port) => ({
         out.textContent = 'Volume ' + volume.ariaValueNow;
       };
     </script>`),
+  // As in PrimeReact: a field that puts its cursor in its place only a moment after the tap, one that swallows the first letter,
+  // one that writes the date in it anew while the last digit is on its way, a slider that its label does not name, and a field
+  // that takes text beside the arrow that opens its list.
+  '/disturbed': html(`<p id="out">None</p>
+    <label for="phone">Phone</label><br><input id="phone" onfocus="setTimeout(() => this.setSelectionRange(0, 0), 100)" oninput="out.textContent = 'Phone ' + value"><br>
+    <label for="code">Code</label><br><input id="code" oninput="if (!this.seen) { this.seen = true; value = ''; } out.textContent = 'Code ' + value"><br>
+    <label for="day">Day</label><br><input id="day" oninput="value = value.replace(/^(\\d{4}-\\d\\d)-(\\d)$/, '$1-0$2').replace(/^.{11,}$/, ''); out.textContent = 'Day ' + value"><br>
+    <label for="gone" style="display: block">Volume</label><div style="position: relative; width: 200px; height: 6px; background: #ddd"><span style="position: absolute; width: 20%; height: 6px"></span><div role="slider" tabindex="0" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20" style="position: absolute; left: 20%; top: -6px; width: 18px; height: 18px; background: #00f"
+      onkeydown="ariaValueNow = Number(ariaValueNow) + ({ ArrowRight: 1, ArrowLeft: -1 }[event.key] ?? 0); out.textContent = 'Volume ' + ariaValueNow"></div></div>
+    <label for="city">City</label><div style="display: flex"><input id="city" aria-haspopup="listbox"><div role="button" aria-haspopup="listbox" aria-expanded="false" id="arrow" onclick="cities.hidden = !cities.hidden; ariaExpanded = String(!cities.hidden)" style="width: 40px; height: 24px; background: #00f"></div></div>
+    <div role="listbox" id="cities" hidden onclick="hidden = true; arrow.ariaExpanded = 'false'; out.textContent = 'City ' + event.target.textContent"><div role="option">Rome</div><div role="option">Lima</div></div>
+    <label for="a">Pieces</label><br><input id="a" size="3" oninput="if (value.length === 3) b.focus(); out.textContent = 'Pieces ' + a.value + b.value"><input id="b" size="3" oninput="a.oninput()">`),
   // As in Reflex and Mesop: a switch and a slider with words beside them, a list for several that covers its own name while it
   // is open, and a part that scrolls when a field at its edge gets the focus, so that a slider then lies where the field was.
   '/kit-app': html(`<style>.row { display: flex; gap: 12px; align-items: center; height: 40px } [role=switch], .thumb { width: 36px; height: 20px; background: #00f } .track { position: relative; width: 200px; height: 20px; background: #ddd }
@@ -1970,10 +1985,15 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertVisible: { text: 'Row 20', state: 'selected' } });
         await run({ assertNotVisible: 'Row 19' });
       });
-      await t.test('apps made with Web Awesome: words in a dialog, a menu out of a menu and a time in pieces', async () => {
+      await t.test('apps made with Web Awesome: words in a dialog, a menu out of a menu, a time in pieces and stars', async () => {
         await run({ open: `${base}/awesome` });
         await run({ type: { text: '14:30', into: 'Start' } });
         await see('Hour 14:30');
+        await run({ type: { text: '4', into: 'Stars' } });
+        await see('Stars 4');
+        await run({ tap: '2 of 3' });
+        await see('Mood 2');
+        await run({ assertVisible: { text: '2 of 3', state: 'checked' } });
         await run({ tap: 'Menu' });
         await run({ tap: 'More' });
         await run({ tap: 'Deep' });
@@ -1981,6 +2001,21 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertNotVisible: 'Really now?' });
         await run({ tap: 'Ask' });
         await see('Really now?');
+      });
+      await t.test('apps made with PrimeReact: fields that disturb the typing, a slider under a loose label and a list beside a field', async () => {
+        await run({ open: `${base}/disturbed` });
+        await run({ type: { text: '5551234567', into: 'Phone' } });
+        await see('Phone 5551234567');
+        await run({ type: { text: 'AB12', into: 'Code' } });
+        await see('Code AB12');
+        await run({ type: { text: '2026-07-18', into: 'Day' } });
+        await see('Day 2026-07-18');
+        await run({ type: { text: '12.34', into: 'Pieces' } });
+        await see('Pieces 12.34');
+        await run({ type: { text: '27', into: 'Volume' } });
+        await see('Volume 27');
+        await run({ select: { text: 'City', option: 'Lima' } });
+        await see('City Lima');
       });
       await t.test('apps made with Vuestic, Naive UI and Ark UI: lists, sliders and switches', async () => {
         await run({ open: `${base}/more-kits` });

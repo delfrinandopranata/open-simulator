@@ -204,6 +204,11 @@ function readElements(view) {
   const piecesOf = new Map();
   /** Texts that name one drawn box, radio button or switch, and that one. Null for a text that names several. */
   const boxNamedBy = new Map();
+  /** Which one of a row it is, such as "4 of 5", where a page says no more, as with the stars of Ant Design Vue. A screen reader says the same. */
+  const placeInRow = (el) => {
+    const [at, all] = el.matches('[role=radio]') ? [el.getAttribute('aria-posinset'), el.getAttribute('aria-setsize')] : [];
+    return at && all && `${at} of ${all}`;
+  };
   /** The names of boxes that the page puts beside them and does not tie to them. */
   const boxNames = new Map();
   /** The name of a control that shows only a picture. */
@@ -492,7 +497,7 @@ function readElements(view) {
     const field = drawnFor(el);
     // A field with text in it keeps its name, as it does for a screen reader.
     const givenName = (el.matches('[role=switch]') && namedBy(el)) || el.getAttribute('aria-label') || boxNames.get(el) || (el.matches('input,textarea,select') && !el.labels?.length && namedBy(el));
-    const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && !el.matches('[role=tabpanel]') && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || '';
+    const text = givenName || visibleText || slottedText(el) || (!ownText && styled) || joined || value || el.placeholder || (el.matches(editor) && placeholderOf(el)) || el.alt || (el.matches(interactive) && !el.matches('[role=tabpanel]') && hiddenName(el)) || (field && (field.getAttribute('aria-label') || hiddenName(field))) || placeInRow(el) || '';
     // A link that wraps has a part on each line, and the middle of them all can be outside every part.
     const lines = [...place.getClientRects()];
     if (lines.length > 1 && !inside(hitAt((x + right) / 2, (y + bottom) / 2), place)) {
@@ -1321,11 +1326,18 @@ export async function focusSlider(frame, point, { isQuestion = false } = {}) {
       // The slider of Shiny apps, ionRangeSlider, draws itself before the field that keeps its value, and says nothing about it.
       const kept = el?.closest('label')?.control ?? el?.closest('.irs:not(.irs .irs)')?.nextElementSibling;
       const drawn = kept?.matches('.irs-hidden-input') && kept.previousElementSibling?.querySelector('.irs-line');
-      const slider = drawn || (el?.closest('input[type=range],[role=slider]') ?? (inner?.length === 1 ? inner[0] : null));
+      // Or the component around what it draws is the slider, as the stars of Web Awesome.
+      const around = (e) => e && (e.closest('input[type=range],[role=slider]') ?? around(e.getRootNode().host));
+      // Its label can stand before it and not say so, as in PrimeReact.
+      const label = el?.closest('label');
+      const next = label && !label.control && label.nextElementSibling;
+      const [beside, another] = next ? next.querySelectorAll('input,select,textarea,button,[role=slider]') : [];
+      const named = !another && beside?.matches('[role=slider]') ? beside : null;
+      const slider = drawn || (around(el) ?? (inner?.length === 1 ? inner[0] : named));
       if (isQuestion) return Boolean(slider);
       // In Vuestic the keys go to the knob, and what says that it is a slider is drawn around it.
-      const [knob, another] = slider?.matches('[role=slider]:not([tabindex],input)') ? slider.querySelectorAll('[tabindex="0"]') : [];
-      if (knob && !another) return Boolean(knob.focus() ?? true);
+      const [knob, more] = slider?.matches('[role=slider]:not([tabindex],input)') ? slider.querySelectorAll('[tabindex="0"]') : [];
+      if (knob && !more) return Boolean(knob.focus() ?? true);
       // A knob that only a finger moves cannot have the focus, as in antd-mobile.
       if (slider?.matches('[role=slider]:not([tabindex],input)')) slider.tabIndex = -1;
       slider?.focus();
@@ -1337,7 +1349,7 @@ export async function focusSlider(frame, point, { isQuestion = false } = {}) {
 }
 
 /** What has the focus, also inside a frame. */
-async function focused(frame) {
+export async function focused(frame) {
   const handle = await frame.evaluateHandle(() => {
     let el = document.activeElement;
     while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
@@ -1666,6 +1678,19 @@ export async function isPast(frame, sign) {
   }
 }
 
+/** Whether a field lost the first letters of `text` or has them at its end, as when the page moved the cursor or the focus a moment after the tap. */
+export function isMixedUp(value, text) {
+  const [has, wanted] = [value, text].map((s) => [...s].filter((c) => /[\p{L}\p{N}]/u.test(c)).join(''));
+  if (wanted.length < 4 || has === wanted) return false;
+  return [1, 2, 3].some((n) => wanted.slice(n) === has) || (has.length === wanted.length && `${wanted}${wanted}`.includes(has));
+}
+
+/** Whether a field for a date took only some of the digits, in whatever order it shows them. */
+export function lacksDigits(value, text) {
+  const left = [...value];
+  return [...text].some((c) => /[1-9]/.test(c) && !left.splice(left.indexOf(c), left.includes(c) ? 1 : 0).length);
+}
+
 /** What to write instead, when a date or time has no value yet. */
 export async function missingValue(frame) {
   const special = await specialField(frame);
@@ -1687,10 +1712,10 @@ function drawnListAt(el, { x, y }) {
     return { x: (left + right) / 2, y: (top + bottom) / 2, open: isOpen(e) };
   };
   const isOpen = (e) => e.ariaExpanded === 'true';
-  // React Aria opens its list for a finger only on the arrow beside the field.
+  // React Aria opens its list for a finger only on the arrow beside the field, and PrimeReact always where the field takes text.
   const arrowBeside = (field) => {
     for (let e = field.matches('input') && field.parentElement, up = 0; e && up < 3; e = e.parentElement, up++) {
-      const [arrow, another] = e.querySelectorAll('button[aria-haspopup=listbox]');
+      const [arrow, another] = e.querySelectorAll('button[aria-haspopup=listbox],[role=button][aria-haspopup=listbox]');
       if (arrow) return another ? {} : { arrow: middle(arrow) };
     }
     return {};
