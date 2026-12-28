@@ -54,7 +54,7 @@ code { font-family: var(--mono); font-size: 0.875em; }
 .found { position: absolute; border: 3px solid var(--touch); border-radius: 0.6rem; animation: found 0.5s 0.35s cubic-bezier(0.2, 0.9, 0.3, 1.2) backwards; }
 .ios .found { left: 6.5%; top: 69.5%; width: 30%; height: 9.5%; }
 .android .found { left: 15%; top: 85%; width: 45.5%; height: 9.5%; }
-.browser .found { left: 5%; top: 66%; width: 23%; height: 9%; }
+.browser .found { left: 5%; top: 66%; width: 26%; height: 9%; }
 @keyframes found { from { opacity: 0; transform: scale(1.7); } }
 @media (prefers-reduced-motion: reduce) { .found { animation: none; } }
 
