@@ -9,7 +9,7 @@ import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME } from '../
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces, wordsAt } from './page.js';
+import { answerPicker, ASKED, canPlay, clearSide, clearSpecial, declineQuestions, dropAt, emptySpotBeside, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, textField, typeInPieces, uncoverAt, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -1177,6 +1177,13 @@ export class BrowserDriver {
     const spot = await emptySpotBeside(this.page.mainFrame(), element, aimAt(element)).catch(() => null); // the page can go away meanwhile
     if (spot) await this.tap(spot.x, spot.y);
     return Boolean(spot);
+  }
+
+  /** Scroll `element` out from under a bar that stays in its place. Returns whether the page moved. */
+  async uncover(element) {
+    const moved = await uncoverAt(this.page.mainFrame(), aimAt(element)).catch(() => false); // the page can go away meanwhile
+    if (moved) await sleep(50); // a page can move its own parts along
+    return moved;
   }
 
   /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */

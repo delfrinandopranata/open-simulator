@@ -1033,6 +1033,15 @@ const pages = (port) => ({
     <p>Code</p><div class="holds"><div class="bar"><button>Bold</button><button>Italic</button><button>List</button></div><div onclick="code.focus()" style="position: relative; height: 40px"><div style="position: absolute; overflow: hidden; width: 3px; height: 0"><textarea id="code" style="position: absolute; width: 900px; height: 1em; border: 0; padding: 0"></textarea></div></div></div>
     <p>Tasks</p><div class="bar"><button>Copy</button><button>Move</button><button>Close</button></div><p>Or say why</p><textarea></textarea>
     <p id="out" onclick="this.textContent = [story.innerText, letter.contentDocument.body.innerText, code.value].map((t) => t.trim()).join('/')">Nothing yet</p>`),
+  '/bar-below': html(`<div style="height: calc(100vh - 80px)">Top of the form</div><button onclick="out.textContent += ' day'" style="display: block; height: 40px">Day</button><input aria-label="Place" style="display: block; height: 30px; margin: 0"><div style="height: 1500px"></div><p id="out" style="position: fixed; top: 0; left: 50%; margin: 0">Seen</p>
+<div style="position: fixed; left: 0; bottom: 0; width: 100%; height: 90px; background: white"><button onclick="out.textContent += ' created'" style="width: 100%; height: 90px">Create</button></div>`),
+  '/sliding-sheet': html(`<span id="flags">Flags</span><div role="button" tabindex="0" aria-haspopup="dialog" aria-labelledby="flags" onclick="sheet.style.display = 'block'; sheet.offsetTop; sheet.style.transform = 'none'" style="width: 200px; height: 32px; border: 1px solid"></div><p id="out">Seen</p>
+<div id="sheet" role="dialog" aria-labelledby="flags" style="display: none; position: fixed; left: 0; bottom: 0; width: 100%; height: 60%; background: #eee; transform: translateY(100%); transition: transform .4s"><input type="search" role="combobox" aria-expanded="true" aria-controls="flag-list" aria-labelledby="flags"><div id="flag-list" role="listbox"><div role="option">Hot</div><div role="option">New</div></div></div>
+<script>document.querySelectorAll('[role=option]').forEach((o) => o.onclick = () => { out.textContent += ' ' + o.textContent; sheet.style.transform = 'translateY(100%)'; setTimeout(() => sheet.style.display = 'none', 400); });</script>`),
+  '/hidden-twin': html(`<div aria-hidden="true" style="position: fixed; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%)"><label><select><option>Contains</option><option>Starts with</option></select></label></div>
+<button aria-haspopup="listbox" onclick="kinds.hidden = false">Contains</button><div id="kinds" role="listbox" hidden><div role="option" onclick="out.textContent = 'By start'; kinds.hidden = true">Starts with</div></div><p id="out">Seen</p>`),
+  '/drawer': html(`<div style="padding: 60px 20px"><label for="title">Title</label><br><input id="title" style="width: 200px"></div><p id="out" style="margin-top: 200px">Seen</p>
+<div role="dialog" aria-label="New tag" style="position: fixed; left: 10px; top: 0; right: 0; height: 200px; background: white"><div style="position: absolute; left: 0; right: 0; top: 60px; height: 70px"><label for="gone" style="display: block; height: 44px">Name</label><input style="width: 200px" oninput="out.textContent = 'Tag ' + this.value"></div></div>`),
   '/moving-label': html(`<div style="position: relative; height: 60px"><input id="size" style="width: 300px; height: 48px; padding: 0; border: 1px solid"><label id="tag" for="size" style="position: absolute; left: 12px; top: 4px">Size</label></div><p id="out">Nothing yet</p>
     <script>size.onblur = () => { tag.style.pointerEvents = 'none'; }; size.onfocus = () => { tag.style.pointerEvents = 'auto'; }; size.oninput = () => { out.textContent = 'Size ' + size.value + ' now'; }; size.focus();</script>`),
   '/moment': html(`<button onclick="setTimeout(() => { q.hidden = false; q.focus(); }, 300)">Find</button><input id="q" value="tea" hidden onkeydown="if (event.key === 'Enter') out.textContent = 'Found ' + this.value">
@@ -2694,6 +2703,34 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ select: { text: 'Zones', option: 'north' } });
         await run({ select: { text: 'Flows', option: 'backup' } });
         await see('sums nightly north backup');
+      });
+      await t.test('what lies under a bar that stays in its place is scrolled free', async () => {
+        await run({ open: `${base}/bar-below` });
+        await run({ tap: 'Day' });
+        await see('Seen day');
+        await run({ open: `${base}/bar-below` });
+        await run({ type: { into: 'Place', text: 'Oslo' } });
+        await see('Oslo');
+        await see('Seen');
+      });
+      await t.test('a hidden list that stands in for a drawn one takes no taps', async () => {
+        await run({ open: `${base}/hidden-twin` });
+        assert.deepEqual((await driver.elements()).filter((e) => e.text.includes('Starts with')), []);
+        await run({ select: { text: 'Contains', option: 'Starts with' } });
+        await see('By start');
+      });
+      await t.test('words in a dialog name no field on the page behind it', async () => {
+        await run({ open: `${base}/drawer` });
+        const start = Date.now();
+        await run({ type: { into: 'Name', text: 'Green' } });
+        await see('Tag Green');
+        assert.ok(Date.now() - start < 2500, 'waited for the field behind the dialog');
+      });
+      await t.test('a second choice waits until the sheet of the first is away', async () => {
+        await run({ open: `${base}/sliding-sheet` });
+        await run({ select: { text: 'Flags', option: 'Hot' } });
+        await run({ select: { text: 'Flags', option: 'New' } });
+        await see('Seen Hot New');
       });
       await t.test('a page after a zoomed one scrolls as fast as any', async () => {
         await run({ open: `${base}/stuck` });

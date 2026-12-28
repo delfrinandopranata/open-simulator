@@ -127,9 +127,13 @@ function startOf(field, elements) {
 /** The field that words without any tie to it seem to name: after them on the same line, or right below them. A box around both counts too. */
 function fieldBeside(words, elements, what) {
   // One box around the words and their field. A label without words is only for screen readers, as in the lists that cmdk draws.
-  const within = elements.filter((e) => takes(e, what) && !e.labelled && (e.text || e.role !== 'label') && holds(words, center(e)));
+  const all = elements.filter((e) => takes(e, what) && !e.labelled && (e.text || e.role !== 'label') && holds(words, center(e)));
   // Words under an open list belong to a field under it as well, and not to the one to search in that list.
-  const isApart = (e) => Boolean(words.coveredBy) && !e.coveredBy;
+  // The other way round, words in a dialog have nothing to do with the page behind it, which comes first in the list.
+  const dialogs = words.coveredBy ? [] : elements.slice(0, elements.indexOf(words)).filter((e) => /dialog$/i.test(e.role) && holds(e, center(words)));
+  const isBehind = (e) => Boolean(e.coveredBy) && dialogs.some((dialog) => elements.indexOf(e) < elements.indexOf(dialog) && holds(dialog, center(e)));
+  const isApart = (e) => (words.coveredBy ? !e.coveredBy : isBehind(e));
+  const within = all.filter((e) => !isBehind(e));
   if (within.length === 1 && !isApart(within[0])) return within[0];
   const leftwards = RIGHT_TO_LEFT.test(words.text);
   let best;

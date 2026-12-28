@@ -513,7 +513,7 @@ function readElements(view) {
     const place = around || drawnIn || (holder && !holder.matches(container) && holder) || el;
     const part = visiblePart(place);
     let { left: x, top: y, right, bottom } = part;
-    if (el.matches('option,select') && (right - x <= 1 || bottom - y <= 1)) return; // of a list that a drawn one stands in for
+    if ((el.matches('option,select') || (el.localName === 'label' && el.control?.matches('[aria-hidden=true] select'))) && (right - x <= 1 || bottom - y <= 1)) return; // of a list that a drawn one stands in for
     if (right <= x || bottom <= y || !(around || isSeen(el) || isDrawnOver(el, (x + right) / 2, (y + bottom) / 2))) return;
     // Containers that only carry an id must not repeat all of their children's text.
     // A closed list shows the chosen option only.
@@ -1079,6 +1079,30 @@ function findWords(el, words) {
   }
   return null;
 }
+
+/**
+ * In the page: scroll what is at this point out from under a bar that stays in its place, as the one with "Save" below a
+ * long form or a hint about cookies. Returns whether anything moved.
+ */
+function scrollFromUnder({ x, y }) {
+  const stack = document.elementsFromPoint(x, y);
+  let bar;
+  for (let e = stack[0]; e && e !== document.body; e = e.parentElement) if (/fixed|sticky/.test(getComputedStyle(e).position)) bar = e;
+  const isPopup = '[role=dialog],[role=alertdialog],[role=menu],[role=listbox],[role=grid],[role=tree],[role=tooltip],[popover],dialog';
+  if (!bar || bar.closest(isPopup) || bar.querySelector(isPopup)) return false;
+  const { width, height } = bar.getBoundingClientRect();
+  if (height > innerHeight / 2 || width < innerWidth / 3) return false;
+  const scrolls = (e) => e.scrollHeight > e.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(e).overflowY);
+  let area = stack.find((e) => !bar.contains(e));
+  while (area && area !== document.body && !scrolls(area)) area = area.parentElement;
+  if (!area || area === document.body || area.contains(document.body)) area = document.scrollingElement;
+  const { top, bottom } = area === document.scrollingElement ? { top: 0, bottom: innerHeight } : area.getBoundingClientRect();
+  const before = area.scrollTop;
+  area.scrollBy({ top: y - (Math.max(top, 0) + Math.min(bottom, innerHeight)) / 2, behavior: 'instant' });
+  return Math.abs(area.scrollTop - before) >= 1;
+}
+
+export const uncoverAt = (frame, point) => frame.evaluate(scrollFromUnder, point);
 
 /** Where words stand in the text at `point`, also in a frame. */
 export async function wordsAt(frame, point, words) {
@@ -1817,17 +1841,18 @@ async function focusedPiece(frame) {
 
 /** The parts of a date or time such as 2026-12-25, 14:30 or both, in the order in which a field shows its pieces. `most` has the highest number of each. */
 export function inTheirOrder(text, most) {
-  const [, date, time] = text.trim().match(/^(\d{4}-\d\d-\d\d)?[T ]?(\d\d:\d\d)?$/) ?? [];
+  const [, date, time] = text.trim().match(/^(\d{4}-\d\d-\d\d)?[T ]?(\d\d:\d\d(?::\d\d)?)?$/) ?? [];
   if (!date && !time) return undefined;
   const [year, month, day] = date?.split('-') ?? [];
-  const [hour, minute] = time?.split(':') ?? [];
-  const kinds = most.map((max, i) => (max === 59 ? 'minute' : most[i + 1] === 59 ? 'hour' : max > 1900 ? 'year' : max >= 28 ? 'day' : max === 12 && most[i - 1] !== 59 ? 'month' : 'half'));
+  const [hour, minute, second] = time?.split(':') ?? [];
+  const kinds = most.map((max, i) => (max === 59 ? (most[i - 1] === 59 ? 'second' : 'minute') : most[i + 1] === 59 ? 'hour' : max > 1900 ? 'year' : max >= 28 ? 'day' : max === 12 && most[i - 1] !== 59 ? 'month' : 'half'));
   const byHalves = kinds.includes('half');
-  const parts = { year, month, day, hour: hour && byHalves ? String(hour % 12 || 12) : hour, minute, half: hour && (hour < 12 ? 'a' : 'p') };
+  const bySeconds = kinds.includes('second');
+  const parts = { year, month, day, hour: hour && byHalves ? String(hour % 12 || 12) : hour, minute, second: second ?? (bySeconds && hour && '00'), half: hour && (hour < 12 ? 'a' : 'p') };
   const words = kinds.map((kind) => parts[kind]);
   const given = words.filter(Boolean);
   // Each part once, and none left over: a date alone also fits the beginning of a field for a date and a time.
-  const isFit = new Set(kinds).size === kinds.length && given.length === (date ? 3 : 0) + (time ? 2 + byHalves : 0) && words.slice(0, given.length).every(Boolean);
+  const isFit = new Set(kinds).size === kinds.length && given.length === (date ? 3 : 0) + (time ? 2 + byHalves + (bySeconds || Boolean(second)) : 0) && words.slice(0, given.length).every(Boolean);
   return isFit ? given : undefined;
 }
 

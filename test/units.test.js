@@ -22,6 +22,9 @@ test('a date or time as in 2026-12-25 fits a field in pieces, whatever their ord
   assert.deepEqual(inTheirOrder('00:05', [hour, minute, half]), ['12', '05', 'a']);
   assert.deepEqual(inTheirOrder('14:30', [23, minute]), ['14', '30']);
   assert.deepEqual(inTheirOrder('14:30', [hour, minute, 12]), ['2', '30', 'p'], 'Bits UI counts AM and PM up to 12');
+  assert.deepEqual(inTheirOrder('2026-07-18 14:30', [month, day, year, hour, minute, 59, half]), ['07', '18', '2026', '2', '30', '00', 'p'], 'a field with seconds, as in Keystone');
+  assert.deepEqual(inTheirOrder('14:30:15', [23, minute, 59]), ['14', '30', '15']);
+  assert.equal(inTheirOrder('14:30:15', [23, minute]), undefined, 'no box for the seconds');
   for (const [text, most] of [['7/18/2026', [month, day, year]], ['2026-07-18', [month, year]], ['14:30', [month, day, year]], ['4242-42-42', [9999, 9999, 9999]], ['', [month, day, year]]]) {
     assert.equal(inTheirOrder(text, most), undefined, `${text} in ${most}`);
   }
