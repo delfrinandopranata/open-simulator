@@ -38,7 +38,7 @@ export async function chooseOnPhone(driver, option, { list, before, timeout, sig
   };
   let now = await waitForRest();
   const names = new Set();
-  const note = () => now.shown.forEach((e) => names.add(seen(e.text)));
+  const note = () => now.shown.forEach((e) => /^(Image|Slider)$/.test(e.role) || names.add(seen(e.text)));
   note();
   // A list opens where the choice so far is, so the option can lie further up too.
   for (const direction of ['up', 'down']) {

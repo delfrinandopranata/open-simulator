@@ -128,7 +128,7 @@ function fieldBeside(words, elements, what) {
     const isAlone = () => !elements.some((other) => other !== e && other !== words && !other.part && other.text && other.y < y && other.y + other.height > y && Math.min(words.x, e.x) < other.x && other.x + other.width < Math.max(words.x + words.width, e.x + e.width));
     // A list without any mark can stand between, as the words that it shows.
     const isNext = () => what !== 'option' || !elements.some((b) => b !== e && b !== words && b.text && !b.part && b.y >= words.y + words.height - 1 && b.y + b.height <= e.y + 1 && b.x < words.x + words.width && words.x < b.x + b.width);
-    const isClose = sameLine ? gap <= 3 * e.height || (e.role === 'slider' && isAlone()) : gap >= 0 && gap <= Math.max(e.height, SHORTEST_ROW) && startOf(e, elements) < words.x + words.width && words.x < e.x + e.width && isNext();
+    const isClose = sameLine ? gap <= 3 * e.height || ((e.role === 'slider' || e.atEnd) && isAlone()) : gap >= 0 && gap <= Math.max(e.height, SHORTEST_ROW) && startOf(e, elements) < words.x + words.width && words.x < e.x + e.width && isNext();
     // The words can be as wide as the page, so the row counts first, and then where both begin.
     const rank = [sameLine ? 0 : 1, Math.round(gap), Math.abs(leftwards ? e.x + e.width - words.x - words.width : e.x - words.x)];
     const difference = best && rank.map((r, i) => r - best.rank[i]).find(Boolean);
