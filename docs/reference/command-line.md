@@ -61,6 +61,15 @@ Problems and ideas: https://github.com/delfrinandopranata/open-simulator/issues
 
 `0` passed, `1` the flow failed, `2` the request is wrong, `3` this machine cannot run it, `4` GitHub or its report failed, `5` the cloud run has not finished, `130` cancelled. Add `--json` to `run`, `cloud`, `result`, `validate` or `doctor` for one JSON answer on standard output.
 
+## Report folder
+
+| File | What it is |
+|---|---|
+| `index.html` | The report for people, with pictures |
+| `report.json`, `report.md` | The same for programs and for a page on GitHub. With several flows, each has its own in a folder of its name |
+| `junit.xml` | The result for a CI server such as GitLab or Jenkins, with one test for each flow. [How to use it](../how-to/test-in-github-actions.md#in-gitlab-jenkins-and-others) |
+| `*.png` | The pictures of `screenshot` steps, and `final.png` with the screen at the end |
+
 ## Environment variables
 
 | Variable | What it does |
