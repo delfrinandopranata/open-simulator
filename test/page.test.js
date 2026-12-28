@@ -231,6 +231,30 @@ const pages = (port) => ({
     <script>const told = []; const tell = (what) => (out.textContent = told.push(what) && told.join(' '));
     card.addEventListener('click', () => tell('card'));
     document.addEventListener('pointerdown', (event) => { if (!list.contains(event.target)) list.hidden = true; });</script>`),
+  // Radix's menus take all taps from the page while they are open, and one for several choices stays open. Its entries hold a box without a name, as in Prefect.
+  '/keeps-taps': html(`<style>body{min-height:600px}</style><button id="kinds" aria-haspopup="menu" aria-expanded="false" aria-label="Kinds" style="display:block;width:120px;height:40px" onclick="showMenu(true)">All</button>
+    ${['Teams', 'Hosts'].map((name, i) => `<button role="combobox" aria-expanded="false" aria-label="${name}" style="position:absolute;left:180px;top:${8 + 44 * i}px;width:100px;height:36px">Any</button>`).join('')}
+    <div id="menu" role="menu" hidden style="position:absolute;left:20px;top:60px;width:120px;background:#fff;pointer-events:auto">${['Done', 'Late'].map((name) => `<div role="menuitem" style="height:36px"><button role="checkbox" aria-checked="false" tabindex="-1" style="width:16px;height:16px;padding:0"></button> ${name}</div>`).join('')}</div>
+    <button style="position:absolute;left:180px;top:120px;width:100px;height:40px" onclick="tell('today')">Today</button><span style="position:absolute;left:180px;top:200px" onclick="tell('more')">Read more</span>
+    <button style="position:absolute;left:30px;top:80px;width:100px;height:40px" onclick="tell('hidden')">Under it</button><p id="out" style="position:absolute;left:10px;top:260px">None</p>
+    <script>const told = []; const tell = (what) => (out.textContent = told.push(what) && told.join(' '));
+    const showMenu = (on) => { menu.hidden = !on; kinds.ariaExpanded = String(on); document.body.style.pointerEvents = on ? 'none' : ''; };
+    menu.onclick = ({ target }) => { const row = target.closest('[role=menuitem]'); const box = row.firstChild; box.ariaChecked = String(box.ariaChecked !== 'true'); tell(row.textContent.trim()); };
+    document.addEventListener('pointerdown', ({ target }) => { if (!menu.hidden && !menu.contains(target)) showMenu(false); });</script>`),
+  // Prefect's lists for several choices stay open over the next one, with a field to search in, or its label without words, right over its name.
+  '/list-over': html(`<style>body{min-height:600px}button{display:block;width:300px;height:36px}.pop{position:absolute;left:8px;width:300px;height:140px;background:#fff;border:1px solid}</style>
+    ${['Flows', 'Teams', 'Zones'].map((name, i) => `<div style="position:absolute;left:8px;top:${20 + i * 74}px"><label style="display:block;width:300px;height:20px">${name}</label><button role="combobox" aria-expanded="false" id="b${i}"${i === 2 ? ' aria-label="Pick one"' : ''} onclick="show(${i})">Any</button></div>`).join('')}
+    <div style="position:absolute;top:330px">Chosen: <span id="out"></span></div><div style="position:absolute;top:370px;width:300px;height:100px">Nothing here</div>
+    <script>const names = [['sums', 'backup'], ['nightly', 'weekly'], ['north', 'south']]; const told = []; let pop;
+    const shut = () => { pop?.remove(); pop = null; b0.ariaExpanded = b1.ariaExpanded = b2.ariaExpanded = 'false'; };
+    const show = (i) => {
+      pop = Object.assign(document.body.appendChild(document.createElement('div')), { className: 'pop' });
+      pop.style.top = 78 + i * 74 + 'px';
+      pop.innerHTML = '<label for="q" style="position:absolute;left:10px;top:' + (i ? 20 : 2) + 'px;width:1px;height:1px;overflow:hidden;clip-path:inset(50%)"></label><input id="q" role="combobox" aria-expanded="true" placeholder="Find" style="margin:' + (i ? 40 : 10) + 'px 10px 10px">' + '<div role="listbox">' + names[i].map((n) => '<div role="option" style="height:30px">' + n + '</div>').join('') + '</div>';
+      window['b' + i].ariaExpanded = 'true';
+      pop.onclick = ({ target }) => { if (target.matches('[role=option]')) out.textContent = told.push(target.textContent) && told.join(' '); };
+    };
+    document.addEventListener('pointerdown', ({ target }) => { if (pop && !pop.contains(target)) shut(); });</script>`),
   // Wagtail and Tagify hide the field of the label, and draw a box for tags after it.
   '/tag-box': html(`<label for="tags">Tags</label><input id="tags" style="display:none"><ul id="box"><li><input style="width:80px" onkeydown="if (event.key === ',') { event.preventDefault(); tags.value += value + ' '; out.textContent = tags.value; value = ''; }"></li></ul>
     <p id="out"></p>`),
@@ -2603,6 +2627,30 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/no-room` });
         assert.match((await run({ tap: 'Save' })).text, /\(covered by div "Hint"\)$/);
         await see('Hint');
+      });
+      await t.test('an open menu that takes all taps from the page is closed before the next step', async () => {
+        const kinds = async () => (await driver.elements()).filter((e) => e.role === 'menuitem').map((e) => `${e.text} ${e.states}`);
+        await run({ open: `${base}/keeps-taps` });
+        await run({ select: { text: 'Kinds', option: 'Done' } });
+        assert.deepEqual(await kinds(), ['Done checked', 'Late not checked']);
+        await run({ select: { text: 'Kinds', option: 'Late' } }); // the menu is still open
+        await see('Done Late');
+        assert.match((await run({ tap: 'Today' })).text, /\(after a tap beside it closed div#menu "Done Late"\)$/);
+        await see('Done Late today');
+        await run({ tap: 'Kinds' });
+        await run({ tap: 'Read more' }); // words, and no button
+        await see('Done Late today more');
+        await run({ tap: 'Kinds' });
+        await run({ tap: 'Under it' });
+        await see('Done Late today more hidden');
+      });
+      await t.test('a list that is still open over the next one is closed first', async () => {
+        await run({ open: `${base}/list-over` });
+        await run({ select: { text: 'Flows', option: 'sums' } });
+        await run({ select: { text: 'Teams', option: 'nightly' } });
+        await run({ select: { text: 'Zones', option: 'north' } });
+        await run({ select: { text: 'Flows', option: 'backup' } });
+        await see('sums nightly north backup');
       });
       await t.test('a page after a zoomed one scrolls as fast as any', async () => {
         await run({ open: `${base}/stuck` });

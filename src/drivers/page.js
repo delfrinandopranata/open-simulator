@@ -116,6 +116,11 @@ function readElements(view) {
     for (let e = el; e; e = parentOf(e)) if (e.inert) return true;
     return false;
   };
+  // The menus and lists of Radix take all taps from the page while they are open. A tap beside them only closes them.
+  const KEEPER = '[role=menu],[role=listbox]';
+  const keepsTaps = getComputedStyle(document.body ?? document.documentElement).pointerEvents === 'none';
+  const keeper = keepsTaps && [...document.querySelectorAll(KEEPER)].findLast((e) => getComputedStyle(e).pointerEvents !== 'none' && e.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && e.offsetHeight > 0);
+  const isShut = (el) => Boolean(keeper) && getComputedStyle(el).pointerEvents === 'none' && !el.closest(KEEPER);
   /** A choice in a menu, or a label, that takes no taps yet, because it is still opening. What is around it would get the tap and could close it. */
   const isAsleep = (el, x, y) => {
     if (!el.closest('label,[role=option],[role=listbox],[role=menu],[role^=menuitem],[role=treeitem],[role=tab]') || getComputedStyle(el).pointerEvents !== 'none') return false;
@@ -197,7 +202,10 @@ function readElements(view) {
     const checked = isBox(el) || (isOwnBox(el) && !aria('checked')) ? (el.indeterminate ? 'mixed' : String(el.checked ?? el.selected)) : aria('checked');
     // Web Awesome says "not checked" of every plain entry in a menu, also of the one in use.
     const isPlain = checked === 'false' && el.getAttribute('role') === 'menuitem';
+    // An entry with a box in it, as in Prefect's filters. The box itself has no name.
+    const [boxIn, more] = !aria('checked') && el.matches('[role=menuitem],[role=option]') ? el.querySelectorAll('[role=checkbox],input[type=checkbox]') : [];
     return [
+      ...(boxIn && !more ? statesOf(boxIn).filter((state) => state.endsWith('checked')) : []),
       !isPlain && { true: 'checked', false: 'not checked', mixed: 'partly checked' }[checked],
       { true: 'pressed', false: 'not pressed', mixed: 'partly pressed' }[aria('pressed')],
       // A menu, a list of pages or a row of steps marks where the person is. A calendar marks today the same way, which nobody chose.
@@ -560,6 +568,7 @@ function readElements(view) {
       ...(text && reacts(place) ? { reacts: true } : isUntied(el) && { untied: true }),
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('label')?.htmlFor && !el.closest('label').control && { loose: true }),
+      ...(isShut(el) && { shutBy: name(keeper) }),
       ...(isAsleep(el, (x + right) / 2, (y + bottom) / 2) && { asleep: true }),
       ...((el.closest('[role=tooltip]') || repeats(el)) && { tooltip: true }),
       ...(names.has(el) && { names: true }),
@@ -972,7 +981,19 @@ export const optionsAt = (frame, point) =>
  * In the page: an empty place close to the element with this box, for a tap that closes the list or calendar that lies
  * over it, as a person would. Null where nothing of that kind covers it, or no place is empty.
  */
-function emptySpot({ x, y, width, height, aim, control }) {
+function emptySpot({ x, y, width, height, aim, control, shutBy }, keeper) {
+  if (shutBy) {
+    // The page takes no taps while this menu is open, and would not say what lies where. By the time the finger leaves, it does again.
+    const own = document.body.getAttribute('style');
+    const open = [...document.querySelectorAll('[role=menu],[role=listbox]')].findLast((e) => getComputedStyle(e).pointerEvents !== 'none' && e.offsetHeight > 0);
+    document.body.style.setProperty('pointer-events', 'auto', 'important');
+    try {
+      return emptySpot({ x, y, width, height, aim, control }, open);
+    } finally {
+      if (own === null) document.body.removeAttribute('style');
+      else document.body.setAttribute('style', own);
+    }
+  }
   const parentOf = (e) => e.assignedSlot ?? e.parentElement ?? e.getRootNode().host;
   const inside = (e, outer) => {
     for (; e; e = parentOf(e)) if (e === outer) return true;
@@ -984,7 +1005,7 @@ function emptySpot({ x, y, width, height, aim, control }) {
     return Math.abs(r.left - x) < 2 && Math.abs(r.top - y) < 2 && Math.abs(r.width - width) < 2 && Math.abs(r.height - height) < 2;
   };
   const target = stackAt(document, { x: x + width / 2, y: y + height / 2 }).find(isMeant);
-  const [cover] = stackAt(document, aim);
+  const [cover] = keeper ? [keeper] : stackAt(document, aim);
   if (!target || !cover || inside(cover, target)) return null;
   // What opened over the page, such as a list, a calendar or a menu. A question over the whole page stays.
   let popup;
@@ -993,7 +1014,7 @@ function emptySpot({ x, y, width, height, aim, control }) {
   if (!popup || size.width * size.height > (innerWidth * innerHeight) / 2 || popup.matches('[aria-modal=true],:modal')) return null;
   const isEmpty = (at, around) => {
     const [hit] = stackAt(document, at);
-    if (!hit || inside(hit, popup) || !inside(hit, around) || hit.matches('html,iframe,canvas,video,img,svg,svg *')) return false;
+    if (!hit || inside(hit, popup) || inside(hit, target) || !inside(hit, around) || hit.matches('html,iframe,canvas,video,img,svg,svg *')) return false;
     // What is around the element as well gets the tap that is meant, too.
     for (let e = hit; e && !inside(target, e); e = parentOf(e)) if (e.matches(control) || e.isContentEditable) return false;
     return !/^(pointer|grab|move|text|crosshair)$/.test(getComputedStyle(hit).cursor);
@@ -1015,7 +1036,7 @@ function emptySpot({ x, y, width, height, aim, control }) {
   return null;
 }
 const CONTROL = `a[href],button,input,select,textarea,summary,label,[onclick],[draggable=true],${'button,checkbox,combobox,link,menuitem,menuitemcheckbox,menuitemradio,option,radio,searchbox,slider,spinbutton,switch,tab,textbox,treeitem'.replace(/[^,]+/g, '[role=$&]')}`;
-export const emptySpotBeside = (frame, { x, y, width, height }, aim) => frame.evaluate(emptySpot, { x, y, width, height, aim, control: CONTROL });
+export const emptySpotBeside = (frame, { x, y, width, height, shutBy }, aim) => frame.evaluate(emptySpot, { x, y, width, height, shutBy, aim, control: CONTROL });
 
 /** In the page: where these words begin, end and have their middle, in the text around `el`. Null where they are not. */
 function findWords(el, words) {
