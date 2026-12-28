@@ -27,7 +27,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 run https://example.com --dev
 It takes the address of your own app too, such as `localhost:3000`, or an `.html` file. To tap, type and check something, give it steps:
 
 ```bash
-npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://example.com"},{"assertVisible":"Example Domain"}]' --device "Pixel 7"
+npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://example.com"},{"assertVisible":"This domain is for use"}]' --device "Pixel 7"
 ```
 
 Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed. A Chromium that came with your agent's container is found too, and `OPEN_SIMULATOR_BROWSER_PATH` can point to one in another place.
