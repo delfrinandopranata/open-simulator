@@ -279,7 +279,9 @@ export default {
       return answer;
     };
     const read = async (file) => (await get(file)).text();
-    const page = (body, status = 200) => new Response(body, { status, headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8' } });
+    const page = (body, status = 200) => new Response(body, { status, headers: { ...HEADERS, 'content-type': 'text/html; charset=utf-8',
+      // A page that is new soon after must not go on missing in a browser for a day.
+      ...(status === 404 && { 'cache-control': 'public, max-age=60' }) } });
     try {
       if (Object.hasOwn(FILES, path)) {
         const [file, type] = FILES[path];
