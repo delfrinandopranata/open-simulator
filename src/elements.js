@@ -34,8 +34,12 @@ export function recall(value, remembered, field) {
   return value.replace(/\$\{(\w+)\}/g, (as, name) => (remembered.has(name) ? (/^(matches|idMatches)$/.test(field) ? literally(remembered.get(name)) : remembered.get(name)) : as));
 }
 
-/** Whether a selector names an element, rather than a position. */
-export const isNamed = ({ text, id, matches, idMatches }) => Boolean(text || id || matches || idMatches);
+const hasName = ({ text, id, matches, idMatches }) => Boolean(text || id || matches || idMatches);
+/** Whether a selector names an element, rather than a position. A control without a name can be the closest one beside words. */
+export const isNamed = (selector) => hasName(selector) || Boolean(selector.leftOf || selector.rightOf);
+
+/** What people tap, also as iPhones and Android call it. */
+const TAPPED = /button$|^(a|input|textarea|select|link|checkbox|radio|switch|slider)$/i;
 
 /** Where an element lies next to another one, by the upper left corners of both, as in Maestro. */
 const BESIDE = {
@@ -50,6 +54,11 @@ export const PLACES = ['inside', ...Object.keys(BESIDE)];
 /** All elements that fit (with a `field`, "text" or "option", those that take it where there are some), best first: whole text before part of it, uncovered before covered, a control before its tooltip and the text that names it, small before large. */
 export function matchElements(elements, { near, nth, ...selector }) {
   if (elements.some((e) => e.part) && !selector.inside) return matchElements(elements.filter((e) => !e.part), { near, nth, ...selector });
+  // The first icon beside the words, the second one, and so on.
+  if (!hasName(selector) && (selector.leftOf || selector.rightOf)) {
+    const closest = distinctMatches(matchInPlace(elements, selector));
+    return [closest.at(nth > 0 ? nth - 1 : (nth ?? 0))].filter(Boolean);
+  }
   if (nth) {
     const all = distinctMatches(matchElements(elements, selector)).sort((a, b) => a.y - b.y || a.x - b.x);
     return [all.at(nth > 0 ? nth - 1 : nth)].filter(Boolean);
@@ -158,10 +167,14 @@ function matchInPlace(elements, { inside, above, below, leftOf, rightOf, ...sele
     some = some.filter((e) => (holder ? [holder] : around).some((outer) => fits(outer, e)));
   }
   const marks = [];
+  const isNameless = !hasName(selector);
+  const isOnLine = (e, m) => !holds(e, center(m)) && ((center(e).y >= m.y && center(e).y <= m.y + m.height) || (center(m).y >= e.y && center(m).y <= e.y + e.height));
+  if (isNameless) some = some.filter((e) => TAPPED.test(e.role) || e.states || e.reacts);
   for (const [place, mark] of Object.entries({ above, below, leftOf, rightOf })) {
     if (!mark) continue;
-    const found = matchElements(elements, mark);
-    some = some.filter((e) => found.some((m) => m !== e && BESIDE[place](e, m)));
+    // The words themselves are meant, and not the row around them, which has the same text.
+    const found = matchElements(elements, mark).slice(0, isNameless ? 1 : undefined);
+    some = some.filter((e) => found.some((m) => m !== e && BESIDE[place](e, m) && (!isNameless || !/Of$/.test(place) || isOnLine(e, m))));
     marks.push(...found);
   }
   const matches = matchElements(some, selector);

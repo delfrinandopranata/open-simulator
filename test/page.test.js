@@ -248,6 +248,11 @@ const pages = (port) => ({
     <div style="position:relative;pointer-events:none;padding:20px"><span>Lights</span></div></div>
     <div style="position:relative;width:300px;height:300px"><span style="pointer-events:none">Far</span><div id="wall" style="position:absolute;top:0;width:300px;height:40px"></div></div>
     <p id="out"></p><button onclick="location.reload()">Update</button>`),
+  // Boxes and icons without a name beside words, which open something else, and a menu of Web Awesome, as in Home Assistant.
+  '/nameless': html(`<ul style="list-style:none;padding:0;width:300px">${['Bread', 'Milk'].map((name) => `<li style="display:flex;gap:16px;height:44px;align-items:center">
+      <input type="checkbox" onchange="out.textContent = '${name} ' + (this.checked ? 'done' : 'open')"><span onclick="out.textContent = 'Edit ${name}'" style="flex:1">${name}</span>
+      ${['up', 'gone'].map((act) => `<button onclick="out.textContent = '${name} ${act}'"><svg width="16" height="16"><rect width="16" height="16"/></svg></button>`).join('')}</li>`).join('')}</ul>
+    <div role="menu"><div role="menuitem" aria-checked="false">Shopping</div><div role="menuitemcheckbox" aria-checked="false">Compact</div></div><p id="out"></p>`),
   // Words are chosen by two clicks on one, or by a mouse that moves over them, as in Label Studio.
   '/words': html(`<p id="text" style="width:300px">Ann met  Bob in <b>Paris</b> last week, and they <i>went on to Rome</i> by train</p>
     <div contenteditable role="textbox" aria-label="Note" style="margin-top:30px;width:300px">Buy milk and bread</div><p>Chosen: <output id="out"></output></p><p id="held"></p>
@@ -2546,6 +2551,21 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ key: 'f5' });
         await run({ open: `${base}/tiles` });
         assert.deepEqual(driver.takeNotes(), []);
+      });
+      await t.test('a box or an icon without a name is found by the words beside it', async () => {
+        await run({ open: `${base}/nameless` });
+        await run({ tap: { leftOf: 'Milk' } });
+        await see('Milk done');
+        await run({ assertVisible: { leftOf: 'Milk', state: 'checked' } });
+        await run({ assertVisible: { leftOf: 'Bread', state: 'not checked' } });
+        await run({ tap: { rightOf: 'Milk' } });
+        await see('Milk up');
+        await run({ tap: { rightOf: 'Bread', nth: 2 } });
+        await see('Bread gone');
+        await assert.rejects(run({ tap: { leftOf: 'Shopping', timeout: 100 } }), /^Error: the control left of "Shopping" not on screen/);
+        const statesOf = async (text) => (await driver.elements()).find((e) => e.text === text).states;
+        assert.equal(await statesOf('Shopping'), undefined);
+        assert.deepEqual(await statesOf('Compact'), ['not checked']);
       });
       await t.test('words in a longer text are selected by two taps, and a passage by moving over it', async () => {
         for (const page of ['words', 'words-frame']) {
