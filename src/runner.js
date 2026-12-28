@@ -90,17 +90,19 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     const waited = Date.now() - started;
     const ambiguous = selector.exact && matches.length > 1;
     const covered = toTap && found?.coveredBy;
-    if (covered && !isBeside && selector.action !== 'hover' && waited >= Math.min(timeout, BESIDE_TIMEOUT)) {
+    // An open menu can also keep all taps for itself, wherever they go. The first one only closes it.
+    const shut = toTap && !isBeside && selector.action !== 'hover' && found?.shutBy;
+    if ((covered || shut) && !isBeside && selector.action !== 'hover' && waited >= Math.min(timeout, BESIDE_TIMEOUT)) {
       isBeside = true;
       if (await driver.tapBeside?.(found)) {
-        aside = found.coveredBy;
+        aside = found.shutBy ?? found.coveredBy;
         await sleep(100, signal);
         continue;
       }
     }
     // Pointing at a disabled button often shows why it is.
     const disabled = toTap && selector.action !== 'hover' && found?.disabled;
-    if (found && !ambiguous && !disabled) {
+    if (found && !ambiguous && !disabled && !shut) {
       // One that only says that it is off may still answer, for example with the reason. It gets a moment to wake up too.
       const early = toTap && waited < Math.min(timeout, OFF_TIMEOUT);
       const off = early && selector.action !== 'hover' && saysOff(found, selector.action);
@@ -625,9 +627,15 @@ export async function runStep(driver, given, { signal } = {}) {
         return {};
       }
       // A list that depends on another one gets its options a moment later.
+      let covers = 0;
       for (const until = Date.now() + (step.timeout ?? OPTION_TIMEOUT); ; ) {
         const { found } = await waitForElement(driver, { ...step, field: 'option' }, { timeout: step.timeout ?? driver.patience, signal });
         const { x, y } = center(found);
+        // The menu of the choice before can keep all taps for itself. It is often about to close.
+        if (found.shutBy && covers < 2) {
+          if (++covers === 1 || (await driver.tapBeside?.(found))) await sleep(CLOSING_TIME, signal);
+          continue;
+        }
         // Where several can be chosen, the list stays open after the first, and can keep taps from all else.
         if (found.opens && found.coveredBy && found.states?.includes('expanded')) return await chooseDrawn(driver, step, { x, y, open: true }, { until, signal });
         if (found.role === 'listbox' && !found.coveredBy) return await chooseDrawn(driver, step, { x, y }, { until, signal, within: found });
@@ -635,6 +643,11 @@ export async function runStep(driver, given, { signal } = {}) {
           await driver.select(x, y, step.option);
           return {};
         } catch (err) {
+          // So can the list of the choice before, which lies over this one. If it does not close by itself, a tap beside it closes it.
+          if (err.drawn && found.coveredBy && covers < 2) {
+            if (++covers === 1 || (await driver.tapBeside?.(found))) await sleep(CLOSING_TIME, signal); // a list that fades away is still open
+            continue;
+          }
           if (err.drawn && !err.drawn.unmarked) return await chooseDrawn(driver, step, err.drawn, { until, signal });
           // Something that shows while a page loads can still lie over it.
           const cover = /^this is not a list/.test(err.message) && (found.coveredBy ?? (await driver.coverOf?.(found)));

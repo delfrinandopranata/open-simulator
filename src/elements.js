@@ -6,7 +6,7 @@
  * `aim`, where a tap has to go if not to the middle. An entry with `part`, a list of words, is no element but a part of a
  * page that `inside` can name. `takes` is "text" on a field to type into and "option" on a list to choose
  * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own.
- * `atEnd` stands on a field that lies at the end of its line, however far from its words.
+ * `shutBy` names an open menu that takes all taps from the page, also from this element. `atEnd` stands on a field that lies at the end of its line, however far from its words.
  */
 const area = (e) => e.width * e.height;
 /** The size with the part that is out of sight. Otherwise the last row of a list, of which little shows, would be the smallest. */
@@ -123,13 +123,15 @@ function startOf(field, elements) {
 
 /** The field that words without any tie to it seem to name: after them on the same line, or right below them. A box around both counts too. */
 function fieldBeside(words, elements, what) {
-  // One box around the words and their field.
-  const within = elements.filter((e) => takes(e, what) && !e.labelled && holds(words, center(e)));
-  if (within.length === 1) return within[0];
+  // One box around the words and their field. A label without words is only for screen readers, as in the lists that cmdk draws.
+  const within = elements.filter((e) => takes(e, what) && !e.labelled && (e.text || e.role !== 'label') && holds(words, center(e)));
+  // Words under an open list belong to a field under it as well, and not to the one to search in that list.
+  const isApart = (e) => Boolean(words.coveredBy) && !e.coveredBy;
+  if (within.length === 1 && !isApart(within[0])) return within[0];
   const leftwards = RIGHT_TO_LEFT.test(words.text);
   let best;
   for (const e of elements) {
-    if (!takes(e, what) || e.role === 'label' || e.labelled) continue;
+    if (!takes(e, what) || e.role === 'label' || e.labelled || isApart(e)) continue;
     const { y } = center(words);
     // The knob of a slider is often lower than the words, and not at their middle.
     const sameLine = (y >= e.y && y <= e.y + e.height) || (e.role === 'slider' && center(e).y >= words.y && center(e).y <= words.y + words.height);
@@ -145,7 +147,7 @@ function fieldBeside(words, elements, what) {
     // Bootstrap lays the frame of a field over that of the words before it.
     if (gap >= (sameLine ? -2 : 0) && isClose && (!best || difference < 0)) best = { e, rank };
   }
-  return best?.e;
+  return best?.e ?? (within.length === 1 ? within[0] : undefined);
 }
 
 /** The parts of a page with these words in them, or with this name. */
