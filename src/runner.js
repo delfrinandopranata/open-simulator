@@ -120,10 +120,15 @@ const cutText = (text) => (text.length > MAX_WORDS ? `${text.slice(0, MAX_WORDS)
 
 const cleanElements = (elements, privacy) => elements.map((e) => ({ ...e, text: privacy.clean(e.text), id: privacy.clean(e.id), ...(e.testId && { testId: privacy.clean(e.testId) }) }));
 
-const visibleTexts = (elements, privacy) =>
-  privacy.screenHidden
-    ? SCREEN_HIDDEN
-    : cleanElements(elements, privacy).map((e) => e.text.slice(0, 200)).filter(Boolean).slice(0, 15).join(' | ') || 'nothing';
+/** The first words on the screen, each once: those on top, as in a dialog, before those that it covers, and no box whose lines are all there on their own. */
+const visibleTexts = (elements, privacy) => {
+  if (privacy.screenHidden) return SCREEN_HIDDEN;
+  const clean = cleanElements(elements, privacy).filter((e) => e.text);
+  const own = new Set(clean.map((e) => e.text));
+  const isBox = (text) => text.includes('\n') && text.split('\n').every((line) => !line.trim() || own.has(line.trim()));
+  const texts = [...clean.filter((e) => !e.coveredBy), ...clean.filter((e) => e.coveredBy)].map((e) => e.text);
+  return [...new Set(texts.filter((text) => !isBox(text)).map((text) => text.slice(0, 200)))].slice(0, 15).join(' | ') || 'nothing';
+};
 
 /** Off, but maybe only for a moment: by its own word, while a menu opens, or a label for a file whose field is not there yet. */
 const saysOff = (e, action) => Boolean(e.asleep || (e.loose && action === 'upload') || e.states?.includes('disabled'));

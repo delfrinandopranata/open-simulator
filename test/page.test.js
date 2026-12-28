@@ -357,6 +357,7 @@ const pages = (port) => ({
     drop.onclick = (e) => { box.textContent = e.target.textContent; drop.hidden = true; box.ariaExpanded = 'false'; out.textContent = 'Chose ' + e.target.textContent; };</script>`),
   '/endless-list': html(`<div role="combobox" aria-label="Week" aria-haspopup="listbox" aria-expanded="false" tabindex="0" style="width:200px;border:1px solid">Pick</div><ul id="weeks" hidden><li role="option">Week 0</li></ul>
     <script>let week = 0; document.querySelector('[role=combobox]').onclick = (e) => { e.target.ariaExpanded = 'true'; weeks.hidden = false; }; onkeydown = (e) => { if (e.key === 'ArrowDown') weeks.firstChild.textContent = 'Week ' + ++week; };</script>`),
+  '/on-top': html(`<nav>${Array.from({ length: 20 }, (_, i) => `<a href="#">Link ${i}</a> `).join('')}</nav><div role="dialog" style="position:fixed;inset:0;background:white"><ul role="menu"><li role="menuitem">Copy</li><li role="menuitem">Paste</li></ul><p>Copy</p></div>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2548,6 +2549,11 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         } finally {
           delete driver.keysTimeout;
         }
+      });
+
+      await t.test('an error lists what lies on top first, and each text once', async () => {
+        await run({ open: `${base}/on-top` });
+        await assert.rejects(run({ tap: { text: 'Cut', timeout: 100 } }), /Visible: Copy \| Paste \| Link 0 \| /);
       });
 
       await t.test('a row dropped on another changes places with it', async () => {
