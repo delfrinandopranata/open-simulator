@@ -3,6 +3,7 @@
  * What stands in them depends on the language, so only their order, their numbers and the ids of iOS are used.
  */
 import { sleep } from '../exec.js';
+import { daysIn, numbersIn, whenOf } from './dates.js';
 import { wheelsIn } from './ios-wheels.js';
 
 const OF_CALENDAR = 'DatePicker.';
@@ -14,17 +15,6 @@ const LOOKS_AT_REST = 2;
 const all = (nodes) => [nodes ?? []].flat().flatMap((node) => [node, ...all(node.children)]);
 const middleOf = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
 const holds = (f, { x, y }) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height;
-
-/** The numbers in a text, also those written in Arabic or Hindi. */
-export function numbersIn(text) {
-  // The ten digits of a script follow each other, and its zero is the one without a digit before it.
-  const digit = (letter) => {
-    let value = 0;
-    while (value < 9 && /\p{Nd}/u.test(String.fromCodePoint(letter.codePointAt(0) - value - 1))) value++;
-    return value;
-  };
-  return (String(text ?? '').match(/\p{Nd}+/gu) ?? []).map((digits) => Number([...digits].map(digit).join('')));
-}
 
 const showsTime = (text) => numbersIn(text).length === 2 && numbersIn(text).every((n) => n < 60);
 const showsDate = (text) => numbersIn(text).length >= 2 && !showsTime(text);
@@ -86,14 +76,6 @@ function beside({ inside, frame }) {
   return { x: middleOf(frame).x, y: Math.round(top - frame.y >= end - bottom ? (frame.y + top) / 2 : (bottom + end) / 2) };
 }
 
-/** The date and the time in a text like 2026-12-25, 14:30 or 2026-12-25 14:30. */
-export function whenOf(text) {
-  const [, date, time] = /^(\d{4}-\d\d-\d\d)?(?:(?:^|T| +)((?:[01]?\d|2[0-3]):[0-5]\d))?$/.exec(text.trim()) ?? [];
-  if (!date && !time) throw new Error('this field takes a date like 2026-12-25, a time like 14:30, or both: 2026-12-25 14:30');
-  if (date && new Date(`${date}T00:00Z`).toJSON()?.slice(0, 10) !== date) throw new Error(`there is no day ${date}`);
-  return { date, time };
-}
-
 /**
  * Set what a button shows that was just tapped, or a calendar that is part of the screen. `phone` can `read` what is
  * on screen, `tap` a point and `turn` wheels.
@@ -116,7 +98,7 @@ export async function setDate(phone, { point, button }, text) {
     const wheels = await waitFor((tree) => all(tree).map(wheelsIn).findLast((found) => found.length === 2), 'the calendar did not show its wheels for the month and the year');
     await phone.turn(wheels, `${year}-${date.slice(5, 7)}`);
     await phone.tap(middleOf(calendar.year.frame));
-    const length = new Date(Date.UTC(year, month, 0)).getUTCDate();
+    const length = daysIn(year, month);
     let last;
     let rests = 0;
     const days = await waitFor((tree) => {
