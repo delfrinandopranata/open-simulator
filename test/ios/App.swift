@@ -82,7 +82,8 @@ struct Inside: UIViewRepresentable {
 
 /// Wheels tell iOS the number of their rows, and no words.
 struct Birthday: View {
-    @State private var day = Date(timeIntervalSince1970: 1_780_000_000)
+    // Noon in Jakarta, where the test puts the phone, because the text below is in the time of London.
+    @State private var day = Date(timeIntervalSince1970: 1_779_944_400)
 
     var body: some View {
         VStack {
