@@ -514,12 +514,18 @@ const pages = (port) => ({
     </script>`),
   // As Flutter builds it: a picture, and elements for screen readers once a hidden button was tapped in its middle.
   '/painted-app': html(`<style>flutter-view { position: fixed; inset: 0; touch-action: none } canvas { position: absolute } flt-semantics-placeholder { position: absolute; left: -1px; top: -1px; width: 1px; height: 1px } flt-semantics-host { position: absolute; inset: 0; pointer-events: none; filter: opacity(0%) }
-      flt-semantics { position: absolute; pointer-events: auto; left: 20px; width: 200px; height: 40px } flt-semantics.all { inset: 0; width: 100%; height: 100%; pointer-events: none } flt-semantics.sheet { pointer-events: auto; z-index: 9 } flt-semantics input { width: 100% }</style>
+      flt-semantics { position: absolute; pointer-events: auto; left: 20px; width: 200px; height: 40px } flt-semantics.all { inset: 0; width: 100%; height: 100%; pointer-events: none } flt-semantics.sheet { pointer-events: auto; z-index: 9 } flt-semantics input { width: 100% } .right { left: 250px; width: 100px } .right.tip { left: 360px; width: 40px; height: 20px; z-index: 1 }</style>
     <flutter-view tabindex="-1"><canvas></canvas><flt-semantics-host></flt-semantics-host></flutter-view>
     <flt-semantics-placeholder role="button" aria-label="Enable accessibility"></flt-semantics-placeholder>
     <script>
       const view = document.querySelector('flutter-view'), host = document.querySelector('flt-semantics-host');
-      let said = 'None', first = 1, volume = 20, open = false;
+      const button = document.querySelector('flt-semantics-placeholder');
+      let said = 'None', first = 1, volume = 20, open = false, last = 0;
+      // The page has loaded long before the app shows.
+      window._flutter = {};
+      view.remove();
+      button.remove();
+      setTimeout(() => document.body.append(view, button), 500);
       const node = (id, top, attributes, inner = '') => '<flt-semantics id="flt-semantic-node-' + id + '" style="top: ' + top + 'px" ' + attributes + '>' + inner + '</flt-semantics>';
       const say = (text) => { said = text; document.querySelector('#flt-semantic-node-2').textContent = 'Said ' + text; };
       const draw = () => {
@@ -530,14 +536,15 @@ const pages = (port) => ({
         cities.innerHTML = open ? ['Medan', 'Solo'].map((name, i) => node(30 + i, 460 + i * 50, 'role="menuitem" flt-tappable', name)).join('') : '';
       };
       const move = (by) => { first = Math.max(1, first + Math.sign(by) * 3); draw(); };
-      document.querySelector('flt-semantics-placeholder').onclick = (e) => {
+      button.onclick = (e) => {
         const box = e.target.getBoundingClientRect();
         if (Math.abs(e.clientX - box.x - box.width / 2) > 1 || Math.abs(e.clientY - box.y - box.height / 2) > 1) return;
         e.target.remove();
         setTimeout(() => { host.innerHTML = '<flt-semantics id="flt-semantic-node-1" class="all"></flt-semantics>'; }, 100);
         setTimeout(() => {
           host.firstChild.innerHTML = node(2, 10, '', 'Said None') + node(3, 60, '', '<input aria-label="Name">') + node(4, 110, 'role="button" flt-tappable flt-semantics-identifier="buy"', 'Buy now')
-            + node(5, 160, 'aria-label="Volume"', '<input type="range" role="slider" aria-label="Volume" aria-valuenow="1" min="0" max="2" value="1">') + node(6, 210, 'role="button" aria-expanded="false" flt-tappable', 'City') + '<div id="rows"></div><div id="cities"></div><flt-semantics class="all sheet"></flt-semantics>';
+            + node(5, 160, 'aria-label="Volume"', '<input type="range" role="slider" aria-label="Volume" aria-valuenow="1" min="0" max="2" value="1">') + node(6, 210, 'role="button" aria-expanded="false" flt-tappable', 'City')
+            + node(7, 10, 'role="tab" aria-selected="true" class="right"', 'Home') + node(8, 20, 'class="right tip"', '<span>Home</span>') + node(9, 60, 'class="right"', '<span>Hold me</span>') + '<div id="rows"></div><div id="cities"></div><flt-semantics class="all sheet"></flt-semantics>';
           draw();
           document.querySelector('[aria-label=Name]').oninput = (e) => say('Name ' + e.target.value);
           document.querySelector('[type=range]').onchange = (e) => { volume += e.target.value > 1 ? 5 : -5; say('Volume ' + volume); draw(); };
@@ -545,6 +552,9 @@ const pages = (port) => ({
       };
       // It finds out by itself what lies at a place.
       view.onclick = (e) => {
+        // Two clicks right after one another count as one.
+        if (performance.now() - last > 40 && performance.now() - last < 300) say('Twice');
+        last = performance.now();
         const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('[flt-tappable]'))?.textContent;
         if (hit === 'City') open = true;
         else if (hit) { open = false; say(hit); }
@@ -1737,7 +1747,8 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
       });
       await t.test('an app made with Flutter, which paints itself into a picture', async () => {
         await run({ open: `${base}/painted-app` });
-        await see('Said None');
+        assert.ok((await texts()).includes('Said None'), 'the first look waits for the app');
+        await run({ assertVisible: { text: 'Home', state: 'selected' } });
         for (const text of ['Ann', 'Bob']) {
           await run({ type: { text, into: 'Name' } });
           await see(`Said Name ${text}`);
@@ -1750,6 +1761,9 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await see('Said Solo');
         await run({ swipe: 'up' });
         await see('Row 4');
+        await run({ scrollTo: { text: 'Row 1', exact: true, direction: 'down' } });
+        await run({ doubleTap: 'Hold me' });
+        await see('Said Twice');
         assert.ok(!(await driver.elements()).some(({ id }) => id.startsWith('flt-')));
       });
       await t.test('setting a slider that a page draws itself', async () => {

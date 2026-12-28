@@ -277,6 +277,8 @@ function readElements(view) {
   const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa', 'flt-semantics-identifier'].map((name) => el?.getAttribute(name)).find(Boolean);
   /** Flutter numbers what it describes, anew each time. */
   const idOf = (el) => (el.id.startsWith('flt-semantic-node-') ? '' : el.id);
+  /** Whether Flutter only says once more here what a button is called, as in a tooltip, which it does not mark. */
+  const repeats = (el) => el.closest('flt-semantics')?.matches(':not([role],[flt-tappable])') && [...el.closest('flt-semantics-host').querySelectorAll('[role=button],[role=tab]')].some((e) => (e.ariaLabel ?? e.textContent) === el.textContent);
   const out = [];
   /** Text of an element that has no box of its own (`display: contents`), as in many dialogs that are web components. */
   const readBoxless = (el) => {
@@ -430,7 +432,7 @@ function readElements(view) {
       ...((isDisabled(el) || letsThrough(el, (x + right) / 2, (y + bottom) / 2)) && { disabled: true }),
       ...(el.closest('label')?.htmlFor && !el.closest('label').control && { loose: true }),
       ...(isAsleep(el, (x + right) / 2, (y + bottom) / 2) && { asleep: true }),
-      ...(el.closest('[role=tooltip]') && { tooltip: true }),
+      ...((el.closest('[role=tooltip]') || repeats(el)) && { tooltip: true }),
       ...(names.has(el) && { names: true }),
       ...moving,
       ...cut,
@@ -709,10 +711,14 @@ const within = (work, fallback) => {
 
 /** In the page: ask an app made with Flutter to describe its screen, as a screen reader does. It paints itself into a picture, and has no elements before that. */
 async function describeFlutter() {
-  const views = document.querySelectorAll('flutter-view,flt-glass-pane');
-  if (!views.length) return;
-  const roots = [document, ...[...views].map((view) => view.shadowRoot).filter(Boolean)]; // older versions keep it in there
-  const find = (selector) => roots.flatMap((root) => [...root.querySelectorAll(selector)]);
+  const find = (selector) => {
+    const views = document.querySelectorAll('flutter-view,flt-glass-pane');
+    const roots = [document, ...[...views].map((view) => view.shadowRoot).filter(Boolean)]; // older versions keep it in there
+    return roots.flatMap((root) => [...root.querySelectorAll(selector)]);
+  };
+  // The page has loaded long before the app in it shows anything.
+  while (window._flutter && performance.now() < 8000 && !find('flt-semantics-placeholder,flt-semantics').length) await new Promise((resolve) => setTimeout(resolve, 20));
+  if (!document.querySelector('flutter-view,flt-glass-pane')) return;
   const buttons = find('flt-semantics-placeholder:not([data-asked])');
   for (const el of buttons) {
     el.setAttribute('data-asked', '');
