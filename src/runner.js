@@ -460,15 +460,19 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
   const isInside = ({ x, y }) => !within || (x >= within.x && x <= within.x + within.width && y >= within.y && y <= within.y + within.height);
   const isOption = (e) => /^(option|menuitem|menuitemradio|menuitemcheckbox|treeitem)$/.test(e.role) && isInside(center(e));
   const start = await driver.elements();
-  const before = new Set(start.map(placeOf));
+  // The options of a list that still fades away, from the choice before, come back at the same places.
+  const fading = new Set(start.filter((e) => e.coveredBy && isOption(e)).map(placeOf));
+  const before = new Set(start.map(placeOf).filter((place) => !fading.has(place)));
   // It can be open from the choice before.
   const isOpen = Boolean(within || list.open);
   const fresh = (elements) => elements.filter((e) => e.text && !e.part && !e.coveredBy && (isOpen || !before.has(placeOf(e))));
+  let typed = false;
   const find = async () => {
     const elements = fresh(await driver.elements());
     const named = elements.filter((e) => seen(e.text) === seen(option));
     const fits = named.length ? named : elements.filter((e) => plain(e.text) === plain(option));
-    return { elements, found: fits.find(isOption) ?? fits.at(isOpen ? -1 : 0) };
+    // The field shows what was typed, too.
+    return { elements, found: fits.find(isOption) ?? (typed ? undefined : fits.at(isOpen ? -1 : 0)) };
   };
   const isClosed = async (at = list) => (await driver.elements()).some((e) => e.opens && !e.coveredBy && holds(e, at) && e.states?.includes('collapsed'));
   if (!isOpen) await driver.tap(list.x, list.y);
@@ -534,6 +538,14 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
         continue;
       }
     }
+    // A list that looks for what is typed can show nothing before that.
+    if (!found && list.search && !isOpen && !late && isSettled && !elements.some(isOption)) {
+      list = { ...list, search: false };
+      typed = true;
+      await driver.type(option);
+      opened = Date.now();
+      continue;
+    }
     // It was open all along, and did not say so: the tap closed it, or changed nothing.
     if (!found && isSettled && shownBefore.length) {
       const now = new Set((await driver.elements()).map(placeOf));
@@ -563,8 +575,9 @@ async function chooseDrawn(driver, { option }, list, { until, signal, within }) 
       continue;
     }
     if (late) {
+      if (typed) await driver.clear().catch(() => {});
       const marked = elements.filter(isOption).map((e) => seen(e.text));
-      const options = [...new Set(marked.length ? marked : showed)];
+      const options = [...new Set(marked.length || typed ? marked : showed)]; // the page can repeat what was typed
       throw new Error(options.length ? `the list has no option "${option}". It shows: ${options.slice(0, 20).join(' | ')}` : `tapping this opened no list with "${option}"`);
     }
     if (signal?.aborted) throw new CancelledError('cancelled');

@@ -69,13 +69,11 @@ export function shareOf(slider, { density, isMirrored = false }) {
   return goesLeft(slider, isMirrored) ? 1 - share : share;
 }
 
-/** What a slider looks like, cut out of the raw picture that `screencap` prints. */
-export function pictureOf(slider, raw) {
-  const { x, y, width, height } = placeOf(slider);
-  const [across, down] = [raw.readUInt32LE(0), raw.readUInt32LE(4)];
-  const start = raw.length - across * down * 4; // the header is longer on newer versions
-  const rows = Array.from({ length: Math.min(height, down - y) }, (_, i) => start + ((y + i) * across + x) * 4);
-  return Buffer.concat(rows.map((from) => raw.subarray(from, from + Math.min(width, across - x) * 4)));
+/** A command that prints a checksum of what the screen shows beside and in a slider, which spares the connection a whole picture. */
+export function pictureOf(slider, screen) {
+  const { y, height } = placeOf(slider);
+  // Four bytes a point, after a header of 12 or 16 bytes. A point too many or too few at the edge does no harm.
+  return `screencap | tail -c +${y * screen.width * 4 + 16} | head -c ${height * screen.width * 4} | md5sum`;
 }
 
 const RIGHT_TO_LEFT = /^(ar|ckb|dv|fa|he|iw|ps|sd|ug|ur|yi)\b/;

@@ -231,7 +231,7 @@ function matchInPlace(elements, { inside, has, above, below, leftOf, rightOf, ..
   const marks = [];
   const isNameless = !hasOwnName(selector) && !has;
   const isOnLine = (e, m) => !holds(e, center(m)) && ((center(e).y >= m.y && center(e).y <= m.y + m.height) || (center(m).y >= e.y && center(m).y <= e.y + e.height));
-  if (isNameless) some = some.filter((e) => TAPPED.test(e.role) || e.states || e.reacts);
+  if (isNameless) some = some.filter((e) => TAPPED.test(e.role) || (e.states && !e.names) || e.reacts);
   for (const [place, mark] of Object.entries({ above, below, leftOf, rightOf })) {
     if (!mark) continue;
     // The words themselves are meant, and not the row around them, which has the same text.

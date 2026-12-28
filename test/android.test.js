@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { AndroidDriver, asBuilt, findUnnamed, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
+import { findElement } from '../src/elements.js';
 import { runStep } from '../src/runner.js';
 import { createDriver } from '../src/drivers/index.js';
 
@@ -579,6 +580,24 @@ test('the states of controls, also of a switch beside its words', () => {
   ].join('');
   const states = Object.fromEntries(parseUiAutomator(node('text=""', xml)).filter((e) => e.text).map((e) => [e.text, e.states]));
   assert.deepEqual(states, { Newsletter: ['checked'], Alerts: ['not checked'], 'Dark mode': ['checked'], Two: undefined, Beside: undefined, Day: ['selected'], Send: ['disabled'], Plain: undefined });
+});
+
+test('a switch on the line of free words tells their state, as in React Native, unless it could belong to others', () => {
+  const node = (type, text, [x, y, right, bottom], more = '') => `<node class="android.widget.${type}" text="${text}" bounds="[${x},${y}][${right},${bottom}]" ${more} />`;
+  const box = (x, y, more = '') => node('Switch', '', [x, y, x + 122, y + 71], `checkable="true" checked="true" clickable="true" ${more}`);
+  // The first line is what a phone with React Native 0.88 showed.
+  const page = [
+    node('TextView', 'Wi-Fi', [42, 336, 123, 387]) + box(916, 326),
+    node('TextView', 'Volume', [42, 397, 1038, 448]),
+    node('TextView', 'Two', [42, 536, 123, 587]) + box(500, 526) + box(916, 526),
+    node('TextView', 'Name', [42, 736, 123, 787]) + node('TextView', 'Sync', [500, 736, 600, 787]) + box(916, 726),
+    node('TextView', 'Total', [42, 936, 123, 987]) + box(916, 926, 'content-desc="Offers"'),
+  ].join('');
+  const elements = parseUiAutomator(`<hierarchy><node class="android.view.ViewGroup" text="" bounds="[0,0][1080,2400]">${page}</node></hierarchy>`);
+  const states = Object.fromEntries(elements.filter((e) => e.role === 'TextView').map((e) => [e.text, e.states]));
+  assert.deepEqual(states, { 'Wi-Fi': ['checked'], Volume: undefined, Two: undefined, Name: undefined, Sync: ['checked'], Total: undefined });
+  // Words with a state are still words: the box beside "Name" is the switch, and not "Sync".
+  assert.equal(findElement(elements, { rightOf: { text: 'Name' } }).role, 'Switch');
 });
 
 test('controls that TalkBack could not name are those that Android marks', () => {
