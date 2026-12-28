@@ -628,6 +628,24 @@ const pages = (port) => ({
         out.textContent = 'column ' + [40, 130, 190, 390].findIndex((edge) => event.offsetX < edge) + ' ' + row;
       };
     </script>`),
+  // As in Vuestic, Naive UI and Ark UI: a list with its label inside, a slider whose knob takes the keys, a switch in one box with its
+  // words in another, one whose name for screen readers is a leftover, and one drawn in a label over a box cut down to a dot.
+  '/more-kits': html(`<style>.row { display: flex; gap: 12px; align-items: center; height: 40px } .flip { width: 40px; height: 20px; background: #00f } .dot { position: absolute; width: 1px; height: 1px; margin: -1px; padding: 0; border: 0; overflow: hidden; clip: rect(0 0 0 0) }</style>
+    <p id="out">None</p>
+    <div role="combobox" aria-label="Pick one" aria-expanded="false" id="city" style="width: 250px; border: 1px solid"><label aria-hidden="true" style="display: block; height: 20px" onclick="event.stopPropagation()">City</label><div style="height: 40px"></div></div>
+    <div role="listbox" id="cities" hidden><div role="option">Rome</div><div role="option">Lima</div></div>
+    <div role="slider" aria-label="Volume" aria-valuemin="0" aria-valuemax="100" aria-valuenow="20" id="volume" style="position: relative; width: 300px; height: 24px; background: #ddd"><div tabindex="0" id="knob" style="position: absolute; left: 60px; width: 12px; height: 24px; background: #00f"></div></div>
+    <div class="row"><label><span>Dark</span></label><div><div role="switch" aria-checked="false" tabindex="0" class="flip" onclick="ariaChecked = String(ariaChecked !== 'true'); out.textContent = 'Dark ' + ariaChecked"></div></div></div>
+    <div class="row"><input type="checkbox" role="switch" aria-label="$t:switch" aria-labelledby="loud" onchange="out.textContent = 'Loud ' + checked"><div id="loud">Loud</div></div>
+    <label class="row" for="fast" style="width: 100px; position: relative"><span class="flip"></span><span id="quick">Fast</span><input type="checkbox" class="dot" id="fast" aria-labelledby="quick" onchange="out.textContent = 'Fast ' + checked" style="right: -9px; top: 9px"></label>
+    <script>
+      city.onclick = () => { cities.hidden = false; city.ariaExpanded = 'true'; };
+      cities.onclick = ({ target }) => { cities.hidden = true; city.ariaExpanded = 'false'; out.textContent = 'City ' + target.textContent; };
+      knob.onkeydown = ({ key }) => {
+        volume.ariaValueNow = Number(volume.ariaValueNow) + ({ ArrowRight: 1, ArrowLeft: -1 }[key] ?? 0);
+        out.textContent = 'Volume ' + volume.ariaValueNow;
+      };
+    </script>`),
   // As in Reflex and Mesop: a switch and a slider with words beside them, a list for several that covers its own name while it
   // is open, and a part that scrolls when a field at its edge gets the focus, so that a slider then lies where the field was.
   '/kit-app': html(`<style>.row { display: flex; gap: 12px; align-items: center; height: 40px } [role=switch], .thumb { width: 36px; height: 20px; background: #00f } .track { position: relative; width: 200px; height: 20px; background: #ddd }
@@ -1934,6 +1952,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ assertVisible: { text: 'true', inside: 'Row 22', state: 'checked' } });
         await run({ assertVisible: { text: 'Row 20', state: 'selected' } });
         await run({ assertNotVisible: 'Row 19' });
+      });
+      await t.test('apps made with Vuestic, Naive UI and Ark UI: lists, sliders and switches', async () => {
+        await run({ open: `${base}/more-kits` });
+        await run({ select: { text: 'City', option: 'Lima' } });
+        await see('City Lima');
+        await run({ type: { text: '27', into: 'Volume' } });
+        await see('Volume 27');
+        for (const name of ['Dark', 'Loud', 'Fast']) {
+          await run({ tap: name });
+          await see(`${name} true`);
+          await run({ assertVisible: { text: name, state: 'checked' } });
+        }
       });
       await t.test('apps made with Reflex and Mesop: words beside a switch or a slider, an open list and a field that moves', async () => {
         await run({ open: `${base}/kit-app` });
