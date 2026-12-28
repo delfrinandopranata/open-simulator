@@ -11,7 +11,7 @@ import { isLocal, toAddress } from './address.js';
 import { paleWords } from './contrast.js';
 import { misfits } from './fits.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -1287,6 +1287,14 @@ export class BrowserDriver {
     const moved = await uncoverAt(this.page.mainFrame(), aimAt(element)).catch(() => false); // the page can go away meanwhile
     if (moved) await sleep(50); // a page can move its own parts along
     return moved;
+  }
+
+  /** Why something with this name is in the page and does not show, where only the pointer makes it show. */
+  async whyHidden({ text, id }) {
+    const words = await hoverPlaceIn(this.page.mainFrame(), { text, id }).catch(() => null);
+    if (words === null) return undefined;
+    const [part, beside] = words ? [`the row of "${words}"`, `beside "${words}"`] : ['its part of the page', 'beside it'];
+    return this.profile.hasTouch ? `It shows only after a tap on ${part}, on a spot ${beside} that does nothing else` : `It shows only while the pointer is over ${part}, so put a hover step on that first`;
   }
 
   /** Scroll to what has this text or id, in whatever list it is. Returns whether it shows now. */

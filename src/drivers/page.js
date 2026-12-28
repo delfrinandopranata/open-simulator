@@ -71,7 +71,7 @@ function readElements(view) {
   };
   const name = (el) => {
     const words = (el.getAttribute('aria-label') || el.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-    return `${el.tagName.toLowerCase()}${el.id ? `#${el.id}` : ''}${words ? ` "${words}"` : ''}`;
+    return `${el.tagName.toLowerCase()}${el.getAttribute('id') ? `#${el.getAttribute('id')}` : ''}${words ? ` "${words}"` : ''}`;
   };
   const hitAt = (x, y) => {
     let hit = document.elementFromPoint(x, y);
@@ -358,7 +358,8 @@ function readElements(view) {
   /** The name that the page gives an element for its tests. */
   const testIdOf = (el) => ['data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa', 'flt-semantics-identifier'].map((name) => el?.getAttribute(name)).find(Boolean);
   /** Flutter numbers what it describes, anew each time. */
-  const idOf = (el) => (el.id.startsWith('flt-semantic-node-') ? '' : el.id);
+  // In a form with a field named "id", `form.id` is that field.
+  const idOf = (el) => (el.getAttribute('id') ?? '').replace(/^flt-semantic-node-.*/s, '');
   /** Whether Flutter only says once more here what a button is called, as in a tooltip, which it does not mark. */
   const repeats = (el) => el.closest('flt-semantics')?.matches(':not([role],[flt-tappable])') && [...el.closest('flt-semantics-host').querySelectorAll('[role=button],[role=tab]')].some((e) => (e.ariaLabel ?? e.textContent) === el.textContent);
   const out = [];
@@ -495,7 +496,7 @@ function readElements(view) {
     const hit = hitAt(...spots[0]);
     const coveredBy = spot || !hit || hit === picture || hit.matches('area') ? undefined : name(hit);
     const text = el.getAttribute('aria-label') || el.alt || el.title;
-    out.push({ text, id: el.id || testIdOf(el) || '', role: el.getAttribute('role') || 'area', x, y, width: right - x, height: bottom - y, reacts: true, ...(spot && spot !== spots[0] && { aim: { x: Math.round(spot[0]), y: Math.round(spot[1]) } }), ...(coveredBy && { coveredBy }) });
+    out.push({ text, id: el.getAttribute('id') || testIdOf(el) || '', role: el.getAttribute('role') || 'area', x, y, width: right - x, height: bottom - y, reacts: true, ...(spot && spot !== spots[0] && { aim: { x: Math.round(spot[0]), y: Math.round(spot[1]) } }), ...(coveredBy && { coveredBy }) });
   };
   /**
    * What React holds now of the table that draws itself into the picture `el`, as Glide Data Grid does: its columns and how far
@@ -626,7 +627,7 @@ function readElements(view) {
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: idOf(el) || testIdOf(el) || field?.id || testIdOf(field) || '',
-      ...(idOf(el) && testIdOf(el) && testIdOf(el) !== el.id && { testId: testIdOf(el) }),
+      ...(idOf(el) && testIdOf(el) && testIdOf(el) !== idOf(el) && { testId: testIdOf(el) }),
       role: el.getAttribute('role') || el.tagName.toLowerCase(),
       x,
       y,
@@ -725,7 +726,7 @@ function coversOfFrame(el, points) {
     for (let inner; (inner = hit?.shadowRoot?.elementFromPoint(x, y)) && inner !== hit; ) hit = inner;
     if (!hit || hit === el) return null;
     const words = (hit.getAttribute('aria-label') || hit.innerText || '').trim().replace(/\s+/g, ' ').slice(0, 40);
-    return `${hit.tagName.toLowerCase()}${hit.id ? `#${hit.id}` : ''}${words ? ` "${words}"` : ''}`;
+    return `${hit.tagName.toLowerCase()}${hit.getAttribute('id') ? `#${hit.getAttribute('id')}` : ''}${words ? ` "${words}"` : ''}`;
   });
 }
 
@@ -824,7 +825,7 @@ function reveal(at, wanted) {
   const visit = (root) => {
     for (const el of root.querySelectorAll('*')) {
       if (el.shadowRoot) visit(el.shadowRoot);
-      if (wanted.id && el.id !== wanted.id && testIdOf(el) !== wanted.id) continue;
+      if (wanted.id && el.getAttribute('id') !== wanted.id && testIdOf(el) !== wanted.id) continue;
       if (wanted.enabled && el.closest(':disabled,[aria-disabled=true]')) continue;
       if (want) {
         const shows = [...el.childNodes].some((n) => n.nodeType === Node.TEXT_NODE && n.data.trim()) || el.matches('a,button,label,summary,[role]');
@@ -860,6 +861,65 @@ export async function revealIn(frame, wanted) {
   }
   for (const child of frame.childFrames()) if (await within(() => revealIn(child, wanted), false)) return true;
   return false;
+}
+
+/** In the page: the words beside something with this name that the page's styles show only under the pointer, such as the buttons of a row. An empty text when nothing stands beside it. */
+function hoverPlace({ text, id }) {
+  const plain = (words) => (words || '').replace(/\s+/g, ' ').trim();
+  const look = (words) => plain(words).toLowerCase();
+  const shows = (e) => e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
+  const testIds = ['id', 'data-testid', 'data-test-id', 'data-test', 'data-cy', 'data-qa'];
+  const isNamed = (e) => (!id || testIds.some((name) => e.getAttribute(name) === id)) && (!text || [e.getAttribute('aria-label'), e.getAttribute('title'), e.getAttribute('alt'), e.childElementCount < 5 && e.textContent].some((words) => look(words) === look(text)));
+  const hidden = [...document.querySelectorAll('body *')].filter((e) => isNamed(e) && !shows(e)).slice(0, 20);
+  if (!hidden.length) return null;
+  const selectors = [];
+  const keep = (selector, style) => {
+    if (/(?<!\\):hover/.test(selector) && (Number(style.opacity) > 0 || style.visibility === 'visible' || (style.display && style.display !== 'none'))) selectors.push(selector.replace(/(?<!\\):hover/g, ''));
+  };
+  const read = (rules, around) => {
+    for (const rule of rules) {
+      const own = rule.selectorText;
+      const selector = !own ? around : !around ? own : own.includes('&') ? own.replaceAll('&', `:is(${around})`) : `:is(${around}) ${own}`;
+      if (selector && rule.style) keep(selector, rule.style);
+      if (rule.cssRules) read(rule.cssRules, selector);
+    }
+  };
+  for (const sheet of [...document.styleSheets, ...document.adoptedStyleSheets]) {
+    try {
+      read(sheet.cssRules);
+    } catch {} // the sheet of another site cannot be read
+  }
+  const matches = (e, selector) => {
+    try {
+      return e.matches(selector);
+    } catch {
+      return false;
+    }
+  };
+  for (const el of hidden) {
+    let e = el;
+    while (e && !selectors.some((selector) => matches(e, selector))) e = e.parentElement;
+    if (!e) continue;
+    for (let row = e.parentElement; row && row !== document.body; row = row.parentElement) {
+      const texts = document.createTreeWalker(row, NodeFilter.SHOW_TEXT);
+      let words;
+      while (!words && texts.nextNode()) if (!texts.currentNode.parentElement.matches('script,style') && shows(texts.currentNode.parentElement)) words = plain(texts.currentNode.data);
+      if (words) return words.slice(0, 40);
+    }
+    return '';
+  }
+  return null;
+}
+
+/** The words beside something that shows only under the pointer, also in a frame, or null. */
+export async function hoverPlaceIn(frame, wanted) {
+  const words = await within(() => frame.evaluate(hoverPlace, wanted), null);
+  if (words !== null) return words;
+  for (const child of frame.childFrames()) {
+    const inner = await hoverPlaceIn(child, wanted);
+    if (inner !== null) return inner;
+  }
+  return null;
 }
 
 /** In the page: the innermost element at a point. */
@@ -2236,7 +2296,7 @@ function drawnListAt(el, { x, y }) {
     if (field.labels?.length && e.querySelectorAll('label').length > 1) break;
     const inner = within(e);
     if (inner.length > 1 && beside) break;
-    if (inner.length) return inner.length > 1 ? null : e.matches('label') || el.closest('label') ? middle(inner[0]) : { ...freeSpot(inner[0], e), open: isOpen(inner[0]) };
+    if (inner.length) return inner.length > 1 ? null : { ...(e.matches('label') || el.closest('label') ? middle(inner[0]) : { ...freeSpot(inner[0], e), open: isOpen(inner[0]) }), ...arrowBeside(inner[0]) };
   }
   if (beside) return { ...middle(beside), open: false, unmarked: true };
   // Or they stand in two boxes of one row, as in TDesign. A list that takes typing looks like any field, and one with choices in it hides its own.
@@ -2274,7 +2334,9 @@ function drawnBeside(select) {
   const shows = (e) => e && e.offsetWidth >= 40 && e.offsetHeight >= 15 && e.offsetHeight <= 100 && e.checkVisibility({ visibilityProperty: true, opacityProperty: true });
   const [next, around] = [select.nextElementSibling, select.parentElement];
   const isAround = shows(around) && getComputedStyle(around).cursor === 'pointer' && !around.querySelector('label') && around.querySelectorAll('select').length === 1;
-  const drawn = isAround ? around : shows(next) && !next.matches('label,select,input,button,a') ? next : null;
+  // Select2 3 draws its list before the hidden one, as in Flask-Admin.
+  const before = select.previousElementSibling;
+  const drawn = isAround ? around : before?.id.startsWith('s2id_') && shows(before) ? before : shows(next) && !next.matches('label,select,input,button,a') ? next : null;
   if (!drawn) return null;
   const { left, top, width, height } = drawn.getBoundingClientRect();
   return { x: left + width / 2, y: top + height / 2, open: false, unmarked: true };
@@ -2333,7 +2395,10 @@ export async function selectAt(frame, point, option) {
     if (options[index].off || (await el.isDisabled())) throw new Error(`the option "${options[index].label}" cannot be chosen`);
     // Where several can be chosen, those from before stay, as on a phone and in a list that a page draws.
     const chosen = await el.evaluate((e) => (e.multiple ? [...e.options].flatMap((o, i) => (o.selected ? [i] : [])) : []));
-    await el.selectOption([...new Set([...chosen, index])].map((i) => ({ index: i })));
+    await el.selectOption([...new Set([...chosen, index])].map((i) => ({ index: i })), { timeout: FRAME_TIMEOUT }).catch(async (err) => {
+      if (await el.isVisible()) throw err;
+      throw new Error('the page hides this list, and what it shows instead has no name. Tap that by x and y, or by a word in it, and then tap the option', { cause: err });
+    });
     // A page can turn a choice down, or put its list back to "Move to..." once it has used it.
     const now = await el
       .evaluate((e) => new Promise((done) => {

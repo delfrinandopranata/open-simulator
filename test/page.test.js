@@ -334,6 +334,19 @@ const pages = (port) => ({
   '/kept-field': html(`<div style="height:500px">Above</div><div><label for="story">Story</label><textarea id="story" style="display:none"></textarea><div><div><button>B</button></div><div id="body" contenteditable="true" style="height:90px;border:1px solid" oninput="out.textContent = 'Story ' + this.textContent"></div></div></div>
     <div><label for="notes">Notes</label><textarea id="notes" style="display:none"></textarea><div style="height:700px">Tools</div><div class="CodeMirror" style="height:80px;border:1px solid" onclick="own.focus()"><div style="overflow:hidden;width:3px;height:0"><textarea id="own" style="width:1000px" oninput="out.textContent = 'Notes ' + this.value"></textarea></div></div></div>
     <p id="out" style="position:fixed;top:0">None</p>`),
+  '/new-entry': html(`<div><div><label title="Folder">Folder</label></div><div style="width:240px;border:1px solid"><input id="folder" type="search" role="combobox" aria-expanded="false" aria-haspopup="listbox" aria-autocomplete="list" style="width:220px;border:0"></div></div><div id="rows" hidden style="position:absolute;background:white">No data</div><div id="hits" style="position:absolute;left:280px;top:60px"></div><p id="out" style="margin-top:80px">None</p><p>Trip</p>
+    <script>let later; folder.onclick = () => { folder.ariaExpanded = 'true'; rows.hidden = false; };
+    folder.oninput = () => { clearTimeout(later); hits.innerHTML = '<button>' + folder.value + '</button>'; rows.innerHTML = 'Looking for <b>' + folder.value + '</b>'; later = setTimeout(() => { rows.innerHTML = folder.value ? '<div style="cursor:pointer">' + folder.value + '</div>' : 'No data'; }, 400); };
+    rows.onclick = (e) => { if (!e.target.style.cursor) return; out.textContent = 'Made ' + e.target.textContent; folder.value = ''; rows.hidden = true; folder.ariaExpanded = 'false'; };</script>`),
+  '/row-tools': html(`<style>.row { width: 300px; padding: 8px } .row .tools { opacity: 0 } .row:hover .tools { opacity: 1 }
+      .card .menu { display: none } .card { width: 300px; @media all { &:is(:where(.card):hover) .menu { display: inline } } } .off { visibility: hidden } .a\\:hover { opacity: 1 }</style>
+    <div class="row"><b>Tea</b> <span class="tools"><button aria-label="Delete" onclick="out.textContent = 'Deleted'">x</button></span></div><div class="card"><button class="menu">More</button><p>Milk</p></div>
+    <div class="off a:hover"><button>Print</button></div><p id="out">Nothing</p>`),
+  '/own-names': html(`<form id="order" style="padding:20px;height:200px" aria-label="Order" onsubmit="out.textContent = 'Sent ' + this.elements.city.value; return false"><input type="hidden" name="id" value="7"><input type="hidden" name="title"><label>City <input name="city"></label><button>Send</button></form>
+    <div style="height:2000px"></div><form id="low"><input type="hidden" name="id"><p>Far down</p></form><p id="out" style="position:fixed;top:0;right:0">None</p>`),
+  '/hidden-before': html(`<style>.off { position: absolute; clip: rect(0 0 0 0); width: 1px; height: 1px }</style>${['Town', 'Drink'].map((name, i) => `<div><label for="f${i}">${name}</label><div id="s2id_f${i}" class="box" style="width:200px;height:28px;border:1px solid"><a href="javascript:void(0)">None</a></div><select id="f${i}" style="display:none"><option>None</option><option>Rome</option><option>Milk</option></select><i style="display:block;width:200px;height:20px">Hint</i></div>`).join('')}
+    <label for="gone">Shape</label><select id="gone" style="display:none"><option>Round</option></select><ul id="drop" style="position:absolute;left:0;top:200px;background:white" hidden></ul><p id="out">None</p>
+    <script>for (const box of document.querySelectorAll('.box')) box.onclick = () => { drop.hidden = false; drop.innerHTML = [...box.nextElementSibling.options].map((o) => '<li><div role="option">' + o.text + '</div></li>').join(''); drop.onclick = (e) => { box.firstChild.textContent = e.target.textContent; drop.hidden = true; out.textContent = [...document.querySelectorAll('.box')].map((b) => b.textContent).join(' and '); }; };</script>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2428,6 +2441,45 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ scrollTo: 'Notes' });
         await run({ type: { text: 'Milk', into: 'Notes' } });
         await see('Notes Milk');
+      });
+
+      await t.test('a list that offers to make what is typed gets a new entry', async () => {
+        await run({ open: `${base}/new-entry` });
+        for (const option of ['Trip', 'Work']) {
+          await run({ select: { text: 'Folder', option } });
+          await see(`Made ${option}`);
+        }
+      });
+
+      await t.test('an error says beside what a button shows only under the pointer', async () => {
+        await run({ open: `${base}/row-tools` });
+        const why = (words) => new RegExp(`not on screen after 0\\.1s\\. It shows only (while the pointer is over|after a tap on) the row of "${words}"`);
+        await assert.rejects(run({ tap: { text: 'delete', timeout: 100 } }), why('Tea'));
+        await assert.rejects(run({ tap: { text: 'More', timeout: 100 } }), why('Milk'));
+        await assert.rejects(run({ tap: { text: 'Print', timeout: 100 } }), /^Error: "Print" not on screen after 0\.1s\. Visible: /);
+        await run(driver.profile.hasTouch ? { tap: 'Tea' } : { hover: 'Tea' });
+        await run({ tap: 'Delete' });
+        await see('Deleted');
+      });
+
+      await t.test('a form with a field named "id" is read like any other', async () => {
+        await run({ open: `${base}/own-names` });
+        assert.equal((await driver.elements()).find((e) => e.text === 'Order')?.id, 'order');
+        await run({ type: { text: 'Rome', into: 'City' } });
+        await run({ tap: 'Send' });
+        await see('Sent Rome');
+        await assert.rejects(run({ tap: { id: 'low', timeout: 100 } }), /It is on another part of the page/);
+        await run({ scrollTo: { id: 'low' } });
+        await see('Far down');
+      });
+
+      await t.test('select finds a list that is drawn before the hidden one', async () => {
+        await run({ open: `${base}/hidden-before` });
+        await run({ select: { text: 'Drink', option: 'Milk' } });
+        await see('None and Milk');
+        await run({ select: { text: 'Town', option: 'Rome' } });
+        await see('Rome and Milk');
+        await assert.rejects(run({ select: { text: 'Shape', option: 'Round' } }), /the page hides this list/);
       });
 
       await t.test('a row dropped on another changes places with it', async () => {
