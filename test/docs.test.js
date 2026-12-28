@@ -31,7 +31,7 @@ test('every flow in the README is right, and every file that the documentation l
   const flows = [...readme.matchAll(/```yaml\n([^]*?)```/g)].map(([, text]) => text).filter((text) => /^steps:/m.test(text) && !/ file: | run: shared/.test(text));
   assert.ok(flows.length);
   for (const flow of flows) assert.doesNotThrow(() => parseFlow(flow), flow);
-  for (const name of ['README.md', 'AGENTS.md', 'docs/maintenance.md', 'docs/build-your-app.md']) {
+  for (const name of ['README.md', 'AGENTS.md', 'CONTRIBUTING.md', 'CODE_OF_CONDUCT.md', 'SECURITY.md', 'ROADMAP.md', 'docs/maintenance.md', 'docs/build-your-app.md', 'docs/policies.md']) {
     for (const [, link] of read(name).matchAll(/\]\((?!https?:|#)([^)#]+)[^)]*\)/g)) assert.ok(existsSync(new URL(`../${join(dirname(name), link)}`, import.meta.url)), `${name}: ${link}`);
   }
 });

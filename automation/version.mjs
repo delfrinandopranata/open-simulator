@@ -9,6 +9,32 @@ export const compareVersions = (a, b) => {
   return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
 };
 
+/** The types of Conventional Commits that this project uses. `feat` and `fix` are for what users get. */
+export const TYPES = ['feat', 'fix', 'docs', 'perf', 'refactor', 'test', 'build', 'ci', 'style', 'chore', 'revert'];
+
+/** What is wrong with the first line of a commit (https://www.conventionalcommits.org/en/v1.0.0/), or null. */
+export function subjectProblem(subject) {
+  const [, type, description] = /^(\w+)(?:\([^()\s][^()]*\))?!?: (\S.*)$/.exec(subject) ?? [];
+  if (!description) return 'it has to look like "fix: close the list after a choice" or "feat(android)!: drop version 9"';
+  if (!TYPES.includes(type)) return `"${type}" is not one of ${TYPES.join(', ')}`;
+  return null;
+}
+
+/** The text of these footers. One may go on over several lines, up to an empty line or the next footer. */
+function footers(message, tokens) {
+  const found = [];
+  let open = false;
+  for (const line of message.split('\n')) {
+    const footer = /^(BREAKING[ -]CHANGE|[A-Za-z][\w-]*)(?:: | #)(.*)$/.exec(line);
+    if (footer) {
+      open = tokens.test(footer[1]);
+      if (open) found.push(footer[2].trim());
+    } else if (!line.trim()) open = false;
+    else if (open) found[found.length - 1] += ` ${line.trim()}`;
+  }
+  return found.filter(Boolean);
+}
+
 const LEVELS = ['none', 'patch', 'minor', 'major'];
 
 /** How much one commit changes for users. What it changed counts more than what it is called. */
@@ -63,7 +89,7 @@ export function releaseNotes({ version, previous, source, commits, repo, evidenc
     const own = shipped.filter((c) => c.level === level);
     return own.length ? [`## ${title}`, '', ...own.map((c) => `- ${clean(c.subject)} (${c.sha.slice(0, 7)})`), ''] : [];
   };
-  const migration = shipped.flatMap((c) => [...`${c.subject}\n${c.body}`.matchAll(/^(?:Migration|BREAKING[ -]CHANGE):\s*(.+)$/gm)].map((m) => `- ${m[1].replace(/@/g, '@\u200b')}`));
+  const migration = shipped.flatMap((c) => footers(c.body ?? '', /^(Migration|BREAKING[ -]CHANGE)$/).map((text) => `- ${text.replace(/@/g, '@\u200b')}`));
   const [major] = parseVersion(version);
   const breaking = shipped.some((c) => c.level === 'major');
   return [

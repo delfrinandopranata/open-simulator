@@ -391,6 +391,10 @@ function readElements(view) {
     if (picture) piecesOf.set(box, { group: box, piece: picture, isDrawnBox: true });
   };
   const fields = 'input:not([type=hidden]),textarea,select,[role=slider],[role=switch],[role=checkbox],[role=radio],[role=combobox],[contenteditable]:not([contenteditable=false])';
+  // A code with a narrow box for each letter, as in Reka UI. Typing goes on from one to the next by itself.
+  const isCode = (boxes) => boxes.length > 2 && boxes.every((e) => e.matches('input') && e.offsetWidth < 80 && e.offsetWidth === boxes[0].offsetWidth);
+  // Materialize hides the browser's own list next to the one that it draws.
+  const isReplaced = (el, row) => el.matches('select') && Boolean(row.querySelector('[role=combobox]'));
   const visit = (root) => {
     for (const el of root.querySelectorAll('[role=switch]')) {
       // Naive UI draws a form with the words in one box, and the switch in another.
@@ -428,8 +432,9 @@ function readElements(view) {
       if (el.control || reacts(el) || el.querySelector(interactive)) continue;
       let row = el.parentElement;
       for (let up = 0; row && up < 3 && !row.querySelector(fields); up++) row = row.parentElement;
-      const [piece, other] = row && row !== document.body ? row.querySelectorAll(fields) : [];
-      if (!piece || other || row.querySelectorAll('label').length > 1 || piece.labels?.length || namedBy(piece)) continue;
+      const inRow = row && row !== document.body ? [...row.querySelectorAll(fields)].filter((e) => !isReplaced(e, row)) : [];
+      const [piece] = inRow;
+      if (!piece || (inRow.length > 1 && !isCode(inRow.filter((e) => isSeen(e) && e.offsetWidth > 1))) || row.querySelectorAll('label').length > 1 || piece.labels?.length || namedBy(piece)) continue;
       if (piece.matches('[role=switch]')) boxNamedBy.set(el, piece);
       piecesOf.set(el, { group: piece, piece });
     }
@@ -608,7 +613,7 @@ function readElements(view) {
     const moving = isSliding(place) && { moving: true };
     const takes = (isFree || isUnder) && !isDrawnBox ? 'text' : taking((el.localName === 'label' && el.control) || el);
     // A field that takes no typing mostly shows the choice from a list that a script draws, as in TDesign.
-    const opens = (isOpenList || el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
+    const opens = (isOpenList || (el.matches('label') && piece?.matches('[role=combobox]')) || el.matches('[role=combobox],[aria-haspopup=listbox]') || (el.matches('input[readonly]') && el.type === 'text')) && { opens: true };
     out.push({
       text: String(text).trim().slice(0, 5000),
       id: idOf(el) || testIdOf(el) || field?.id || testIdOf(field) || '',
@@ -2087,7 +2092,11 @@ export async function selectAt(frame, point, option) {
       });
     }
     const el = list.asElement();
-    if (!el) throw Object.assign(new Error('this is not a list of options. If the page draws its own list, tap it and then tap the option'), { drawn: await hit.evaluate(drawnListAt, point) });
+    if (!el) {
+      const drawn = await hit.evaluate(drawnListAt, point);
+      const asked = drawn && (await hit.evaluate((e) => Boolean(e.closest('[role=dialog],[role=alertdialog],dialog'))));
+      throw Object.assign(new Error('this is not a list of options. If the page draws its own list, tap it and then tap the option'), { drawn: drawn && { ...drawn, asked } });
+    }
     const options = await el.evaluate((e) => [...e.options].map((o) => ({ label: o.label, value: o.value, off: o.disabled || Boolean(o.parentElement.disabled) })));
     const index = [(o) => seen(o.label) === seen(option), (o) => plain(o.label) === plain(option), (o) => o.value === option].map((fits) => options.findIndex(fits)).find((i) => i >= 0);
     if (index === undefined) {

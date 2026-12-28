@@ -13,7 +13,7 @@ import { fixForward, pack, plan, promote, publish } from '../automation/release.
 import { NAME, REGISTRY, register } from '../automation/registry.mjs';
 import { dependency, lockfileProblems, pickPatch, RULES } from '../automation/repairs.mjs';
 import { AREAS, areaOf, isWeekly, parseCoverage } from '../automation/review.mjs';
-import { commitLevel, nextVersion, releaseNotes } from '../automation/version.mjs';
+import { commitLevel, nextVersion, releaseNotes, subjectProblem } from '../automation/version.mjs';
 import { decide, watch } from '../automation/watchdog.mjs';
 import { fakeRepo } from './helpers/fake-repo.js';
 
@@ -381,6 +381,18 @@ test('release notes explain migration and mention nobody', () => {
   assert.doesNotMatch(text, /@someone/);
 });
 
+test('a footer of several lines reaches the release notes whole, and ends where the next one begins', () => {
+  const body = 'Some reason.\n\nBREAKING CHANGE: the option is gone,\n  use --out\nMigration: rename\nit\nReviewed-by: Z\n\nmore';
+  const text = releaseNotes({ version: '2.0.0', previous: '1.0.0', source: 'b'.repeat(40), commits: [{ sha: 'a'.repeat(40), subject: 'feat!: x', body, files: ['src/a.js'] }], repo: REPO });
+  assert.match(text, /- the option is gone, use --out\n- rename it\n\n/);
+  assert.doesNotMatch(text, /Reviewed|more/);
+});
+
+test('a title has to be a Conventional Commit', () => {
+  for (const title of ['feat: a', 'fix(cli): b', 'feat!: c', 'docs(site)!: d: e', 'chore: update x to 1.2.3']) assert.equal(subjectProblem(title), null, title);
+  for (const title of ['', 'Fix it', 'fix:a', 'fix : a', 'fix(): a', 'feature: a', 'Feat: a', 'fix: ']) assert.ok(subjectProblem(title), title);
+});
+
 test('protected files and large changes always need a person', () => {
   const file = (path, added = 1, removed = 0) => ({ path, added, removed });
   assert.deepEqual(mergeProblems([file('src/elements.js'), file('test/x.test.js')]), []);
@@ -553,7 +565,8 @@ test('workflows are free, pinned, read-only by default and never see pull reques
       if (name !== 'open-simulator.yml' || id !== 'run') {
         // The template may use the owner's own computer, in a private repository only.
         const machine = name === 'open-simulator.yml' ? /^\$\{\{ github\.event\.repository\.private && .+ && 'self-hosted' \|\| '([^']+)' \}\}$/.exec(job['runs-on'])?.[1] : job['runs-on'];
-        assert.ok(free.has(machine), `${name} ${id}`);
+        const machines = machine === '${{ matrix.machine }}' ? job.strategy.matrix.include.map((i) => i.machine) : [machine];
+        for (const one of machines) assert.ok(free.has(one), `${name} ${id}`);
       }
       for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/, `${name} ${id} puts an expression into a script`);
       if (Object.values(job.permissions ?? {}).includes('write')) {
