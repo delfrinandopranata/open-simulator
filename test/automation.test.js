@@ -565,7 +565,8 @@ test('workflows are free, pinned, read-only by default and never see pull reques
       if (name !== 'open-simulator.yml' || id !== 'run') {
         // The template may use the owner's own computer, in a private repository only.
         const machine = name === 'open-simulator.yml' ? /^\$\{\{ github\.event\.repository\.private && .+ && 'self-hosted' \|\| '([^']+)' \}\}$/.exec(job['runs-on'])?.[1] : job['runs-on'];
-        assert.ok(free.has(machine), `${name} ${id}`);
+        const machines = machine === '${{ matrix.machine }}' ? job.strategy.matrix.include.map((i) => i.machine) : [machine];
+        for (const one of machines) assert.ok(free.has(one), `${name} ${id}`);
       }
       for (const step of job.steps) assert.doesNotMatch(step.run ?? '', /\$\{\{/, `${name} ${id} puts an expression into a script`);
       if (Object.values(job.permissions ?? {}).includes('write')) {

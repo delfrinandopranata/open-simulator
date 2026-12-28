@@ -11,6 +11,8 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 | [Release](../.github/workflows/release.yml) | Every push to `main` | Tests what landed, and publishes it when something users get has changed | Tags and releases, in two small jobs |
 | [Maintenance](../.github/workflows/maintain.yml) | Daily 02:17 UTC (09:17 Jakarta), and 14:43 UTC if that did not happen | Tests everything, looks closer at one area, repairs what a rule can repair, finishes releases | One repair branch and pull request, issues |
 | [Catch up](../.github/workflows/catch-up.yml) | Every push to `main` | Starts Maintenance when no cycle finished for 36 hours | Starts that one workflow |
+| [Container image](../.github/workflows/image.yml) | After every Release and Maintenance run | Puts the newest version on GitHub Packages, if it is not there yet | The package |
+| [Container image test](../.github/workflows/image-test.yml) | Pull requests that change the image | Builds and uses the image on Intel and Arm machines | Nothing |
 | [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
 | [Verify](../.github/workflows/verify.yml) | Called by CI, Release and Maintenance | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
 | [open-simulator](../.github/workflows/open-simulator.yml) | Started by hand, or by the `cloud` command | One flow in the cloud. It is also the template that `init` gives to users | Nothing |
@@ -69,6 +71,16 @@ The version follows what changed for users since the last release: a breaking ma
 Each release also holds `open-simulator-X.Y.Z.mcpb`: the package with its dependencies in one file, which apps such as Claude Desktop install without npm. The registry lists that file.
 
 `registry` in [.github/automation.json](../.github/automation.json) decides what is listed: `false` for nothing, `"once"` for one version, `"always"` for every release. **Only the owner may turn it on.** A listing accepts the [registry's terms](https://modelcontextprotocol.io/registry/terms-of-service) in the owner's name and can be hidden but not erased.
+
+### The container image
+
+[ghcr.io/delfrinandopranata/open-simulator](https://github.com/delfrinandopranata/open-simulator/pkgs/container/open-simulator) holds the released version with Chrome, Firefox and WebKit, for Intel and Arm machines. GitHub Packages asks for a sign-in to install even public npm packages, but not for public images, so there is an image and no npm package there.
+
+It is made after `v1` moved, by a workflow of its own, so it never holds a release back. If it fails, the next Release or Maintenance run tries again. The tags are the version, the major version and `latest`; the ones that end in `-amd64` and `-arm64` are the parts of a version. The system part and the browsers are built again every week, with the first release of that week.
+
+The last job, `public`, uses the image without signing in. If only that one fails with `denied`, the package is private: **Package settings > Change visibility > Public**.
+
+### Order
 
 Releases wait for each other. When several changes land quickly, one release can hold them all.
 
