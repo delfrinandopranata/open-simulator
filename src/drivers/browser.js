@@ -734,7 +734,8 @@ export class BrowserDriver {
     // A page can keep a field closed until it has loaded, or for a moment after the tap.
     for (const until = Date.now() + UNLOCK_TIME; before?.fixed && Date.now() < until; before = await find()) await sleep(100);
     if (!before && toType && this.#tapped) {
-      await focusLabelled(this.page.mainFrame(), this.#tapped).catch(() => {});
+      const words = await focusLabelled(this.page.mainFrame(), this.#tapped).catch(() => {});
+      if (words) await this.tap(words.x, words.y);
       before = await find();
     }
     if (before?.keeps) return true;

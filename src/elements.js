@@ -113,6 +113,9 @@ const RIGHT_TO_LEFT = /[\u0590-\u08ff\ufb1d-\ufdff\ufe70-\ufefc]/;
 // The input of a box for tags and the knob of a slider are lower than what is drawn around them.
 const SHORTEST_ROW = 24;
 
+// The buttons of a text editor take several rows on a phone.
+const TOOLBAR_HEIGHT = 240;
+
 /** Where the box around a field begins, as far as what stands close before it on its line tells: the button for less, or tags chosen before. */
 function startOf(field, elements) {
   const line = elements.filter((e) => !e.part && e.width > 0 && e.height <= 2 * field.height && center(e).y > field.y && center(e).y < field.y + field.height);
@@ -147,7 +150,20 @@ function fieldBeside(words, elements, what) {
     // Bootstrap lays the frame of a field over that of the words before it.
     if (gap >= (sameLine ? -2 : 0) && isClose && (!best || difference < 0)) best = { e, rank };
   }
-  return best?.e ?? (within.length === 1 ? within[0] : undefined);
+  return best?.e ?? (within.length === 1 ? within[0] : what === 'text' ? editorBelow(words, elements) : undefined);
+}
+
+/** The text editor whose buttons stand between it and the words above, as "Description", then bold, italic and lists, then the text. */
+function editorBelow(words, elements) {
+  const bottom = words.y + words.height;
+  const isUnder = (e, other) => e.x < other.x + other.width && other.x < e.x + e.width;
+  const [editor] = elements.filter((e) => takes(e, 'text') && e.role !== 'label' && e.y >= bottom && isUnder(e, words)).sort((a, b) => a.y - b.y);
+  // An editor can have a name of its own that says no more than "Rich Text Editor", as in CKEditor.
+  if (!editor || /^(input|searchbox|combobox|spinbutton)$/.test(editor.role) || (editor.labelled && editor.role !== 'textbox') || editor.y - bottom > TOOLBAR_HEIGHT) return undefined;
+  const between = elements.filter((e) => e !== words && !e.part && /[\p{L}\p{N}]/u.test(e.text) && center(e).y > bottom && center(e).y < editor.y && isUnder(e, editor));
+  const controls = between.filter(reacts);
+  const isAround = (e) => controls.filter((control) => holds(e, center(control))).length > 1;
+  return controls.length > 2 && between.every((e) => reacts(e) || isAround(e)) ? editor : undefined;
 }
 
 /** The parts of a page with these words in them, or with this name. */
