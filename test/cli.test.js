@@ -299,6 +299,7 @@ test('cloud --no-wait gives an id, and result says 5 until the run has finished'
   const late = result();
   assert.equal(late.status, 0, late.stderr);
   assert.equal(JSON.parse(late.stdout).ok, true);
+  assert.match(readFileSync(join(out, 'junit.xml'), 'utf8'), /tests="1" failures="0" errors="0"/);
   assert.equal(cli(['result']).status, 2);
 });
 
@@ -334,6 +335,31 @@ test('several flows run one after the other, and one that fails does not stop th
   assert.ok(!existsSync(join(dir, 'untouched')), 'nothing starts when one flow is wrong');
   assert.deepEqual(JSON.parse(run('validate', 'good.yaml', 'bad.yaml').stdout).flows, [{ flow: 'good', target: 'browser', steps: 1 }, { flow: 'bad', target: 'browser', steps: 2 }]);
   assert.equal(run('cloud', 'good.yaml', 'bad.yaml').status, 2);
+});
+
+test('junit.xml has one test for each flow, in the form that CI servers read', { skip: process.platform === 'darwin' && 'a Mac can start iOS' }, () => {
+  const dir = newDir();
+  const write = (name, flow) => writeFileSync(join(dir, name), flow);
+  const file = join(dir, 'open-simulator-out', 'junit.xml');
+  const xml = () => readFileSync(file, 'utf8');
+  write('good.yaml', 'name: Tea & "cake"\nsteps:\n  - wait: 1');
+  write('bad.yaml', '- open: "data:text/html,Hi"\n- type: { text: hunter22, into: "Key \\e <b>", timeout: 0 }\n- home');
+  write('ios.yaml', 'target: ios\nsteps:\n  - wait: 1');
+
+  assert.equal(cli(['run', 'good.yaml', 'bad.yaml', 'ios.yaml'], { cwd: dir }).status, 1);
+  assert.match(xml(), /^<\?xml version="1\.0" encoding="UTF-8"\?>\n<testsuites name="open-simulator" tests="3" failures="1" errors="1" skipped="0" time="\d+\.\d{3}">\n<testsuite /);
+  assert.match(xml(), /<testcase name="Tea &amp; &quot;cake&quot;" classname="Desktop Chrome[^"]*" time="[\d.]+">\n<system-out>✅ wait/);
+  assert.match(xml(), /<testcase name="bad"[^>]*>\n<failure message="Step 2, type: [^"]*Key \uFFFD &lt;b&gt;/);
+  assert.match(xml(), /\[\[ATTACHMENT\|open-simulator-out\/bad\/final\.png\]\]/);
+  assert.match(xml(), /<testcase name="ios" classname="ios"[^>]*>\n<error message="Apple ships/);
+  assert.match(xml(), /On screen at the end:\n.*Hi/);
+  assert.doesNotMatch(xml(), /hunter22|\x1b/);
+  assert.ok(!existsSync(join(dir, 'open-simulator-out', 'bad', 'junit.xml')), 'a search for all of them must not count a test twice');
+
+  assert.equal(cli(['run', 'good.yaml'], { cwd: dir }).status, 0);
+  assert.match(xml(), /tests="1" failures="0" errors="0"/);
+  assert.equal(cli(['run', 'ios.yaml'], { cwd: dir }).status, 3);
+  assert.match(xml(), /tests="1" failures="0" errors="1"/);
 });
 
 test('a flow runs on every device it is given, each with a report of its own', () => {

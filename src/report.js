@@ -4,7 +4,8 @@ import { join } from 'node:path';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
-const summarize = ({ action, ok, error, output, notes, screenshot, ms, retried, ...params }) =>
+/** A step in one line, as it was written. */
+export const summarize = ({ action, ok, error, output, notes, screenshot, ms, retried, ...params }) =>
   `${action} ${Object.keys(params).length ? JSON.stringify(params) : ''}`.trim();
 
 const seconds = (ms) => `${((ms ?? 0) / 1000).toFixed(1)}s`;
