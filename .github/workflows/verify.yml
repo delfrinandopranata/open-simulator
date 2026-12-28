@@ -94,5 +94,6 @@ jobs:
       - name: Test an app of our own, from installation to crash
         if: matrix.target == 'android'
         run: |
+          test/android/reader/build.sh --check
           test/android/build.sh "$RUNNER_TEMP/sample.apk"
           node test/android/live.mjs "$RUNNER_TEMP/sample.apk" "$RUNNER_TEMP/android-app"
