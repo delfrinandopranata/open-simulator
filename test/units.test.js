@@ -162,6 +162,7 @@ test('iOS tree is flattened and the newest iPhone is chosen', () => {
   } };
   assert.equal(pickSimulator(list).udid, 'c');
   assert.equal(pickSimulator(list, 'iPad Pro').udid, 'b');
+  assert.equal(pickSimulator(list, 'ipad-pro').udid, 'b');
   assert.throws(() => pickSimulator(list, 'iPhone 3'), /no iOS simulator named/);
 });
 

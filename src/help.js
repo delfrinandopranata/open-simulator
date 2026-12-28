@@ -1,4 +1,5 @@
 import { UsageError } from './errors.js';
+import { PROGRAM } from './version.js';
 
 const SITE = 'https://simulator.delfrinando.workers.dev/docs';
 export const ISSUES = 'https://github.com/delfrinandopranata/open-simulator/issues';
@@ -6,7 +7,8 @@ export const ISSUES = 'https://github.com/delfrinandopranata/open-simulator/issu
 /** Every option: how it is written, and what it does. */
 const OPTIONS = {
   target: ['--target ios|android|browser', "Default: the flow's target, then browser"],
-  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or an Android profile such as pixel_7.\nrun: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
+  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nrun: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
+  use: ['--use <device>', 'Save the device for later runs, the same as the command use'],
   engine: ['--engine <name>', 'chromium, webkit or firefox (browser only)'],
   api: ['--api <level>', 'Android API level, default 35 (run only)'],
   serial: ['--serial <id>', 'run: use this connected Android device instead of a new emulator'],
@@ -20,7 +22,7 @@ const OPTIONS = {
   'no-wait': ['--no-wait', 'cloud: only start the run and print its id\nresult: look once, do not wait'],
   'allow-paid': ['--allow-paid', 'cloud: allow a private repository or another machine, which GitHub charges for'],
   upgrade: ['--upgrade', 'init: replace a workflow that an earlier version made and you did not change'],
-  json: ['--json', 'run, cloud, result, validate, doctor: print one JSON result'],
+  json: ['--json', 'run, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
   help: ['-h, --help', 'Show help, also for one command'],
   version: ['--version', 'Print the version'],
 };
@@ -46,6 +48,23 @@ const COMMANDS = {
     examples: ['cloud flow.yaml --target ios', 'cloud flow.yaml --target android --app build/app.apk', 'cloud flow.yaml --target ios --no-wait'],
     options: ['target', 'device', 'engine', 'app', 'out', 'json', 'no-wait', 'push', 'repo', 'ref', 'runner', 'allow-paid'],
     page: 'turn-on-ios-and-android-in-the-cloud',
+  },
+  'list-devices': {
+    usage: 'list-devices',
+    what: 'List the phones, tablets and browsers to choose from',
+    examples: ['list-devices', 'list-devices --target ios', 'list-devices --json'],
+    options: ['target', 'json'],
+    page: 'try-it',
+  },
+  use: {
+    usage: 'use <device>',
+    what: 'Save the device for later runs',
+    more: `Runs take the device of --device first, then the flow's own, then this one.
+It counts on every target that has such a device. With --target, later runs go to that target too.
+use alone shows the saved device, and use none forgets it.`,
+    examples: ['use iphone-17-pro', '--use iphone-17-pro', 'use pixel_7 --target android', 'use none'],
+    options: ['target', 'json'],
+    page: 'try-it',
   },
   result: {
     usage: 'result <id>',
@@ -95,19 +114,19 @@ const PREFIX = /^([a-z]+(?:, [a-z]+)*): /;
 const forCommand = (text, command) =>
   text.split('\n').filter((line) => !PREFIX.test(line) || PREFIX.exec(line)[1].split(', ').includes(command)).map((line) => line.replace(/^[a-z, ]+: (.)/, (_, first) => first.toUpperCase())).join('\n');
 const optionList = (names, command) => columns(names.map((name) => [OPTIONS[name][0], command ? forCommand(OPTIONS[name][1], command) : OPTIONS[name][1]]));
-const examples = (list) => `Examples:\n${list.map((e) => `  open-simulator ${e}`).join('\n')}`;
-const commandList = () => columns(Object.values(COMMANDS).map(({ usage, what }) => [`open-simulator ${usage}`, what]));
+const examples = (list) => `Examples:\n${list.map((e) => `  ${PROGRAM} ${e}`).join('\n')}`;
+const commandList = () => columns(Object.values(COMMANDS).map(({ usage, what }) => [`${PROGRAM} ${usage}`, what]));
 const STARTERS = ['setup chromium', 'run https://example.com --device "Pixel 7"', 'cloud flow.yaml --target ios'];
 
 /** What to show for no command at all. */
-export const shortHelp = () => [TITLE, examples(STARTERS), `Commands:\n${commandList()}`, 'All options: open-simulator --help. One command: open-simulator run --help'].join('\n\n');
+export const shortHelp = () => [TITLE, examples(STARTERS), `Commands:\n${commandList()}`, `All options: ${PROGRAM} --help. One command: ${PROGRAM} run --help`].join('\n\n');
 
 export function help(name) {
   const command = Object.hasOwn(COMMANDS, name ?? '') && COMMANDS[name];
   if (command) {
     return [
       `${command.what}.`,
-      `Usage: open-simulator ${command.usage}${command.options.length ? ' [options]' : ''}`,
+      `Usage: ${PROGRAM} ${command.usage}${command.options.length ? ' [options]' : ''}`,
       examples(command.examples),
       ...(command.more ? [command.more] : []),
       ...(command.options.length ? [`Options:\n${optionList(command.options, name)}`] : []),
@@ -139,19 +158,19 @@ function distance(a, b) {
 }
 
 /** The name that was probably meant, if one is close. */
-function closest(word, names) {
+export function closest(word, names) {
   const [best] = names.map((name) => [distance(word.toLowerCase(), name), name]).sort((a, b) => a[0] - b[0]);
   return best[0] <= Math.max(1, Math.floor(best[1].length / 3)) ? best[1] : null;
 }
 
 export function unknownCommand(name) {
   const meant = closest(name, [...Object.keys(COMMANDS), 'help']);
-  return new UsageError(`unknown command "${name}". ${meant ? `Did you mean "${meant}"?` : 'Run open-simulator --help'}`);
+  return new UsageError(`unknown command "${name}". ${meant ? `Did you mean "${meant}"?` : `Run ${PROGRAM} --help`}`);
 }
 
 export function unknownOption(name, cause) {
   const meant = closest(name.replace(/^-+/, ''), Object.keys(OPTIONS));
-  return new UsageError(`unknown option "${name}". ${meant ? `Did you mean "--${meant}"?` : 'Run open-simulator --help'}`, { cause });
+  return new UsageError(`unknown option "${name}". ${meant ? `Did you mean "--${meant}"?` : `Run ${PROGRAM} --help`}`, { cause });
 }
 
 export const isCommand = (name) => Object.hasOwn(COMMANDS, name);

@@ -3,6 +3,7 @@ import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { parseArgs } from 'node:util';
 import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
+import { forgetDevice, listDevices, savedDevice, savedFor, useDevice } from './devices.js';
 import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { EXIT, UsageError } from './errors.js';
@@ -14,10 +15,10 @@ import { checkSecrets } from './redact.js';
 import { timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
-import { ENGINES } from './targets.js';
-import { COMMAND, VERSION } from './version.js';
+import { ENGINES, idOf, TARGETS } from './targets.js';
+import { COMMAND, PROGRAM, VERSION } from './version.js';
 
-const TEXT = ['target', 'device', 'engine', 'api', 'serial', 'app', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'upgrade', 'version'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -51,7 +52,7 @@ async function flowsIn(args) {
 
 async function readInput() {
   // Nobody pipes anything in, so waiting would look like a program that hangs.
-  if (process.stdin.isTTY) throw new UsageError('- reads the steps from standard input, so pipe them in: cat flow.yaml | open-simulator run -');
+  if (process.stdin.isTTY) throw new UsageError(`- reads the steps from standard input, so pipe them in: cat flow.yaml | ${PROGRAM} run -`);
   let text = '';
   for await (const chunk of process.stdin.setEncoding('utf8')) text += chunk;
   if (!text.trim()) throw new UsageError('standard input holds no steps');
@@ -129,7 +130,7 @@ function parse(argv) {
 
 /** The reason of a failure for whoever reads standard error, and for GitHub. */
 function tell(err, where = '') {
-  console.error(`open-simulator: ${where}${err.message}`);
+  console.error(`${PROGRAM}: ${where}${err.message}`);
   // A mistake in this program, not in what it was asked to do. A failed connection is a TypeError too, with a cause.
   if ([TypeError, ReferenceError, RangeError].includes(err.constructor) && !err.cause) console.error(`${err.stack}\nThis is a mistake in open-simulator. Please report it with the lines above: ${ISSUES}/new`);
   // GitHub keeps this with the job, where a cloud run finds the reason when there is no report.
@@ -157,7 +158,9 @@ async function command(argv) {
   const { values, positionals } = parse(argv);
   // Workflow inputs that were left empty arrive as empty strings.
   const opt = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
-  const [name, arg, ...extra] = positionals;
+  // "opensim --use iphone-17-pro" is the command "opensim use iphone-17-pro".
+  if (opt.use && positionals.length) throw new UsageError(`--use saves the device for later runs, so it stands alone. For this run only: --device ${opt.use}`);
+  const [name, arg, ...extra] = opt.use ? ['use', opt.use] : positionals;
   if (opt.version) {
     console.log(VERSION);
     return EXIT.ok;
@@ -192,16 +195,20 @@ async function command(argv) {
   const requestsOf = async (from) => {
     const source = await readFlow(from);
     const flow = parseFlow(source);
-    const target = opt.target ?? flow.target ?? 'browser';
+    const engine = opt.engine ?? flow.engine;
+    const saved = await savedDevice();
+    const target = opt.target ?? flow.target ?? (engine ? undefined : saved.target) ?? 'browser';
+    // A connected Android device is already one.
+    const usual = opt.device ?? flow.device ?? opt.serial ? undefined : savedFor(target, saved);
     const steps = opt.app ? [{ action: 'install', path: opt.app }, ...flow.steps] : flow.steps;
     if (opt.serial && target !== 'android') throw new UsageError('--serial works with the android target only');
-    const devices = devicesOf(opt.device, flow);
+    const devices = devicesOf(opt.device ?? usual, flow);
     if (opt.serial && devices.length > 1) throw new UsageError('--serial is one device, so name only one');
     return devices.map((device) => {
-      const chosen = { target, device, engine: opt.engine ?? flow.engine, api: opt.api ?? flow.api };
+      const chosen = { target, device, engine, api: opt.api ?? flow.api };
       checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
       if (target === 'browser') new BrowserDriver(chosen); // Checks the device name, and starts nothing.
-      return { source, flow: { ...flow, steps }, chosen };
+      return { source, flow: { ...flow, steps }, chosen, usual };
     });
   };
 
@@ -226,6 +233,8 @@ async function command(argv) {
         throw err;
       }
     }
+    const usual = checked.find((each) => each.usual)?.usual;
+    if (usual && name === 'run') log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
     return {
       checked: checked.map((each, i) => ({ ...each, name: folders[i] })),
@@ -340,8 +349,9 @@ async function command(argv) {
       });
     }
     case 'cloud': {
-      const [{ source, chosen }, another] = await requestsOf(arg);
+      const [{ source, chosen, usual }, another] = await requestsOf(arg);
       if (another) throw new UsageError('a cloud run takes one device. Start one run for each, with --no-wait to have them at the same time');
+      if (usual) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
       return (opt['no-wait'] ? cancellable : reporting)(async (signal) => {
         const run = await startCloudRun({
           ...opt,
@@ -360,6 +370,47 @@ async function command(argv) {
         }
         return collect({ ...run, cancelRun: true, signal });
       });
+    }
+    case 'list-devices': {
+      if (opt.target && !TARGETS.includes(opt.target)) throw new UsageError(`unknown target "${opt.target}". Use ${TARGETS.join(', ')}`);
+      const saved = await savedDevice();
+      const about = {
+        browser: 'Browser, on every machine, with the screen and the touch of the device:',
+        ios: ['iOS simulators on this Mac:', "iOS simulators, on GitHub's free Macs with: cloud <flow> --target ios"],
+        android: ['Android emulators:', "Android emulators, for example. They need Android's tools, or GitHub's free machines with: cloud <flow> --target android"],
+      };
+      const targets = Object.entries(await listDevices()).filter(([target]) => !opt.target || target === opt.target);
+      for (const [target, { here, names }] of targets) {
+        const usual = savedFor(target, saved);
+        const width = Math.max(...names.map((each) => idOf(each).length)) + 2;
+        log(`${[about[target]].flat().at(here ? 0 : -1)}\n${names.map((each) => `  ${idOf(each).padEnd(width)}${each}${usual && idOf(each) === idOf(usual) ? '  ✅ in use' : ''}`).join('\n')}\n`);
+      }
+      log(`Choose one for later runs: ${PROGRAM} use iphone-17-pro\nFor one run: ${PROGRAM} run <flow> --device iphone-17-pro`);
+      print({
+        ok: true,
+        version: VERSION,
+        saved: saved.device ? saved : null,
+        targets: Object.fromEntries(targets.map(([target, { here, names }]) => [target, { here, devices: names.map((each) => ({ id: idOf(each), name: each })) }])),
+      });
+      return EXIT.ok;
+    }
+    case 'use': {
+      if (arg === 'none') {
+        await forgetDevice();
+        log('✅ No device is saved. Runs use Desktop Chrome, or what the flow names');
+        print({ ok: true, version: VERSION, saved: null });
+        return EXIT.ok;
+      }
+      const { file, ...saved } = arg ? await useDevice(arg, opt.target) : await savedDevice();
+      if (!saved.device) log(`❌ No device is saved. Choose one: ${PROGRAM} use iphone-17-pro`);
+      else {
+        log(`✅ ${saved.device} is the device for later runs${file ? `, saved in ${file}` : ''}`);
+        if (savedFor('browser', saved)) log(`In a browser: ${PROGRAM} run <flow> (uses ${new BrowserDriver({ device: saved.device }).engine}; to install it: ${PROGRAM} setup)`);
+        if (savedFor('ios', saved)) log(`As an iOS simulator: ${PROGRAM} run <flow> --target ios on a Mac, or ${PROGRAM} cloud <flow> --target ios`);
+        if (savedFor('android', saved)) log(`As an Android emulator: ${PROGRAM} run <flow> --target android, or ${PROGRAM} cloud <flow> --target android`);
+      }
+      print({ ok: true, version: VERSION, saved: saved.device ? saved : null });
+      return EXIT.ok;
     }
     case 'result': {
       if (!arg) throw new UsageError('pass the id that the cloud command printed');
@@ -381,7 +432,7 @@ async function command(argv) {
     }
     case 'setup': {
       let engines = [arg];
-      if (!arg) engines = new Set(devicesOf(opt.device, {}).map((device) => new BrowserDriver({ ...opt, device }).engine));
+      if (!arg) engines = new Set(devicesOf(opt.device ?? savedFor('browser', await savedDevice()), {}).map((device) => new BrowserDriver({ ...opt, device }).engine));
       else if (!ENGINES.includes(arg) && (arg === '-' || existsSync(arg) || INLINE.test(arg))) {
         const chosen = (await requests()).checked.map((r) => r.chosen);
         const browsers = chosen.filter((c) => c.target === 'browser');

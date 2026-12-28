@@ -5,7 +5,8 @@
   "type": "module",
   "license": "MIT",
   "bin": {
-    "open-simulator": "bin/open-simulator.js"
+    "open-simulator": "bin/open-simulator.js",
+    "opensim": "bin/open-simulator.js"
   },
   "exports": "./src/index.js",
   "files": [

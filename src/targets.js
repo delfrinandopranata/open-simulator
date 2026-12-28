@@ -35,3 +35,10 @@ export const FREE_RUNNERS = {
   browser: [...LINUX, ...LINUX_ARM, ...MAC],
   ios: MAC,
 };
+
+/** A device name that needs no quotes in a shell: "iPhone 17 Pro" is iphone-17-pro, and "Galaxy S9+" is galaxy-s9-plus. */
+export const idOf = (name) => name.toLowerCase().replaceAll('+', ' plus').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+/** The one of these names that is meant, written in full or as its id. */
+export const nameIn = (names, name) => (names.includes(name) ? name : names.find((each) => idOf(each) === idOf(name)));
+/** Android's tools write Pixel phones their own way: pixel_7 for "Pixel 7". */
+export const androidProfile = (name) => (/^pixel[ -]/i.test(name) ? idOf(name).replaceAll('-', '_') : name);

@@ -33,6 +33,19 @@ npx -y github:delfrinandopranata/open-simulator#v1 run '[{"open":"https://exampl
 
 Open `open-simulator-out/index.html` to see the result. Skip the first command if Chrome is already installed. A Chromium that came with your agent's container is found too, and `OPEN_SIMULATOR_BROWSER_PATH` can point to one in another place.
 
+### A short command: opensim
+
+Install it once, and `opensim` works in every folder:
+
+```bash
+npm install -g github:delfrinandopranata/open-simulator#v1
+opensim list-devices
+opensim --use iphone-17-pro
+opensim run https://example.com
+```
+
+`list-devices` shows every phone, tablet and browser with a short name, which `--device` and flows take too. `--use` saves one for your later runs: here a browser with the screen of an iPhone 17 Pro, and the real simulator when you add `--target ios`. The device in `--device` or in the flow comes before the saved one, `opensim use none` forgets it, and agents that use the MCP server choose their own. To update, run the first line again.
+
 Did it work for you? [Star it on GitHub](https://github.com/delfrinandopranata/open-simulator), so that others find it too.
 
 ## Where each simulator runs

@@ -8,7 +8,7 @@ import { basename, join } from 'node:path';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
-import { ANDROID_KEYS as KEYS, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
+import { ANDROID_KEYS as KEYS, androidProfile, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
 import { ScreenReader } from './android-reader.js';
@@ -311,7 +311,7 @@ export class AndroidDriver {
   #booting = new AbortController();
 
   constructor({ device = 'pixel_7', api = 35, serial, allowPhysical = false } = {}) {
-    this.profile = device;
+    this.profile = androidProfile(device);
     this.api = Number(api);
     if (!Number.isInteger(this.api)) throw new UsageError('api must be a number, such as 35');
     this.wanted = serial;
