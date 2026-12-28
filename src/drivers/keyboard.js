@@ -1,4 +1,4 @@
-/** Both run in the page, so each brings all that it needs. The rules are those of WCAG 2.2: 2.1.1, 2.1.2 and 2.4.7. */
+/** All run in the page, so each brings all that it needs. The rules are those of WCAG 2.2: 2.1.1, 2.1.2 and 2.4.7. */
 
 /** What a mouse or a finger can use and the Tab key never reaches, such as a <div> with a click handler. */
 export function unreachable() {
@@ -65,8 +65,8 @@ export function unreachable() {
 }
 
 /**
- * After each press of Tab: whether what had the focus before looked the same with it as without. `trail` holds the
- * stops so far. Answers `done` when the way starts again, and `stuck` when Tab does not leave a field.
+ * After each press of Tab: `unseen` is the stop before if its styles were the same with the focus as without. `trail`
+ * holds the stops so far. Answers `done` when the way starts again, and `stuck` when Tab does not leave a field.
  */
 export function atStop(trail) {
   const PARTS = ['backgroundColor', 'backgroundImage', 'color', 'opacity', 'transform', 'filter', 'textDecorationLine', 'visibility', 'width', 'height', 'clipPath', 'fontWeight', 'fill', 'stroke'];
@@ -112,11 +112,25 @@ export function atStop(trail) {
     return last.stays > 6 ? { done: true, stuck: describe(el) } : {};
   }
   const answer = {};
-  if (last?.look && last.el.isConnected && lookOf(last.el) === last.look) answer.unseen = last.name;
+  if (last?.look && last.el.isConnected && lookOf(last.el) === last.look) answer.unseen = trail.length - 1;
   if (!el) return trail.push({}) > 1 && !last?.el ? { ...answer, done: true } : answer;
   if (trail.some((stop) => stop.el === el)) return { ...answer, done: true };
   // A field shows its cursor. Embedded pages and players show the focus in their own way.
   const showsItself = el.isContentEditable || el.matches('textarea, iframe, embed, object, audio, video') || (el.localName === 'input' && !/^(checkbox|radio|range|button|submit|reset|image|file|color)$/.test(el.type));
   trail.push({ el, name: describe(el), look: showsItself ? undefined : lookOf(el) });
   return answer;
+}
+
+/** Gives a stop of the trail the focus once more, and answers with the part of the screen where that should show. */
+export function focusAgain(trail, index) {
+  const { el } = trail[index];
+  el.focus({ focusVisible: true });
+  const ROOM = 8; // for an outline
+  const boxes = [el, ...(el.labels ?? [])].map((part) => part.getBoundingClientRect()).filter((box) => box.width && box.height);
+  if (!boxes.length) return undefined;
+  const left = Math.max(0, Math.floor(Math.min(...boxes.map((box) => box.left)) - ROOM));
+  const top = Math.max(0, Math.floor(Math.min(...boxes.map((box) => box.top)) - ROOM));
+  const right = Math.min(innerWidth, Math.ceil(Math.max(...boxes.map((box) => box.right)) + ROOM));
+  const bottom = Math.min(innerHeight, Math.ceil(Math.max(...boxes.map((box) => box.bottom)) + ROOM));
+  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : undefined;
 }

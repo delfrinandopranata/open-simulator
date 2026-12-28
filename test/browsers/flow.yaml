@@ -99,9 +99,9 @@ steps:
   # Tab stops at other controls in each browser, and each draws the focus in its own way.
   - mock:
       address: shop.example/keys
-      body: <!doctype html><meta name="viewport" content="width=device-width"><a href="/">Home</a> <button>Buy</button> <input aria-label="Name"> <input type="checkbox" aria-label="Agree"> <input type="date" aria-label="Day"> <div id="fake" style="cursor:pointer">Remove</div>
+      body: <!doctype html><meta name="viewport" content="width=device-width"><a href="/">Home</a> <button>Buy</button> <input aria-label="Name"> <input type="checkbox" aria-label="Agree"> <input type="date" aria-label="Day"> <a href="/bare" id="bare" style="outline:none">Bare</a> <div id="fake" style="cursor:pointer">Remove</div>
   - open: https://shop.example/keys
-  - assertKeyboard: { except: 'div#fake "Remove"' }
+  - assertKeyboard: { except: ['div#fake "Remove"', 'a#bare'] }
   # A page sees the time that the flow sets.
   - mock:
       address: shop.example/sale

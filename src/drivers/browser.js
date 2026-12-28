@@ -6,13 +6,14 @@ import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
 import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
+import { differences, readPicture } from '../picture.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { paleWords } from './contrast.js';
 import { misfits } from './fits.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
-import { atStop, unreachable } from './keyboard.js';
+import { atStop, focusAgain, unreachable } from './keyboard.js';
 import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
@@ -1600,16 +1601,29 @@ export class BrowserDriver {
       return [];
     });
     const unseen = [];
+    let stuck;
     for (let i = 0; i < MOST_STOPS; i++) {
       await this.#input((page) => page.keyboard.press('Tab'));
       const stop = await trail.evaluate(atStop);
-      if (stop.unseen) unseen.push(stop.unseen);
-      if (stop.stuck) return { missed, unseen, stuck: stop.stuck };
+      if (stop.unseen !== undefined) unseen.push(stop.unseen);
+      if (stop.stuck) ({ stuck } = stop);
       if (stop.done) break;
     }
+    const alike = [];
+    for (const index of unseen) if (await this.#looksAlike(trail, index)) alike.push(await trail.evaluate((stops, index) => stops[index].name, index));
     await trail.evaluate(() => document.activeElement?.blur());
     await trail.dispose();
-    return { missed, unseen };
+    return { missed, unseen: alike, stuck };
+  }
+
+  /** Whether a stop is the same picture with the focus and without. Browsers draw it on buttons and boxes of their own without a trace in the styles. */
+  async #looksAlike(trail, index) {
+    const clip = await trail.evaluate(focusAgain, index);
+    if (!clip) return true;
+    const picture = async () => readPicture(await this.page.screenshot({ clip, animations: 'disabled', timeout: INPUT_TIMEOUT }), 'the screenshot');
+    const focused = await picture();
+    await trail.evaluate(() => document.activeElement?.blur());
+    return !differences(focused, await picture()).percent;
   }
 
   #readPage() {
