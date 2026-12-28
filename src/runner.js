@@ -4,6 +4,7 @@ import { basename, join } from 'node:path';
 import { aimAt, bare, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { explore } from './explore.js';
+import { exploreApp } from './explore-app.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
@@ -1058,7 +1059,7 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
     case 'explore':
-      return explore(driver, step, { privacy, signal });
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, step, { privacy, signal });
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
     case 'screenshot':

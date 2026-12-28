@@ -1,0 +1,303 @@
+import { CancelledError } from './errors.js';
+import { DEFAULTS, LEAVES, shorten, untilStill } from './explore.js';
+import { count, Findings, some } from './findings.js';
+
+/** How many taps to go into an app. */
+const MAX_DEPTH = 6;
+/** Of rows in one list, and of those that differ in a number only, such as "Room 7". */
+const MAX_ROWS = 10;
+const MAX_ALIKE = 2;
+/** So many controls of one size below each other are a list, whose rows may change. */
+const IS_LIST = 4;
+/** How much of what shows has to be known, for a screen to be one that was seen before. */
+const SAME_SCREEN = 0.6;
+/** How often to scroll on, to see all of a screen. */
+const MAX_SCROLLS = 5;
+/** How far to go back, before starting the app again is quicker. */
+const MAX_BACK = 2;
+/** How long a screen has to come to rest, and an app to show its first one, in milliseconds. */
+const SETTLE_TIME = 5_000;
+const SETTLE_PAUSE = 300;
+const START_TIME = 15_000;
+/** Android's own box about an app that crashed or hangs. */
+const APP_ERROR = /^android:id\/aerr_/;
+
+/** What sounds as if it sent, bought or deleted something. An app cannot be kept from that as a web page can, so these stay untapped. */
+const CHANGES =
+  /^(delete|remove|erase|reset|clear (all|data|history)|pay|buy|purchase|place order|order now|checkout|send|submit|post|publish|confirm|unsubscribe|deactivate|cancel (order|booking|subscription)|transfer|withdraw|donate|call|hapus|kirim|bayar|beli|pesan sekarang|löschen|senden|kaufen|bezahlen|eliminar|borrar|enviar|pagar|comprar|supprimer|envoyer|payer|acheter|excluir|apagar)(?![\p{L}\p{N}])/iu;
+
+const alike = (text) => text.replace(/\d+/g, '#');
+const keyOf = ({ kind, id, label }) => [kind, id, label].join('|');
+/** What stays the same when the numbers and the texts of a screen change. */
+const marksOf = ({ controls, texts }) => [
+  ...controls.map((control) => `control ${alike(keyOf(control))}`),
+  ...texts.map(({ id, text }) => `text ${id || alike(text)}`),
+];
+const rowOf = ({ kind, id, x, width }) => [kind, id, x, width].join('|');
+const placeOf = (control) => [keyOf(control), control.x, control.y, control.width].join('|');
+const pathKey = (path) => path.map(keyOf).join('\n');
+
+/** The reason of a crash, without the many lines on where it came up. */
+function reasonOf(text) {
+  const [first = '', ...others] = text.split('\n');
+  const cause = others.findLast((line) => line.startsWith('Caused by:'));
+  return [first, cause].filter(Boolean).join(' ');
+}
+
+/**
+ * Goes through an app by itself, from its first screen: it taps what can be tapped, scrolls to see the rest, goes back,
+ * and starts the app again after a crash. Every problem says how to get there.
+ */
+export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DEFAULTS.time, send = false, except = [] }, { privacy, signal }) {
+  const app = driver.opened;
+  if (!app) throw new Error('explore needs an app. Put a launch step before it');
+  const started = Date.now();
+  const isOver = () => Date.now() - started >= time;
+  const check = () => {
+    if (signal?.aborted) throw new CancelledError('cancelled');
+  };
+  const cover = (text) => (privacy.screenHidden ? 'hidden text' : shorten(text));
+  const nameOf = ({ label, kind, id }) => (label ? `"${cover(label)}"` : `${kind}${id ? ` "${id}"` : ' without a name'}`);
+  const way = (path) => ['the first screen', ...path.map((control) => `tap ${nameOf(control)}`)].join(' > ');
+
+  const findings = new Findings({ privacy, except });
+  const pictures = [];
+  const known = []; // screens: {path, name, marks, rows}
+  const queue = []; // still to tap: {screen, control, isRepeated}
+  const seen = new Set();
+  const seenPlaces = new Set();
+  const held = new Set();
+  const silent = [];
+  const outside = new Set();
+  let tapped = 0;
+  let missed = 0;
+  let sessions = 0;
+  let left = 0; // rows like others
+  let unseen = 0; // screens over the limit
+  /** Where the app is now: {screen, state}. */
+  let here;
+
+  /** A crash since the last look, or Android's box about one, goes into the list. Returns whether there was one. */
+  const takeTrouble = async (state, path) => {
+    const crash = await driver.takeCrash();
+    if (crash) findings.add(privacy.screenHidden ? 'the app crashed' : `${crash.app} crashed: ${reasonOf(crash.text)}`, way(path));
+    else if (state?.stopped) findings.add(state.stopped, way(path));
+    return Boolean(crash || state?.stopped);
+  };
+
+  const settle = async () => {
+    check();
+    const rest = async () => {
+      const { look: exact, calm: look, ...screen } = await driver.readScreen();
+      return { ...screen, look, exact };
+    };
+    const still = () => untilStill(rest, { time: SETTLE_TIME, pause: driver.restTime ?? SETTLE_PAUSE });
+    const state = await still();
+    const close = state.controls.find(({ id }) => id === 'android:id/aerr_close');
+    if (!close && !state.controls.some(({ id }) => APP_ERROR.test(id))) return state;
+    if (close) await driver.tap(close.aim.x, close.aim.y);
+    return { ...(await still()), stopped: state.texts[0]?.text ?? 'the app stopped' };
+  };
+
+  const start = async () => {
+    here = undefined;
+    await driver.launch(app, { restart: true });
+    let state = await settle();
+    // Behind a picture with the name of the app, the first screen is still loading.
+    for (const until = Date.now() + START_TIME; state.isOwn && !state.controls.length && Date.now() < until; ) state = await settle();
+    return state;
+  };
+
+  const newIn = (screen, { controls }) =>
+    controls.filter((control) => !screen.marks.has(`control ${alike(keyOf(control))}`) && (screen.rows.get(rowOf(control))?.size ?? 0) < IS_LIST);
+  const shareOf = (screen, state) => {
+    const marks = marksOf(state);
+    return marks.length ? marks.filter((mark) => screen.marks.has(mark)).length / marks.length : 0;
+  };
+  /** The screen that this is, if it was seen before. */
+  const find = (state) =>
+    known
+      .filter((screen) => shareOf(screen, state) >= SAME_SCREEN && !newIn(screen, state).length)
+      .sort((a, b) => shareOf(b, state) - shareOf(a, state))[0];
+
+  const addAll = (screen, state, fresh) => {
+    for (const mark of marksOf(state)) screen.marks.add(mark);
+    for (const control of state.controls) {
+      const row = rowOf(control);
+      const rows = screen.rows.get(row) ?? screen.rows.set(row, new Set()).get(row);
+      const key = keyOf(control);
+      if (rows.has(key)) continue;
+      rows.add(key);
+      if (!fresh.includes(control) || control.isField || control.isDisabled || screen.path.length >= MAX_DEPTH) continue;
+      if (LEAVES.test(control.label)) sessions++;
+      else if (!send && CHANGES.test(control.label.trim())) held.add(nameOf(control));
+      else {
+        const kin = `${control.kind}|${control.id}|${alike(control.label)}`;
+        const same = screen.kin.get(kin) ?? 0;
+        const inRow = screen.taken.get(row) ?? 0;
+        if (same >= MAX_ALIKE || inRow >= MAX_ROWS) {
+          left++;
+          continue;
+        }
+        screen.kin.set(kin, same + 1);
+        screen.taken.set(row, inRow + 1);
+        // The tabs at the bottom stand on every screen. What is new goes first.
+        queue.push({ screen, control, isRepeated: seenPlaces.has(placeOf(control)) || (!control.label && seen.has(key)) });
+        seen.add(key);
+        seenPlaces.add(placeOf(control));
+      }
+    }
+  };
+
+  /** Look at a new screen, all the way down. `from` is the one that it opened over. */
+  const study = async (first, path, from) => {
+    const screen = { path, marks: new Set(), rows: new Map(), kin: new Map(), taken: new Map() };
+    const title = first.texts.find(({ text }) => /\p{L}/u.test(text))?.text;
+    screen.name = path.length ? (title ? `"${cover(title)}"` : `screen ${known.length + 1}`) : 'the first screen';
+    known.push(screen);
+    const isOverlay = from && shareOf(from, first) >= SAME_SCREEN; // a menu, or a button that changed its words
+    if (!privacy.screenHidden) pictures.push({ name: way(path), png: await driver.screenshot() });
+    if (!first.controls.length && !first.texts.length) findings.add('nothing that a screen reader could read shows on the screen', way(path));
+    let state = first;
+    for (let i = 0; ; i++) {
+      addAll(screen, state, isOverlay ? newIn(from, state) : state.controls);
+      for (const line of await driver.unnamed()) findings.add(`no name for screen readers: ${line}`, way(path));
+      if (!state.scrolls || i >= MAX_SCROLLS || isOverlay) break;
+      await driver.swipe('up', undefined, { slow: true });
+      const next = await settle();
+      if (!next.isOwn || next.look === state.look) break;
+      state = next;
+    }
+    here = { screen, state };
+  };
+
+  /** Bring a control into view and tap it. Returns what showed right before, or undefined if it is not there. */
+  const tapOne = async (control, first) => {
+    const key = keyOf(control);
+    let state = first;
+    const isThere = () => state.controls.find((each) => keyOf(each) === key && !each.isDisabled);
+    // First to the top of the screen, and from there down.
+    for (const direction of ['down', 'up']) {
+      for (let i = 0; !isThere() && state.scrolls && i < MAX_SCROLLS; i++) {
+        await driver.swipe(direction, undefined, { slow: true });
+        const next = await settle();
+        if (next.look === state.look) break;
+        state = next;
+      }
+    }
+    let at = isThere();
+    if (at && (await driver.coverOf(at))) {
+      await driver.back(); // closes the keyboard
+      state = await settle();
+      at = isThere();
+    }
+    if (at?.coveredBy && (await driver.uncover(at))) {
+      state = await settle();
+      at = isThere();
+    }
+    if (!at || at.coveredBy) return undefined;
+    await driver.tap(at.aim.x, at.aim.y);
+    return state;
+  };
+
+  /** Get to a screen: it is there already, a few steps back, or on the way from the first one. */
+  const goTo = async (screen) => {
+    if (here?.screen === screen) return here.state;
+    const goal = screen.path.map(keyOf);
+    if (here) {
+      const path = here.screen.path.map(keyOf);
+      let common = 0;
+      while (common < path.length && path[common] === goal[common]) common++;
+      const steps = path.length - common;
+      if (steps <= MAX_BACK) {
+        const base = pathKey(screen.path.slice(0, common));
+        let state = here.state;
+        for (let i = 0; i < steps && state.isOwn; i++) {
+          await driver.back();
+          state = await settle();
+        }
+        const at = state.isOwn && find(state);
+        if (at && pathKey(at.path) === base) return follow(screen.path.slice(common), state);
+      }
+    }
+    return follow(screen.path, await start());
+  };
+
+  const follow = async (path, first) => {
+    let state = first;
+    // A question that comes only once is not in the way any more, so what is missing is passed over.
+    for (const control of path) if (await tapOne(control, state)) state = await settle();
+    return state;
+  };
+
+  const press = async ({ screen, control }) => {
+    const path = [...screen.path, control];
+    const there = await goTo(screen);
+    here = undefined;
+    if (await takeTrouble(there, screen.path)) return;
+    const before = there.isOwn && (await tapOne(control, there));
+    if (!before) return void missed++;
+    tapped++;
+    const after = await settle();
+    if (await takeTrouble(after, path)) return;
+    if (!after.isOwn) {
+      if (after.app && after.app !== driver.homeApp) outside.add(after.app);
+      return;
+    }
+    if (after.exact === before.exact) {
+      if (!control.isSwitch) silent.push(way(path));
+      here = { screen, state: after };
+      return;
+    }
+    const at = find(after);
+    if (at) here = { screen: at, state: after };
+    else if (known.length < screens) await study(after, path, screen);
+    else unseen++;
+  };
+
+  /** The nearest to the first screen, and of those one that needs no way. */
+  const next = () => {
+    const rank = ({ screen, isRepeated }) => (isRepeated ? 100 : 0) + screen.path.length * 2 + (screen === here?.screen ? 0 : 1);
+    let best = 0;
+    for (let i = 1; i < queue.length; i++) if (rank(queue[i]) < rank(queue[best])) best = i;
+    return queue.splice(best, 1)[0];
+  };
+
+  const first = await start();
+  if (!(await takeTrouble(first, []))) {
+    if (!first.isOwn) throw new Error(`${app} did not stay in front; ${first.app ?? 'no app'} is there instead`);
+    await study(first, []);
+  }
+  let failures = 0;
+  while (queue.length && !isOver() && failures < 3) {
+    check();
+    const item = next();
+    try {
+      await press(item);
+      failures = 0;
+    } catch (err) {
+      check();
+      here = undefined;
+      failures++;
+      const path = [...item.screen.path, item.control];
+      if (!(await takeTrouble(undefined, path))) findings.add(`the app broke off: ${err.message.split('\n')[0]}`, way(path));
+    }
+  }
+  // The next step finds the app as it starts.
+  await start().catch(() => {});
+
+  return findings.finish(
+    [
+      `Explored ${count(known.length, 'screen')} with ${count(tapped, 'tap')} in ${Math.round((Date.now() - started) / 1000)}s: ${some(known.map(({ name }) => name), 20)}`,
+      held.size && `Not tapped, because it could change something: ${some([...held])}. With send: true it is`,
+      silent.length && `Nothing seemed to happen: ${some(silent)}`,
+      queue.length && `Not reached: ${count(queue.length, 'more button')}. Raise time to go on`,
+      unseen && `Not looked at: ${count(unseen, 'more screen')}. Raise screens to go on`,
+      missed && `Not tapped, because something lay over it or it was gone: ${count(missed, 'button')}`,
+      left && `Left out: ${count(left, 'button')} like others`,
+      sessions && 'Left alone: what signs out',
+      outside.size && `Not followed into other apps: ${some([...outside])}`,
+    ],
+    pictures,
+  );
+}

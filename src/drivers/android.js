@@ -10,6 +10,7 @@ import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { androidChanges, missingOn, requestedIn } from '../permissions.js';
 import { ANDROID_KEYS as KEYS, androidProfile, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
+import { readControls } from './android-controls.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
 import { ScreenReader } from './android-reader.js';
@@ -155,7 +156,7 @@ function isInBar(node, other, page) {
  * Android does not tell what lies on top, so this counts only what is outside the list and smaller than it. A web page
  * holds its own bars, so there the place and the size have to tell.
  */
-function coverOf(node, nodes) {
+export function coverOf(node, nodes) {
   const list = listOf(node);
   const control = nearest(node, (n) => n.clickable);
   // What a web page has below the screen is listed too, without a size.
@@ -319,6 +320,7 @@ export class AndroidDriver {
   /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
   #apps = new Map();
   #app;
+  #installedApp;
   /** The last look at the screen, as Android told it. */
   #screen;
   /** Where the last tap went, if it was a slider, until the next input other than typing. */
@@ -582,7 +584,8 @@ export class AndroidDriver {
     const before = await this.#installed();
     // -t also takes the builds that Android Studio marks as for testing only.
     await this.adb(['install', '-r', '-t', ...(grant ? ['-g'] : []), path], { timeout: 5 * 60_000 });
-    return (await this.#installed()).find((app) => !before.includes(app));
+    this.#installedApp = (await this.#installed()).find((app) => !before.includes(app));
+    return this.#installedApp;
   }
 
   /** Put a photo or a video where the gallery and the photo pickers of all apps find it. */
@@ -718,6 +721,11 @@ export class AndroidDriver {
     const opened = (await this.#start(intent)).match(/^Activity: ([\w.]+)\//m)?.[1];
     // Android's own chooser is not an app to watch.
     if (opened && opened !== 'android') this.#watch(opened);
+  }
+
+  /** The app that the flow opened last, or else the one that it installed. */
+  get opened() {
+    return this.#app ?? this.#installedApp;
   }
 
   #watch(app) {
@@ -1037,10 +1045,11 @@ export class AndroidDriver {
     await this.shell(`input keyevent ${code}`);
   }
 
-  async swipe(direction, on) {
+  /** A `slow` finger does not throw the list on, so nothing in it is passed over. */
+  async swipe(direction, on, { slow = false } = {}) {
     this.#slider = undefined;
     const [from, to] = swipePoints({ ...(await this.screenSize()), floor: await this.#keyboardTop() }, direction, on);
-    await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} 300`);
+    await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} ${slow ? 1_200 : 300}`);
   }
 
   /** The text on the clipboard. Android itself lets only the app in front read it. */
@@ -1122,6 +1131,12 @@ export class AndroidDriver {
 
   async elements() {
     return parseUiAutomator((this.#screen = await this.#dump()));
+  }
+
+  /** What shows and what can be tapped, for `explore`. `isOwn` tells whether it is a screen of the app or a question about its permissions. */
+  async readScreen() {
+    const screen = readControls(readNodes((this.#screen = await this.#dump())));
+    return { ...screen, isOwn: screen.app === this.opened || PERMISSION_APP.test(screen.app ?? '') };
   }
 
   async #keyboardTop() {

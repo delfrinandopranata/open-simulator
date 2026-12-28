@@ -31,6 +31,9 @@ const OPTIONS = {
 /** Steps instead of a file name. */
 const INLINE = /^\s*[-[{]|\n/;
 
+/** An Android app instead of a flow. */
+const ANDROID_APP = /\.apk$/i;
+
 /** A page instead of a flow, such as https://example.com, localhost:3000 or index.html. */
 const PAGE = /^https?:\/\/\S+$|^(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$|\.html?$/i;
 
@@ -201,7 +204,7 @@ async function command(argv) {
 
   /** The flow with the options from the command line, checked together: one request for each device. */
   const requestsOf = async (from) => {
-    const source = await readFlow(from);
+    const source = name === 'explore' && ANDROID_APP.test(from) ? JSON.stringify({ target: 'android', steps: [{ install: from }] }) : await readFlow(from);
     const flow = parseFlow(source);
     if (name === 'explore') flow.steps = withExplore(flow.steps);
     const engine = opt.engine ?? flow.engine;

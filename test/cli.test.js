@@ -200,6 +200,13 @@ test('an address or a page takes the place of a flow', async () => {
   assert.match(JSON.parse(down.stdout).steps[0].error, /^nothing answers at localhost:\d+\. Start your app first/);
 });
 
+test('explore takes an Android app in place of a flow', () => {
+  const { status, stderr } = cli(['explore', 'not-built-yet.apk']);
+  assert.equal(status, 2);
+  assert.match(stderr, /install needs a file that is not there: not-built-yet\.apk/);
+  assert.match(cli(['explore', 'not-built-yet.apk', '--target', 'browser']).stderr, /install works on ios and android only/);
+});
+
 test('doctor says where to run what this machine cannot', { skip: process.platform === 'darwin' }, () => {
   const env = { ...process.env };
   delete env.ANDROID_HOME;

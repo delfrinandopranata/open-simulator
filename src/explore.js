@@ -1,7 +1,8 @@
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
+import { count, Findings, some } from './findings.js';
 
-const DEFAULTS = { screens: 20, time: 120_000 };
+export const DEFAULTS = { screens: 20, time: 120_000 };
 /** How deep to go into what taps open on one page: a menu, a dialog in it, and a question on top. */
 const MAX_DEPTH = 3;
 /** Of pages that differ in a number only, such as /product/7, and of many pages in one folder. */
@@ -12,11 +13,10 @@ const MAX_SAME_CONTROL = 1;
 /** How long a page has to come to rest after a tap, in milliseconds. */
 const SETTLE_TIME = 3_000;
 const SETTLE_PAUSE = 150;
-const MAX_SHOWN = 30;
 const MAX_LABEL = 60;
 
 /** What ends the session. It is never tapped, because the rest would only see the page to sign in. */
-const LEAVES = /\b(log|sign)[\s-]?(out|off)\b|^(abmelden|ausloggen|keluar|cerrar sesi[oó]n|(se )?d[eé]connexion|se d[eé]connecter|sair|esci|uitloggen|logga ut|wyloguj( si[eę])?|çıkış( yap)?|выйти|выход|ログアウト|サインアウト|로그아웃|退出(登录)?|登出|تسجيل الخروج)$/iu;
+export const LEAVES = /\b(log|sign)[\s-]?(out|off)\b|^(abmelden|ausloggen|keluar|cerrar sesi[oó]n|(se )?d[eé]connexion|se d[eé]connecter|sair|esci|uitloggen|logga ut|wyloguj( si[eę])?|çıkış( yap)?|выйти|выход|ログアウト|サインアウト|로그아웃|退出(登录)?|登出|تسجيل الخروج)$/iu;
 const LEAVING_ADDRESS = /(^|[/_-])(log|sign)[_-]?(out|off)($|[/_.-])/i;
 /** Addresses that sound as if opening them alone changed something. */
 const CHANGING_ADDRESS = /(^|[/_-])(delete|remove|destroy|unsubscribe|cancel|disable|revoke)($|[/_.-])/i;
@@ -24,8 +24,7 @@ const CHANGING_ADDRESS = /(^|[/_-])(delete|remove|destroy|unsubscribe|cancel|dis
 /** A failed request. Those to another site count as one problem, because they mostly have one reason. */
 const REQUEST = /^[A-Z]+ (https?:\/\/\S+)(?= (failed|answered))/;
 
-const shorten = (text) => (text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL)}...` : text);
-const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
+export const shorten = (text) => (text.length > MAX_LABEL ? `${text.slice(0, MAX_LABEL)}...` : text);
 
 /** The address without what only counts visitors, and without the part to scroll to. Some apps keep their page behind #/. */
 export function pageOf(address) {
@@ -72,7 +71,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
   };
   const cover = (text) => (privacy.screenHidden ? 'hidden text' : shorten(text));
 
-  const problems = new Map(); // by what they say, with the places where they show
+  const findings = new Findings({ privacy, except });
   const held = new Map();
   const silent = [];
   const pictures = [];
@@ -98,15 +97,8 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
   const nameOf = (control) => (control.label ? `"${cover(control.label)}"` : control.id ? `${control.kind} #${control.id}` : `a ${control.kind} without a name`);
   const way = ({ address, path = [] }) => [short(address), ...path.map((control) => `tap ${nameOf(control)}`)].join(' > ');
 
-  const report = (text, where) => {
-    const line = privacy.clean(text);
-    if (except.some((part) => line.includes(part) || where.includes(part))) return;
-    // The same button without a name stands in the header of every page.
-    const key = line.replace(/ at -?\d+,-?\d+/, '').replace(REQUEST, (all, address) => (origin(address) === origin(home.address) ? all : origin(address)));
-    const places = problems.get(key)?.places ?? new Set();
-    places.add(where);
-    if (!problems.has(key)) problems.set(key, { line, places });
-  };
+  const report = (text, where) =>
+    findings.add(text, where, (line) => line.replace(REQUEST, (all, address) => (origin(address) === origin(home.address) ? all : origin(address))));
 
   const addPage = (address, from) => {
     const page = pageOf(address);
@@ -309,32 +301,22 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
   driver.takeErrors();
   driver.takeNotes();
 
-  const list = (all, most = 10) => `${all.slice(0, most).join(', ')}${all.length > most ? ` and ${all.length - most} more` : ''}`;
   const open = pages.length;
   const waiting = taps.length + later.length;
   const hidden = new Set([...[...covered].filter((key) => !reachable.has(key)), ...missed]).size;
-  const summary = privacy.clean(
+  return findings.finish(
     [
-      `Explored ${count(visited.size, 'page')} with ${count(tapped, 'tap')} in ${Math.round((Date.now() - started) / 1000)}s: ${list([...visited.keys()].map(short), 20)}`,
-      held.size && `Held back, so that nothing changes on the server: ${list([...held.keys()])}. With send: true it goes out`,
-      silent.length && `Nothing seemed to happen: ${list(silent)}`,
+      `Explored ${count(visited.size, 'page')} with ${count(tapped, 'tap')} in ${Math.round((Date.now() - started) / 1000)}s: ${some([...visited.keys()].map(short), 20)}`,
+      held.size && `Held back, so that nothing changes on the server: ${some([...held.keys()])}. With send: true it goes out`,
+      silent.length && `Nothing seemed to happen: ${some(silent)}`,
       (open || waiting) && `Not reached: ${[open && count(open, 'more page'), waiting && count(waiting, 'more button')].filter(Boolean).join(' and ')}. Raise ${[isCut && 'time', open && !isCut && 'screens'].filter(Boolean).join(' and ') || 'time'} to go on`,
       hidden && `Not tapped, because something lay over it or it was gone: ${count(hidden, 'button')}`,
       left && `Left out: ${count(left, 'page')} like others`,
       sessions && 'Left alone: what signs out',
       outside.size && `Not followed: ${count(outside.size, 'link')} to other sites or apps`,
-    ]
-      .filter(Boolean)
-      .join('\n'),
+    ],
+    pictures,
   );
-  const found = [...problems.values()];
-  if (!found.length) return { text: summary, pictures };
-  const lines = found.slice(0, MAX_SHOWN).map(({ line, places }, i) => {
-    const [first, ...others] = places;
-    return `${i + 1}. ${line.slice(0, 400)}\n   at ${privacy.clean(first)}${others.length ? `, and ${count(others.length, 'more place')}` : ''}`;
-  });
-  const more = found.length > MAX_SHOWN ? `\n... and ${found.length - MAX_SHOWN} more` : '';
-  throw Object.assign(new Error(`found ${count(found.length, 'problem')}:\n${lines.join('\n')}${more}\n${summary}`), { pictures });
 }
 
 /** Look again and again, until two looks in a row are the same and nothing is on its way any more. */

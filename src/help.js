@@ -43,11 +43,12 @@ const COMMANDS = {
   },
   explore: {
     usage: 'explore <flow>...',
-    what: 'Go through a web app by itself, and say what is broken',
-    more: `<flow> is an address, or a flow that runs first, for example to sign in. The exploring starts where it ends.
-What could change something on the server is held back. The step "explore" in a flow can allow it.`,
-    examples: ['explore https://example.com', 'explore localhost:3000 --device "iPhone 17, Desktop Chrome"', 'explore sign-in.yaml --json'],
-    options: ['device', 'engine', 'out', 'json'],
+    what: 'Go through a web app or an Android app by itself, and say what is broken',
+    more: `<flow> is an address, an .apk file, or a flow that runs first, for example to sign in. A web app is explored from where the flow
+ends, and an Android app from its first screen.
+What could change something on the server is held back, and in an Android app buttons such as "Buy" and "Delete" stay untapped. The step "explore" in a flow can allow it.`,
+    examples: ['explore https://example.com', 'explore localhost:3000 --device "iPhone 17, Desktop Chrome"', 'explore build/app.apk', 'explore sign-in.yaml --json'],
+    options: ['target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
     page: 'explore-a-web-app',
   },
   cloud: {

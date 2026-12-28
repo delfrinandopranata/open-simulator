@@ -24,6 +24,7 @@ What does not work, or works differently from a real device in the hand.
 - Android's own `uiautomator dump` leaves out the labels of fields in Flutter apps. So open-simulator describes an Android screen with a small [reader of its own](../../test/android/reader), which finds them: `type: { text: Ann, into: Name }`. In other apps, a field that has something in it is found by its hint as well. The reader is one file in `/data/local/tmp`; nothing is installed, and on a real phone the file is removed at the end.
 - `permissions` in `launch` needs Android 11 or newer for `deny` and `ask`, and sets only what the app names in its manifest. `location: allow` does not include the location in the background.
 - `zoom`, `clipboard` and `assertCopied` need an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do them.
+- `explore` in an Android app sees what a screen reader could read, so not the inside of a game or a drawn canvas. It fills in no fields, and scrolls down five times at most on each screen. It cannot hold requests back as in a browser: with `send` off it only leaves buttons alone whose words begin with "Buy", "Send", "Delete" and the like, in English, German, Spanish, French, Portuguese and Indonesian. An icon without a name that deletes something is tapped. Each tap takes about two seconds, so a large app needs more `time`.
 
 ## Browsers
 

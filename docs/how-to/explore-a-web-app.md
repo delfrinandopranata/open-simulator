@@ -1,6 +1,6 @@
 # Find what is broken without writing a test
 
-`explore` goes through a web app by itself. It opens the pages that links lead to, taps the buttons, and lists what is broken:
+`explore` goes through a web app or an [Android app](#an-android-app) by itself. In a web app it opens the pages that links lead to, taps the buttons, and lists what is broken:
 
 ```bash
 npx -y github:delfrinandopranata/open-simulator#v1 explore http://localhost:3000
@@ -60,6 +60,26 @@ steps:
   - explore: { send: true }
 ```
 
+## An Android app
+
+Pass the `.apk` file. This needs a machine that can run the Android emulator, such as a [free one on GitHub](run-in-the-cloud.md):
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 explore build/app.apk
+```
+
+```
+❌ explore: found 2 problems:
+1. com.example.shop crashed: java.lang.IllegalStateException: the cart is empty
+   at the first screen > tap "Offers" > tap "Open cart"
+2. no name for screen readers: ImageButton "com.example.shop:id/heart" at 980,210
+   at the first screen > tap "Teas" > tap "Green tea"
+```
+
+It starts the app, taps what can be tapped, scrolls, goes back, and starts the app again after a crash. To sign in first, pass a flow that ends with the app signed in. The exploring then starts the app anew and keeps its data.
+
+An app's requests cannot be held back. So buttons that begin with words such as "Buy", "Send" or "Delete" are left alone, and the result lists them. `explore: { send: true }` taps them too. Use a test account in any case.
+
 ## Go further, or pass over something
 
 ```yaml
@@ -68,7 +88,7 @@ steps:
   - explore: { screens: 60, time: 8m, except: [analytics.example, /old-blog] }
 ```
 
-`screens` is how many pages it opens (default 20), and `time` when it stops (default `2m`, at most `10m`). The result says what it did not reach. `except` passes over problems that hold one of these texts, also in the place where they show.
+`screens` is how many pages or screens it opens (default 20), and `time` when it stops (default `2m`, at most `10m`). The result says what it did not reach. `except` passes over problems that hold one of these texts, also in the place where they show.
 
 ## In the cloud, and for agents
 
