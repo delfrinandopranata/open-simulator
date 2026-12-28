@@ -20,6 +20,8 @@ const EMPTY_FIELD = `if input keycombination 113 29 >/dev/null 2>&1; then input 
 const KEYCODE_PASTE = 279;
 /** A slow app takes the focus a moment after the tap, and loses what is typed before. */
 const FOCUS_TIME = 2_000;
+/** How long a list or a page may take to close on a slow emulator. */
+const BACK_TIME = 1_500;
 /** How long a calendar or a clock may take to open, to turn or to close. */
 const PICKER_TIME = 15_000;
 const CLIPBOARD_TIME = 1_000;
@@ -286,6 +288,7 @@ export class AndroidDriver {
   #language;
   #zone;
   #steady = false;
+  #wentBack = 0;
   /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
   #apps = new Map();
   #app;
@@ -952,8 +955,11 @@ export class AndroidDriver {
     await this.shell(`input draganddrop ${from.x} ${from.y} ${to.x} ${to.y} 1000`);
   }
 
-  back() {
-    return this.key('back');
+  async back() {
+    // What the last one closed still takes keys for a moment, and this one would be lost with it. Reading the screen waits until it rests.
+    if (Date.now() - this.#wentBack < BACK_TIME) await this.#dump().catch(() => {});
+    await this.key('back');
+    this.#wentBack = Date.now();
   }
 
   home() {

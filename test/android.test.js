@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { asBuilt, findUnnamed, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, findUnnamed, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
 import { runStep } from '../src/runner.js';
 import { createDriver } from '../src/drivers/index.js';
 
@@ -621,4 +621,14 @@ test('typed text keeps its percent signs, waits for a slow field, and tells when
   await setState({ devices: phones(), typing: { busy: 1000 } });
   assert.equal(await running.type('lost'), 'no text field was selected, so only the app itself got the keys');
   assert.equal(await sent(), "input text 'lost'", 'a game listens to keys without a field');
+});
+
+test('a back right after another one waits until the screen rests, or what closes would take it', async () => {
+  const phone = new AndroidDriver();
+  const sent = [];
+  const answer = async (command) => (sent.push(/uiautomator/.test(command) ? 'look' : command), { stdout: '<hierarchy/>' });
+  Object.assign(phone, { shell: answer, adb: (args) => answer(args.join(' ')) });
+  await phone.back();
+  await phone.back();
+  assert.deepEqual(sent, ['input keyevent 4', 'look', 'input keyevent 4']);
 });
