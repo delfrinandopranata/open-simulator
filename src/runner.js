@@ -3,6 +3,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
+import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
 import { chooseOnPhone } from './phone-select.js';
@@ -143,6 +144,22 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     }
     await sleep(Math.min(500, Math.max(timeout - waited, 0)), signal);
   }
+}
+
+/** Go along a route, with a new place about once a second, as a phone reports it. A slow simulator gets fewer places and arrives in the same time. */
+async function travel(driver, { route, speed }, signal) {
+  const started = Date.now();
+  const length = lengthOf(route);
+  for (;;) {
+    const gone = ((Date.now() - started) / 1000) * speedOf(speed);
+    const { latitude, longitude } = placeAfter(route, gone);
+    await driver.setLocation(latitude, longitude);
+    if (gone >= length) break;
+    const left = ((length - gone) / speedOf(speed)) * 1000;
+    await sleep(Math.min(1000, Math.ceil(left)), signal);
+  }
+  const far = length < 1000 ? `${Math.round(length)} m` : `${(length / 1000).toFixed(1)} km`;
+  return `went ${far} in ${Math.round((Date.now() - started) / 1000)}s`;
 }
 
 /** Wait until a control is, for example, checked. */
@@ -832,6 +849,7 @@ export async function runStep(driver, given, { signal } = {}) {
       driver.dialogAnswer = step.answer;
       return {};
     case 'location':
+      if (step.route) return { text: await travel(driver, step, signal) };
       await driver.setLocation(step.latitude, step.longitude);
       return {};
     case 'back': {

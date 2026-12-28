@@ -4,6 +4,7 @@ import { parse } from 'yaml';
 import { isNamed, PLACES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { fromMaestro } from './maestro.js';
+import { lengthOf, placeOf, speedOf } from './route.js';
 import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
 /** Every action a flow can use, with the type of its shorthand value. */
@@ -121,7 +122,7 @@ const FIELDS = {
   sms: ['text', 'from'],
   scrollTo: [...SELECTOR, 'direction', 'in'],
   dialog: ['answer'],
-  location: ['latitude', 'longitude'],
+  location: ['latitude', 'longitude', 'route', 'speed'],
   back: [],
   home: [],
   wait: ['ms'],
@@ -167,6 +168,7 @@ const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
 const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
 const MAX_STEPS = 500;
+const USUAL_SPEED = '50 km/h';
 const MAX_RETRIES = 10;
 const MAX_COORDINATE = 100_000;
 
@@ -469,7 +471,17 @@ export function normalizeStep(step, index = 0) {
     params.zone = zoneName(params.zone) ?? fail('timezone needs the name of a zone, such as Asia/Jakarta or UTC');
   } else if (action === 'dialog') {
     if (!ANSWERS.includes(params.answer)) fail(`dialog needs ${ANSWERS.join(' or ')}`);
+  } else if (action === 'location' && params.route !== undefined) {
+    if (params.latitude !== undefined || params.longitude !== undefined) fail('location takes either latitude and longitude, or a route');
+    const route = Array.isArray(params.route) ? params.route.map(placeOf) : [];
+    if (route.length < 2 || route.includes(undefined)) fail('route needs a list of two or more places, each as "-6.2, 106.8": first the latitude, from -90 to 90, then the longitude, from -180 to 180');
+    params.speed ??= USUAL_SPEED;
+    const speed = speedOf(params.speed) ?? fail('speed needs a number and its unit, such as 50 km/h, 1.5 m/s or 30 mph');
+    const time = (lengthOf(route) / speed) * 1000;
+    if (time > MAX_TIMEOUT) fail(`this route takes ${Math.ceil(time / 60_000)} minutes at ${params.speed}, and a step can take ${MAX_TIMEOUT / 60_000}. Raise the speed or shorten the route`);
+    params.route = route;
   } else if (action === 'location') {
+    if (params.speed !== undefined) fail('speed goes with a route');
     const within = (v, limit) => Number.isFinite(v) && Math.abs(v) <= limit;
     if (!within(params.latitude, 90)) fail('location needs latitude and longitude, and latitude is a number from -90 to 90');
     if (!within(params.longitude, 180)) fail('location needs latitude and longitude, and longitude is a number from -180 to 180');

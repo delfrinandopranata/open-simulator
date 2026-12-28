@@ -193,6 +193,8 @@ env: { NAME: Ada }
     see('Place: -6.20, 106.82'),
     { location: { latitude: 52.37, longitude: 4.9 } },
     see('Place: 52.37, 4.90'),
+    { location: { route: ['52.37, 4.9', '52.40, 4.9', '52.40, 4.95'], speed: '5000 km/h' } },
+    see('Place: 52.40, 4.95'),
   ]);
   await passes('sms', [{ sms: { text: 'Your code for Zoë is 123456', from: '+15551234567' } }, see('Message from +15551234567: Your code for Zoë is 123456')]);
   await passes('biometrics', [

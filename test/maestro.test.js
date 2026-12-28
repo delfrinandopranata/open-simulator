@@ -37,6 +37,7 @@ onFlowStart:
 - tapOn: { text: Remove, index: -1, above: { id: total }, childOf: { id: "cart|basket" } }
 - assertVisible: { id: row, containsChild: { text: Milk }, containsDescendants: [{ id: price }, $3.99] }
 - tapOn: { containsChild: { text: Order 12345 } }
+- travel: { points: ['48.8578, 2.3522', '41.9029, 12.4964'], speed: 150000 }
 - assertVisible: { below: Terms, text: Agree, checked: true }
 - tapOn: { point: "50%,90%" }
 - tapOn: { text: Later, optional: true }
@@ -70,6 +71,7 @@ onFlowStart:
     { action: 'tap', matches: 'Remove', nth: -1, above: { id: 'total' }, inside: { idMatches: 'cart|basket' } },
     { action: 'assertVisible', id: 'row', has: [{ matches: 'Milk' }, { id: 'price' }, { matches: '$3.99' }] },
     { action: 'tap', has: { matches: 'Order 12345' } },
+    { action: 'location', route: [{ latitude: 48.8578, longitude: 2.3522 }, { latitude: 41.9029, longitude: 12.4964 }], speed: '150000 m/s' },
     { action: 'assertVisible', matches: 'Agree', below: { matches: 'Terms' }, state: 'checked' },
     { action: 'tap', x: '50%', y: '90%' },
     { action: 'tap', matches: 'Later', optional: true },
