@@ -331,6 +331,9 @@ const pages = (port) => ({
   '/looks-up': html(`<label for="shade">Shade</label><div id="box" role="combobox" aria-expanded="false" style="width:200px;border:1px solid"><input id="shade" aria-autocomplete="both" style="width:180px;border:0"></div><ul id="list" role="listbox"></ul><p id="out">None</p>
     <script>shade.oninput = () => { list.innerHTML = ['Red', 'Green', 'Blue'].filter((c) => shade.value && c.toLowerCase().includes(shade.value.toLowerCase())).map((c) => '<li role="option">' + c + '</li>').join(''); box.ariaExpanded = String(list.children.length > 0); };
     shade.onclick = shade.oninput; list.onclick = (e) => { shade.value = out.textContent = e.target.textContent; list.innerHTML = ''; box.ariaExpanded = 'false'; };</script>`),
+  '/kept-field': html(`<div style="height:500px">Above</div><div><label for="story">Story</label><textarea id="story" style="display:none"></textarea><div><div><button>B</button></div><div id="body" contenteditable="true" style="height:90px;border:1px solid" oninput="out.textContent = 'Story ' + this.textContent"></div></div></div>
+    <div><label for="notes">Notes</label><textarea id="notes" style="display:none"></textarea><div style="height:700px">Tools</div><div class="CodeMirror" style="height:80px;border:1px solid" onclick="own.focus()"><div style="overflow:hidden;width:3px;height:0"><textarea id="own" style="width:1000px" oninput="out.textContent = 'Notes ' + this.value"></textarea></div></div></div>
+    <p id="out" style="position:fixed;top:0">None</p>`),
   '/hold-frame': html('<iframe src="/hold-row" style="width: 300px; height: 300px"></iframe>'),
   '/sort-list': html(`<div id="list"><div class="row">Apple</div><div class="row">Plum</div></div><style>.row { height: 40px; width: 200px }</style><p id="out">Nothing</p>
     <script>let held; const rows = () => [...document.querySelectorAll('.row')];
@@ -2365,6 +2368,18 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           await run({ select: { text: 'Shade', option } });
           await see(option);
         }
+      });
+
+      await t.test('text goes into an editor by the label of the field that it hides', async () => {
+        await run({ open: `${base}/kept-field` });
+        await run({ scrollTo: 'Story' });
+        for (const text of ['Hello', 'Bye']) {
+          await run({ type: { text, into: 'Story' } });
+          await see(`Story ${text}`);
+        }
+        await run({ scrollTo: 'Notes' });
+        await run({ type: { text: 'Milk', into: 'Notes' } });
+        await see('Notes Milk');
       });
 
       await t.test('a row dropped on another changes places with it', async () => {

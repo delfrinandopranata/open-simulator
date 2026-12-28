@@ -10,7 +10,7 @@ import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { paleWords } from './contrast.js';
 import { findBrowser } from './installed.js';
-import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -781,6 +781,9 @@ export class BrowserDriver {
   /** Returns false when the text is still there. `toType` leaves alone what cannot be empty but takes a new value. */
   async clear({ toType = false } = {}) {
     if (toType && this.#tapped?.onSlider) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not, nor a mouse on some that a page draws
+    // A finger on such a label leaves the focus where it was, so the text would go into another field.
+    const editor = toType && this.#tapped && (await editorNamedAt(this.page.mainFrame(), this.#tapped).catch(() => {}));
+    if (editor) await this.tap(editor.x, editor.y);
     const find = () => this.#findField(async (frame) => (toType && (await keepsValue(frame)) ? { keeps: true } : textField(frame)));
     let before = await find();
     // A page can keep a field closed until it has loaded, or for a moment after the tap.

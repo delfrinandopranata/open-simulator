@@ -1826,6 +1826,30 @@ export async function clearSpecial(frame) {
   }
 }
 
+/** Where the text editor is that hides the field whose label is at `point`, and draws its own around or beside it, as EasyMDE, Jodit and Summernote do. */
+export async function editorNamedAt(frame, point) {
+  const hit = await frame.evaluateHandle(elementAt, point);
+  try {
+    return await hit.evaluate((el) => {
+      const field = el?.closest('label')?.control;
+      if (!field?.matches('textarea') || field.checkVisibility()) return undefined;
+      const editor = '[contenteditable]:not([contenteditable=false]),.CodeMirror';
+      const isShown = (e) => e.checkVisibility({ visibilityProperty: true }) && e.offsetWidth > 1 && !e.parentElement.closest(editor);
+      for (let around = field.parentElement, up = 0; around && around !== document.body && up < 3; around = around.parentElement, up++) {
+        const [body, another] = [...around.querySelectorAll(editor)].filter(isShown);
+        if (another) return undefined;
+        if (!body) continue;
+        body.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+        const { left, top, width, height } = body.getBoundingClientRect();
+        return { x: left + width / 2, y: top + Math.min(height / 2, 20) };
+      }
+      return undefined;
+    });
+  } finally {
+    await hit.dispose().catch(() => {});
+  }
+}
+
 /** Put the focus into the field whose label is at `point`. Some pages send a tap on the label elsewhere, as Angular Material does beside chips. */
 export async function focusLabelled(frame, point) {
   const hit = await frame.evaluateHandle(elementAt, point);
