@@ -127,7 +127,7 @@ test('mistakes are refused before anything starts', () => {
     ['- mock: {address: /api, delay: 90s}', /one minute at most/],
     ['- mock: {address: /api, status: 99}', /from 200 to 599/],
     ['- mock: {address: /api, status: 500, method: 7}', /such as GET or POST/],
-    ['- network: slow', /online or offline/],
+    ['- network: weak', /online, offline, slow/],
     ['- push: {title: a}', /push needs body/],
     ['- push: {body: a, data: 7}', /data must be fields/],
     ['- push: {body: a, data: {aps: {}}}', /without aps/],
@@ -186,6 +186,8 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'ios', steps: parseFlow([{ dialog: 'accept' }]).steps }), /browsers only/);
   assert.throws(check({ target: 'ios', steps: parseFlow(['back', { key: 'home' }]).steps }), /step 2: unknown key/);
   assert.throws(check({ target: 'ios', steps: parseFlow([{ network: 'offline' }]).steps }), /network works on browser and android only/);
+  assert.throws(check({ target: 'android', steps: parseFlow([{ network: 'slow' }]).steps }), /step 1: network: slow works in browsers only/);
+  check({ target: 'browser', steps: parseFlow([{ network: 'slow' }]).steps })();
   assert.throws(check({ target: 'browser', steps: parseFlow(['logs']).steps }), /logs works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ textSize: 'large' }]).steps }), /textSize works on ios and android only/);

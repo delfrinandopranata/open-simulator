@@ -1206,6 +1206,10 @@ const pages = (port) => ({
   '/reach': html(`<p id="net"></p><p id="out"></p><button onclick="out.textContent = ''; fetch('/stuck').then(() => (out.textContent = 'Loaded'), () => (out.textContent = 'Not loaded'))">Load</button><script>
     addEventListener('offline', () => (net.textContent = 'No connection')); addEventListener('online', () => (net.textContent = 'Connected'));
   </script>`),
+  '/speed': html(`<button onclick="load()">Load</button><p id="out"></p><a href="/speed" target="_blank">New tab</a><script>async function load() {
+    out.textContent = 'Loading'; const start = performance.now();
+    try { const first = await fetch('/big'); const begun = performance.now(); await first.text(); out.textContent = 'Took ' + Math.round(begun - start) + ' and ' + Math.round(performance.now() - begun) + ' ms'; } catch { out.textContent = 'Failed'; }
+  }</script>`),
   '/gone': html('Not here'),
   ...Object.fromEntries([1, 2, 3].map((n) => [`/step${n}?`, html(`<p>Page ${n}</p><form action="/step${n + 1}"><input placeholder="Name"><button>Go on</button></form><a href="/late">Skip</a>`)])),
   // Fields that take the focus a moment after a tap, on this page or the next, and boxes for one digit each.
@@ -1333,6 +1337,7 @@ before(async () => {
       }, 1_000);
     }
     if (req.url === '/worker.js') return void res.writeHead(200, { 'content-type': 'text/javascript' }).end('onconnect = () => {};');
+    if (req.url === '/big') return void res.writeHead(200, { 'content-type': 'text/plain' }).end('x'.repeat(180_000));
     if (req.url === '/more') return void setTimeout(() => res.end(), 2_500);
     if (req.url === '/late') return void setTimeout(answer, 400, req, res);
     if (!name) return void answer(req, res);
@@ -3110,6 +3115,33 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ network: 'online' });
         await see('Connected');
         driver.takeNotes();
+      });
+      await t.test('a slow network', async () => {
+        const times = async () => {
+          await run({ tap: 'Load' });
+          const { text } = await run({ remember: { matches: 'Took .* ms', as: 'time' } });
+          return text.match(/\d+/g).map(Number);
+        };
+        await run({ open: `${base}/speed` });
+        assert.ok((await times())[0] < 400);
+        await run({ network: 'slow' });
+        const isSlow = ([start, rest]) => assert.ok(start >= 500 && rest >= 700, `${start} and ${rest} ms`);
+        isSlow(await times());
+        await run({ tap: 'New tab' });
+        await run({ wait: 1_500 });
+        isSlow(await times());
+        await run({ mock: { address: '/big', body: 'small' } });
+        assert.ok((await times())[0] >= 500);
+        await run({ mock: { address: '/big', off: true } });
+        await run({ network: 'offline' });
+        await run({ tap: 'Load' });
+        await see('Failed');
+        await run({ network: 'online' });
+        const [start, rest] = await times();
+        assert.ok(start < 400 && rest < 400, `${start} and ${rest} ms`);
+        await run('back');
+        driver.takeNotes();
+        driver.takeErrors();
       });
       await t.test('dragging one element onto another', async () => {
         await run({ open: `${base}/board` });

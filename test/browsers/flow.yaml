@@ -64,6 +64,16 @@ steps:
         - tap: Share tea
         - assertVisible: Shared
         - assertShared: https://shop.example/tea
+  # On a slow network, the answer is still on its way.
+  - mock:
+      address: shop.example/menu
+      body: <!doctype html><button onclick="fetch('/tea').then((r) => r.text()).then((t) => (this.textContent = t))">Show teas</button>
+  - mock: { address: shop.example/tea, body: Green tea }
+  - open: https://shop.example/menu
+  - network: slow
+  - tap: Show teas
+  - assertVisible: Green tea
+  - network: online
   # Each browser reads colors, hints and closed panels in its own way.
   - mock:
       address: shop.example/colors
