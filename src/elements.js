@@ -44,6 +44,12 @@ const hasName = (selector) => hasOwnName(selector) || Boolean(selector.has);
 /** Whether a selector names an element, rather than a position. A control without a name can be the closest one beside words. */
 export const isNamed = (selector) => hasName(selector) || Boolean(selector.leftOf || selector.rightOf);
 
+/** Whether a label holds a text only as a part of a longer number, such as "Row 2" in "Row 29". */
+export function cutsNumber(text, words) {
+  if (!text || !/^\d|\d$/.test(plain(text)) || !plain(words).includes(plain(text))) return false;
+  return !new RegExp(`${/^\d/.test(plain(text)) ? '(?<!\\d)' : ''}${literally(plain(text))}${/\d$/.test(plain(text)) ? '(?!\\d)' : ''}`).test(plain(words));
+}
+
 /** What people tap, also as iPhones and Android call it. */
 const TAPPED = /button$|^(a|input|textarea|select|link|checkbox|radio|switch|slider)$/i;
 

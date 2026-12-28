@@ -420,6 +420,25 @@ test('a group of steps is tried again from its first one, and the report shows e
   assert.deepEqual([never.ok, never.failedStep, never.steps.length, never.planned], [false, 12, 12, 13]);
 });
 
+test('scrollTo passes a longer number on the way to a row', async () => {
+  let first = 40;
+  const list = (last) => fakeDriver({
+    elements: async () => [0, 1, 2].map((i) => ({ ...box(`Row ${first + i}, Milk`), y: 100 + i * 40 })),
+    swipe: async () => {
+      if (first <= last) return false;
+      first -= 3;
+      return true;
+    },
+  });
+  const scroll = async (last, step) => (await runFlow(list(last), parseFlow([{ scrollTo: { direction: 'down', ...step } }]), { outDir: await newDir() })).steps[0];
+  assert.equal((await scroll(1, { text: 'Row 2' })).error, undefined);
+  assert.equal(first, 1, 'not at Row 28');
+  first = 40;
+  assert.match((await scroll(10, { text: 'Row 3' })).error, /It passed "Row 37, Milk", which holds another number/);
+  first = 40;
+  assert.equal((await scroll(10, { text: 'Row 1' })).error, undefined, 'at the end, a longer number will do');
+});
+
 test('scrollTo follows a list that moves along with the page', async () => {
   let top = 700;
   let first = 1;
