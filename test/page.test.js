@@ -215,6 +215,23 @@ const pages = (port) => ({
   '/drawer-form': html(`<button disabled style="position:fixed;top:8px;left:200px">Save</button><button disabled style="position:fixed;top:60px;left:200px">Send</button><button disabled style="position:fixed;top:112px;left:200px">Copy</button>
     <p>Saves on its own</p><button style="display:block;margin-top:1500px">Copy</button>
     <div role="dialog" style="position:fixed;inset:0;background:#fff;overflow:auto"><h1>New field</h1><div style="height:2000px"></div><button style="display:block" onclick="this.textContent = 'Stored'">Save</button><button disabled style="display:block;margin:40px 0">Send</button><p>Send later</p></div>`),
+  // A list for several choices stays open until a tap beside it, as in marimo, and so does the calendar in Wagtail.
+  '/stays-open': html(`<style>body{margin:0}.pop{position:absolute;background:#fff;border:1px solid;box-sizing:border-box}</style>
+    <div id="back" style="position:fixed;inset:0;background:#ccc" onclick="if (event.target === this) this.remove()"><div role="dialog" aria-label="Settings" style="position:absolute;inset:20px;background:#fff">
+      <div style="position:absolute;left:0;top:44px;width:42px;height:80px;cursor:pointer" id="card">Card</div>
+      <button style="position:absolute;left:10px;top:10px;width:120px;height:30px" onclick="list.hidden = false">Drinks</button>
+      <label style="position:absolute;left:20px;top:70px;width:100px;height:24px"><input type="checkbox" onchange="tell('loud')">Loud</label>
+      <span id="day" style="position:absolute;left:10px;top:130px">Day</span>
+      <div role="group" aria-labelledby="day" style="position:absolute;left:60px;top:130px;height:24px">${['Mm', 'Dd', 'Yy'].map((name) => `<span role="spinbutton" contenteditable aria-label="${name}" aria-valuemax="${name === 'Yy' ? 9999 : 31}" style="display:inline-block;width:20px;height:24px">1</span>`).join('')}</div>
+      <button style="position:absolute;left:10px;top:170px;width:120px;height:40px" onclick="tell('sent')">Send</button>
+      <button style="position:absolute;left:155px;top:60px;width:140px;height:100px" onclick="tell('deleted')">Delete</button>
+      <div role="textbox" aria-label="Code" contenteditable style="position:absolute;left:10px;top:300px;width:200px;height:24px"><span style="font-size:9px">"Day"</span></div>
+      <p id="out" style="position:absolute;left:10px;top:260px;margin:0">None</p>
+      <div id="list" class="pop" hidden style="left:44px;top:42px;width:106px;height:120px;padding-top:80px"><b onclick="tell('chosen')">Milk</b></div></div></div>
+    <script>const told = []; const tell = (what) => (out.textContent = told.push(what) && told.join(' '));
+    card.addEventListener('click', () => tell('card'));
+    document.addEventListener('pointerdown', (event) => { if (!list.contains(event.target)) list.hidden = true; });</script>`),
+  '/no-room': html(`<div style="position:fixed;inset:0;background:#ccc" onclick="if (event.target === this) this.remove()"><div role="dialog" style="position:absolute;left:100px;top:100px;width:100px;height:40px"><button style="width:100px;height:40px">Save</button><div style="position:absolute;inset:-5px;background:#fff">Hint</div></div></div>`),
   // Questions of the browser itself, which take all input in a full Chrome until a person answers.
   '/questions': html(`<button style="display:block" onclick="tell(navigator.usb.requestDevice({ filters: [] }))">Device</button>
     <button style="display:block" onclick="tell(navigator.credentials.get({ digital: { requests: [{ protocol: 'openid4vp', data: {} }] } }))">Show ID</button><button onclick="clicks.textContent = ++count + ' taps'">Tap</button><p id="clicks"></p><p id="out"></p>
@@ -2473,6 +2490,22 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ scrollTo: 'Save' });
         await run({ tap: 'Save' });
         await see('Stored');
+      });
+      await t.test('a list or calendar that stays open is closed by a tap beside it, when it covers what is meant', async () => {
+        await run({ open: `${base}/stays-open` });
+        await run({ tap: 'Drinks' });
+        await run({ tap: 'Milk' });
+        assert.match((await run({ tap: 'Loud' })).text, /\(after a tap beside it closed div#list "Milk"\)$/);
+        await see('chosen loud'); // and nothing else around it was tapped, nor was the dialog closed
+        await run({ tap: 'Drinks' });
+        await run({ type: { text: '2/3/2027', into: 'Day' } }); // its name shows, and the field is under the list
+        await run({ assertNotVisible: 'Milk' });
+        await see('chosen loud');
+        await see('"Day"'); // the words in the editor stayed
+        // A tap beside a dialog would close it.
+        await run({ open: `${base}/no-room` });
+        assert.match((await run({ tap: 'Save' })).text, /\(covered by div "Hint"\)$/);
+        await see('Hint');
       });
       await t.test('a page after a zoomed one scrolls as fast as any', async () => {
         await run({ open: `${base}/stuck` });
