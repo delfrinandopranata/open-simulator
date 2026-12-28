@@ -290,11 +290,12 @@ async function checkTapSize(driver, step, { privacy, signal }) {
     await sleep(200, signal);
   }
   if (!small.length) return {};
+  const unit = driver.target === 'android' ? 'dp' : 'pixels';
   const shown = (e) => (privacy.screenHidden ? e.kind : nameOf(e, (words) => cutText(privacy.clean(words))));
-  const lines = small.map((e) => `${shown(e)} at ${Math.round(e.at.x)},${Math.round(e.at.y)}: ${e.width} x ${e.height}${e.near ? `, too close to ${shown(e.near)}` : ''}`);
+  const lines = small.map((e) => `${shown(e)} at ${Math.round(e.at.x)},${Math.round(e.at.y)}: ${e.width} x ${e.height}${unit === 'dp' ? ' dp' : ''}${e.near ? `, too close to ${shown(e.near)}` : ''}`);
   const count = small.length === 1 ? '1 control is' : `${small.length} controls are`;
   const rest = lines.length > MAX_SMALL ? `\n... and ${lines.length - MAX_SMALL} more` : '';
-  const advice = step.min ? `Make each at least ${step.min} x ${step.min} pixels large, for example with padding` : 'Make each at least 24 x 24 pixels large, for example with padding, or leave more room around it';
+  const advice = step.min ? `Make each at least ${step.min} x ${step.min} ${unit} large, for example with padding` : `Make each at least 24 x 24 ${unit} large, for example with padding, or leave more room around it`;
   throw new Error(`${count} hard to hit with a finger:\n${lines.slice(0, MAX_SMALL).join('\n')}${rest}\n${advice}`);
 }
 
