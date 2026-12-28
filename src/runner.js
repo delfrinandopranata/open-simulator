@@ -298,6 +298,34 @@ async function checkTapSize(driver, step, { privacy, signal }) {
   throw new Error(`${count} hard to hit with a finger:\n${lines.slice(0, MAX_SMALL).join('\n')}${rest}\n${advice}`);
 }
 
+/** Fails if the largest part of a page shows late, or if the page jumps while it loads. */
+async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMPS }, { privacy, signal }) {
+  const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
+  const nameOf = ({ tag, text }) => (privacy.screenHidden ? 'a part' : `${privacy.clean(tag)}${text ? ` "${cutText(privacy.clean(text))}"` : ''}`);
+  const until = Date.now() + within + SPEED_SETTLES;
+  const look = () => driver.loading({ atLeast: Math.min(within, SHOWS_WITHIN), timeout: until - Date.now() });
+  let found = await look();
+  while (!found.isAtRest && Date.now() < until) {
+    await sleep(200, signal);
+    found = await look();
+  }
+  const { main, answered, score, jumps } = found;
+  if (!main) throw new Error('the page shows nothing whose time could be measured. Put this step after open');
+  const problems = [];
+  if (main.after > within) {
+    const parts = [answered > 0 && `the server answered after ${seconds(answered)}`, main.loaded && `the picture was there after ${seconds(main.loaded)}`].filter(Boolean);
+    problems.push(`${nameOf(main)}, its largest part, shows after ${seconds(main.after)}, and ${seconds(within)} are allowed${parts.length ? `: ${parts.join(', ')}` : ''}`);
+  }
+  if (score > allowed) {
+    const way = ({ right, down }) => [down && `${Math.abs(down)} ${down > 0 ? 'down' : 'up'}`, right && `${Math.abs(right)} to the ${right > 0 ? 'right' : 'left'}`].filter(Boolean).join(' and ') || 'into another size';
+    const lines = jumps.map((e) => `${nameOf(e)} moved ${way(e)} after ${seconds(e.after)}`);
+    const more = lines.length > MAX_JUMPS ? `\n... and ${lines.length - MAX_JUMPS} more` : '';
+    problems.push(`it jumps while it loads, by ${score.toFixed(2)}, and ${allowed} is allowed. Keep the room for what comes later:\n${lines.slice(0, MAX_JUMPS).join('\n')}${more}`);
+  }
+  if (problems.length) throw new Error(`the page is not fast enough:\n${problems.join('\n')}`);
+  return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
+}
+
 /** Fails if a page cannot be used with the keyboard alone. */
 async function checkKeyboard(driver, step, { privacy }) {
   const nameOf = ({ tag, text }, clean = (words) => words) => `${clean(tag)}${text ? ` "${clean(text)}"` : ''}`;
@@ -333,6 +361,12 @@ const MAX_PALE = 20;
 const MAX_MISFITS = 20;
 const MAX_SMALL = 20;
 const MAX_KEYLESS = 20;
+/** What Core Web Vitals call good: the time until the largest part of a page shows, in milliseconds, and how far it may jump. */
+const SHOWS_WITHIN = 2_500;
+const JUMPS = 0.1;
+/** How long `assertFast` waits for more to come, on top of the time that is allowed, in milliseconds, and how much it shows. */
+const SPEED_SETTLES = 3_000;
+const MAX_JUMPS = 10;
 const MAX_WORDS = 60;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
 const ALLOWED = 0.01;
@@ -1115,6 +1149,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkTapSize(driver, step, { privacy, signal });
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
+    case 'assertFast':
+      return checkSpeed(driver, step, { privacy, signal });
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':

@@ -67,6 +67,7 @@ export const ACTIONS = {
   explore: null,
   assertTapSize: 'min',
   assertKeyboard: null,
+  assertFast: 'within',
   screenshot: 'name',
   tree: null,
   logs: 'app',
@@ -149,6 +150,7 @@ const FIELDS = {
   explore: ['screens', 'time', 'send', 'except'],
   assertTapSize: ['min', 'except'],
   assertKeyboard: ['except'],
+  assertFast: ['within', 'jumps'],
   screenshot: ['name'],
   tree: [],
   logs: ['app'],
@@ -156,7 +158,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { open: ['app'], sms: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], assertKeyboard: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], assertKeyboard: [], assertFast: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [], explore: [] };
 const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
@@ -351,7 +353,7 @@ export function normalizeStep(step, index = 0) {
   for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
-  for (const name of ['timeout', 'ms', 'delay', 'time']) {
+  for (const name of ['timeout', 'ms', 'delay', 'time', 'within']) {
     const [, count, unit] = /^(\d+(?:\.\d+)?)\s*(ms|s|m)$/.exec(params[name]) ?? []; // "2s" and "500ms" say what is meant
     if (count) params[name] = Math.round(count * { ms: 1, s: 1_000, m: 60_000 }[unit]);
     const v = params[name];
@@ -506,6 +508,9 @@ export function normalizeStep(step, index = 0) {
   } else if (['type', 'clipboard'].includes(action) && params.secret !== undefined) {
     if (params.text !== undefined) fail(`${action} takes either text or secret, not both`);
     if (params.as !== undefined) fail('as is for a text. A later step can name the same secret');
+  } else if (action === 'assertFast') {
+    const { jumps } = params;
+    if (jumps !== undefined && !(Number.isFinite(jumps) && jumps >= 0)) fail('jumps must be a number from 0 up, such as 0.1');
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);

@@ -88,6 +88,8 @@ test('mistakes are refused before anything starts', () => {
     ['- assertTapSize: 0', /min must be a number of pixels from 1 to 200/],
     ['- assertTapSize: { except: [] }', /except must be a part of the lines/],
     ['- assertKeyboard: { except: [] }', /except must be a part of the lines/],
+    ['- assertFast: soon', /assertFast needs milliseconds from 0 to 600000 for within/],
+    ['- assertFast: { jumps: some }', /jumps must be a number/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
     ['- launch: { app: a, permissions: camera }', /names with their answer/],
     ['- launch: { app: a, permissions: { kamera: allow } }', /no permission "kamera"\. Use all, camera/],

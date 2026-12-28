@@ -13,6 +13,7 @@ import { untilStill } from '../explore.js';
 import { paleWords } from './contrast.js';
 import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
+import { loading } from './speed.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
 import { atStop, focusAgain, unreachable } from './keyboard.js';
@@ -1668,6 +1669,13 @@ export class BrowserDriver {
   /** Buttons, links and fields anywhere on the page that a finger hardly hits. */
   async small(min) {
     return this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(smallTargets, min) }))));
+  }
+
+  /** How the page in front loaded: when its largest part showed, and what jumped. */
+  async loading({ atLeast, timeout }) {
+    // What still loads can bring the largest part. A page that keeps asking its server never comes to rest.
+    await this.page.waitForLoadState('networkidle', { timeout: Math.max(1, timeout) }).catch(() => {});
+    return this.#answerOf((page) => page.evaluate(loading, atLeast));
   }
 
   /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */

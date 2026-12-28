@@ -499,6 +499,9 @@ const pages = (port) => ({
     <button>Good</button><div class="buy" style="cursor:pointer"><b>Buy</b> now</div><span role="button">Menu</span><a onclick="1">Next</a><button class="bare">Bare</button><button class="clear">Clear</button><button>Fine</button>
     <label style="cursor:pointer"><input type="file" style="display:none">Upload</label><iframe srcdoc="<div onclick='1'>Framed</div>" style="border:0;height:40px"></iframe><textarea id="code" onkeydown="if (event.key === 'Tab') event.preventDefault()"></textarea>`),
   '/keyboard-dialog': html(`<div style="cursor:pointer">Behind</div><dialog id="d"><button>Fine</button><div style="cursor:pointer">Close</div></dialog><script>d.showModal()</script>`),
+  '/quick': html('<h1>All there at once</h1><p>And it stays where it is.</p>'),
+  '/late-title': html(`<p>Soon</p><script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<h1 id="title" style="font-size:60px">The largest part of all</h1>'), 1200)</script>`),
+  '/jumps': html(`<div id="ad"></div><h1 class="news" style="margin:0;height:300px">News of the day</h1><script>setTimeout(() => (ad.style.height = '250px'), 700)</script>`),
   '/pale': html(`<p style="color:#999">Terms apply</p><p style="color:#999">Until May</p><p>Good</p><div style="opacity:.5"><p style="color:#000">Faded</p></div>
     <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
     <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
@@ -2046,6 +2049,19 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run({ assertKeyboard: { except } }), /^Error: 1 control does not work with the keyboard alone:\ntextarea#code/);
         await run({ open: `${base}/keyboard-dialog` });
         await assert.rejects(run('assertKeyboard'), /^Error: 1 control does .*\ndiv "Close" at/);
+      });
+      await t.test('a page that shows late or jumps', async () => {
+        await run({ open: `${base}/quick` });
+        assert.match((await run('assertFast')).text, /^shows after \d\.\ds, jumps by 0\.00$/);
+        await run({ open: `${base}/late-title` });
+        await assert.rejects(run({ assertFast: '1s' }), (err) => {
+          assert.match(err.message, /^the page is not fast enough:\nh1#title "The largest part of all", its largest part, shows after \d\.\ds, and 1\.0s are allowed: the server answered after \d\.\ds$/);
+          return true;
+        });
+        await run({ assertFast: '30s' });
+        await run({ open: `${base}/jumps` });
+        await assert.rejects(run('assertFast'), /^Error: the page is not fast enough:\nit jumps while it loads, by \d\.\d\d, and 0\.1 is allowed\. .*:\nh1\.news "News of the day" moved 250 down after \d\.\ds$/);
+        await run({ assertFast: { jumps: 2 } });
       });
       await t.test('sharing from a page', async () => {
         await run({ open: `${base}/share` });
