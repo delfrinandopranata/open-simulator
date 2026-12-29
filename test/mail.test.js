@@ -165,6 +165,28 @@ test('a flow signs up, opens the mail and confirms', async (t) => {
   await assert.rejects(talk(port, []), /ECONNREFUSED/);
 });
 
+test('a mail stays in front, also on a busy computer', async (t) => {
+  const driver = await createDriver('browser', { device: 'Pixel 9' });
+  t.after(() => driver.stop());
+  await driver.open('data:text/html,<p>The shop</p>');
+  // A busy computer: the tab answers only once the mail is on its way, and the mail comes later still.
+  const Page = Object.getPrototypeOf(driver.page);
+  const { evaluate, goto } = Page;
+  const pause = (ms) => new Promise((done) => setTimeout(done, ms));
+  t.after(() => Object.assign(Page, { evaluate, goto }));
+  Page.evaluate = async function late(...args) {
+    const answer = await evaluate.apply(this, args);
+    if (/timeOrigin/.test(args[0])) await pause(200);
+    return answer;
+  };
+  Page.goto = async function later(...args) {
+    await pause(500);
+    return goto.apply(this, args);
+  };
+  await driver.openMail({ page: '<p>Your code</p>' });
+  assert.match(driver.page.url(), /mail\.localhost/);
+});
+
 test('mail steps are checked before anything starts', () => {
   const bad = [{ mail: 'shop' }, { mail: 0 }, { mail: 70_000 }, { assertMailed: {} }, { assertMailed: { text: ' ' } }, { openMail: { to: ['a'] } }];
   for (const step of bad) assert.throws(() => parseFlow({ steps: [step] }), /mail needs|assertMailed needs|must be/i, JSON.stringify(step));

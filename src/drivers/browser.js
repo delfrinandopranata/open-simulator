@@ -314,6 +314,7 @@ export class BrowserDriver {
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
   answerPatience = 60_000;
   #pages = [];
+  #mailTabs = new WeakSet();
   #firstTab;
   #reloading = false;
   /** The field that got a date last, and what was typed. */
@@ -515,6 +516,7 @@ export class BrowserDriver {
     const stop = new AbortController();
     const unknown = sleep(1_000, stop.signal).then(() => Infinity);
     const started = await Promise.race([tab.evaluate(() => performance.timeOrigin), unknown]).finally(() => stop.abort());
+    if (this.#mailTabs.has(tab)) return; // the flow itself opened it
     const early = started < this.#openedAt;
     if (this.#pages.at(-1) === (early ? tab : front)) place(early);
   }
@@ -692,6 +694,7 @@ export class BrowserDriver {
   /** Show a mail in a tab of its own, as people read it beside the app. */
   async openMail({ page: html }) {
     const tab = this.hasOpened ? await this.context.newPage() : this.page;
+    this.#mailTabs.add(tab);
     this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
     const address = `${MAIL_ADDRESS}${++this.#shownMails}`;
     await tab.route(address, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
