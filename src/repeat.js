@@ -8,6 +8,14 @@ export function countOf(name, option, { most, example }) {
   return count;
 }
 
+/** The share that `--shard 2/5` asks for: every fifth item from the second on, so that the shares are as even as can be. */
+export function shareOf(items, option) {
+  if (option === undefined) return items;
+  const [, part, parts] = option.match(/^(\d+)\/(\d+)$/)?.map(Number) ?? [];
+  if (!(part >= 1 && part <= parts)) throw new UsageError('--shard takes a part and the number of parts, such as --shard 1/3 for the first of three');
+  return items.filter((_, i) => i % parts === part - 1);
+}
+
 /** Do `work` with each item, `atOnce` at a time, in their order. Starts nothing more once `signal` aborts. */
 export async function together(items, atOnce, signal, work) {
   let next = 0;

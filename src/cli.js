@@ -19,11 +19,11 @@ import { timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { prove } from './proof.js';
-import { countOf, reasonOf, repeated, steadiness, together, verdict } from './repeat.js';
+import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'shard', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -231,9 +231,10 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore'].includes(name);
-  for (const only of ['repeat', 'parallel', 'failed']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const only of ['repeat', 'parallel', 'shard', 'failed']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   const times = countOf('repeat', opt.repeat, { most: 100, example: 10 });
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
+  shareOf([], opt.shard); // Checks it before anything is read.
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
@@ -303,8 +304,12 @@ async function command(argv) {
     if (usual && isRun) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
     const all = checked.map((each, i) => ({ ...each, name: folders[i] }));
-    const chosen = opt.failed ? all.filter(({ name: folder }) => !passedBefore(manyFlows || all.length > 1 ? join(outDir, folder) : outDir)) : all;
-    if (opt.failed && chosen.length) log(`${chosen.length} of ${all.length} did not pass last time: ${chosen.map((each) => each.name).join(', ')}`);
+    // Parts share the flows, so every connected phone of a part runs all of its flows.
+    const phones = serials?.length || 1;
+    const share = shareOf(all.filter((_, i) => i % phones === 0), opt.shard).flatMap((first) => all.slice(all.indexOf(first), all.indexOf(first) + phones));
+    if (opt.shard) log(`Part ${opt.shard}: ${share.length} of ${all.length} ${all.length === 1 ? 'flow' : 'flows'}${share.length ? `: ${share.map((each) => each.name).join(', ')}` : ''}`);
+    const chosen = opt.failed ? share.filter(({ name: folder }) => !passedBefore(manyFlows || all.length > 1 ? join(outDir, folder) : outDir)) : share;
+    if (opt.failed && chosen.length) log(`${chosen.length} of ${share.length} did not pass last time: ${chosen.map((each) => each.name).join(', ')}`);
     return {
       checked: repeated(chosen, times),
       several: manyFlows || checked.length * times > 1,
@@ -369,7 +374,7 @@ async function command(argv) {
     case 'run': {
       const { checked, several, noun } = await requests();
       if (!checked.length) {
-        log(`✅ Nothing to run: every flow passed last time. To run them all again, leave out --failed`);
+        log(`✅ Nothing to run: ${opt.failed ? 'every flow passed last time. To run them all again, leave out --failed' : 'there are more parts than flows'}`);
         print({ ok: true, version: VERSION, planned: 0, flows: [] });
         return EXIT.ok;
       }

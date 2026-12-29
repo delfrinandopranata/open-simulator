@@ -449,6 +449,11 @@ test('--serial runs a flow on several connected phones at the same time, and lea
   assert.deepEqual([named.ok, named.flows.map((f) => f.flow)], [true, ['PHONE1-run-1', 'PHONE1-run-2', 'emulator-5556-run-1', 'emulator-5556-run-2']]);
   assert.deepEqual(named.repeats.map((r) => r.verdict), ['PHONE1 passed each of 2 runs', 'emulator-5556 passed each of 2 runs']);
 
+  const parts = newDir();
+  for (const name of ['one', 'two']) writeFileSync(join(parts, `${name}.yaml`), '- wait: 1');
+  const part = cli(['run', parts, '--target', 'android', '--serial', 'all', '--shard', '2/2', '--out', newDir(), '--json'], { env });
+  assert.deepEqual(JSON.parse(part.stdout).flows.map((f) => f.flow), ['two-emulator-5554', 'two-emulator-5556'], 'the parts share the flows, not the phones');
+
   const refused = run('--serial', 'PHONE1,emulator-5554');
   assert.equal(refused.status, 2);
   assert.deepEqual(JSON.parse(refused.stdout).flows.map((f) => f.ok), [false, true]);
@@ -499,6 +504,33 @@ test('--failed runs only what did not pass last time', () => {
   const none = run(...all, '--failed');
   assert.deepEqual([none.status, none.flows], [0, []]);
   assert.match(none.stderr, /Nothing to run: every flow passed last time/);
+});
+
+test('--shard runs one part of the flows, the same with --failed and --repeat', () => {
+  const dir = newDir();
+  mkdirSync(join(dir, 'flows'));
+  for (const name of 'abcde') writeFileSync(join(dir, 'flows', `${name}.yaml`), name === 'c' ? '- open: "data:text/html,Hi"\n- assertVisible: {text: Bye, timeout: 0}' : '- wait: 1');
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli([...args, '--json'], { cwd: dir });
+    const { flows, error } = JSON.parse(stdout);
+    return { status, flows: flows?.map((f) => f.flow), stderr, error: error?.message };
+  };
+  const first = run('run', 'flows', '--shard', '1/2');
+  assert.deepEqual([first.status, first.flows], [1, ['a', 'c', 'e']]);
+  assert.match(first.stderr, /^Part 1\/2: 3 of 5 flows: a, c, e$/m);
+  assert.deepEqual(run('run', 'flows', '--shard', '1/2', '--failed').flows, ['c'], 'b and d belong to the other part');
+  assert.deepEqual(run('run', 'flows', '--shard', '5/5', '--repeat', '2').flows, ['e-run-1', 'e-run-2']);
+  const none = run('run', 'flows', '--shard', '6/6');
+  assert.deepEqual([none.status, none.flows], [0, []], 'a matrix with more jobs than flows passes');
+  assert.match(none.stderr, /more parts than flows/);
+  for (const [args, reason] of [[['run', 'flows', '--shard', '3/2'], /such as --shard 1\/3/], [['validate', 'flows', '--shard', '1/2'], /with the command run only/]]) {
+    const wrong = run(...args);
+    assert.equal(wrong.status, 2);
+    assert.match(wrong.error, reason);
+  }
+  const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
+  assert.match(step.run, / --shard="\$SHARD" /);
+  assert.equal(step.env.SHARD, '${{ inputs.shard }}');
 });
 
 test('a flow that a stopped run never reached did not pass, whatever an earlier run said', { skip: process.platform === 'win32' }, async () => {

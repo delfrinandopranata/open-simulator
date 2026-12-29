@@ -45,6 +45,7 @@ Options:
                                 In the cloud, put film: true into the flow
   --repeat <times>              run: run each flow this often, each time on a new simulator, and say whether it passes every time
   --parallel <count>            run: run this many browser flows at the same time, such as 4
+  --shard <part/parts>          run: run only this part of the flows, such as 1/3, to share them between machines
   --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
   --app <path>                  .apk, .app or zipped .app to install first
   -o, --out <dir>               Report folder, default open-simulator-out

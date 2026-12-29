@@ -9,6 +9,7 @@
 | `device` | A device name, or several with commas between them |
 | `engine` | `chromium`, `webkit` or `firefox` (browser only) |
 | `app` | An `.apk`, `.app` or zipped `.app` to install first |
+| `shard` | Which part of a folder of flows to run, such as `1/3`, to [share them between jobs](../how-to/test-in-github-actions.md#share-the-flows-between-jobs) |
 | `artifact` | The name of the uploaded report. Default: `open-simulator` |
 | `retention-days` | How long GitHub keeps the report. Default: the setting of your repository |
 | `all-services` | `true` starts an iPhone with all its services, which is slower. Default: `false` |

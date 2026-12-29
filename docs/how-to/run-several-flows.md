@@ -71,7 +71,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 list-devices --target android
 npx -y github:delfrinandopranata/open-simulator#v1 run flows --serial all --allow-physical
 ```
 
-`list-devices` shows what is connected. Each phone runs every flow, one after the other, and has a report of its own, named after its serial number. `--serial "PHONE1, PHONE2"` takes only these. Without `--allow-physical`, only emulators are used, because flows can change what is on a phone. A phone that is offline or has not allowed the connection is left out, with the reason, when you say `all`.
+`list-devices` shows what is connected. Each phone runs every flow, one after the other, and has a report of its own, named after its serial number. `--serial "PHONE1, PHONE2"` takes only these. Without `--allow-physical`, only emulators are used, because flows can change what is on a phone. A phone that is offline or has not allowed the connection is left out, with the reason, when you say `all`. With `--shard`, the parts share the flows, and each phone runs all flows of its part.
 
 The `cloud` command cannot reach them: use `run` on the computer that they are connected to.
 
@@ -101,6 +101,14 @@ Browser flows mostly wait for pages, so a computer can run several at once:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows --parallel 4
 npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --repeat 30 --parallel 4
 ```
+
+Several machines can share a folder of flows, also on phones. Each runs its own part, here the first of three:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --shard 1/3
+```
+
+In GitHub Actions, [a few lines](test-in-github-actions.md#share-the-flows-between-jobs) start all parts at once.
 
 After a repair, run only the flows that did not pass last time:
 
