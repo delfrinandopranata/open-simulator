@@ -77,6 +77,7 @@ What does not work, or works differently from a real device in the hand.
 - On Android, `assertFast` tells how long the start took on the emulator or phone of the run. A cloud emulator can be slower than a phone, and the first start after an installation is slower than later ones. It is not there for iPhone apps, because a free cloud Mac takes many times as long as an iPhone to start one.
 - `assertReacts` measures only the page that is open: another page starts from nothing, while a screen that a web app shows without loading a page counts on. It measures until the page shows something new, such as a spinner, not until the answer of a server is there; `waitFor` with a `timeout` checks that. Browsers keep no time below 104 ms. Computers are quicker than most phones, so a page that just passes here can be slow for people. A browser that does not measure this fails the step and says so.
 - `cpu` slows down pages in Chromium, compared with the computer that runs the flow, so `slow` is slower on a small cloud machine than on a new laptop. Workers and the browser's own drawing keep their speed. Steps wait as long as before, so give a heavy page a larger `timeout`.
+- `forget: everything` forgets the cookies of all sites, and empties what else they keep only for those that are open. Before the first `open`, it takes back what `cookie` and `localStorage` left. What a page holds in its memory stays until it loads again, and so does a service worker.
 
 ## Web apps we tried
 

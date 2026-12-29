@@ -50,6 +50,7 @@ export const ACTIONS = {
   saveSession: 'name',
   useSession: 'name',
   localStorage: 'name',
+  forget: 'what',
   allow: 'permission',
   push: 'body',
   sms: 'text',
@@ -167,6 +168,7 @@ export const FIELDS = {
   cookie: ['name', 'value', 'secret', 'address'],
   saveSession: ['name'],
   useSession: ['name'],
+  forget: ['what'],
   localStorage: ['name', 'value', 'secret', 'address'],
   allow: ['permission'],
   push: ['body', 'title', 'app', 'data'],
@@ -244,6 +246,7 @@ const BROWSER_ONLY = {
   cookie: [],
   saveSession: [],
   useSession: [],
+  forget: [],
   localStorage: [],
   allow: [],
   download: [],
@@ -287,6 +290,8 @@ export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 export const STATES = ['checked', 'not checked', 'partly checked', 'pressed', 'not pressed', 'expanded', 'collapsed', 'selected', 'not selected', 'disabled', 'enabled'];
 export const MODES = ['light', 'dark'];
 /** What people ask their device for, and pages can ask about. */
+/** What a browser can forget in the middle of a flow. */
+export const FORGETS = ['cookies', 'everything'];
 /** How fast pages run, compared with this computer. */
 export const CPU_SPEEDS = ['normal', 'slow', 'slowest'];
 export const VISIONS = ['no red', 'no green', 'no blue', 'no colors', 'blurred', 'normal'];
@@ -608,6 +613,8 @@ export function normalizeStep(step, index = 0) {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'prefers') {
     if (!PREFERENCES.includes(params.what)) fail(`prefers needs ${PREFERENCES.join(', ')}. Dark mode has the appearance step`);
+  } else if (action === 'forget') {
+    if (!FORGETS.includes(params.what)) fail(`forget needs ${FORGETS.join(' or ')}`);
   } else if (action === 'cpu') {
     if (!CPU_SPEEDS.includes(params.speed)) fail(`cpu needs ${CPU_SPEEDS.join(', ')}`);
   } else if (action === 'vision') {

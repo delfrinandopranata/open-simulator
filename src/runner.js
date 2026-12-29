@@ -1444,6 +1444,9 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'appearance':
       await driver.appearance(step.mode);
       return {};
+    case 'forget':
+      await driver.forget(step.what);
+      return {};
     case 'cpu':
       await driver.cpu(step.speed);
       return {};

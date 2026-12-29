@@ -97,6 +97,14 @@ steps:
         <h4>Sencha</h4><img class="pot" width="20" height="20">
   - open: https://shop.example/heard
   - assertScreenReader: { except: ['level 4 right after one of level 2', '<img class="pot">'] }
+  # Each browser empties its own stores.
+  - mock:
+      address: shop.example/session
+      body: <!doctype html><button onclick="this.textContent = (document.cookie || 'Signed out') + ' ' + sessionStorage.length">Who</button><script>document.cookie = 'who=Ada'; sessionStorage.step = 2</script>
+  - open: https://shop.example/session
+  - forget: everything
+  - tap: Who
+  - assertVisible: Signed out 0
   # Each browser measures a page that is too wide in its own way.
   - mock:
       address: shop.example/wide

@@ -7,11 +7,12 @@
  * can tell, such as two fields that exclude each other, `open-simulator validate` still has to check.
  */
 import {
-  ACTIONS, ANSWERS, BIOMETRICS, CALLS, CPU_SPEEDS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
+  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
   NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
+import { CPU_SPEEDS, FORGETS } from './flow.js';
 
 const REPO = 'delfrinandopranata/open-simulator';
 export const SCHEMA_URL = `https://raw.githubusercontent.com/${REPO}/v1/flow.schema.json`;
@@ -71,6 +72,7 @@ const ABOUT = {
   drag: 'Drag something onto something else',
   explore: 'Go through the app by itself and list what is broken',
   fold: 'Close or open a foldable phone',
+  forget: 'End the sign-in, or empty all that sites keep in the browser',
   home: 'Go to the home screen',
   hover: 'Point the mouse at something',
   install: 'Install an app',
@@ -154,6 +156,7 @@ const KINDS = {
   codeFrom: about({ type: 'string', pattern: '^([A-Za-z]\\w{0,63}|\\$\\{\\w+\\})$' }, 'The secret that holds the key of an authenticator app, to type its code'),
   contains: TEXT,
   count: whole(1),
+  'forget.what': oneOf(FORGETS),
   'cpu.speed': oneOf(CPU_SPEEDS),
   data: { type: 'object' },
   delay: about(TIME, `How long the answer waits, up to ${MAX_DELAY / 1000}s`),

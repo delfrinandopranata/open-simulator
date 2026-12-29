@@ -18,6 +18,7 @@ import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
+import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
@@ -1339,6 +1340,22 @@ export class BrowserDriver {
     }
     if (session || origins.size) await this.context.setStorageState({ cookies: session?.cookies ?? [], origins: [...origins.values()] });
     if (cookies.length) await this.context.addCookies(cookies);
+  }
+
+  /** Forget who is signed in, or all that sites keep in this browser. The pages stay open, as when a session runs out. */
+  async forget(what) {
+    const { session } = this.#given;
+    if (what === 'cookies') {
+      Object.assign(this.#given, { cookies: [], session: session && { ...session, cookies: [] } });
+      return this.context.clearCookies();
+    }
+    this.#given = { cookies: [], stored: [], session: undefined };
+    const frames = this.#pages.flatMap((page) => page.frames()).filter((frame) => /^https?:/.test(frame.url()));
+    // With a page open, Playwright's own way would leave databases that wait to be deleted, and the page could not open them.
+    if (!frames.length) return this.context.setStorageState({ cookies: [], origins: [] });
+    await this.context.clearCookies();
+    // A frame can leave meanwhile, and some may keep nothing.
+    await Promise.all(frames.map((frame) => soon(frame.evaluate(emptyStores), READ_TIME)));
   }
 
   /** Set the clock of all pages. It goes on from there. A time without an offset counts in the zone of the browser. */
