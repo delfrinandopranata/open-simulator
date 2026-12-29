@@ -1333,7 +1333,7 @@ const pages = (port) => ({
   '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
     const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
   </script>`),
-  '/roomy': html('<p style="width: 300px; background: #eee">Total 12,000</p><a href="/roomier" target="_blank">More</a>'),
+  '/large-text': html('<p style="width: 300px; background: #eee">Total 12,000</p><a href="/roomier" target="_blank">More</a>'),
   '/roomier': html('<p>More of it</p>'),
   '/turn': html(`<p>Turn it</p><script src="/soon"></script><a href="/turn" target="_blank">Another</a><p id="out"></p><script>
     const wide = matchMedia('(orientation: landscape)'); const show = () => (out.textContent = wide.matches ? 'It is wide' : 'It is tall'); wide.onchange = show; show();
@@ -3390,7 +3390,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
       });
       await t.test('large text, also in a new tab and on a turned phone', async () => {
         const width = () => driver.page.evaluate(() => document.documentElement.clientWidth); // a phone shows more of a page that is too wide
-        await run({ open: `${base}/roomy` });
+        await run({ open: `${base}/large-text` });
         const usual = await width();
         await run('assertFits');
         await run({ textSize: 'largest' });
