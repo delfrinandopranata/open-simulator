@@ -65,10 +65,10 @@ async function flowsIn(args) {
   return all;
 }
 
-/** The steps with the exploring at the end, if it is not one of them. For an address alone, it stands in place of the list of what shows. */
-function withExplore(steps) {
-  if (steps.some((step) => step.action === 'explore')) return steps;
-  return [...steps.filter((step, i) => step.action !== 'tree' || i < steps.length - 1), normalizeStep('explore')];
+/** The steps with `explore` or `check` at the end, if it is not one of them. For an address alone, it stands in place of the list of what shows. */
+function endingWith(action, steps) {
+  if (steps.some((step) => step.action === action)) return steps;
+  return [...steps.filter((step, i) => step.action !== 'tree' || i < steps.length - 1), normalizeStep(action)];
 }
 
 async function readInput() {
@@ -223,15 +223,15 @@ async function command(argv) {
     return EXIT.ok;
   }
   if (!isCommand(name)) throw unknownCommand(name);
-  if (extra.length && !['run', 'explore', 'validate', 'proof', 'merge'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  if (extra.length && !['run', 'explore', 'check', 'validate', 'proof', 'merge'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
   if (name === 'demo') {
     if (arg) throw new UsageError(`demo takes no flow. For your own: ${PROGRAM} run ${arg}`);
     if ((opt.target ?? 'browser') !== 'browser') throw new UsageError('demo runs in a browser only, on any device of list-devices --target browser');
   }
-  const flowArgs = ['run', 'explore', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
+  const flowArgs = ['run', 'explore', 'check', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
-  const isRun = ['demo', 'run', 'explore'].includes(name);
+  const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
   for (const only of ['repeat', 'parallel', 'shard', 'failed']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   const times = countOf('repeat', opt.repeat, { most: 100, example: 10 });
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
@@ -253,9 +253,9 @@ async function command(argv) {
 
   /** The flow with the options from the command line, checked together: one request for each device. */
   const requestsOf = async (from) => {
-    const source = name === 'explore' && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
+    const source = ['explore', 'check'].includes(name) && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
     const flow = parseFlow(source);
-    if (name === 'explore') flow.steps = withExplore(flow.steps);
+    if (['explore', 'check'].includes(name)) flow.steps = endingWith(name, flow.steps);
     if (opt.film) flow.film = true;
     const engine = opt.engine ?? flow.engine;
     const saved = await savedDevice();
@@ -404,6 +404,7 @@ async function command(argv) {
     }
     case 'demo':
     case 'explore':
+    case 'check':
     case 'run': {
       const { checked, several, noun, part } = await requests();
       if (!checked.length) {

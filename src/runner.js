@@ -4,6 +4,7 @@ import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
+import { checkAll } from './check.js';
 import { explore } from './explore.js';
 import { some } from './findings.js';
 import { exploreApp } from './explore-app.js';
@@ -12,7 +13,7 @@ import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
 import { isLocal } from './drivers/address.js';
 import { judgeLight, sizeOf } from './light.js';
-import { millisecondsOf, STATES } from './flow.js';
+import { isFor, millisecondsOf, normalizeStep, STATES } from './flow.js';
 import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
@@ -1522,6 +1523,12 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'appearance':
       await driver.appearance(step.mode);
       return {};
+    case 'forget':
+      await driver.forget(step.what);
+      return {};
+    case 'cpu':
+      await driver.cpu(step.speed);
+      return {};
     case 'vision':
       await driver.vision(step.sees);
       return {};
@@ -1705,6 +1712,13 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkScreenReader(driver, step, { privacy, signal });
     case 'assertLinksShow':
       return checkLinkLooks(driver, step, { privacy, signal });
+    case 'check':
+      return checkAll(step, {
+        run: (action, except) => runStep(driver, { ...normalizeStep(action), ...(except && { except }) }, { signal }),
+        has: (what) => driver.has(what),
+        canRun: (action) => isFor(driver.target, action),
+        signal,
+      });
     case 'explore': {
       const known = step.known && { file: step.known, lines: existsSync(step.known) ? (await readFile(step.known, 'utf8')).split('\n') : undefined };
       return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known }, { privacy, signal });
@@ -1755,7 +1769,7 @@ async function crashOf(driver, privacy) {
 /** What works in a browser that has no page yet. */
 const BEFORE_OPEN = [
   'open', 'mail', 'assertMailed', 'openMail', 'launch', 'person', 'wait', 'mock', 'socket', 'cookie', 'localStorage', 'useSession', 'request', 'allow', 'network', 'appearance', 'vision', 'prefers', 'textSize', 'language', 'timezone', 'clock', 'location', 'rotate',
-  'camera', 'microphone', 'dialog',
+  'camera', 'microphone', 'dialog', 'cpu', 'forget',
 ];
 
 /** A device as part of a file name: "iPad (gen 7)" is iPad-gen-7. */

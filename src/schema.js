@@ -10,8 +10,10 @@ import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
   NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
+import { CHECK_NAMES } from './check.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
+import { CPU_SPEEDS, FORGETS } from './flow.js';
 
 const REPO = 'delfrinandopranata/open-simulator';
 export const SCHEMA_URL = `https://raw.githubusercontent.com/${REPO}/v1/flow.schema.json`;
@@ -62,17 +64,20 @@ const ABOUT = {
   biometrics: 'Set up or answer Face ID, Touch ID or a fingerprint',
   call: 'Let somebody call the phone, answer or end the call',
   camera: 'Give the page a camera that shows this picture',
+  check: 'Run every check that needs no settings, and list what fails by topic',
   clear: 'Empty the field that was tapped',
   clipboard: 'Put a text on the clipboard',
   clock: 'Set the time that pages see, or let time pass',
   compare: 'Compare the screen with a saved picture',
   cookie: 'Leave a cookie for a site',
+  cpu: 'Let pages run as slowly as on a cheap phone',
   dialog: 'Say how to answer dialogs from here on',
   doubleTap: 'Tap something twice',
   download: 'Tap a button and check the file that comes',
   drag: 'Drag something onto something else',
   explore: 'Go through the app by itself and list what is broken',
   fold: 'Close or open a foldable phone',
+  forget: 'End the sign-in, or empty all that sites keep in the browser',
   home: 'Go to the home screen',
   hover: 'Point the mouse at something',
   install: 'Install an app',
@@ -156,12 +161,15 @@ const KINDS = {
   codeFrom: about({ type: 'string', pattern: '^([A-Za-z]\\w{0,63}|\\$\\{\\w+\\})$' }, 'The secret that holds the key of an authenticator app, to type its code'),
   contains: TEXT,
   count: whole(1),
+  'forget.what': oneOf(FORGETS),
+  'cpu.speed': oneOf(CPU_SPEEDS),
   data: { type: 'object' },
   delay: about(TIME, `How long the answer waits, up to ${MAX_DELAY / 1000}s`),
   direction: oneOf(DIRECTIONS),
   ended: FLAG,
   exact: about(FLAG, 'Only this very text, with the same capital letters'),
   except: about(orList(WORDS), 'Pass over what holds this text, or one of a list'),
+  'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
   'compare.file': file('png'),
   device: WORDS,
   'camera.file': file('png|jpe?g|gif|webp'),

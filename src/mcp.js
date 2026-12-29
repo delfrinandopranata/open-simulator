@@ -83,6 +83,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertScreenReader" (browser: no picture without a description, frame without a title, missing page language, or headings that skip a level; also takes "except"), \
 "assertLinksShow" (browser: no link inside a text that only its color tells from the words around, which people who do not see colors well miss; also takes "except"), \
 "explore" (goes through the app by itself, a web app from the page that is open and a phone app from its first screen, opens links, taps buttons, fills in forms with made-up answers, and lists what is broken with the way to get there: crashes, script errors, failed requests, dead links, empty screens, what does not fit or has no name; saves a flow like problem-1.yaml that repeats each, to run again after the repair; sends nothing that could change something on the server, and taps no "Buy" or "Delete" in a phone app, unless {"explore":{"send":true}}; "known":"known-problems.txt" passes over the problems in that file, saved from problems.txt in the report; also "screens":20, "time":"2m" and "except"), \
+"check" (runs every check that needs no settings on the open page or screen in one go, such as assertFast, assertLabels, assertContrast, assertLinks and assertSecure, and lists what fails by topic; {"check":{"without":["assertFindable"],"except":["ads.example"]}} leaves some out), \
 "assertFits" (browser: the page does not scroll sideways, and no edge cuts off words or buttons; also takes "except"), \
 "assertTapSize" (no button or link too small or too close to others for a finger, by WCAG AA; {"assertTapSize":44} asks for 44 pixels, in apps pt or dp; also takes "except"), \
 {"assertTranslated":[{"tap":"Deutsch"}]} (does these steps, which switch the language, and lists the texts that nobody translated; in phone apps [{"language":"de-DE"},{"launch":"com.example.app"}]; also takes "except", as {"steps":[...],"except":"Ada"}), \
@@ -98,6 +99,8 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"run":"login.yaml"} (the steps of that file), \
 {"run":{"steps":["back"],"when":"Rate us"}} (only if this text shows; "when" also takes {"notVisible":"Home"} and {"target":"ios"}, and "file" can stand instead of "steps"; "retry":2 runs them again up to twice if one fails; "with":{"email":"ada@example.com"} puts values in the place of \${email} in them, and a list of such values runs them once for each), \
 {"appearance":"dark"} (or "light"), \
+{"forget":"cookies"} (browser: ends the sign-in while the page stays open, as when a session runs out; "everything" also empties localStorage, sessionStorage and databases), \
+{"cpu":"slow"} (browser, Chromium: pages run four times slower from here on, as on a usual phone; "slowest" is eight times, "normal" ends it; good before assertReacts and assertFast), \
 {"vision":"no green"} (browser, Chromium: shows pages as people see them who do not see green, to look at in screenshots; or "no red", "no blue", "no colors", "blurred", and "normal" ends it), \
 {"prefers":"reduced motion"} (browser: what the person asks their device for; or "more contrast", "forced colors", and "nothing" ends them), \
 {"rotate":"landscape"} (or "portrait"; not on a desktop), \

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
+import { CHECK_NAMES } from './check.js';
 import { isNamed, PLACES, recall, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
@@ -42,6 +43,7 @@ export const ACTIONS = {
   language: 'language',
   timezone: 'zone',
   clock: 'at',
+  cpu: 'speed',
   network: 'state',
   mock: 'address',
   socket: 'address',
@@ -49,6 +51,7 @@ export const ACTIONS = {
   saveSession: 'name',
   useSession: 'name',
   localStorage: 'name',
+  forget: 'what',
   allow: 'permission',
   push: 'body',
   sms: 'text',
@@ -98,6 +101,7 @@ export const ACTIONS = {
   assertScreenReader: null,
   assertFits: null,
   explore: null,
+  check: null,
   assertTapSize: 'min',
   assertTranslated: 'steps',
   assertFields: null,
@@ -156,6 +160,7 @@ export const FIELDS = {
   fold: ['state'],
   appearance: ['mode'],
   prefers: ['what'],
+  cpu: ['speed'],
   vision: ['sees'],
   textSize: ['size'],
   biometrics: ['state'],
@@ -168,6 +173,7 @@ export const FIELDS = {
   cookie: ['name', 'value', 'secret', 'address'],
   saveSession: ['name'],
   useSession: ['name'],
+  forget: ['what'],
   localStorage: ['name', 'value', 'secret', 'address'],
   allow: ['permission'],
   push: ['body', 'title', 'app', 'data'],
@@ -215,6 +221,7 @@ export const FIELDS = {
   assertLinksShow: ['except'],
   assertScreenReader: ['except'],
   assertFits: ['except'],
+  check: ['without', 'except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
@@ -248,6 +255,7 @@ const BROWSER_ONLY = {
   cookie: [],
   saveSession: [],
   useSession: [],
+  forget: [],
   localStorage: [],
   allow: [],
   download: [],
@@ -274,6 +282,7 @@ const BROWSER_ONLY = {
   assertScreenReader: [],
   assertFast: ['jumps'],
   prefers: [],
+  cpu: [],
   vision: [],
   open: ['user', 'secret'],
 };
@@ -284,6 +293,8 @@ const MISSING = {
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
+/** Whether a target has this step. */
+export const isFor = (target, action) => !MISSING[target].some(([steps]) => steps[action] && !steps[action].length);
 export const ORIENTATIONS = ['portrait', 'landscape'];
 export const NETWORK = ['online', 'offline', 'slow'];
 export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
@@ -291,6 +302,10 @@ export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 export const STATES = ['checked', 'not checked', 'partly checked', 'pressed', 'not pressed', 'expanded', 'collapsed', 'selected', 'not selected', 'disabled', 'enabled'];
 export const MODES = ['light', 'dark'];
 /** What people ask their device for, and pages can ask about. */
+/** What a browser can forget in the middle of a flow. */
+export const FORGETS = ['cookies', 'everything'];
+/** How fast pages run, compared with this computer. */
+export const CPU_SPEEDS = ['normal', 'slow', 'slowest'];
 export const VISIONS = ['no red', 'no green', 'no blue', 'no colors', 'blurred', 'normal'];
 export const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
 export const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
@@ -612,6 +627,10 @@ export function normalizeStep(step, index = 0) {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'prefers') {
     if (!PREFERENCES.includes(params.what)) fail(`prefers needs ${PREFERENCES.join(', ')}. Dark mode has the appearance step`);
+  } else if (action === 'forget') {
+    if (!FORGETS.includes(params.what)) fail(`forget needs ${FORGETS.join(' or ')}`);
+  } else if (action === 'cpu') {
+    if (!CPU_SPEEDS.includes(params.speed)) fail(`cpu needs ${CPU_SPEEDS.join(', ')}`);
   } else if (action === 'vision') {
     if (!VISIONS.includes(params.sees)) fail(`vision needs ${VISIONS.join(', ')}`);
   } else if (action === 'biometrics') {
@@ -763,6 +782,11 @@ export function normalizeStep(step, index = 0) {
     if (params.file !== undefined && params.body !== undefined) fail('mock takes either body or file');
     if (params.times !== undefined && !(Number.isInteger(params.times) && params.times >= 1)) fail('times in mock must be a whole number from 1 up');
     if (!params.off && [params.status, params.body, params.file, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or file, or a delay for the answer of the server, or off: true for the real server');
+  }
+  if (action === 'check' && params.without !== undefined) {
+    params.without = [params.without].flat();
+    const unknown = params.without.find((name) => !CHECK_NAMES.includes(name));
+    if (!params.without.length || unknown !== undefined) fail(`without must be one of the checks, or a list of them${unknown === undefined ? '' : `, not ${JSON.stringify(unknown)}`}. They are ${CHECK_NAMES.join(', ')}`);
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();

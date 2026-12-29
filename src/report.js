@@ -43,6 +43,7 @@ export function nextAction(report) {
   const step = report.steps.at(-1);
   const error = step?.error ?? '';
   if (step?.action === 'explore') return `Each problem says which page to open and what to tap to see it. Fix them, or pass over some with except, then explore again.${step.flows?.length ? ` ${step.flows[0].file} repeats the ${step.flows[0].file === 'problem-1.yaml' ? 'first' : 'problem with that number'}.` : ''}`;
+  if (step?.action === 'check') return 'Fix them, or leave a check out with without, and pass over single lines with except. Each step in brackets also works alone and then shows everything it found.';
   if (/^\S+ crashed/.test(error)) return 'Fix the error that the app crashed with. The first line that names your own code shows where it happened.';
   if (/put a scrollTo step first/.test(error)) return 'Add a scrollTo step with the same text before this one.';
   if (/not on screen/.test(error)) return 'Compare the text with "On screen at the end". Fix the text or id, or raise the timeout of this step if the app is slow.';
