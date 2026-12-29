@@ -10,6 +10,7 @@ import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
   NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
+import { CHECK_NAMES } from './check.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
 
@@ -62,6 +63,7 @@ const ABOUT = {
   biometrics: 'Set up or answer Face ID, Touch ID or a fingerprint',
   call: 'Let somebody call the phone, answer or end the call',
   camera: 'Give the page a camera that shows this picture',
+  check: 'Run every check that needs no settings, and list what fails by topic',
   clear: 'Empty the field that was tapped',
   clipboard: 'Put a text on the clipboard',
   clock: 'Set the time that pages see, or let time pass',
@@ -162,6 +164,7 @@ const KINDS = {
   ended: FLAG,
   exact: about(FLAG, 'Only this very text, with the same capital letters'),
   except: about(orList(WORDS), 'Pass over what holds this text, or one of a list'),
+  'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
   'compare.file': file('png'),
   device: WORDS,
   'camera.file': file('png|jpe?g|gif|webp'),

@@ -2955,6 +2955,28 @@
        "type": "null"
       }
      },
+     "check": {
+      "description": "Run every check that needs no settings, and list what fails by topic",
+      "markdownDescription": "Run every check that needs no settings, and list what fails by topic.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "without": {
+         "$ref": "#/definitions/check.without"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertTapSize": {
       "description": "Fail if something to tap is too small for a finger",
       "markdownDescription": "Fail if something to tap is too small for a finger.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3305,6 +3327,7 @@
      "assertScreenReader",
      "assertFits",
      "explore",
+     "check",
      "assertTapSize",
      "assertFields",
      "assertHandlesErrors",
@@ -5749,6 +5772,69 @@
     }
    ],
    "description": "Pass over what holds this text, or one of a list"
+  },
+  "check.without": {
+   "anyOf": [
+    {
+     "enum": [
+      "assertFast",
+      "assertNoErrors",
+      "assertLight",
+      "assertFits",
+      "assertCleanText",
+      "assertLabels",
+      "assertScreenReader",
+      "assertContrast",
+      "assertLinksShow",
+      "assertTapSize",
+      "assertFields",
+      "assertCalm",
+      "assertLinks",
+      "assertSecure",
+      "assertNoSecrets",
+      "assertNoTracking",
+      "assertFindable",
+      "assertPreview",
+      "assertPrints",
+      "assertInstallable",
+      "assertWorksOffline",
+      "assertHandlesErrors",
+      "assertKeyboard"
+     ]
+    },
+    {
+     "type": "array",
+     "items": {
+      "enum": [
+       "assertFast",
+       "assertNoErrors",
+       "assertLight",
+       "assertFits",
+       "assertCleanText",
+       "assertLabels",
+       "assertScreenReader",
+       "assertContrast",
+       "assertLinksShow",
+       "assertTapSize",
+       "assertFields",
+       "assertCalm",
+       "assertLinks",
+       "assertSecure",
+       "assertNoSecrets",
+       "assertNoTracking",
+       "assertFindable",
+       "assertPreview",
+       "assertPrints",
+       "assertInstallable",
+       "assertWorksOffline",
+       "assertHandlesErrors",
+       "assertKeyboard"
+      ]
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "Leave out these checks"
   },
   "compare.file": {
    "type": "string",
