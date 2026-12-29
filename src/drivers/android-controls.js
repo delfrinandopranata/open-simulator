@@ -39,6 +39,7 @@ export function readControls(nodes) {
       ...node.box,
       text: node.text,
       label,
+      says: node.text || first?.text,
       kind: nameOf(node),
       id: node.attr('resource-id'),
       aim: center(isTaken && first ? first.box : node.box),

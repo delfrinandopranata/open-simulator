@@ -33,9 +33,11 @@ export function readIosControls(tree) {
     if (isKnown || isField(node)) {
       // A named switch holds the part that a person taps.
       const knob = SWITCH.test(node.type) && node.children?.find((n) => n.type === node.type && n.frame?.width > 0);
-      const label = text || (node.children ?? []).flatMap(all).map(textOf).filter(Boolean).join(' ');
+      const words = text ? [text] : (node.children ?? []).flatMap(all).map(textOf).filter(Boolean);
+      const label = words.join(' ');
       controls.push({
         x, y, width, height, text, label,
+        says: words[0],
         kind: node.type,
         role: node.type,
         id: String(node.AXUniqueId || ''),

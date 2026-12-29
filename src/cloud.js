@@ -7,6 +7,7 @@ import { exec, sleep } from './exec.js';
 import { checkOpens, checkRequest, inOneFile, parseFlow } from './flow.js';
 import { currentRepo, github } from './github.js';
 import { refuseLiteralSecrets } from './redact.js';
+import { saveFlows } from './report.js';
 import { clearReport } from './runner.js';
 import { OWN_RUNNER } from './targets.js';
 import { COMMAND } from './version.js';
@@ -289,6 +290,7 @@ export async function collectCloudRun({ id, repo, target, outDir, waitMs = RUN_T
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
   for (const [name, data] of Object.entries(files)) await writeFile(join(outDir, name), data);
+  await saveFlows(outDir, report);
   const queueMs = job?.started_at && run.created_at ? Date.parse(job.started_at) - Date.parse(run.created_at) : undefined;
   return {
     ...report,
