@@ -6,6 +6,8 @@ const MAX_FILES = 600;
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_TOTAL = 200 * 1024 * 1024;
 const REPORT_FILES = ['report.json', 'report.md', 'index.html'];
+/** What `explore` calls the flows that repeat its problems. */
+export const FLOW_FILE = /^problem-\d{1,4}\.yaml$/;
 const isPng = (data) => data.length > 8 && Buffer.from(data.subarray(0, 8)).equals(Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
 
 const refuse = (why) => {
@@ -62,6 +64,9 @@ export function readReport(files, { target, steps, requestId, run }) {
     const valid = step && typeof step === 'object' && typeof step.action === 'string' && typeof step.ok === 'boolean';
     if (!valid || !optionalText(step.error) || !optionalText(step.output) || !optionalText(step.screenshot)) refuse('one of its steps is incomplete');
     if (step.pictures !== undefined && !(Array.isArray(step.pictures) && step.pictures.every((p) => typeof p?.name === 'string' && typeof p.screenshot === 'string'))) refuse('one of its steps is incomplete');
+  }
+  for (const flow of report.steps.flatMap((s) => (Array.isArray(s.flows) ? s.flows : s.flows === undefined ? [] : [undefined]))) {
+    if (!FLOW_FILE.test(flow?.file) || typeof flow.flow !== 'string') refuse('one of its flows is incomplete');
   }
   for (const image of [...report.steps.flatMap((s) => [s.screenshot, ...(s.pictures ?? []).map((p) => p.screenshot)]), report.finalScreenshot, report.film]) {
     if (image !== undefined && !files[image]) refuse(`the image ${JSON.stringify(image)} is missing`);

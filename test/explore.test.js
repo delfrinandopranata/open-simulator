@@ -18,6 +18,7 @@ const pages = {
     <p style="height:3000px"></p><button onclick="window.scrollTo(0, 0)">To the top</button><button onclick="void 0">Dead below</button>`),
   '/shop': html(`${nav}${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(row).join('')}<a href="/missing">Gone</a> <a href="/items/delete/3">Remove</a> <a href="/list.csv">Export</a>`),
   '/about': html(`${nav}<table id="wide" style="width:3000px"><tr><td>Plan</table><button id="cart"><svg width="20" height="20"></svg></button>`),
+  '/form': html('<label>Email <input></label>'),
   '/hidden': html('<p>Found</p>'),
   '/fine': html('<h1>Fine</h1><a href="/fine/two">Two</a><button onclick="more.hidden = !more.hidden">More</button><p id="more" hidden>Here it is</p>'),
   '/fine/two': html('<p>Two</p><a href="/fine#top">Back</a>'),
@@ -110,6 +111,43 @@ test('explore finds what is broken, and says how to get there', async () => {
   for (const { screenshot } of step.pictures) assert.ok(existsSync(join(outDir, screenshot)));
   assert.match(readFileSync(join(outDir, 'index.html'), 'utf8'), /<ul class="pages"><li><a href="02-1-/);
   assert.match(report.finalElements, /button "Menu"/, 'the next step finds the page where the exploring began');
+});
+
+test('each problem comes with a flow that repeats it', async () => {
+  const { outDir, step, report } = await explore('/');
+  const repeat = async (file) => (await runFlow(driver, parseFlow(readFileSync(join(outDir, file), 'utf8')), { outDir: mkdtempSync(join(tmpdir(), 'os-explore-')) })).steps.at(-1);
+  const problems = step.error.split('\n').filter((line) => /^\d+\. /.test(line));
+  assert.deepEqual(step.flows.map(({ file }) => file), ['problem-1.yaml', 'problem-2.yaml', 'problem-3.yaml', 'problem-4.yaml']);
+  assert.match(step.error, /\nTo repeat a problem, run its flow: problem-1\.yaml, problem-2\.yaml, /);
+  for (const [i, { file, flow }] of step.flows.entries()) {
+    assert.ok(flow.startsWith(`# ${problems[i]}\n# at /`), flow);
+    const last = await repeat(file);
+    assert.equal(last.ok, false, flow);
+    const kind = { 'scrolls sideways': /3000 wide/, 'no name': /no name/, 'a link': /404/, 'error in the page': /null/ };
+    assert.match(last.error, Object.entries(kind).find(([words]) => problems[i].includes(words))[1]);
+  }
+  // Once it is repaired, the flow passes.
+  const menu = step.flows.find(({ flow }) => flow.includes('tap: Offers') || flow.includes('text: Offers'));
+  const broken = pages['/'];
+  pages['/'] = broken.replace('null.x', 'void 0');
+  assert.equal((await repeat(menu.file)).ok, true);
+  pages['/'] = broken;
+  assert.match(readFileSync(join(outDir, 'index.html'), 'utf8'), /<a href="problem-1\.yaml">/);
+  assert.equal(readReport({ 'report.json': Buffer.from(JSON.stringify(report)), ...Object.fromEntries([report.finalScreenshot, ...step.pictures.map((p) => p.screenshot)].map((name) => [name, 1])) }, { target: 'browser', steps: 2, run: {} }).ok, false);
+  const evil = { ...report, steps: [{ ...step, flows: [{ file: '../x.yaml', flow: '' }] }] };
+  assert.throws(() => readReport({ 'report.json': Buffer.from(JSON.stringify(evil)) }, { target: 'browser', steps: 2, run: {} }), /one of its flows is incomplete/);
+});
+
+test('a flow that repeats a problem holds nothing that was typed, sent or secret', async () => {
+  const outDir = mkdtempSync(join(tmpdir(), 'os-explore-'));
+  const steps = [{ open: `${base}/form` }, { type: { text: 'ada@example.com', into: 'Email' } }, { open: `${base}/shop` }, { explore: { screens: 2, time: '60s' } }];
+  const report = await runFlow(driver, parseFlow(steps), { outDir });
+  const [{ flow }] = report.steps[3].flows;
+  assert.doesNotMatch(flow, /ada@|•••/);
+  assert.match(flow, /# Put the steps that come before the exploring at the start/);
+  assert.ok(existsSync(join(outDir, 'problem-1.yaml')));
+  await runFlow(driver, parseFlow([{ open: `${base}/fine` }]), { outDir });
+  assert.ok(!existsSync(join(outDir, 'problem-1.yaml')), 'the next run removes it');
 });
 
 test('explore lets everything through again afterwards, and with send it sends', async () => {

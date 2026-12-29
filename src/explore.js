@@ -1,6 +1,6 @@
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
-import { count, Findings, some } from './findings.js';
+import { count, Findings, markAmbiguous, some, tapsAlong } from './findings.js';
 
 export const DEFAULTS = { screens: 20, time: 120_000 };
 /** How deep to go into what taps open on one page: a menu, a dialog in it, and a question on top. */
@@ -97,8 +97,15 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
   const nameOf = (control) => (control.label ? `"${cover(control.label)}"` : control.id ? `${control.kind} #${control.id}` : `a ${control.kind} without a name`);
   const way = ({ address, path = [] }) => [short(address), ...path.map((control) => `tap ${nameOf(control)}`)].join(' > ');
 
-  const report = (text, where) =>
-    findings.add(text, where, (line) => line.replace(REQUEST, (all, address) => (origin(address) === origin(home.address) ? all : origin(address))));
+  /** The steps that show a problem again. What follows ? in an address can be private, so then there are none. */
+  const repeat = ({ address, path = [] }, check) => {
+    const taps = tapsAlong(path);
+    return taps && (!new URL(address).search || pageOf(address) === pageOf(home.address)) ? [{ open: address }, ...taps, ...(check ? [check] : [])] : null;
+  };
+
+  /** `check` is the step that sees the problem, in the place `where`. */
+  const report = (text, where, check, steps = repeat(where, check)) =>
+    findings.add(text, way(where), { steps, keyOf: (line) => line.replace(REQUEST, (all, address) => (origin(address) === origin(home.address) ? all : origin(address))) });
 
   const addPage = (address, from) => {
     const page = pageOf(address);
@@ -118,16 +125,17 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
 
   /** Look at what shows now: remember its links and buttons, and check it. `before` holds the keys that were there without the last tap. */
   const study = async (state, where, before = new Set(), errors = driver.takeErrors()) => {
-    const from = way(where);
-    for (const text of errors) report(privacy.screenHidden ? 'the page had an error' : text, from);
-    if (state.isEmpty) report('nothing shows on the page', from);
+    for (const control of state.controls) control.says = control.label;
+    markAmbiguous(state.controls);
+    for (const text of errors) report(privacy.screenHidden ? 'the page had an error' : text, where, 'assertNoErrors');
+    if (state.isEmpty) findings.add('nothing shows on the page', way(where));
     for (const each of await driver.misfits()) {
       const what = `${each.name ?? 'the page'}${each.text ? ` "${cover(each.text)}"` : ''}`;
-      if (each.kind === 'small') report('the page is made for a desktop and shows small on this phone', from);
-      else if (each.kind === 'wide') report(`the page scrolls sideways, because ${what} is ${Math.round(each.width)} wide`, from);
-      else report(`${what} is cut off on the ${each.side}, ${Math.ceil(each.by)} of ${Math.round(each.width)}`, from);
+      if (each.kind === 'small') report('the page is made for a desktop and shows small on this phone', where, 'assertFits');
+      else if (each.kind === 'wide') report(`the page scrolls sideways, because ${what} is ${Math.round(each.width)} wide`, where, 'assertFits');
+      else report(`${what} is cut off on the ${each.side}, ${Math.ceil(each.by)} of ${Math.round(each.width)}`, where, 'assertFits');
     }
-    for (const line of await driver.unnamed()) report(`no name for screen readers: ${line}`, from);
+    for (const line of await driver.unnamed()) report(`no name for screen readers: ${line}`, where, 'assertLabels');
     for (const control of state.controls) {
       if (before.has(control.key)) continue;
       if (control.isCovered && !control.href) {
@@ -174,13 +182,13 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     } catch (err) {
       check();
       visited.set(address, visited.size);
-      report(`the page ${short(address)} did not open: ${err.message.split('\n')[0]}`, from ? way(from) : short(address));
+      report(`the page ${short(address)} did not open: ${err.message.split('\n')[0]}`, from ?? { address }, undefined, repeat({ address }));
       return;
     }
     visited.set(address, visited.size);
     // A page that is not there says little. The one with the link to it has to change.
     const broken = from && driver.takeErrors().filter((text) => {
-      if (/^the server answered/.test(text)) report(`a link leads to ${short(address)}, and ${text}`, way(from));
+      if (/^the server answered/.test(text)) report(`a link leads to ${short(address)}, and ${text}`, from, undefined, repeat({ address: from.address, path: [...(from.path ?? []), from.control] }, 'assertNoErrors'));
       return !/^the server answered/.test(text);
     });
     // An address can lead on to another one, such as the page to sign in.
@@ -229,10 +237,13 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     const after = await settle();
     const nowHeld = driver.heldBack().slice(heldBefore);
     // An app that hears nothing back from its server may well complain.
-    if (nowHeld.length) driver.takeErrors();
+    if (nowHeld.length) {
+      control.sends = true; // a flow would not hold it back
+      driver.takeErrors();
+    }
     const notes = driver.takeNotes();
     if (after.look === before.look && driver.tabs() === 1) {
-      for (const text of driver.takeErrors()) report(privacy.screenHidden ? 'the page had an error' : text, way(where));
+      for (const text of driver.takeErrors()) report(privacy.screenHidden ? 'the page had an error' : text, where, 'assertNoErrors');
       const didNothing = after.scroll === at.scroll && !nowHeld.length && !notes.length && driver.sent().length === sentBefore && !/checkbox|radio|switch|option/.test(control.kind);
       if (didNothing) silent.push(way(where));
       here = { address, path: pathKey(path), look: before.look, state: before };
@@ -245,7 +256,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     }
     if (end !== pageOf(address)) {
       if (known.has(end)) {
-        for (const text of driver.takeErrors()) report(privacy.screenHidden ? 'the page had an error' : text, way(where));
+        for (const text of driver.takeErrors()) report(privacy.screenHidden ? 'the page had an error' : text, where, 'assertNoErrors');
         return;
       }
       if (visited.size < screens) {
@@ -286,7 +297,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
         } catch (err) {
           check();
           here = undefined;
-          report(`the page broke off: ${err.message.split('\n')[0]}`, way({ address: next.address, path: [...next.path, next.control] }));
+          report(`the page broke off: ${err.message.split('\n')[0]}`, { address: next.address, path: [...next.path, next.control] }, 'assertNoErrors');
         }
       }
     }

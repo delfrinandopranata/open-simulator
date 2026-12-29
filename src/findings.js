@@ -5,6 +5,28 @@ export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}
 /** Some of many, as a sentence names them. */
 export const some = (all, most = 10) => `${all.slice(0, most).join(', ')}${all.length > most ? ` and ${all.length - most} more` : ''}`;
 
+/**
+ * The steps that tap their way along `path`, or undefined if a flow could not do it: a control has neither words nor an id
+ * of its own, or a tap on it would send something that was held back.
+ */
+export function tapsAlong(path) {
+  const steps = [];
+  for (const { says, id, isBelow, isAmbiguous, sends } of path) {
+    if (isAmbiguous || sends || !(says || id)) return undefined;
+    const target = says ? { text: says } : { id };
+    if (isBelow) steps.push({ scrollTo: target });
+    steps.push({ tap: target });
+  }
+  return steps;
+}
+
+/** Mark the controls that share their name with another one on the screen. A flow could take the wrong one. */
+export function markAmbiguous(controls) {
+  const nameOf = ({ says, id }) => says || id;
+  const names = controls.map(nameOf);
+  for (const control of controls) control.isAmbiguous = names.filter((name) => name === nameOf(control)).length > 1;
+}
+
 /** What `explore` found, each problem once, with the places where it shows. */
 export class Findings {
   #problems = new Map();
@@ -16,15 +38,17 @@ export class Findings {
     this.#except = except;
   }
 
-  /** Problems with the same `keyOf` their words are one. */
-  add(text, where, keyOf = (line) => line) {
+  /** Problems with the same `keyOf` their words are one. `steps` repeat the problem, where a flow can. */
+  add(text, where, { steps, keyOf = (line) => line } = {}) {
     const line = this.#privacy.clean(text);
     if (this.#except.some((part) => line.includes(part) || where.includes(part))) return;
     // The same button without a name stands in the header of every page.
     const key = keyOf(line.replace(/ at -?\d+,-?\d+/, ''));
-    const places = this.#problems.get(key)?.places ?? new Set();
-    places.add(where);
-    if (!this.#problems.has(key)) this.#problems.set(key, { line, places });
+    const problem = this.#problems.get(key) ?? { line, places: new Set() };
+    problem.places.add(where);
+    // The place that is named first is the one to repeat.
+    if (problem.places.size === 1) problem.steps ??= steps;
+    this.#problems.set(key, problem);
   }
 
   /** The result of the step, or an error that lists the problems. */
@@ -37,6 +61,8 @@ export class Findings {
       return `${i + 1}. ${line.slice(0, MAX_LINE)}\n   at ${this.#privacy.clean(first)}${others.length ? `, and ${count(others.length, 'more place')}` : ''}`;
     });
     const more = found.length > MAX_SHOWN ? `\n... and ${found.length - MAX_SHOWN} more` : '';
-    throw Object.assign(new Error(`found ${count(found.length, 'problem')}:\n${shown.join('\n')}${more}\n${summary}`), { pictures });
+    const isPlain = (steps) => !this.#privacy.screenHidden && JSON.stringify(this.#privacy.clean(steps)) === JSON.stringify(steps);
+    const flows = found.slice(0, MAX_SHOWN).flatMap(({ steps }, i) => (steps && isPlain(steps) ? [{ number: i + 1, problem: shown[i], steps }] : []));
+    throw Object.assign(new Error(`found ${count(found.length, 'problem')}:\n${shown.join('\n')}${more}\n${summary}`), { pictures, flows });
   }
 }

@@ -260,6 +260,14 @@ env: { NAME: Ada }
   assert.match(found, /dev\.opensimulator\.sample crashed: java\.lang\.IllegalStateException: the cart is empty\n {3}at the first screen > tap "Crash"/);
   assert.match(found, /no name for screen readers: ImageButton "android:id\/icon" at \d+,\d+\n {3}at the first screen/);
   assert.match(found, /Explored \d+ screens? with \d+ taps/);
+  // Each problem has a flow that shows it again.
+  const again = [/the cart is empty/, /android:id\/icon/];
+  for (const [i, { file, flow: text }] of explored.steps[1].flows.entries()) {
+    const { error = '' } = (await flow(`explore-${file}`, text)).steps.at(-1);
+    assert.ok(again.some((words) => words.test(error)), `${file} shows no problem: ${error}\n${text}`);
+    if (i === 0) console.log(text);
+  }
+  assert.equal(explored.steps[1].flows.length, 2);
   // An app of many screens, which Android brings along: into some of them, back, and on.
   const toured = await flow('explore-settings', [{ launch: 'com.android.settings' }, { explore: { screens: 4, time: '3m' } }]);
   const tour = toured.steps[1].error ?? toured.steps[1].output;
