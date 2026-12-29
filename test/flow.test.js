@@ -137,6 +137,13 @@ test('mistakes are refused before anything starts', () => {
     ['- mock: {address: /api, status: 99}', /from 200 to 599/],
     ['- mock: {address: /api, status: 500, method: 7}', /such as GET or POST/],
     ['- network: weak', /online, offline, slow/],
+    ['- call: hello', /call needs ring, answer, end/],
+    ['- call: { state: end, from: "5551234" }', /from belongs to call: ring/],
+    ['- call: { state: ring, from: Bank }', /from must be a phone number/],
+    ['- battery: 101', /a level from 0 to 100/],
+    ['- battery: low', /a level from 0 to 100/],
+    ['- battery: { level: 5, saver: yes please }', /saver must be true or false/],
+    ['- battery: { level: 5, saver: true, charging: true }', /leave out one of saver and charging/],
     ['- push: {title: a}', /push needs body/],
     ['- push: {body: a, data: 7}', /data must be fields/],
     ['- push: {body: a, data: {aps: {}}}', /without aps/],
@@ -226,6 +233,8 @@ test('the target, its options and the steps must fit together', () => {
 });
 
 test('a text message comes from a number, and goes to Android only', () => {
+  assert.deepEqual(parseFlow('- battery: 5%\n- call: ring').steps, [{ action: 'battery', level: 5 }, { action: 'call', state: 'ring', from: '5551234' }]);
+  assert.throws(() => checkRequest({ target: 'ios', steps: parseFlow([{ battery: 5 }]).steps }), /battery works on android only/);
   const [step] = parseFlow([{ sms: 123456 }]).steps;
   assert.deepEqual(step, { action: 'sms', text: '123456', from: '5551234' });
   checkRequest({ target: 'android', steps: [step] });

@@ -224,6 +224,12 @@ env: { NAME: Ada }
     see('Place: 52.40, 4.95'),
   ]);
   await passes('sms', [{ sms: { text: 'Your code for Zoë is 123456', from: '+15551234567' } }, see('Message from +15551234567: Your code for Zoë is 123456')]);
+  await passes('real-life', [
+    { open: 'sample-life://now' }, see('Sound: free'),
+    { call: { state: 'ring', from: '+15551234567' } }, see('Sound: ringing'), 'screenshot', { call: 'answer' }, see('Sound: in a call'), { call: 'end' }, see('Sound: free'),
+    { battery: '5%' }, see('Battery: 5'), { battery: { level: 4, saver: true } }, see('Battery: 4, saver'), { battery: { level: 80, charging: true } }, see('Battery: 80, charging'),
+    'back',
+  ]);
   await passes('biometrics', [
     { biometrics: 'enrolled' },
     { launch: APP },

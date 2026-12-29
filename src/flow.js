@@ -47,6 +47,8 @@ export const ACTIONS = {
   allow: 'permission',
   push: 'body',
   sms: 'text',
+  call: 'state',
+  battery: 'level',
   clipboard: 'text',
   scrollTo: 'text',
   dialog: 'answer',
@@ -132,6 +134,8 @@ const FIELDS = {
   allow: ['permission'],
   push: ['body', 'title', 'app', 'data'],
   sms: ['text', 'from'],
+  call: ['state', 'from'],
+  battery: ['level', 'saver', 'charging'],
   clipboard: ['text', 'secret', 'reveal', 'as'],
   scrollTo: [...SELECTOR, 'direction', 'in'],
   dialog: ['answer'],
@@ -160,7 +164,7 @@ const FIELDS = {
   logs: ['app'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
-const ANDROID_ONLY = { open: ['app'], sms: [], fold: [] };
+const ANDROID_ONLY = { open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertKeyboard: [], assertFast: [], prefers: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [], assertTapSize: [] };
@@ -588,8 +592,19 @@ export function normalizeStep(step, index = 0) {
   if (action === 'sms') {
     if (!isText(params.text) || !String(params.text).trim() || /[\r\n]/.test(params.text)) fail('sms needs the text of the message, on one line');
     params.text = String(params.text);
-    params.from = String(params.from ?? '5551234');
-    if (!/^\+?\d{3,15}$/.test(params.from)) fail('from must be a phone number, such as "+15551234567", in quotes');
+    params.from = phoneNumber(params.from, fail);
+  }
+  if (action === 'call') {
+    if (!CALLS.includes(params.state)) fail(`call needs ${CALLS.join(', ')}`);
+    if (params.state !== 'ring' && params.from !== undefined) fail('from belongs to call: ring');
+    if (params.state === 'ring') params.from = phoneNumber(params.from, fail);
+  }
+  if (action === 'battery') {
+    const level = Number(String(params.level ?? '').replace(/%$/, '') || NaN);
+    if (!Number.isInteger(level) || level < 0 || level > 100) fail('battery needs a level from 0 to 100, such as 5 or "5%"');
+    for (const name of ['saver', 'charging']) if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
+    if (params.saver && params.charging) fail('Android ends its battery saver while the phone charges; leave out one of saver and charging');
+    params.level = level;
   }
   if (action === 'push') {
     if (params.title !== undefined && !isText(params.title)) fail('title must be text');
@@ -599,6 +614,13 @@ export function normalizeStep(step, index = 0) {
     if (typeof params.app !== 'string' || !params.app.trim()) fail('app must be the name of an app, such as com.example.myapp');
   }
   return { action, ...params };
+}
+
+const CALLS = ['ring', 'answer', 'end'];
+
+function phoneNumber(from = '5551234', fail) {
+  if (!/^\+?\d{3,15}$/.test(from)) fail('from must be a phone number, such as "+15551234567", in quotes');
+  return String(from);
 }
 
 /** What YAML or JSON text says, as `{steps, ...}`. */
