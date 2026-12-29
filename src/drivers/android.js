@@ -25,6 +25,8 @@ const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
 const KEYCODE_MOVE_END = 123;
 /** What adb says when a device is there but does not answer. */
 const OFFLINE = /^(adb: |error: )*device offline$/;
+/** Commands that only look at the device. After any other one, the screen gets time to change before it is read. */
+const LOOKS = /^(exec-out |shell (dumpsys (?!battery )[^;]*$|getprop |wm (size|density)$|pidof |logcat |settings get \S+ \S+$))/;
 /** How long a lost connection may take to come back. */
 const RECONNECT_TIME = 30_000;
 /** Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there. */
@@ -427,7 +429,9 @@ export class AndroidDriver {
   #user = '0';
   /** Whether `fold` was used. */
   #folded = false;
-  #reader = new ScreenReader((...args) => this.adb(...args));
+  #reader = new ScreenReader((...args) => this.adb(...args), (args) => spawn(this.adbPath, ['-s', this.serial, ...args], { stdio: ['pipe', 'pipe', 'ignore'] }));
+  /** When something was last done to the device, other than looking at it. */
+  #acted = 0;
   #oldCrashes = new Set();
   #booting = new AbortController();
 
@@ -455,6 +459,7 @@ export class AndroidDriver {
       try {
         const result = await exec(this.adbPath, ['-s', this.serial, ...args], { ...options, unsent: OFFLINE });
         this.#lost = false;
+        if (!LOOKS.test(args.join(' '))) this.#acted = Date.now();
         return result;
       } catch (err) {
         if (err.code !== 'unsent' || attempt === 3 || this.#lost) throw err;
@@ -647,6 +652,7 @@ export class AndroidDriver {
     const borrowed = this.#borrowed;
     this.#borrowed = undefined;
     const problems = [];
+    this.#reader.close();
     if (borrowed) await this.#reader.remove().catch((err) => problems.push(`a file for reading the screen: ${err.message}`));
     if (borrowed && this.#steady) await this.shell(`${DEMO} exit`).catch((err) => problems.push(`the status bar: ${err.message}`));
     for (const [name, value] of Object.entries(borrowed ?? {})) {
@@ -1175,7 +1181,10 @@ export class AndroidDriver {
         write: (value) => this.shell(`${EMPTY_FIELD}; input text ${quote(value)}`),
         // Ctrl+A. Android before 13 has no key combinations.
         replace: (value) => this.shell(`input keycombination 113 29 >/dev/null 2>&1; input text ${quote(value)}`),
-        fill: (value) => this.#reader.fill(value),
+        fill: async (value) => {
+          await this.#reader.fill(value);
+          this.#acted = Date.now();
+        },
         locale: async () => (locale ??= await this.#locale()),
       },
       text,
@@ -1335,6 +1344,7 @@ export class AndroidDriver {
       }
     } finally {
       await emulator.lift(built(at)); // a finger left behind would spoil every later touch
+      this.#acted = Date.now();
     }
   }
 
@@ -1445,7 +1455,7 @@ export class AndroidDriver {
     // The dump fails while the screen is still moving, so try a few times.
     let last;
     for (let i = 0; i < 5; i++) {
-      last = await this.#reader.read(option);
+      last = await this.#reader.read(option, Date.now() - this.#acted);
       if (last.stdout.includes('<hierarchy')) return last.stdout;
       await sleep(1000);
     }

@@ -9,8 +9,13 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Display;
 import android.view.accessibility.AccessibilityNodeInfo;
+import java.io.BufferedReader;
+import java.io.IOException;
+import java.io.InputStreamReader;
 import java.io.PrintStream;
-import java.util.concurrent.TimeoutException;
+import java.util.Base64;
+import java.util.concurrent.LinkedBlockingQueue;
+import java.util.concurrent.TimeUnit;
 
 /**
  * Describes the screen in the way of `uiautomator dump`, with the hints that it leaves out. Flutter gives the labels of
@@ -20,6 +25,13 @@ import java.util.concurrent.TimeoutException;
 public final class Reader {
     private static final long QUIET = 1_000;
     private static final long PATIENCE = 5_000;
+    /** On a screen that did not come to rest the last time, such as one with a clock that counts. */
+    private static final long SHORT_PATIENCE = 1_500;
+    /** Only one program at a time may read the screen this way, so it is given back when nobody asks. */
+    private static final long UNUSED = 10_000;
+
+    private static volatile long lastEvent;
+    private static boolean isRestless;
 
     private final StringBuilder out = new StringBuilder("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy>");
     private final Rect screen;
@@ -28,6 +40,11 @@ public final class Reader {
         this.screen = screen;
     }
 
+    /**
+     * `--serve` answers one line of the standard input after the other, each with one line, until the input ends or nobody
+     * asks any more: `look`, with the milliseconds since something was done to the device and maybe `--compressed`, and
+     * `fill` with a text in Base64. Without it, there is one look.
+     */
     public static void main(String[] args) throws Exception {
         Looper.prepareMainLooper();
         HandlerThread thread = new HandlerThread("reader");
@@ -36,37 +53,68 @@ public final class Reader {
         Object connection = Class.forName("android.app.UiAutomationConnection").getDeclaredConstructor().newInstance();
         UiAutomation automation = UiAutomation.class.getDeclaredConstructor(Looper.class, Class.forName("android.app.IUiAutomationConnection")).newInstance(thread.getLooper(), connection);
         UiAutomation.class.getDeclaredMethod("connect").invoke(automation);
+        automation.setOnAccessibilityEventListener(event -> lastEvent = SystemClock.uptimeMillis());
+        lastEvent = SystemClock.uptimeMillis();
+        PrintStream printer = new PrintStream(System.out, false, "UTF-8");
         try {
-            AccessibilityServiceInfo info = automation.getServiceInfo();
-            if (args.length > 0 && args[0].equals("--fill")) {
-                System.out.println(fill(automation, Clipboard.typed()) ? "done" : "refused");
-                System.exit(0);
-            }
-            if (args.length > 0) info.flags &= ~AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
-            else info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
-            automation.setServiceInfo(info);
-            try {
-                automation.waitForIdle(QUIET, PATIENCE);
-            } catch (TimeoutException err) {
-                // Something on screen never rests, such as a clock that counts. It can be read all the same.
-            }
-            // Right after connecting, the window can still be unknown.
-            AccessibilityNodeInfo root = automation.getRootInActiveWindow();
-            for (int i = 0; root == null && i < 20; i++) {
-                SystemClock.sleep(50);
-                root = automation.getRootInActiveWindow();
-            }
-            if (root != null) {
-                Reader reader = new Reader(screenSize());
-                reader.add(root, 0);
-                PrintStream printer = new PrintStream(System.out, false, "UTF-8");
-                printer.println(reader.out.append("</hierarchy>"));
-                printer.flush();
-            }
+            if (args.length > 0 && args[0].equals("--serve")) serve(automation, printer);
+            else printer.println(look(automation, 0, args.length > 0));
+            printer.flush();
         } finally {
             UiAutomation.class.getDeclaredMethod("disconnect").invoke(automation);
         }
         System.exit(0);
+    }
+
+    private static void serve(UiAutomation automation, PrintStream printer) throws Exception {
+        LinkedBlockingQueue<String> asked = new LinkedBlockingQueue<>();
+        Thread input = new Thread(() -> {
+            try {
+                BufferedReader lines = new BufferedReader(new InputStreamReader(System.in, "UTF-8"));
+                for (String line = lines.readLine(); line != null; line = lines.readLine()) asked.add(line);
+            } catch (IOException err) {
+                // The same as its end.
+            }
+            asked.add("");
+        });
+        input.setDaemon(true);
+        input.start();
+        for (String line = asked.poll(UNUSED, TimeUnit.MILLISECONDS); line != null && !line.isEmpty(); line = asked.poll(UNUSED, TimeUnit.MILLISECONDS)) {
+            String[] words = line.split(" ");
+            if (words[0].equals("fill")) printer.println(fill(automation, new String(Base64.getDecoder().decode(words[1]), "UTF-8")) ? "done" : "refused");
+            else printer.println(look(automation, Long.parseLong(words[1]), words.length > 2));
+            printer.flush();
+        }
+    }
+
+    /** The screen once it is at rest, or nothing when Android does not tell. `age` is how long ago something was done to it. */
+    private static String look(UiAutomation automation, long age, boolean isCompressed) throws Exception {
+        // This also makes Android forget the elements that it knew, which apps do not always tell the changes of.
+        AccessibilityServiceInfo info = automation.getServiceInfo();
+        if (isCompressed) info.flags &= ~AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+        else info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+        automation.setServiceInfo(info);
+        // What was done can show a moment later, so the time to rest begins there.
+        long begun = SystemClock.uptimeMillis();
+        long done = begun - age;
+        long end = begun + (isRestless ? SHORT_PATIENCE : PATIENCE);
+        long rest = Math.max(lastEvent, done) + QUIET;
+        for (long now = begun; now < rest && now < end; now = SystemClock.uptimeMillis()) {
+            SystemClock.sleep(Math.min(rest, end) - now);
+            rest = Math.max(lastEvent, done) + QUIET;
+        }
+        // Something on screen may never rest. It can be read all the same.
+        isRestless = SystemClock.uptimeMillis() < rest;
+        // Right after connecting, the window can still be unknown.
+        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+        for (int i = 0; root == null && i < 20; i++) {
+            SystemClock.sleep(50);
+            root = automation.getRootInActiveWindow();
+        }
+        if (root == null) return "nothing";
+        Reader reader = new Reader(screenSize());
+        reader.add(root, 0);
+        return reader.out.append("</hierarchy>").toString();
     }
 
     /** Hand a text to the field with the focus, which takes it as a whole, as from a program that fills in passwords. */

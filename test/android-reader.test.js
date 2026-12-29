@@ -1,4 +1,7 @@
 import assert from 'node:assert/strict';
+import { EventEmitter } from 'node:events';
+import { createInterface } from 'node:readline';
+import { PassThrough } from 'node:stream';
 import { test } from 'node:test';
 import { ScreenReader } from '../src/drivers/android-reader.js';
 import { findUnnamed, parseUiAutomator } from '../src/drivers/android.js';
@@ -35,36 +38,62 @@ test('a list with only a label has a name', () => {
   assert.deepEqual(list('Size'), []);
 });
 
-test("the reader is copied to the device once, and Android's own reads the screen where it does not work", async () => {
+/** A reader whose device answers with `answer`, which gets each line, and ends the program with undefined. */
+function readerWith(answer, theirs = '<hierarchy>theirs</hierarchy>') {
   const calls = [];
-  const adbWith = (own) => async (args) => {
-    const what = args[0] === 'push' ? 'push' : args[1].match(/app_process .*Reader (\S*)|uiautomator|rm/)[0].replace(/^app_process \S+ /, '').trim();
-    calls.push(what);
-    return { stdout: what.startsWith('Reader') ? own : what === 'uiautomator' ? '<hierarchy>theirs</hierarchy>' : '' };
-  };
-  const good = new ScreenReader(adbWith(FORM));
-  assert.equal((await good.read()).stdout, FORM);
-  await good.read('--compressed');
-  await good.remove();
-  assert.deepEqual(calls.splice(0), ['push', 'Reader', 'Reader --compressed', 'rm']);
-  const bad = new ScreenReader(adbWith('Killed'));
-  for (let i = 0; i < 4; i++) assert.match((await bad.read()).stdout, /theirs/);
-  assert.deepEqual(calls, ['push', 'Reader', 'uiautomator', 'Reader', 'uiautomator', 'Reader', 'uiautomator', 'uiautomator']);
+  const reader = new ScreenReader(
+    async (args) => {
+      calls.push(args[0] === 'push' ? 'push' : args[1].match(/uiautomator|rm/)[0]);
+      return { stdout: calls.at(-1) === 'uiautomator' ? theirs : '' };
+    },
+    (args) => {
+      assert.match(args.join(' '), /^shell .*Reader --serve/);
+      calls.push('start');
+      const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: () => child.emit('close') });
+      createInterface({ input: child.stdin }).on('line', (line) => {
+        calls.push(line);
+        const said = answer(line);
+        if (said === undefined) child.emit('close');
+        else child.stdout.write(`${said}\n`);
+      });
+      return child;
+    },
+  );
+  return { reader, calls };
+}
+
+test('the reader is copied to the device once, and goes on between two looks', async () => {
+  const { reader, calls } = readerWith(() => FORM);
+  assert.equal((await reader.read('', 120.4)).stdout, FORM);
+  await reader.read('--compressed', 5000);
+  await reader.remove();
+  assert.deepEqual(calls.splice(0), ['push', 'start', 'look 120', 'look 5000 --compressed', 'rm']);
+});
+
+test('a reader that ended while nobody asked is started again', async () => {
+  let looks = 0;
+  const { reader, calls } = readerWith(() => (++looks === 2 ? undefined : FORM));
+  for (let i = 0; i < 3; i++) assert.equal((await reader.read()).stdout, FORM);
+  assert.deepEqual(calls, ['push', 'start', 'look 0', 'look 0', 'start', 'look 0', 'look 0']);
+});
+
+test("where our reader does not work, Android's own reads the screen", async () => {
+  const { reader, calls } = readerWith(() => undefined);
+  for (let i = 0; i < 4; i++) assert.match((await reader.read()).stdout, /theirs/);
+  assert.deepEqual(calls, ['push', ...Array(3).fill(['start', 'look 0', 'uiautomator']).flat(), 'uiautomator']);
 });
 
 test('a time in which nothing can read the screen does not switch off the reader that finds the labels of Flutter', async () => {
-  let own = '';
-  const reader = new ScreenReader(async (args) => ({ stdout: /Reader/.test(args[1]) ? own : 'cat: No such file or directory' }));
+  let own = 'nothing';
+  const { reader } = readerWith(() => own, 'cat: No such file or directory');
   for (let i = 0; i < 5; i++) assert.doesNotMatch((await reader.read()).stdout, /hierarchy/);
   own = FORM;
   assert.equal((await reader.read()).stdout, FORM);
 });
 
-test('a field gets a text as a whole through the standard input, and says whether it took it', async () => {
-  const calls = [];
-  const readerSaying = (stdout) => new ScreenReader(async (args, options) => (calls.push([args.join(' '), options?.input]), { stdout }));
-  assert.equal(await readerSaying('done\n').fill('14'), true);
-  assert.equal(await readerSaying('refused\n').fill('14'), false);
-  assert.match(calls[1][0], /^shell .*Reader --fill$/);
-  assert.equal(calls[1][1], '14');
+test('a field gets a text as a whole, and says whether it took it', async () => {
+  const { reader, calls } = readerWith((line) => (line === `fill ${Buffer.from('é 14').toString('base64')}` ? 'done' : 'refused'));
+  assert.equal(await reader.fill('é 14'), true);
+  assert.equal(await reader.fill('15'), false);
+  assert.equal(calls.filter((call) => call === 'start').length, 1);
 });
