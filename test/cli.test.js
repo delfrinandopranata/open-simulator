@@ -424,6 +424,42 @@ test('--parallel runs flows at the same time, and keeps their order and their li
   assert.match(JSON.parse(wrong.stdout).error.message, /browsers only, and phone runs on android/);
 });
 
+test('--failed runs only what did not pass last time', () => {
+  const dir = newDir();
+  const write = (name, text) => writeFileSync(join(dir, name), `- open: "data:text/html,Hi"\n- assertVisible: {text: ${text}, timeout: 0}`);
+  for (const [name, text] of [['a', 'Hi'], ['b', 'Bye'], ['c', 'Hi']]) write(`${name}.yaml`, text);
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli(['run', ...args, '--json'], { cwd: dir });
+    return { status, flows: JSON.parse(stdout).flows?.map((f) => f.flow), stderr };
+  };
+  const all = ['a.yaml', 'b.yaml', 'c.yaml'];
+  assert.deepEqual(run('a.yaml', 'b.yaml').flows, ['a', 'b']);
+  const again = run(...all, '--failed');
+  assert.deepEqual([again.status, again.flows], [1, ['b', 'c']], 'also the one that never ran');
+  assert.match(again.stderr, /^2 of 3 did not pass last time: b, c$/m);
+  write('b.yaml', 'Hi');
+  assert.deepEqual(run(...all, '--failed').flows, ['b'], 'the reports of the others still count');
+  const none = run(...all, '--failed');
+  assert.deepEqual([none.status, none.flows], [0, []]);
+  assert.match(none.stderr, /Nothing to run: every flow passed last time/);
+});
+
+test('a flow that a stopped run never reached did not pass, whatever an earlier run said', { skip: process.platform === 'win32' }, async () => {
+  const dir = newDir();
+  writeFileSync(join(dir, 'a.yaml'), '- wait: 1');
+  writeFileSync(join(dir, 'b.yaml'), '- wait: 1');
+  assert.equal(cli(['run', 'a.yaml', 'b.yaml'], { cwd: dir }).status, 0);
+  writeFileSync(join(dir, 'a.yaml'), '- wait: 60000');
+  const child = spawn(process.execPath, [bin, 'run', 'a.yaml', 'b.yaml'], { cwd: dir });
+  const ended = once(child, 'exit');
+  let said = '';
+  for await (const chunk of child.stdout) if ((said += chunk).includes('Ready') && !child.killed) child.kill('SIGINT');
+  await ended;
+  writeFileSync(join(dir, 'a.yaml'), '- wait: 1');
+  const { stdout } = cli(['run', 'a.yaml', 'b.yaml', '--failed', '--json'], { cwd: dir });
+  assert.deepEqual(JSON.parse(stdout).flows.map((f) => f.flow), ['a', 'b']);
+});
+
 test('junit.xml has one test for each flow, in the form that CI servers read', { skip: process.platform === 'darwin' && 'a Mac can start iOS' }, () => {
   const dir = newDir();
   const write = (name, flow) => writeFileSync(join(dir, name), flow);
