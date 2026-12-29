@@ -112,8 +112,8 @@ function isTime(text) {
 /** Every field an action accepts. Anything else is a mistake worth reporting. */
 const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'idMatches', 'nth', ...PLACES];
 /** For steps about one element, where several can look the same. */
-const TARGET = [...SELECTOR, 'near'];
-const FIELDS = {
+export const TARGET = [...SELECTOR, 'near'];
+export const FIELDS = {
   install: ['path', 'grant', 'update'],
   launch: ['app', 'fresh', 'restart', 'permissions'],
   open: ['url', 'timeout', 'app', 'user', 'secret'],
@@ -241,37 +241,37 @@ const MISSING = {
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
-const ORIENTATIONS = ['portrait', 'landscape'];
-const NETWORK = ['online', 'offline', 'slow'];
+export const ORIENTATIONS = ['portrait', 'landscape'];
+export const NETWORK = ['online', 'offline', 'slow'];
 export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 /** What a control can be. "not selected" and "enabled" hold for whatever does not say the opposite. */
 export const STATES = ['checked', 'not checked', 'partly checked', 'pressed', 'not pressed', 'expanded', 'collapsed', 'selected', 'not selected', 'disabled', 'enabled'];
-const MODES = ['light', 'dark'];
+export const MODES = ['light', 'dark'];
 /** What people ask their device for, and pages can ask about. */
-const VISIONS = ['no red', 'no green', 'no blue', 'no colors', 'blurred', 'normal'];
-const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
-const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
-const TEXT_SIZES = ['normal', 'large', 'largest'];
-const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'film', 'steps'];
-const DIRECTIONS = ['up', 'down', 'left', 'right'];
-const ZOOMS = ['in', 'out'];
-const MEDIA = /[^/\\]\.(png|jpe?g|gif|webp|heic|mp4|mov)$/i;
-const PICTURE = /[^/\\]\.(png|jpe?g|gif|webp)$/i;
-const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
-const ANSWERS = ['accept', 'dismiss'];
+export const VISIONS = ['no red', 'no green', 'no blue', 'no colors', 'blurred', 'normal'];
+export const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
+export const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
+export const TEXT_SIZES = ['normal', 'large', 'largest'];
+export const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'film', 'steps'];
+export const DIRECTIONS = ['up', 'down', 'left', 'right'];
+export const ZOOMS = ['in', 'out'];
+export const MEDIA = /[^/\\]\.(png|jpe?g|gif|webp|heic|mp4|mov)$/i;
+export const PICTURE = /[^/\\]\.(png|jpe?g|gif|webp)$/i;
+export const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
+export const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
-const MAX_DELAY = 60_000;
-const MAX_STEPS = 500;
+export const MAX_DELAY = 60_000;
+export const MAX_STEPS = 500;
 const USUAL_SPEED = '50 km/h';
-const MAX_RETRIES = 10;
+export const MAX_RETRIES = 10;
 /** What `assertNoLeak` can repeat: what stays on the page, and needs no text that has to be kept secret. */
-const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
+export const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
 /** Fewer rounds could grow by chance. */
-const ROUNDS = { least: 3, usual: 5, most: 50 };
+export const ROUNDS = { least: 3, usual: 5, most: 50 };
 /** How many pages `explore` opens at most. Each has a picture in the report. */
-const MAX_SCREENS = 200;
-const MAX_COORDINATE = 100_000;
-const MAX_TAP_SIZE = 200;
+export const MAX_SCREENS = 200;
+export const MAX_COORDINATE = 100_000;
+export const MAX_TAP_SIZE = 200;
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => ['string', 'number', 'boolean'].includes(typeof v);
@@ -724,7 +724,7 @@ export function normalizeStep(step, index = 0) {
   return { action, ...params };
 }
 
-const CALLS = ['ring', 'answer', 'end'];
+export const CALLS = ['ring', 'answer', 'end'];
 
 function phoneNumber(from = '5551234', fail) {
   if (!/^\+?\d{3,15}$/.test(from)) fail('from must be a phone number, such as "+15551234567", in quotes');

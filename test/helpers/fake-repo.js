@@ -18,7 +18,7 @@ export function fakeRepo(t, { files = {} } = {}) {
   const [origin, dir] = [join(parent, 'origin.git'), join(parent, 'repo')];
   execFileSync('git', ['init', '-q', '--bare', '-b', 'main', origin]);
   execFileSync('git', ['init', '-q', '-b', 'main', dir]);
-  for (const path of ['.github', '.gitignore', 'LICENSE', 'README.md', 'action.yml', 'automation', 'bin', 'examples', 'package.json', 'package-lock.json', 'src', 'templates']) {
+  for (const path of ['.github', '.gitignore', 'LICENSE', 'README.md', 'action.yml', 'automation', 'bin', 'examples', 'flow.schema.json', 'package.json', 'package-lock.json', 'src', 'templates']) {
     cpSync(join(root, path), join(dir, path), { recursive: true });
   }
   symlinkSync(join(root, 'node_modules'), join(dir, 'node_modules'));

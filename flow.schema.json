@@ -1,0 +1,4578 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "$id": "https://raw.githubusercontent.com/delfrinandopranata/open-simulator/v1/flow.schema.json",
+ "title": "open-simulator flow",
+ "description": "Steps that open-simulator runs on an iPhone, an Android phone or in a browser",
+ "anyOf": [
+  {
+   "type": "object",
+   "properties": {
+    "name": {
+     "type": "string",
+     "description": "The name of the flow in reports"
+    },
+    "description": {
+     "type": "string"
+    },
+    "target": {
+     "enum": [
+      "android",
+      "browser",
+      "ios"
+     ],
+     "description": "Where the flow runs"
+    },
+    "device": {
+     "anyOf": [
+      {
+       "type": "string",
+       "pattern": "\\S"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "string",
+        "pattern": "\\S"
+       },
+       "minItems": 1
+      }
+     ],
+     "description": "The device, such as iPhone 17 or Pixel 9, or a list of them"
+    },
+    "engine": {
+     "enum": [
+      "chromium",
+      "webkit",
+      "firefox"
+     ],
+     "description": "The browser"
+    },
+    "api": {
+     "type": [
+      "number",
+      "string"
+     ],
+     "description": "The version of Android, as API level"
+    },
+    "film": {
+     "type": "boolean",
+     "description": "Save the screen after each step as an animated picture"
+    },
+    "steps": {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/step"
+     },
+     "minItems": 1,
+     "maxItems": 500
+    }
+   },
+   "required": [
+    "steps"
+   ],
+   "additionalProperties": false
+  },
+  {
+   "type": "array",
+   "items": {
+    "$ref": "#/definitions/step"
+   },
+   "minItems": 1,
+   "maxItems": 500
+  },
+  {
+   "$ref": "#/definitions/step"
+  }
+ ],
+ "definitions": {
+  "step": {
+   "anyOf": [
+    {
+     "enum": [
+      "clear",
+      "back",
+      "reload",
+      "background",
+      "home",
+      "assertNoErrors",
+      "assertNoSecrets",
+      "assertSecure",
+      "assertPreview",
+      "assertLinks",
+      "assertFindable",
+      "assertInstallable",
+      "assertLabels",
+      "assertCleanText",
+      "assertContrast",
+      "assertLinksShow",
+      "assertScreenReader",
+      "assertFits",
+      "explore",
+      "assertTapSize",
+      "assertFields",
+      "assertKeyboard",
+      "assertFast",
+      "screenshot",
+      "tree",
+      "logs"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "install": {
+       "description": "Install an app",
+       "markdownDescription": "Install an app.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/path"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "path": {
+           "$ref": "#/definitions/path"
+          },
+          "grant": {
+           "$ref": "#/definitions/grant"
+          },
+          "update": {
+           "$ref": "#/definitions/update"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "path"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "launch": {
+       "description": "Start an app",
+       "markdownDescription": "Start an app.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/app"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "app": {
+           "$ref": "#/definitions/app"
+          },
+          "fresh": {
+           "$ref": "#/definitions/fresh"
+          },
+          "restart": {
+           "$ref": "#/definitions/restart"
+          },
+          "permissions": {
+           "$ref": "#/definitions/permissions"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "app"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "open": {
+       "description": "Open an address",
+       "markdownDescription": "Open an address.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/url"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "url": {
+           "$ref": "#/definitions/url"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "app": {
+           "$ref": "#/definitions/app"
+          },
+          "user": {
+           "$ref": "#/definitions/user"
+          },
+          "secret": {
+           "$ref": "#/definitions/secret"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "url"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "tap": {
+       "description": "Tap something",
+       "markdownDescription": "Tap something.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          },
+          "optional": {
+           "$ref": "#/definitions/optional"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "doubleTap": {
+       "description": "Tap something twice",
+       "markdownDescription": "Tap something twice.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "longPress": {
+       "description": "Hold something for a second",
+       "markdownDescription": "Hold something for a second.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "hover": {
+       "description": "Point the mouse at something",
+       "markdownDescription": "Point the mouse at something.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "rightClick": {
+       "description": "Click something with the right mouse button",
+       "markdownDescription": "Click something with the right mouse button.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "drag": {
+       "description": "Drag something onto something else",
+       "markdownDescription": "Drag something onto something else.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "x": {
+         "$ref": "#/definitions/x"
+        },
+        "y": {
+         "$ref": "#/definitions/y"
+        },
+        "to": {
+         "$ref": "#/definitions/to"
+        }
+       },
+       "additionalProperties": false,
+       "dependencies": {
+        "x": [
+         "y"
+        ],
+        "y": [
+         "x"
+        ]
+       },
+       "required": [
+        "to"
+       ],
+       "minProperties": 1
+      },
+      "type": {
+       "description": "Type a text",
+       "markdownDescription": "Type a text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "secret": {
+           "$ref": "#/definitions/secret"
+          },
+          "reveal": {
+           "$ref": "#/definitions/reveal"
+          },
+          "into": {
+           "$ref": "#/definitions/into"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "clear": {
+       "description": "Empty the field that was tapped",
+       "markdownDescription": "Empty the field that was tapped.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "maxProperties": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "select": {
+       "description": "Choose an option from a list",
+       "markdownDescription": "Choose an option from a list.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "option": {
+         "$ref": "#/definitions/option"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "option"
+       ],
+       "minProperties": 1
+      },
+      "upload": {
+       "description": "Tap a button and pick a file",
+       "markdownDescription": "Tap a button and pick a file.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "file": {
+         "$ref": "#/definitions/upload.file"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "file"
+       ],
+       "minProperties": 1
+      },
+      "download": {
+       "description": "Tap a button and check the file that comes",
+       "markdownDescription": "Tap a button and check the file that comes.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "contains": {
+           "$ref": "#/definitions/contains"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "addMedia": {
+       "description": "Put a photo or video on the phone",
+       "markdownDescription": "Put a photo or video on the phone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/addMedia.file"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "file": {
+           "$ref": "#/definitions/addMedia.file"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "file"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "compare": {
+       "description": "Compare the screen with a saved picture",
+       "markdownDescription": "Compare the screen with a saved picture.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/compare.file"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "file": {
+           "$ref": "#/definitions/compare.file"
+          },
+          "allow": {
+           "$ref": "#/definitions/allow"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "file"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "camera": {
+       "description": "Give the page a camera that shows this picture",
+       "markdownDescription": "Give the page a camera that shows this picture.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/camera.file"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "file": {
+           "$ref": "#/definitions/camera.file"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "file"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "microphone": {
+       "description": "Give the page a microphone that hears this sound",
+       "markdownDescription": "Give the page a microphone that hears this sound.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/microphone.file"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "file": {
+           "$ref": "#/definitions/microphone.file"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "file"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "key": {
+       "description": "Press a key, or keys together such as ctrl+k",
+       "markdownDescription": "Press a key, or keys together such as ctrl+k.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/key"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "key": {
+           "$ref": "#/definitions/key"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "key"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "swipe": {
+       "description": "Swipe with a finger",
+       "markdownDescription": "Swipe with a finger.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/direction"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "direction": {
+           "$ref": "#/definitions/direction"
+          },
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "zoom": {
+       "description": "Zoom in or out with two fingers",
+       "markdownDescription": "Zoom in or out with two fingers.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/zoom.direction"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "direction": {
+           "$ref": "#/definitions/zoom.direction"
+          },
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "rotate": {
+       "description": "Turn the screen",
+       "markdownDescription": "Turn the screen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/orientation"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "orientation": {
+           "$ref": "#/definitions/orientation"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "orientation"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "fold": {
+       "description": "Close or open a foldable phone",
+       "markdownDescription": "Close or open a foldable phone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/fold.state"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "state": {
+           "$ref": "#/definitions/fold.state"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "state"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "appearance": {
+       "description": "Turn dark mode on or off",
+       "markdownDescription": "Turn dark mode on or off.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/mode"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "mode": {
+           "$ref": "#/definitions/mode"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "mode"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "prefers": {
+       "description": "Set what people ask their device for, such as reduced motion",
+       "markdownDescription": "Set what people ask their device for, such as reduced motion.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/what"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "what": {
+           "$ref": "#/definitions/what"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "what"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "vision": {
+       "description": "Show pages as people see them who do not see all colors",
+       "markdownDescription": "Show pages as people see them who do not see all colors.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/sees"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "sees": {
+           "$ref": "#/definitions/sees"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "sees"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "textSize": {
+       "description": "Set the text size that people choose for all apps",
+       "markdownDescription": "Set the text size that people choose for all apps.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/size"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "size": {
+           "$ref": "#/definitions/size"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "size"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "biometrics": {
+       "description": "Set up or answer Face ID, Touch ID or a fingerprint",
+       "markdownDescription": "Set up or answer Face ID, Touch ID or a fingerprint.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/biometrics.state"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "state": {
+           "$ref": "#/definitions/biometrics.state"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "state"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "language": {
+       "description": "Set the language, such as id-ID",
+       "markdownDescription": "Set the language, such as id-ID.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/language"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "language": {
+           "$ref": "#/definitions/language"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "language"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "timezone": {
+       "description": "Set the time zone, such as Asia/Jakarta",
+       "markdownDescription": "Set the time zone, such as Asia/Jakarta.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/zone"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "zone": {
+           "$ref": "#/definitions/zone"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "zone"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "clock": {
+       "description": "Set the time that pages see, or let time pass",
+       "markdownDescription": "Set the time that pages see, or let time pass.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/at"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "at": {
+           "$ref": "#/definitions/at"
+          },
+          "forward": {
+           "$ref": "#/definitions/forward"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "network": {
+       "description": "Set the network to online, offline or slow",
+       "markdownDescription": "Set the network to online, offline or slow.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/network.state"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "state": {
+           "$ref": "#/definitions/network.state"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "state"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "mock": {
+       "description": "Answer requests of the page instead of the server",
+       "markdownDescription": "Answer requests of the page instead of the server.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "address": {
+         "$ref": "#/definitions/address"
+        },
+        "method": {
+         "$ref": "#/definitions/method"
+        },
+        "status": {
+         "$ref": "#/definitions/status"
+        },
+        "body": {
+         "$ref": "#/definitions/mock.body"
+        },
+        "file": {
+         "$ref": "#/definitions/file"
+        },
+        "times": {
+         "$ref": "#/definitions/times"
+        },
+        "delay": {
+         "$ref": "#/definitions/delay"
+        },
+        "off": {
+         "$ref": "#/definitions/off"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "address"
+       ],
+       "minProperties": 1
+      },
+      "socket": {
+       "description": "Answer for the server at the other end of a WebSocket",
+       "markdownDescription": "Answer for the server at the other end of a WebSocket.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/address"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "address": {
+           "$ref": "#/definitions/address"
+          },
+          "on": {
+           "$ref": "#/definitions/on"
+          },
+          "send": {
+           "$ref": "#/definitions/socket.send"
+          },
+          "closed": {
+           "$ref": "#/definitions/closed"
+          },
+          "off": {
+           "$ref": "#/definitions/off"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "address"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "cookie": {
+       "description": "Leave a cookie for a site",
+       "markdownDescription": "Leave a cookie for a site.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "name": {
+         "$ref": "#/definitions/name"
+        },
+        "value": {
+         "$ref": "#/definitions/value"
+        },
+        "secret": {
+         "$ref": "#/definitions/secret"
+        },
+        "address": {
+         "$ref": "#/definitions/address"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ],
+       "minProperties": 1
+      },
+      "localStorage": {
+       "description": "Leave a value in the storage of a site",
+       "markdownDescription": "Leave a value in the storage of a site.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "name": {
+         "$ref": "#/definitions/name"
+        },
+        "value": {
+         "$ref": "#/definitions/localStorage.value"
+        },
+        "secret": {
+         "$ref": "#/definitions/secret"
+        },
+        "address": {
+         "$ref": "#/definitions/address"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ],
+       "minProperties": 1
+      },
+      "allow": {
+       "description": "Allow what the page will ask for",
+       "markdownDescription": "Allow what the page will ask for.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/permission"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "permission": {
+           "$ref": "#/definitions/permission"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "permission"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "push": {
+       "description": "Send a push notification to the app",
+       "markdownDescription": "Send a push notification to the app.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/body"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "body": {
+           "$ref": "#/definitions/body"
+          },
+          "title": {
+           "$ref": "#/definitions/title"
+          },
+          "app": {
+           "$ref": "#/definitions/app"
+          },
+          "data": {
+           "$ref": "#/definitions/data"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "body"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "sms": {
+       "description": "Let a text message arrive",
+       "markdownDescription": "Let a text message arrive.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "from": {
+           "$ref": "#/definitions/from"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "text"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "call": {
+       "description": "Let somebody call the phone, answer or end the call",
+       "markdownDescription": "Let somebody call the phone, answer or end the call.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/call.state"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "state": {
+           "$ref": "#/definitions/call.state"
+          },
+          "from": {
+           "$ref": "#/definitions/from"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "state"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "battery": {
+       "description": "Set what the phone says of its battery",
+       "markdownDescription": "Set what the phone says of its battery.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/level"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "level": {
+           "$ref": "#/definitions/level"
+          },
+          "saver": {
+           "$ref": "#/definitions/saver"
+          },
+          "charging": {
+           "$ref": "#/definitions/charging"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "level"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "clipboard": {
+       "description": "Put a text on the clipboard",
+       "markdownDescription": "Put a text on the clipboard.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "secret": {
+           "$ref": "#/definitions/secret"
+          },
+          "reveal": {
+           "$ref": "#/definitions/reveal"
+          },
+          "as": {
+           "$ref": "#/definitions/as"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "scrollTo": {
+       "description": "Scroll until this shows",
+       "markdownDescription": "Scroll until this shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "direction": {
+           "$ref": "#/definitions/direction"
+          },
+          "in": {
+           "$ref": "#/definitions/in"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "dialog": {
+       "description": "Say how to answer dialogs from here on",
+       "markdownDescription": "Say how to answer dialogs from here on.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/answer"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "answer": {
+           "$ref": "#/definitions/answer"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "answer"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "location": {
+       "description": "Set where the phone is, or move it along a route",
+       "markdownDescription": "Set where the phone is, or move it along a route.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "latitude": {
+         "$ref": "#/definitions/latitude"
+        },
+        "longitude": {
+         "$ref": "#/definitions/longitude"
+        },
+        "route": {
+         "$ref": "#/definitions/route"
+        },
+        "speed": {
+         "$ref": "#/definitions/speed"
+        }
+       },
+       "additionalProperties": false,
+       "required": [],
+       "minProperties": 1
+      },
+      "back": {
+       "description": "Go back",
+       "markdownDescription": "Go back.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "maxProperties": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "reload": {
+       "description": "Load the page again",
+       "markdownDescription": "Load the page again.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "background": {
+       "description": "Leave the app for a while and come back to it",
+       "markdownDescription": "Leave the app for a while and come back to it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/time"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "time": {
+           "$ref": "#/definitions/time"
+          },
+          "ended": {
+           "$ref": "#/definitions/ended"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "home": {
+       "description": "Go to the home screen",
+       "markdownDescription": "Go to the home screen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "maxProperties": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "wait": {
+       "description": "Wait for a time, such as 2s",
+       "markdownDescription": "Wait for a time, such as 2s.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/ms"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "ms": {
+           "$ref": "#/definitions/ms"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "ms"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "waitFor": {
+       "description": "Wait until this shows",
+       "markdownDescription": "Wait until this shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "state": {
+           "$ref": "#/definitions/state"
+          },
+          "count": {
+           "$ref": "#/definitions/count"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "assertVisible": {
+       "description": "Wait until this shows",
+       "markdownDescription": "Wait until this shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "state": {
+           "$ref": "#/definitions/state"
+          },
+          "count": {
+           "$ref": "#/definitions/count"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "assertNotVisible": {
+       "description": "Wait until this does not show",
+       "markdownDescription": "Wait until this does not show.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "remember": {
+       "description": "Read a text from the screen for later steps, which use it as ${name}",
+       "markdownDescription": "Read a text from the screen for later steps, which use it as ${name}.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "as": {
+         "$ref": "#/definitions/as"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "as"
+       ],
+       "minProperties": 1
+      },
+      "assertAddress": {
+       "description": "Wait until the address of the page holds this text",
+       "markdownDescription": "Wait until the address of the page holds this text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/address"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "address": {
+           "$ref": "#/definitions/address"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "address"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "assertSent": {
+       "description": "Wait until the page sent a request to an address that holds this text",
+       "markdownDescription": "Wait until the page sent a request to an address that holds this text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/address"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "address": {
+           "$ref": "#/definitions/address"
+          },
+          "method": {
+           "$ref": "#/definitions/method"
+          },
+          "contains": {
+           "$ref": "#/definitions/assertSent.contains"
+          },
+          "count": {
+           "$ref": "#/definitions/assertSent.count"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "address"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "assertCopied": {
+       "description": "Wait until the copied text holds this",
+       "markdownDescription": "Wait until the copied text holds this.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "text"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "assertNotified": {
+       "description": "Wait until the app shows a notification with this text",
+       "markdownDescription": "Wait until the app shows a notification with this text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "app": {
+           "$ref": "#/definitions/app"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "text"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "openNotification": {
+       "description": "Wait for a notification with this text and tap it",
+       "markdownDescription": "Wait for a notification with this text and tap it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "app": {
+           "$ref": "#/definitions/app"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "text"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "assertShared": {
+       "description": "Wait until a \"Share\" button shared this text",
+       "markdownDescription": "Wait until a \"Share\" button shared this text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "text"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "assertNoErrors": {
+       "description": "Fail if a script broke or a request failed",
+       "markdownDescription": "Fail if a script broke or a request failed.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertNoSecrets": {
+       "description": "Fail if the page or the app holds a key that only a server may know",
+       "markdownDescription": "Fail if the page or the app holds a key that only a server may know.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertSecure": {
+       "description": "Fail if the page makes it easy to take over an account",
+       "markdownDescription": "Fail if the page makes it easy to take over an account.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertPreview": {
+       "description": "Fail if a shared link to the page shows no title, description or picture",
+       "markdownDescription": "Fail if a shared link to the page shows no title, description or picture.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertLinks": {
+       "description": "Fail if a link of the page leads nowhere",
+       "markdownDescription": "Fail if a link of the page leads nowhere.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertFindable": {
+       "description": "Fail if search engines cannot find or show the page",
+       "markdownDescription": "Fail if search engines cannot find or show the page.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertInstallable": {
+       "description": "Fail if the page cannot be installed as an app",
+       "markdownDescription": "Fail if the page cannot be installed as an app.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertLabels": {
+       "description": "Fail if a button or a field has no name for screen readers",
+       "markdownDescription": "Fail if a button or a field has no name for screen readers.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertCleanText": {
+       "description": "Fail if the screen shows broken text, such as undefined or {{name}}",
+       "markdownDescription": "Fail if the screen shows broken text, such as undefined or {{name}}.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertContrast": {
+       "description": "Fail if a text is hard to read on its background",
+       "markdownDescription": "Fail if a text is hard to read on its background.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertLinksShow": {
+       "description": "Fail if a link in a text cannot be told from the text",
+       "markdownDescription": "Fail if a link in a text cannot be told from the text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertScreenReader": {
+       "description": "Fail if screen readers miss something, such as a picture without a description",
+       "markdownDescription": "Fail if screen readers miss something, such as a picture without a description.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertFits": {
+       "description": "Fail if something is cut off or wider than the screen",
+       "markdownDescription": "Fail if something is cut off or wider than the screen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "explore": {
+       "description": "Go through the app by itself and list what is broken",
+       "markdownDescription": "Go through the app by itself and list what is broken.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "screens": {
+           "$ref": "#/definitions/screens"
+          },
+          "time": {
+           "$ref": "#/definitions/time"
+          },
+          "send": {
+           "$ref": "#/definitions/send"
+          },
+          "except": {
+           "$ref": "#/definitions/except"
+          },
+          "known": {
+           "$ref": "#/definitions/known"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertTapSize": {
+       "description": "Fail if something to tap is too small for a finger",
+       "markdownDescription": "Fail if something to tap is too small for a finger.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/min"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "min": {
+           "$ref": "#/definitions/min"
+          },
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertFields": {
+       "description": "Fail if a form makes phones show the wrong keyboard or fill in nothing",
+       "markdownDescription": "Fail if a form makes phones show the wrong keyboard or fill in nothing.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertKeyboard": {
+       "description": "Fail if something cannot be reached or used with the keyboard alone",
+       "markdownDescription": "Fail if something cannot be reached or used with the keyboard alone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "properties": {
+          "except": {
+           "$ref": "#/definitions/except"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertFast": {
+       "description": "Fail if the page took too long to show, or jumps while it loads",
+       "markdownDescription": "Fail if the page took too long to show, or jumps while it loads.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/within"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "within": {
+           "$ref": "#/definitions/within"
+          },
+          "jumps": {
+           "$ref": "#/definitions/jumps"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "assertNoLeak": {
+       "description": "Repeat steps and fail if the page keeps more memory each time",
+       "markdownDescription": "Repeat steps and fail if the page keeps more memory each time.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/steps"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "steps": {
+           "$ref": "#/definitions/steps"
+          },
+          "times": {
+           "$ref": "#/definitions/assertNoLeak.times"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "steps"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "screenshot": {
+       "description": "Save a picture of the screen",
+       "markdownDescription": "Save a picture of the screen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/name"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "name": {
+           "$ref": "#/definitions/name"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "tree": {
+       "description": "List what is on the screen",
+       "markdownDescription": "List what is on the screen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "maxProperties": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "logs": {
+       "description": "Show what the app logged",
+       "markdownDescription": "Show what the app logged.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/app"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "app": {
+           "$ref": "#/definitions/app"
+          }
+         },
+         "additionalProperties": false
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "run": {
+       "description": "Run the steps of another file, or a list of steps, under a condition or tried again",
+       "anyOf": [
+        {
+         "type": "string",
+         "pattern": "\\.([yY][aA]?[mM][lL]|[jJ][sS][oO][nN])$"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "file": {
+           "type": "string",
+           "pattern": "\\.([yY][aA]?[mM][lL]|[jJ][sS][oO][nN])$"
+          },
+          "steps": {
+           "type": "array",
+           "minItems": 1,
+           "items": {
+            "$ref": "#/definitions/step"
+           }
+          },
+          "when": {
+           "$ref": "#/definitions/condition"
+          },
+          "retry": {
+           "type": "integer",
+           "minimum": 1,
+           "maximum": 10
+          }
+         },
+         "additionalProperties": false,
+         "oneOf": [
+          {
+           "required": [
+            "file"
+           ]
+          },
+          {
+           "required": [
+            "steps"
+           ]
+          }
+         ]
+        }
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "minProperties": 1,
+     "maxProperties": 1
+    }
+   ]
+  },
+  "repeatable": {
+   "anyOf": [
+    {
+     "enum": [
+      "clear",
+      "back"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "tap": {
+       "description": "Tap something",
+       "markdownDescription": "Tap something.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          },
+          "optional": {
+           "$ref": "#/definitions/optional"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "doubleTap": {
+       "description": "Tap something twice",
+       "markdownDescription": "Tap something twice.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "longPress": {
+       "description": "Hold something for a second",
+       "markdownDescription": "Hold something for a second.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "hover": {
+       "description": "Point the mouse at something",
+       "markdownDescription": "Point the mouse at something.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "rightClick": {
+       "description": "Click something with the right mouse button",
+       "markdownDescription": "Click something with the right mouse button.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "drag": {
+       "description": "Drag something onto something else",
+       "markdownDescription": "Drag something onto something else.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "x": {
+         "$ref": "#/definitions/x"
+        },
+        "y": {
+         "$ref": "#/definitions/y"
+        },
+        "to": {
+         "$ref": "#/definitions/to"
+        }
+       },
+       "additionalProperties": false,
+       "dependencies": {
+        "x": [
+         "y"
+        ],
+        "y": [
+         "x"
+        ]
+       },
+       "required": [
+        "to"
+       ],
+       "minProperties": 1
+      },
+      "clear": {
+       "description": "Empty the field that was tapped",
+       "markdownDescription": "Empty the field that was tapped.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "maxProperties": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "select": {
+       "description": "Choose an option from a list",
+       "markdownDescription": "Choose an option from a list.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "option": {
+         "$ref": "#/definitions/option"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "option"
+       ],
+       "minProperties": 1
+      },
+      "key": {
+       "description": "Press a key, or keys together such as ctrl+k",
+       "markdownDescription": "Press a key, or keys together such as ctrl+k.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/key"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "key": {
+           "$ref": "#/definitions/key"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "key"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "swipe": {
+       "description": "Swipe with a finger",
+       "markdownDescription": "Swipe with a finger.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/direction"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "direction": {
+           "$ref": "#/definitions/direction"
+          },
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "zoom": {
+       "description": "Zoom in or out with two fingers",
+       "markdownDescription": "Zoom in or out with two fingers.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/zoom.direction"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "direction": {
+           "$ref": "#/definitions/zoom.direction"
+          },
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "x": {
+           "$ref": "#/definitions/x"
+          },
+          "y": {
+           "$ref": "#/definitions/y"
+          }
+         },
+         "additionalProperties": false,
+         "dependencies": {
+          "x": [
+           "y"
+          ],
+          "y": [
+           "x"
+          ]
+         },
+         "minProperties": 1
+        }
+       ]
+      },
+      "scrollTo": {
+       "description": "Scroll until this shows",
+       "markdownDescription": "Scroll until this shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "direction": {
+           "$ref": "#/definitions/direction"
+          },
+          "in": {
+           "$ref": "#/definitions/in"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "back": {
+       "description": "Go back",
+       "markdownDescription": "Go back.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "type": "object",
+         "maxProperties": 0
+        },
+        {
+         "type": "null"
+        }
+       ]
+      },
+      "wait": {
+       "description": "Wait for a time, such as 2s",
+       "markdownDescription": "Wait for a time, such as 2s.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/ms"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "ms": {
+           "$ref": "#/definitions/ms"
+          }
+         },
+         "additionalProperties": false,
+         "required": [
+          "ms"
+         ],
+         "minProperties": 1
+        }
+       ]
+      },
+      "waitFor": {
+       "description": "Wait until this shows",
+       "markdownDescription": "Wait until this shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "state": {
+           "$ref": "#/definitions/state"
+          },
+          "count": {
+           "$ref": "#/definitions/count"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "assertVisible": {
+       "description": "Wait until this shows",
+       "markdownDescription": "Wait until this shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          },
+          "near": {
+           "$ref": "#/definitions/near"
+          },
+          "state": {
+           "$ref": "#/definitions/state"
+          },
+          "count": {
+           "$ref": "#/definitions/count"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      },
+      "assertNotVisible": {
+       "description": "Wait until this does not show",
+       "markdownDescription": "Wait until this does not show.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "object",
+         "properties": {
+          "text": {
+           "$ref": "#/definitions/text"
+          },
+          "id": {
+           "$ref": "#/definitions/id"
+          },
+          "exact": {
+           "$ref": "#/definitions/exact"
+          },
+          "timeout": {
+           "$ref": "#/definitions/timeout"
+          },
+          "matches": {
+           "$ref": "#/definitions/matches"
+          },
+          "idMatches": {
+           "$ref": "#/definitions/idMatches"
+          },
+          "nth": {
+           "$ref": "#/definitions/nth"
+          },
+          "inside": {
+           "$ref": "#/definitions/inside"
+          },
+          "has": {
+           "$ref": "#/definitions/has"
+          },
+          "above": {
+           "$ref": "#/definitions/above"
+          },
+          "below": {
+           "$ref": "#/definitions/below"
+          },
+          "leftOf": {
+           "$ref": "#/definitions/leftOf"
+          },
+          "rightOf": {
+           "$ref": "#/definitions/rightOf"
+          }
+         },
+         "additionalProperties": false,
+         "minProperties": 1
+        }
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "minProperties": 1,
+     "maxProperties": 1
+    }
+   ]
+  },
+  "mark": {
+   "anyOf": [
+    {
+     "type": [
+      "string",
+      "number",
+      "boolean"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "text": {
+       "$ref": "#/definitions/text"
+      },
+      "id": {
+       "$ref": "#/definitions/id"
+      },
+      "exact": {
+       "$ref": "#/definitions/exact"
+      },
+      "matches": {
+       "$ref": "#/definitions/matches"
+      },
+      "idMatches": {
+       "$ref": "#/definitions/idMatches"
+      }
+     },
+     "additionalProperties": false,
+     "minProperties": 1
+    }
+   ]
+  },
+  "element": {
+   "anyOf": [
+    {
+     "type": [
+      "string",
+      "number",
+      "boolean"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "text": {
+       "$ref": "#/definitions/text"
+      },
+      "id": {
+       "$ref": "#/definitions/id"
+      },
+      "exact": {
+       "$ref": "#/definitions/exact"
+      },
+      "matches": {
+       "$ref": "#/definitions/matches"
+      },
+      "idMatches": {
+       "$ref": "#/definitions/idMatches"
+      },
+      "nth": {
+       "$ref": "#/definitions/nth"
+      },
+      "inside": {
+       "$ref": "#/definitions/inside"
+      },
+      "has": {
+       "$ref": "#/definitions/has"
+      },
+      "above": {
+       "$ref": "#/definitions/above"
+      },
+      "below": {
+       "$ref": "#/definitions/below"
+      },
+      "leftOf": {
+       "$ref": "#/definitions/leftOf"
+      },
+      "rightOf": {
+       "$ref": "#/definitions/rightOf"
+      },
+      "near": {
+       "$ref": "#/definitions/near"
+      }
+     },
+     "additionalProperties": false,
+     "minProperties": 1
+    }
+   ]
+  },
+  "elementOrPoint": {
+   "anyOf": [
+    {
+     "type": [
+      "string",
+      "number",
+      "boolean"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "text": {
+       "$ref": "#/definitions/text"
+      },
+      "id": {
+       "$ref": "#/definitions/id"
+      },
+      "exact": {
+       "$ref": "#/definitions/exact"
+      },
+      "matches": {
+       "$ref": "#/definitions/matches"
+      },
+      "idMatches": {
+       "$ref": "#/definitions/idMatches"
+      },
+      "nth": {
+       "$ref": "#/definitions/nth"
+      },
+      "inside": {
+       "$ref": "#/definitions/inside"
+      },
+      "has": {
+       "$ref": "#/definitions/has"
+      },
+      "above": {
+       "$ref": "#/definitions/above"
+      },
+      "below": {
+       "$ref": "#/definitions/below"
+      },
+      "leftOf": {
+       "$ref": "#/definitions/leftOf"
+      },
+      "rightOf": {
+       "$ref": "#/definitions/rightOf"
+      },
+      "near": {
+       "$ref": "#/definitions/near"
+      },
+      "x": {
+       "$ref": "#/definitions/x"
+      },
+      "y": {
+       "$ref": "#/definitions/y"
+      }
+     },
+     "additionalProperties": false,
+     "minProperties": 1,
+     "dependencies": {
+      "x": [
+       "y"
+      ],
+      "y": [
+       "x"
+      ]
+     }
+    }
+   ]
+  },
+  "condition": {
+   "anyOf": [
+    {
+     "type": [
+      "string",
+      "number",
+      "boolean"
+     ]
+    },
+    {
+     "type": "object",
+     "properties": {
+      "visible": {
+       "$ref": "#/definitions/element"
+      },
+      "notVisible": {
+       "$ref": "#/definitions/element"
+      },
+      "target": {
+       "enum": [
+        "android",
+        "browser",
+        "ios"
+       ]
+      }
+     },
+     "additionalProperties": false,
+     "minProperties": 1
+    }
+   ],
+   "description": "Run the steps only if this text shows"
+  },
+  "above": {
+   "$ref": "#/definitions/element",
+   "description": "Only the closest one above this"
+  },
+  "address": {
+   "type": "string",
+   "pattern": "[^\\s/]"
+  },
+  "assertSent.contains": {
+   "type": [
+    "string",
+    "number",
+    "boolean",
+    "object",
+    "array"
+   ]
+  },
+  "assertSent.count": {
+   "type": "integer",
+   "minimum": 0
+  },
+  "allow": {
+   "type": "number",
+   "minimum": 0,
+   "exclusiveMaximum": 100,
+   "description": "How many percent of the screen may differ"
+  },
+  "answer": {
+   "enum": [
+    "accept",
+    "dismiss"
+   ]
+  },
+  "app": {
+   "type": "string",
+   "pattern": "\\S"
+  },
+  "as": {
+   "type": "string",
+   "pattern": "^[A-Za-z]\\w{0,63}$",
+   "description": "The name under which later steps use it, as ${name}"
+  },
+  "at": {
+   "type": "string",
+   "pattern": "^(now|\\d{4}-\\d\\d-\\d\\d(T\\d\\d:\\d\\d(:\\d\\d(\\.\\d+)?)?(Z|[+-]\\d\\d:\\d\\d)?)?)$"
+  },
+  "below": {
+   "$ref": "#/definitions/element",
+   "description": "Only the closest one below this"
+  },
+  "body": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "call.state": {
+   "enum": [
+    "ring",
+    "answer",
+    "end"
+   ]
+  },
+  "charging": {
+   "type": "boolean"
+  },
+  "closed": {
+   "type": "boolean"
+  },
+  "contains": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "count": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "data": {
+   "type": "object"
+  },
+  "delay": {
+   "anyOf": [
+    {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 600000
+    },
+    {
+     "type": "string",
+     "pattern": "^\\d+(\\.\\d+)?\\s*(ms|s|m)$"
+    }
+   ],
+   "description": "How long the answer waits, up to 60s"
+  },
+  "direction": {
+   "enum": [
+    "up",
+    "down",
+    "left",
+    "right"
+   ]
+  },
+  "ended": {
+   "type": "boolean"
+  },
+  "exact": {
+   "type": "boolean",
+   "description": "Only this very text, with the same capital letters"
+  },
+  "except": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "Pass over what holds this text, or one of a list"
+  },
+  "compare.file": {
+   "type": "string",
+   "pattern": "\\.([pP][nN][gG])$"
+  },
+  "camera.file": {
+   "type": "string",
+   "pattern": "\\.([pP][nN][gG]|[jJ][pP][eE]?[gG]|[gG][iI][fF]|[wW][eE][bB][pP])$"
+  },
+  "microphone.file": {
+   "type": "string",
+   "pattern": "\\.([wW][aA][vV]|[mM][pP]3|[oO][gG][gG]|[fF][lL][aA][cC])$"
+  },
+  "addMedia.file": {
+   "type": "string",
+   "pattern": "\\.([pP][nN][gG]|[jJ][pP][eE]?[gG]|[gG][iI][fF]|[wW][eE][bB][pP]|[hH][eE][iI][cC]|[mM][pP]4|[mM][oO][vV])$"
+  },
+  "upload.file": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     },
+     "minItems": 1
+    }
+   ]
+  },
+  "file": {
+   "type": "string",
+   "pattern": "\\S"
+  },
+  "fold.state": {
+   "enum": [
+    "closed",
+    "half",
+    "open"
+   ]
+  },
+  "forward": {
+   "type": "string",
+   "pattern": "^\\d+(\\.\\d+)?\\s?[smhd]$"
+  },
+  "fresh": {
+   "type": "boolean",
+   "description": "Forget the data and permissions of the app first"
+  },
+  "from": {
+   "anyOf": [
+    {
+     "type": "integer",
+     "minimum": 100
+    },
+    {
+     "type": "string",
+     "pattern": "^\\+?\\d{3,15}$"
+    }
+   ],
+   "description": "A phone number, such as \"+15551234567\""
+  },
+  "grant": {
+   "type": "boolean"
+  },
+  "has": {
+   "anyOf": [
+    {
+     "$ref": "#/definitions/element"
+    },
+    {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/element"
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "Only one with this in it"
+  },
+  "id": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ],
+   "description": "The id of the element"
+  },
+  "idMatches": {
+   "type": "string",
+   "format": "regex",
+   "description": "A regular expression for the whole id"
+  },
+  "in": {
+   "$ref": "#/definitions/elementOrPoint",
+   "description": "The list to scroll"
+  },
+  "inside": {
+   "$ref": "#/definitions/element",
+   "description": "Only in this part of the screen"
+  },
+  "into": {
+   "$ref": "#/definitions/elementOrPoint",
+   "description": "The field to type into"
+  },
+  "jumps": {
+   "type": "number",
+   "minimum": 0
+  },
+  "key": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "known": {
+   "type": "string",
+   "pattern": "\\.([tT][xX][tT])$"
+  },
+  "language": {
+   "type": "string",
+   "pattern": "^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$"
+  },
+  "latitude": {
+   "type": "number",
+   "minimum": -90,
+   "maximum": 90
+  },
+  "leftOf": {
+   "$ref": "#/definitions/element",
+   "description": "Only the closest one to the left of this"
+  },
+  "level": {
+   "anyOf": [
+    {
+     "type": "integer",
+     "minimum": 0,
+     "maximum": 100
+    },
+    {
+     "type": "string",
+     "pattern": "^\\d{1,3}%?$"
+    }
+   ]
+  },
+  "longitude": {
+   "type": "number",
+   "minimum": -180,
+   "maximum": 180
+  },
+  "matches": {
+   "type": "string",
+   "format": "regex",
+   "description": "A regular expression for the whole text"
+  },
+  "method": {
+   "type": "string",
+   "pattern": "^[A-Za-z]+$"
+  },
+  "min": {
+   "type": "number",
+   "minimum": 1,
+   "maximum": 200
+  },
+  "mode": {
+   "enum": [
+    "light",
+    "dark"
+   ]
+  },
+  "ms": {
+   "anyOf": [
+    {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 600000
+    },
+    {
+     "type": "string",
+     "pattern": "^\\d+(\\.\\d+)?\\s*(ms|s|m)$"
+    }
+   ],
+   "description": "Milliseconds, or a time such as 500ms, 30s or 2m"
+  },
+  "name": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "near": {
+   "$ref": "#/definitions/mark",
+   "description": "Of several, the one beside or below this text"
+  },
+  "network.state": {
+   "enum": [
+    "online",
+    "offline",
+    "slow"
+   ]
+  },
+  "nth": {
+   "type": "integer",
+   "not": {
+    "const": 0
+   },
+   "description": "Of several, 1 is the first from the top and -1 the last"
+  },
+  "off": {
+   "type": "boolean"
+  },
+  "on": {
+   "type": [
+    "string",
+    "number",
+    "boolean",
+    "object"
+   ]
+  },
+  "option": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "optional": {
+   "type": "boolean",
+   "description": "Go on if it does not show"
+  },
+  "orientation": {
+   "enum": [
+    "portrait",
+    "landscape"
+   ]
+  },
+  "path": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "permission": {
+   "enum": [
+    "notifications",
+    "clipboard",
+    "passkeys"
+   ]
+  },
+  "permissions": {
+   "type": "object",
+   "minProperties": 1,
+   "propertyNames": {
+    "enum": [
+     "all",
+     "camera",
+     "microphone",
+     "location",
+     "contacts",
+     "calendar",
+     "photos",
+     "notifications",
+     "motion",
+     "bluetooth",
+     "phone",
+     "sms",
+     "mediaLibrary",
+     "reminders",
+     "siri"
+    ]
+   },
+   "additionalProperties": {
+    "enum": [
+     "allow",
+     "deny",
+     "ask"
+    ]
+   }
+  },
+  "restart": {
+   "type": "boolean"
+  },
+  "reveal": {
+   "type": "boolean",
+   "description": "Show the text in the report"
+  },
+  "rightOf": {
+   "$ref": "#/definitions/element",
+   "description": "Only the closest one to the right of this"
+  },
+  "route": {
+   "type": "array",
+   "minItems": 2,
+   "items": {
+    "type": "string"
+   },
+   "description": "Places, each as \"latitude, longitude\""
+  },
+  "saver": {
+   "type": "boolean"
+  },
+  "screens": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 200
+  },
+  "secret": {
+   "type": "string",
+   "pattern": "^[A-Za-z]\\w{0,63}$",
+   "description": "The name of the environment variable that holds the value"
+  },
+  "sees": {
+   "enum": [
+    "no red",
+    "no green",
+    "no blue",
+    "no colors",
+    "blurred",
+    "normal"
+   ]
+  },
+  "send": {
+   "type": "boolean"
+  },
+  "size": {
+   "enum": [
+    "normal",
+    "large",
+    "largest"
+   ]
+  },
+  "biometrics.state": {
+   "enum": [
+    "enrolled",
+    "match",
+    "noMatch"
+   ]
+  },
+  "socket.send": {
+   "anyOf": [
+    {
+     "type": [
+      "string",
+      "number",
+      "boolean",
+      "object"
+     ]
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": [
+       "string",
+       "number",
+       "boolean",
+       "object"
+      ]
+     },
+     "minItems": 1
+    }
+   ]
+  },
+  "speed": {
+   "type": "string"
+  },
+  "state": {
+   "enum": [
+    "checked",
+    "not checked",
+    "partly checked",
+    "pressed",
+    "not pressed",
+    "expanded",
+    "collapsed",
+    "selected",
+    "not selected",
+    "disabled",
+    "enabled"
+   ]
+  },
+  "status": {
+   "type": "integer",
+   "minimum": 200,
+   "maximum": 599
+  },
+  "steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/repeatable"
+   }
+  },
+  "text": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "time": {
+   "anyOf": [
+    {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 600000
+    },
+    {
+     "type": "string",
+     "pattern": "^\\d+(\\.\\d+)?\\s*(ms|s|m)$"
+    }
+   ],
+   "description": "Milliseconds, or a time such as 500ms, 30s or 2m"
+  },
+  "timeout": {
+   "anyOf": [
+    {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 600000
+    },
+    {
+     "type": "string",
+     "pattern": "^\\d+(\\.\\d+)?\\s*(ms|s|m)$"
+    }
+   ],
+   "description": "Milliseconds, or a time such as 500ms, 30s or 2m"
+  },
+  "times": {
+   "type": "integer",
+   "minimum": 1
+  },
+  "assertNoLeak.times": {
+   "type": "integer",
+   "minimum": 3,
+   "maximum": 50
+  },
+  "title": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "to": {
+   "$ref": "#/definitions/elementOrPoint",
+   "description": "Where to drop it"
+  },
+  "update": {
+   "type": "boolean"
+  },
+  "url": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "user": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "value": {
+   "type": [
+    "string",
+    "number",
+    "boolean"
+   ]
+  },
+  "localStorage.value": {
+   "type": [
+    "string",
+    "number",
+    "boolean",
+    "object",
+    "array"
+   ]
+  },
+  "mock.body": {},
+  "what": {
+   "enum": [
+    "reduced motion",
+    "more contrast",
+    "forced colors",
+    "nothing"
+   ]
+  },
+  "within": {
+   "anyOf": [
+    {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 600000
+    },
+    {
+     "type": "string",
+     "pattern": "^\\d+(\\.\\d+)?\\s*(ms|s|m)$"
+    }
+   ],
+   "description": "Milliseconds, or a time such as 500ms, 30s or 2m"
+  },
+  "x": {
+   "anyOf": [
+    {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000
+    },
+    {
+     "type": "string",
+     "pattern": "^\\d{1,3}(\\.\\d+)?%$"
+    }
+   ],
+   "description": "A position as tree lists it, or a part of the screen such as 50%"
+  },
+  "y": {
+   "anyOf": [
+    {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 100000
+    },
+    {
+     "type": "string",
+     "pattern": "^\\d{1,3}(\\.\\d+)?%$"
+    }
+   ],
+   "description": "A position as tree lists it, or a part of the screen such as 50%"
+  },
+  "zone": {
+   "type": "string",
+   "pattern": "^[A-Za-z]"
+  },
+  "zoom.direction": {
+   "enum": [
+    "in",
+    "out"
+   ]
+  }
+ }
+}
