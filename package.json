@@ -48,6 +48,7 @@
     "url": "git+https://github.com/delfrinandopranata/open-simulator.git"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.1",
     "ajv": "^8.21.0"
   }
 }

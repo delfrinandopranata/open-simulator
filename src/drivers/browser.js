@@ -5,7 +5,7 @@ import playwright from 'playwright-core';
 import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
-import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
+import { DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, keyName, nameIn } from '../targets.js';
 import { differences, readPicture } from '../picture.js';
 import { judgePreview, pictureKind } from '../preview.js';
 import { COMMAND } from '../version.js';
@@ -1486,9 +1486,7 @@ export class BrowserDriver {
     this.#keyWaits = 0;
     if (wait > 0) await Promise.race([focusMoves(this.page.mainFrame(), wait).catch(() => {}), sleep(wait)]);
     if (this.#tapped?.onSlider && this.profile.hasTouch) await focusSlider(this.page.mainFrame(), this.#tapped).catch(() => {}); // a finger does not
-    // A single letter stays as it is: Playwright holds Shift for a capital one.
-    const nameOf = (part) => BROWSER_KEYS[part.toLowerCase()] ?? (part.length > 1 ? part[0].toUpperCase() + part.slice(1) : part);
-    const names = key.split(/(?<=.)\+/).map(nameOf).join('+');
+    const names = keyName(key);
     if (RELOADS.test(names)) return this.#reload(names);
     await this.#input((page) => page.keyboard.press(names)).catch((err) => {
       if (!/Unknown key/.test(err.message)) throw err;

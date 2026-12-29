@@ -16,6 +16,7 @@ const OPTIONS = {
   film: ['--film', 'run: also save film.png, an animated picture with the screen after each step.\nIn the cloud, put film: true into the flow'],
   repeat: ['--repeat <times>', 'run: run each flow this often, each time on a new simulator, and say whether it passes every time'],
   parallel: ['--parallel <count>', 'run: run this many browser flows at the same time, such as 4. With --serial any, that many connected Android devices share the flows'],
+  playwright: ['--playwright <file>', 'run: also write a browser flow that passed as a test for Playwright, such as login.spec.ts, or a folder for several flows'],
   shard: ['--shard <part/parts>', 'run: run only this part of the flows, such as 1/3, to share them between machines'],
   failed: ['--failed', 'run: run only the flows that did not pass last time, as their reports in the report folder say'],
   app: ['--app <path>', '.apk, .app or zipped .app to install first'],
@@ -51,7 +52,7 @@ const COMMANDS = {
     what: 'Run one or more flows on this machine',
     more: `${FLOW}\n${FOLDER}`,
     examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --failed', 'run flows --serial all --allow-physical', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
-    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'parallel', 'shard', 'failed', 'json', 'api', 'serial', 'allow-physical'],
+    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'parallel', 'playwright', 'shard', 'failed', 'json', 'api', 'serial', 'allow-physical'],
     page: 'steps',
   },
   merge: {

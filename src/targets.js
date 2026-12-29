@@ -16,10 +16,13 @@ export const ANDROID_KEYS = {
   up: 19, down: 20, left: 21, right: 22, ok: 23, menu: 82, playpause: 85, crown: 264,
 };
 /** What people call the keys of a browser. Every other name is Playwright's own, such as F5, a or PageDown. */
-export const BROWSER_KEYS = {
+const BROWSER_KEYS = {
   ctrl: 'Control', cmd: 'Meta', command: 'Meta', option: 'Alt', esc: 'Escape', return: 'Enter', delete: 'Backspace',
   up: 'ArrowUp', down: 'ArrowDown', left: 'ArrowLeft', right: 'ArrowRight', pageup: 'PageUp', pagedown: 'PageDown',
 };
+
+/** A key such as "enter" or "ctrl+k" as Playwright calls it. A single letter stays as it is: Playwright holds Shift for a capital one. */
+export const keyName = (key) => key.split(/(?<=.)\+/).map((part) => BROWSER_KEYS[part.toLowerCase()] ?? (part.length > 1 ? part[0].toUpperCase() + part.slice(1) : part)).join('+');
 // USB HID usage codes.
 export const IOS_KEYS = { enter: 40, escape: 41, delete: 42, tab: 43 };
 

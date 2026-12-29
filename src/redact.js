@@ -1,7 +1,7 @@
 import { UsageError } from './errors.js';
 
 export const HIDDEN = '•••';
-const PREFIX = 'OPEN_SIMULATOR_SECRET_';
+export const PREFIX = 'OPEN_SIMULATOR_SECRET_';
 
 /** The value behind `type: {secret: name}`. Only variables with the prefix can be read, so a flow cannot type a token. */
 export function readSecret(name) {

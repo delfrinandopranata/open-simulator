@@ -15,6 +15,7 @@ import { holdFolder } from './hold.js';
 import { clearJunit, writeJunit } from './junit.js';
 import { clearPart, mergeParts, writePart } from './merge.js';
 import { fromOthers } from './others.js';
+import { PlaywrightTest, placesFor, writeTest } from './playwright.js';
 import { checkSecrets } from './redact.js';
 import { cell, timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
@@ -24,7 +25,7 @@ import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } f
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'shard', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'playwright', 'shard', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -226,7 +227,7 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
-  for (const only of ['repeat', 'parallel', 'shard', 'failed']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const only of ['repeat', 'parallel', 'playwright', 'shard', 'failed']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   const times = countOf('repeat', opt.repeat, { most: 100, example: 10 });
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
   shareOf([], opt.shard); // Checks it before anything is read.
@@ -285,7 +286,7 @@ async function command(argv) {
         for (const each of found) {
           for (const serial of serials) {
             const onDevice = (found.length > 1 && folderName(each.chosen.device)) || (serials.length > 1 && folderName(serial));
-            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
+            checked.push({ ...each, from: String(from), serial, isOneOfSeveral: serials.length > 1, name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
           }
         }
       } catch (err) {
@@ -407,8 +408,14 @@ async function command(argv) {
         print({ ok: true, version: VERSION, planned: 0, flows: [] });
         return EXIT.ok;
       }
+      if (opt.playwright !== undefined) {
+        const other = checked.find(({ chosen, flow }) => chosen.target !== 'browser' || flow.steps.some((step) => step.action === 'person'));
+        if (other) throw new UsageError(`--playwright writes tests for one person in a browser, and ${other.name} ${other.chosen.target === 'browser' ? 'has a person step' : `runs on ${other.chosen.target}`}`);
+        if (times > 1) throw new UsageError('--playwright writes a test from one run, so leave out --repeat');
+        placesFor(opt.playwright, checked.map((each) => each.name)).forEach((file, i) => (checked[i].testFile = file));
+      }
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
-      const runOne = async ({ flow, chosen, serial, isOneOfSeveral, name: label }, signal, write) => {
+      const runOne = async ({ flow, chosen, serial, isOneOfSeveral, name: label, from, testFile }, signal, write) => {
         const dir = several ? join(outDir, label) : outDir;
         const options = { ...chosen, serial, allowPhysical: opt['allow-physical'], onStatus: log };
         const summarize = async () => {
@@ -431,8 +438,17 @@ async function command(argv) {
         let report;
         try {
           write(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
+          const test = testFile && new PlaywrightTest(driver, flow);
+          const onStep = async (entry, i) => {
+            write(say(entry));
+            await test?.step(entry, i);
+          };
+          report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: isOneOfSeveral ? serial : chosen.device, onStep });
           await summarize();
+          if (test && report.ok) {
+            await writeTest(testFile, test, { flow: from, title: flow.name });
+            write(`Playwright test: ${testFile}${test.missing.length ? `. Left for you, marked with TODO: ${test.missing.join(', ')}` : ''}`);
+          } else if (test) write('No Playwright test was written, because the flow did not pass');
         } finally {
           await driver.stop();
         }

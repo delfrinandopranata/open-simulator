@@ -28,6 +28,7 @@ The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.
 - [Run what you recorded in Chrome](how-to/run-a-chrome-recording.md)
 - [Test the mails of your app](how-to/test-mails.md)
 - [Run your Maestro tests](how-to/run-maestro-tests.md)
+- [Get a Playwright test from a flow](how-to/get-a-playwright-test.md)
 - [Test every change in GitHub Actions](how-to/test-in-github-actions.md)
 - [Use a private repository](how-to/use-a-private-repository.md)
 - [Keep passwords out of reports](how-to/keep-passwords-out-of-reports.md)
