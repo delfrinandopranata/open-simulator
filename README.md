@@ -143,6 +143,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | That a repair works | [`proof`](docs/how-to/prove-a-repair.md) puts the run that failed and the run that passes side by side, for a pull request |
 | Whether links work | `assertLinks` for links that lead to a missing page, a site that is gone, `localhost`, or a part that the page does not have |
 | Whether Google finds a page | `assertFindable` for a forgotten `noindex`, a `robots.txt` that keeps Google away, a wrong main address or a title that is still "Vite App" |
+| Whether people can install a web app | `assertInstallable` for a manifest, a name, a start page and icons that phones accept |
 | How a shared link looks | `assertPreview` for the title, description and picture that WhatsApp, Slack and others show of a page |
 | Whether it is safe | `assertNoSecrets` for keys of Stripe, OpenAI, Supabase and others that a page or a phone app gives to everybody by mistake |
 | Whether it respects a "No" | `assertNoTracking` for Google Analytics, Meta Pixel, Hotjar and others that start before a visitor agreed to cookies, or although they refused |
@@ -159,7 +160,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Simulator | In the agent's own container | On a free GitHub machine |
 |---|---|---|
 | Chrome, Firefox, WebKit (Safari's engine) | ✅ | ✅ |
-| Android emulator, also as a watch, a TV, a foldable, a car or a desktop | ✅ if it has `/dev/kvm` | ✅ |
+| Android emulator, also as a watch, a TV, a foldable, a car, a desktop or a headset | ✅ if it has `/dev/kvm` | ✅ |
 | iOS simulator | ❌ Apple ships it for macOS only | ✅ |
 
 GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository. In a private repository GitHub charges for its machines, so open-simulator stops there unless you [use your own computer](docs/how-to/use-a-private-repository.md), which is free, or allow the charge.

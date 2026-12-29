@@ -65,6 +65,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertPreview" (browser: a shared link shows a title, a description and a picture of the page in apps such as WhatsApp and Slack; also takes "except"), \
 "assertFindable" (browser: nothing keeps the page out of Google, such as a noindex, robots.txt or a wrong canonical address; also takes "except"), \
 "assertNoTracking" (browser: before the visitor agrees to cookies, or after a tap that refuses: no Google Analytics, Meta Pixel, Hotjar or the like followed them since the flow began; also takes "except"), \
+"assertInstallable" (browser: people can put the web app on their home screen: manifest, name, start page and icons are there and load; also takes "except"), \
 "assertLinks" (browser: no link of the page leads nowhere, also those to other sites; also takes "except"), \
 {"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ), \
 "assertLabels" (no button, link or field without a name for screen readers; also takes "except"), \
@@ -117,7 +118,7 @@ const asList = (given) => {
   return value && typeof value === 'object' && !Array.isArray(value) ? [value] : value;
 };
 const steps = z.preprocess(asList, z.array(z.union([z.string(), z.record(z.string(), z.any())])).min(1)).describe(STEPS_HELP);
-const device = z.string().optional().describe('Such as "iPhone 17", "Pixel 9" or "Desktop Chrome"; Android uses profiles such as pixel_7, and "watch", "tv", "foldable", "car" or "desktop"');
+const device = z.string().optional().describe('Such as "iPhone 17", "Pixel 9" or "Desktop Chrome"; Android uses profiles such as pixel_7, and "watch", "tv", "foldable", "car", "desktop" or "headset"');
 const engine = z.enum(ENGINES).optional().describe('Browser only');
 
 const IDLE_MINUTES = 30;

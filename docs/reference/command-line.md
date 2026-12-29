@@ -33,16 +33,17 @@ run, explore, validate and setup also take a folder of such files.
 Options:
   --target ios|android|browser  Default: the flow's target, then browser
   --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.
-                                Also watch, tv, foldable, car and desktop with the android target.
+                                Also watch, tv, foldable, car, desktop and headset with the android target.
                                 run, explore: "iPhone 17, Pixel 9" runs the flow on each, one after the other
   --use <device>                Save the device for later runs, the same as the command use
   --engine <name>               chromium, webkit or firefox (browser only)
-  --api <level>                 Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop (run only)
+  --api <level>                 Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only)
   --serial <id>                 run: use this connected Android device instead of a new emulator
   --allow-physical              run: let --serial name a real phone. Flows can change what is on it
   --film                        run: also save film.png, an animated picture with the screen after each step.
                                 In the cloud, put film: true into the flow
   --repeat <times>              run: run each flow this often, each time on a new simulator, and say whether it passes every time
+  --parallel <count>            run: run this many browser flows at the same time, such as 4
   --app <path>                  .apk, .app or zipped .app to install first
   -o, --out <dir>               Report folder, default open-simulator-out
   --repo <owner/name>           cloud, result: default is this repository

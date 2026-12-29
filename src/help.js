@@ -7,14 +7,15 @@ export const ISSUES = 'https://github.com/delfrinandopranata/open-simulator/issu
 /** Every option: how it is written, and what it does. */
 const OPTIONS = {
   target: ['--target ios|android|browser', "Default: the flow's target, then browser"],
-  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nAlso watch, tv, foldable, car and desktop with the android target.\nrun, explore: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
+  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nAlso watch, tv, foldable, car, desktop and headset with the android target.\nrun, explore: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
   use: ['--use <device>', 'Save the device for later runs, the same as the command use'],
   engine: ['--engine <name>', 'chromium, webkit or firefox (browser only)'],
-  api: ['--api <level>', 'Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop (run only)'],
+  api: ['--api <level>', 'Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only)'],
   serial: ['--serial <id>', 'run: use this connected Android device instead of a new emulator'],
   'allow-physical': ['--allow-physical', 'run: let --serial name a real phone. Flows can change what is on it'],
   film: ['--film', 'run: also save film.png, an animated picture with the screen after each step.\nIn the cloud, put film: true into the flow'],
   repeat: ['--repeat <times>', 'run: run each flow this often, each time on a new simulator, and say whether it passes every time'],
+  parallel: ['--parallel <count>', 'run: run this many browser flows at the same time, such as 4'],
   app: ['--app <path>', '.apk, .app or zipped .app to install first'],
   out: ['-o, --out <dir>', 'Report folder, default open-simulator-out'],
   repo: ['--repo <owner/name>', 'cloud, result: default is this repository'],
@@ -47,8 +48,8 @@ const COMMANDS = {
     usage: 'run <flow>...',
     what: 'Run one or more flows on this machine',
     more: `${FLOW}\n${FOLDER}`,
-    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
-    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'json', 'api', 'serial', 'allow-physical'],
+    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --parallel 4', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
+    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'parallel', 'json', 'api', 'serial', 'allow-physical'],
     page: 'steps',
   },
   proof: {

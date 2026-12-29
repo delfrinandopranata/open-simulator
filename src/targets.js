@@ -44,16 +44,17 @@ export const FREE_RUNNERS = {
 export const idOf = (name) => name.toLowerCase().replaceAll('+', ' plus').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /** The one of these names that is meant, written in full or as its id. */
 export const nameIn = (names, name) => (names.includes(name) ? name : names.find((each) => idOf(each) === idOf(name)));
-/** The phones, tablets, watches, TVs, cars and desktops that Android's tools know on GitHub's machines, in the way these write them. */
+/** The phones, tablets, watches, TVs, cars, desktops and headsets that Android's tools know on GitHub's machines, in the way these write them. */
 export const ANDROID_DEVICES = [
   'pixel_9', 'pixel_9_pro', 'pixel_9_pro_xl', 'pixel_9_pro_fold', 'pixel_9a', 'pixel_8', 'pixel_8_pro', 'pixel_8a', 'pixel_7', 'pixel_7_pro', 'pixel_7a',
   'pixel_6', 'pixel_6_pro', 'pixel_6a', 'pixel_5', 'pixel_4', 'pixel_4_xl', 'pixel_4a', 'pixel_fold', 'pixel_tablet', 'small_phone', 'medium_phone', 'medium_tablet',
   'Nexus 5X', 'Nexus 6P', 'Nexus 9', 'Nexus 10',
   'wearos_small_round', 'wearos_large_round', 'wearos_xl_round', 'wearos_square', 'wearos_rect', 'tv_720p', 'tv_1080p', 'tv_4k',
   'automotive_1024p_landscape', 'automotive_1080p_landscape', 'automotive_large_portrait', 'automotive_portrait', 'automotive_ultrawide', 'desktop_small', 'desktop_medium', 'desktop_large',
+  'xr_headset_device',
 ];
 /** The usual one of its kind. */
-const USUAL = { watch: 'wearos_large_round', tv: 'tv_1080p', foldable: 'pixel_9_pro_fold', car: 'automotive_1080p_landscape', desktop: 'desktop_medium' };
+const USUAL = { watch: 'wearos_large_round', tv: 'tv_1080p', foldable: 'pixel_9_pro_fold', car: 'automotive_1080p_landscape', desktop: 'desktop_medium', headset: 'xr_headset_device' };
 /** How far a foldable is open: what Android calls it, and its number in the emulator. */
 export const FOLDS = { closed: ['CLOSED', 1], half: ['HALF_OPENED', 2], open: ['OPENED', 3] };
 /** What Android's tools call a device: pixel_7 for "Pixel 7" and pixel-7. */
@@ -65,6 +66,7 @@ const SYSTEMS = [
   { kind: 'TV', profile: /^tv_/, usual: 36, images: { 33: ['google-tv', 'x86'], 34: ['google-tv', 'x86'], 36: ['google-tv', 'x86_64'] } },
   { kind: 'car', profile: /^automotive_/, usual: 36.1, images: { 33: ['android-automotive', 'x86_64'], 36.1: ['android-automotive', 'x86_64'] } },
   { kind: 'desktop', profile: /^desktop_/, usual: 34, images: { 34: ['android-desktop', 'x86_64'] } },
+  { kind: 'headset', profile: /^xr_headset_/, usual: 34, images: { 34: ['google-xr', 'x86_64'] } },
 ];
 /** The system that a new emulator of this device gets: `{kind, api, image}`. Throws a RangeError for an API level that it does not come with. */
 export function androidSystem(profile, api, arch = 'x64') {

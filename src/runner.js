@@ -483,6 +483,14 @@ async function checkTracking(driver, { except }, { privacy }) {
   return denied ? { text: `Google got ${denied} ${denied === 1 ? 'request' : 'requests'} marked as refused, without a cookie` } : {};
 }
 
+/** Fails if people cannot put the page on their home screen as an app. */
+async function checkInstallable(driver, { except }, { privacy }) {
+  const { problems: all, name } = await driver.installable();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`people cannot install this web app as they should:\n${privacy.clean(problems).join('\n')}`);
+  return name ? { text: `installs as "${cutText(privacy.clean(name))}"` } : {};
+}
+
 /** Fails if links of the page lead nowhere. */
 async function checkLinks(driver, { except }, { privacy }) {
   const { problems: all, followed, risky, more } = await driver.deadLinks();
@@ -1073,7 +1081,7 @@ async function checkOnScreen(driver, { x, y }) {
 /** The screen in the units of a tap, and how many pixels of the picture make one unit. */
 async function measure(driver, png) {
   const size = await driver.screenSize?.();
-  if (!size) return undefined;
+  if (!size || driver.showsRoom) return undefined;
   const pixels = png?.length >= 24 && png.toString('latin1', 12, 16) === 'IHDR' ? png.readUInt32BE(16) : undefined;
   return { ...size, ...(pixels && { scale: Math.round((pixels / size.width) * 100) / 100 }) };
 }
@@ -1436,6 +1444,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkLinks(driver, step, { privacy });
     case 'assertNoTracking':
       return checkTracking(driver, step, { privacy });
+    case 'assertInstallable':
+      return checkInstallable(driver, step, { privacy });
     case 'assertFindable':
       return checkFindable(driver, step, { privacy });
     case 'assertPreview':

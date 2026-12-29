@@ -1,13 +1,23 @@
 import { UsageError } from './errors.js';
 
-const MOST = 100;
-
-/** How often `--repeat` runs each flow. */
-export function timesOf(option) {
+/** The number that `--repeat` or `--parallel` takes, 1 without it. */
+export function countOf(name, option, { most, example }) {
   if (option === undefined) return 1;
-  const times = Number(option);
-  if (!/^\d+$/.test(option) || times < 1 || times > MOST) throw new UsageError(`--repeat takes a number from 1 to ${MOST}, such as --repeat 10`);
-  return times;
+  const count = Number(option);
+  if (!/^\d+$/.test(option) || count < 1 || count > most) throw new UsageError(`--${name} takes a number from 1 to ${most}, such as --${name} ${example}`);
+  return count;
+}
+
+/** Do `work` with each item, `atOnce` at a time, in their order. Starts nothing more once `signal` aborts. */
+export async function together(items, atOnce, signal, work) {
+  let next = 0;
+  const one = async () => {
+    while (next < items.length && !signal.aborted) {
+      const i = next++;
+      await work(items[i], i);
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(atOnce, items.length) }, one));
 }
 
 /** The same flow `times` over, as `{...run, of, name}`: run-01, run-02 and so on, so that they stand in order. */
