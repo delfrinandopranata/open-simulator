@@ -102,6 +102,20 @@ steps:
 
 `screens` is how many pages or screens it opens (default 20), and `time` when it stops (default `2m`, at most `10m`). The result says what it did not reach. `except` passes over problems that hold one of these texts, also in the place where they show.
 
+## Fail only when something new breaks
+
+An app that is some years old has problems that nobody repairs today. Save them once, and `explore` fails only for others:
+
+```yaml
+steps:
+  - open: http://localhost:3000
+  - explore: { known: tests/known-problems.txt }
+```
+
+The first run fails and puts the list into the report folder as `problems.txt`. Save it as `tests/known-problems.txt` and commit it. It has one problem in each line, and a line that starts with `#` is a remark. Numbers in it need not be the same, since a width or a port can change.
+
+When a known problem is gone, the result says so. Take its line out then, so that it cannot come back unseen. A known problem that shows in one more place is not new. For a list of its own for each device, write `known: tests/{device}.txt`.
+
 ## Repeat a problem, and prove its repair
 
 For each problem that a flow can repeat, the report folder holds one, such as `problem-1.yaml`:

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { existsSync, mkdtempSync, readFileSync } from 'node:fs';
+import { existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -157,6 +157,39 @@ test('a button that waits for an answer is tapped after it, and what a form send
   assert.match(step.error, /^found 1 problem:\n1\. error in the page: .*\n {3}at \/join > fill in "Your email" > tap "Continue"/);
   assert.match(step.error, /Held back, so that nothing changes on the server: POST \S+\/api\/join/);
   assert.ok(!asked.some((line) => /join/.test(line) && /POST/.test(line)));
+});
+
+test('explore fails for new problems only, once the known ones are saved', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'os-explore-'));
+  const known = join(dir, '{device}.txt');
+  const file = join(dir, 'browser.txt');
+  const first = await explore('/', { known });
+  assert.equal(first.step.ok, false);
+  assert.match(first.step.error, /There is no .*browser\.txt yet\. Save problems\.txt from the report under that name/);
+  const problems = readFileSync(join(first.outDir, 'problems.txt'), 'utf8');
+  assert.equal(problems.trim().split('\n').length, 4);
+  writeFileSync(file, `# Known since May\n${problems}`);
+  const second = await explore('/', { known });
+  assert.equal(second.step.ok, true, second.step.error);
+  assert.match(second.step.output, /Known from .*browser\.txt: 4 problems/);
+  assert.ok(!existsSync(join(second.outDir, 'problems.txt')));
+  // One is repaired, and another one is new.
+  const home = pages['/'];
+  pages['/'] = home.replace('null.x', 'null.somethingNew');
+  const third = await explore('/', { known });
+  pages['/'] = home;
+  assert.match(third.step.error, /^found 1 problem:\n1\. error in the page: .*somethingNew/);
+  assert.match(third.step.error, /Not there any more, so take out of .*: error in the page: .*'x'/);
+  assert.equal(third.step.flows.length, 1);
+  assert.equal(readFileSync(join(third.outDir, 'problems.txt'), 'utf8').trim().split('\n').length, 4, 'the known ones that are left, and the new one');
+});
+
+test('an empty page is known by its address', async () => {
+  const file = join(mkdtempSync(join(tmpdir(), 'os-explore-')), 'known.txt');
+  const { step } = await explore('/empty', { known: file });
+  assert.deepEqual(step.problems, ['nothing shows on the page: /nothing']);
+  writeFileSync(file, 'nothing shows on the page: /other\n');
+  assert.equal((await explore('/empty', { known: file })).step.ok, false);
 });
 
 test('a flow that repeats a problem holds nothing that was typed, sent or secret', async () => {

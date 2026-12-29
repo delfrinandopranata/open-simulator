@@ -1,11 +1,12 @@
 import { existsSync } from 'node:fs';
 import { writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { PROBLEMS_FILE } from './evidence.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
 /** A step in one line, as it was written. */
-export const summarize = ({ action, ok, error, output, notes, screenshot, pictures, flows, ms, retried, ...params }) =>
+export const summarize = ({ action, ok, error, output, notes, screenshot, pictures, flows, problems, ms, retried, ...params }) =>
   `${action} ${Object.keys(params).length ? JSON.stringify(params) : ''}`.trim();
 
 const seconds = (ms) => `${((ms ?? 0) / 1000).toFixed(1)}s`;
@@ -102,9 +103,11 @@ const pictureList = (pictures) =>
 const flowList = (flows) =>
   flows?.length ? `<p>Flows that repeat a problem: ${flows.map(({ file }) => `<a href="${esc(file)}">${esc(file)}</a>`).join(', ')}</p>` : '';
 
-/** The flows that `explore` made of its problems, each in a file. */
+/** The flows that `explore` made of its problems, each in a file, and the list of the problems. */
 export async function saveFlows(dir, report) {
   for (const { file, flow } of report.steps.flatMap((s) => s.flows ?? [])) await writeFile(join(dir, file), flow);
+  const problems = report.steps.flatMap((s) => s.problems ?? []);
+  if (problems.length) await writeFile(join(dir, PROBLEMS_FILE), `${[...new Set(problems)].join('\n')}\n`);
 }
 
 function toHtml(report) {
