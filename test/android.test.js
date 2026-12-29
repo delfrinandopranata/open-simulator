@@ -208,24 +208,28 @@ test('in a car, the app of the driver is meant, who is not the first user', asyn
   assert.ok(inCar.every((command) => command.includes(' --user 10 ')));
 });
 
-test('rotate waits out that Android turns a foldable back after it was folded', async () => {
-  const driver = new AndroidDriver({ device: 'foldable' });
-  driver.foldTime = 900;
-  let lock = '1';
-  let resetAt = Infinity;
-  driver.adb = async () => ({ code: 0, stdout: 'OK', stderr: '' });
-  driver.shell = async (command) => {
-    if (Date.now() >= resetAt) [lock, resetAt] = ['1', Infinity];
-    if (command.startsWith('settings put system accelerometer_rotation')) lock = command.at(-1);
-    if (command.includes('device_state')) return { stdout: "DeviceState{name='HALF_OPENED'} DeviceState{name='OPENED'}" };
-    if (command.startsWith('settings get')) return { stdout: lock };
-    return { stdout: command === 'wm size' ? 'Physical size: 2076x2152' : lock === '0' ? 'cur=2152x2076' : 'cur=2076x2152', stderr: '' };
-  };
-  await driver.fold('open');
-  resetAt = Date.now() + 300;
-  assert.equal(await driver.rotate('landscape'), true);
-  assert.equal(resetAt, Infinity, 'Android was done');
-  assert.equal(lock, '0', 'and the screen is held again');
+test('rotate waits out what Android does with the screen after a foldable was folded', async () => {
+  // It lets the screen turn by itself again, or holds it the way it is then.
+  for (const after of [{ free: '1', turn: '1' }, { free: '0', turn: '0' }]) {
+    const driver = new AndroidDriver({ device: 'foldable' });
+    driver.foldTime = 900;
+    let now = { free: '1', turn: '0' };
+    let resetAt = Infinity;
+    driver.adb = async () => ({ code: 0, stdout: 'OK', stderr: '' });
+    driver.shell = async (command) => {
+      if (Date.now() >= resetAt) [now, resetAt] = [{ ...after }, Infinity];
+      if (command.includes('device_state')) return { stdout: "DeviceState{name='HALF_OPENED'} DeviceState{name='OPENED'}" };
+      if (command.startsWith('settings get')) return { stdout: `${now.free}\n${now.turn}\n` };
+      now.free = /put system accelerometer_rotation (\d)/.exec(command)?.[1] ?? now.free;
+      now.turn = /put system user_rotation (\d)/.exec(command)?.[1] ?? now.turn;
+      return { stdout: command === 'wm size' ? 'Physical size: 2076x2152' : now.free === '0' && now.turn === '1' ? 'cur=2152x2076' : 'cur=2076x2152', stderr: '' };
+    };
+    await driver.fold('open');
+    resetAt = Date.now() + 300;
+    assert.equal(await driver.rotate('landscape'), true);
+    assert.equal(resetAt, Infinity, 'Android was done');
+    assert.deepEqual(now, { free: '0', turn: '1' }, 'and the screen is held again');
+  }
 });
 
 test('a call rings, is answered and ends, and says when the device takes none', async () => {

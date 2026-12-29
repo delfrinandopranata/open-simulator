@@ -831,14 +831,15 @@ export class AndroidDriver {
     const [, width, height] = (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/).map(Number);
     await this.#change('system accelerometer_rotation', 0);
     // 0 is how the device is built: upright for a phone, sideways for most tablets.
-    await this.#change('system user_rotation', width > height === wide ? 0 : 1);
+    const turn = width > height === wide ? 0 : 1;
+    await this.#change('system user_rotation', turn);
     const settled = this.#folded && this.#folded + this.foldTime;
     const deadline = Math.max(Date.now(), settled) + TURN_TIMEOUT;
     for (;;) {
       const size = await this.screenSize();
-      // Some seconds after a device was folded, Android lets the screen turn by itself again.
-      const held = !this.#folded || (await this.shell('settings get system accelerometer_rotation')).stdout.trim() === '0';
-      if (!held) await this.shell('settings put system accelerometer_rotation 0');
+      // Some seconds after a device was folded, Android lets the screen turn by itself again, or holds it as it is then.
+      const held = !this.#folded || (await this.shell('settings get system accelerometer_rotation; settings get system user_rotation')).stdout.trim() === `0\n${turn}`;
+      if (!held) await this.shell(`settings put system accelerometer_rotation 0; settings put system user_rotation ${turn}`);
       else if (Date.now() > settled && size.width > size.height === wide) return true;
       if (Date.now() > deadline) return false;
       await sleep(500);

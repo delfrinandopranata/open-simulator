@@ -94,6 +94,7 @@ try {
   checkRequest({ target: 'android', device, steps: flow.steps });
   const report = await runFlow(driver, flow, { outDir: out, onStep: (e) => console.log(`${e.ok ? 'ok    ' : 'FAILED'} ${e.action} ${e.error ?? e.output ?? ''}`) });
   console.log(`Started in ${Math.round(driver.timings.bootMs / 1000)}s`);
+  if (device === 'foldable') console.log((await driver.shell('settings list system | grep _rotation; settings get secure device_state_rotation_lock; dumpsys window displays | grep -E "mUserRotation|mCurrentRotation|cur="')).stdout);
   if (device === 'foldable') assert.equal(report.steps.find((step) => step.action === 'rotate')?.output, undefined, 'the screen turned');
   assert.ok(report.ok, `failed. On screen: ${report.finalElements}`);
   const explored = await runFlow(driver, parseFlow([{ launch: app }, { explore: { screens: 3, time: '60s' } }]), { outDir: `${out}-explore` });
