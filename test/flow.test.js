@@ -118,6 +118,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertFast: { jumps: some }', /jumps must be a number/],
     ['- assertReacts: 50ms', /within must be 104ms or more/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
+    ['- assertLight: heavy', /max must be a size such as 500KB or 2MB/],
     ['- assertLinks: { except: [] }', /except must be a part of the lines/],
     ['- assertPreview: { except: [] }', /except must be a part of the lines/],
     ['- assertNoSecrets: { except: [] }', /except must be a part of the lines/],

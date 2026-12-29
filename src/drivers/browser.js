@@ -157,6 +157,17 @@ async function soon(work, time, otherwise) {
 /** An address for a report. Where a file lies on this computer is nobody's business. */
 const placeOf = (address) => (address.startsWith('file:') ? basename(decoded(address)) : readable(address));
 
+/** How much of an answer travelled, and how. Nothing for a request that got no answer. */
+async function weigh(request) {
+  const response = await request.response();
+  if (!response) return undefined;
+  const headers = response.headers();
+  // An answer that `mock` gives does not travel, so the browser may know no size for it.
+  const { responseBodySize } = await request.sizes().catch(() => ({}));
+  const size = responseBodySize > 0 ? responseBodySize : (await response.body().catch(() => '')).length;
+  return { address: request.url(), size, type: headers['content-type'] ?? '', packed: Boolean(headers['content-encoding']) };
+}
+
 /** What a server answered, if it is text and no design. */
 async function textOf(request) {
   if (/^(image|media|font|stylesheet)$/.test(request.resourceType()) || request.url().startsWith('data:')) return undefined;
@@ -1991,6 +2002,22 @@ export class BrowserDriver {
       if (text && answers[0]?.unread) answers.shift();
     }
     return [...texts, ...answers.filter((answer) => answer?.unread)];
+  }
+
+  /** What the open page loaded since it opened, with its size on the way, and the pictures that it shows. */
+  async weight() {
+    const { page } = this;
+    await page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
+    const own = this.#sent.filter((request) => !request.message && pageOf(request) === page);
+    const asked = own.slice(Math.max(0, own.findLastIndex(opensPage))).filter((request) => /^https?:/.test(request.url()));
+    const files = await Promise.all(asked.map((request) => soon(weigh(request), READ_TIME, { unread: true })));
+    const pictures = await this.#answerOf(() => page.evaluate(() =>
+      [...document.images]
+        // Where the page offers several sizes, the browser takes the one that fits.
+        .filter((el) => el.currentSrc && el.naturalWidth && el.offsetWidth && el.offsetHeight && !el.srcset && !el.closest('picture'))
+        .map((el) => ({ address: el.currentSrc, own: [el.naturalWidth, el.naturalHeight], shown: [el.offsetWidth, el.offsetHeight], dots: devicePixelRatio })),
+    ));
+    return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
   }
 
   /** What the page does that makes it easy to take over an account or to read along. It sends no request of its own. */
