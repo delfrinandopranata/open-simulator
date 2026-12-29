@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { copyFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createDriver } from '../../src/drivers/index.js';
+import { ScreenReader } from '../../src/drivers/android-reader.js';
 import { framesOf } from '../../src/film.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
 import { fromMaestro } from '../../src/maestro.js';
@@ -243,6 +244,13 @@ env: { NAME: Ada }
     { location: { route: ['52.37, 4.9', '52.40, 4.9', '52.40, 4.95'], speed: '5000 km/h' } },
     see('Place: 52.40, 4.95'),
   ]);
+  // As on a real phone, which has no clipboard service of an emulator.
+  const phone = new ScreenReader((...args) => driver.adb(...args));
+  await phone.clipboard('write', 'mine für Ann');
+  await passes('phone-field', [{ launch: { app: APP, restart: true } }, { tap: 'Your name' }]);
+  await phone.clipboard('paste', 'Zoë 中文 🎉');
+  await passes('phone-pasted', [see('Zoë 中文 🎉'), 'back']);
+  assert.equal(await phone.clipboard('read'), 'mine für Ann', 'the clipboard has its content back');
   await passes('sms', [{ sms: { text: 'Your code for Zoë is 123456', from: '+15551234567' } }, see('Message from +15551234567: Your code for Zoë is 123456')]);
   const life = await passes('real-life', { film: true, steps: [
     { open: 'sample-life://now' }, see('Sound: free'),
