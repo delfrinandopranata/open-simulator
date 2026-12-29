@@ -15,7 +15,7 @@ import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
-import { FLOW_FILE } from './evidence.js';
+import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { summarize, writeReport } from './report.js';
 import { sentHolds, sentNames } from './sent.js';
 import { VERSION } from './version.js';
@@ -1235,8 +1235,10 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
-    case 'explore':
-      return (driver.target === 'browser' ? explore : exploreApp)(driver, step, { privacy, signal });
+    case 'explore': {
+      const known = step.known && { file: step.known, lines: existsSync(step.known) ? (await readFile(step.known, 'utf8')).split('\n') : undefined };
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known }, { privacy, signal });
+    }
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':
@@ -1288,6 +1290,7 @@ export async function clearReport(dir) {
   const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
   if (old.film === FILM) own.push(FILM);
+  if (old.steps.some((s) => s?.problems)) own.push(PROBLEMS_FILE);
   own.push(...old.steps.flatMap((s) => (Array.isArray(s?.flows) ? s.flows.map((f) => f?.file) : [])).filter((file) => FLOW_FILE.test(file)));
   for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
 }
@@ -1356,7 +1359,7 @@ function addNotes(entry, driver, privacy) {
 /**
  * Run every step, stopping at the first failure. A screenshot and the element
  * list are always saved at the end, so a failed run shows what was on screen.
- * `deviceName` is what the user calls the device. It stands in for {device} in the file of a `compare` step.
+ * `deviceName` is what the user calls the device. It stands in for {device} in the file of a `compare` step, and in `known`.
  * With `film: true` in the flow, the report also gets a film with the screen after each step.
  * `tapScale` asks for a final picture whose pixels are tap positions, where the simulator can draw one.
  */
@@ -1364,7 +1367,7 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
   const own = (file) => file.replaceAll('{device}', folderName(deviceName));
-  const flow = { steps: steps.map((s) => (s.action === 'compare' ? { ...s, file: own(s.file) } : s)) };
+  const flow = { steps: steps.map((s) => (s.action === 'compare' ? { ...s, file: own(s.file) } : s.known ? { ...s, known: own(s.known) } : s)) };
   const privacy = privacyOf(driver);
   // Typed text is known before the first step, so even an early step cannot show it.
   for (const s of flow.steps) if (s.action === 'type' && s.text && !s.reveal) privacy.add(s.text);
@@ -1461,6 +1464,7 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
       entry.error = privacy.clean(String(err?.message ?? err));
       if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
       if (err?.pictures) entry.pictures = await saveAll(place, err.pictures);
+      if (err?.problems) entry.problems = err.problems;
       if (err?.flows?.length) {
         const before = flow.steps.slice(0, i).map((s) => ({ step: s, shown: shownStep(s, privacy) }));
         const about = { target: driver.target, ...(deviceName !== driver.target && { device: deviceName }), ...(driver.engine && { engine: driver.engine }) };
