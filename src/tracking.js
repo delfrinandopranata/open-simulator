@@ -31,6 +31,8 @@ const SERVICES = [
   ['PostHog', under('i.posthog.com'), /^ph_\w+_posthog$/],
   ['Yandex Metrica', under('mc.yandex.ru', 'mc.yandex.com'), /^_ym_(uid|d)$/],
   ['HubSpot', under('track.hubspot.com'), /^(hubspotutk|__hstc|__hssc)$/],
+  ['Klaviyo', under('klaviyo.com'), /^__kla_id$/],
+  ['Heap', under('heapanalytics.com', 'heap-api.com'), /^_hp2_(id|ses_props|props)\b/],
   ['Matomo', () => false, /^_pk_(id|ses|ref)\b/],
   ['Criteo', under('criteo.com', 'criteo.net'), /^cto_(bundle|bidid)$/],
   ['Taboola', under('trc.taboola.com'), /^(t_gid|t_pt_gid)$/],

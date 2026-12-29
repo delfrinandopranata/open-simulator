@@ -19,6 +19,8 @@ test('a request that follows a visitor is told from one that does something else
     'https://static.hotjar.com/c/hotjar-1.js': 'Hotjar',
     'wss://ws.hotjar.com/api/v2/client/ws': 'Hotjar',
     'https://eu.i.posthog.com/e/': 'PostHog',
+    'https://static.klaviyo.com/onsite/js/klaviyo.js': 'Klaviyo',
+    'https://heapanalytics.com/h': 'Heap',
   };
   for (const [address, service] of Object.entries(services)) assert.equal(trackerOf(address)?.service, service, address);
   const others = [
