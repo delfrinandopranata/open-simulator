@@ -1843,6 +1843,9 @@ export class BrowserDriver {
       timeout: LINK_TIME,
     });
     const ask = async (address) => {
+      // What the flow answers itself is there, also when no server is.
+      const mock = this.#mocks.find((m) => m.isOwn && decoded(address).includes(m.address) && (!m.method || m.method === 'GET'));
+      if (mock) return { status: mock.status };
       let failed;
       // Some servers answer only when the whole page is asked for.
       for (const method of ['HEAD', 'GET']) {

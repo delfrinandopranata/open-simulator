@@ -2095,6 +2095,9 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           ]);
           return true;
         });
+        await run({ mock: { address: '/gone', body: 'Back again' } });
+        await assert.rejects(run('assertLinks'), /^Error: 3 links lead nowhere/);
+        await run({ mock: { address: '/gone', off: true } });
         assert.equal((await run({ assertLinks: { except: ['Inner', 'Old offer', 'Partner', '#prices'] } })).text, 'followed 4 links; left out 1 that may sign out or change something');
         await see('Tea');
       });

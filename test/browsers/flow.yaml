@@ -125,8 +125,13 @@ steps:
   # Each browser measures the speed in its own way, and Tab above has stopped that for the page before.
   - open: https://shop.example/keys
   - assertFast: 10s
-  # It has no links.
-  - assertLinks
+  # Links to a page that is there, to one that is not, and to a part of this page.
+  - mock: { address: shop.example/lost, status: 404 }
+  - mock:
+      address: shop.example/linked
+      body: <!doctype html><h1 id="top-teas">Teas</h1><a href="/keys">Keys</a> <a href="/lost">Lost</a> <a href="#top-teas">Teas</a>
+  - open: https://shop.example/linked
+  - assertLinks: { except: 'shop.example/lost, which answers 404' }
   # A page that gives nothing away, and one that would, were it not allowed.
   - assertNoSecrets
   - mock:
