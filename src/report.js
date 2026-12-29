@@ -147,7 +147,7 @@ ${report.finalElements ? `<details><summary>On screen at the end</summary><pre>$
  * One page for several flows, or for one flow on several devices, with a link to the report of each.
  * `flows` holds `{name, report}` for each that was started, and `planned` counts all.
  */
-export async function writeOverview(dir, { flows, planned, noun = 'flows' }) {
+export async function writeOverview(dir, { flows, planned, noun = 'flows', repeats = [] }) {
   const passed = flows.filter((f) => f.report.ok).length;
   const title = `${passed} of ${planned} ${noun} passed`;
   const rows = flows.map(({ name, report }) => {
@@ -160,7 +160,7 @@ ${reason ? `<pre>${esc(reason)}</pre>` : ''}${screen ? link('index.html', screen
   });
   const missing = planned - flows.length;
   await writeFile(join(dir, 'index.html'), `${pageStart(`${title}: open-simulator report`)}<h1>${title}</h1>
-<ol>${rows.join('\n')}</ol>
+${repeats.map(({ verdict, reasons }) => `<p><strong>${esc(verdict)}</strong></p>${reasons.length ? `<ul>${reasons.map((reason) => `<li>${esc(reason)}</li>`).join('')}</ul>` : ''}\n`).join('')}<ol>${rows.join('\n')}</ol>
 ${missing > 0 ? `<p>${missing} ${missing === 1 ? 'was' : 'were'} not run.</p>` : ''}
 </main></body></html>
 `);

@@ -388,6 +388,26 @@ test('several flows run one after the other, and one that fails does not stop th
   assert.equal(run('cloud', 'good.yaml', 'bad.yaml').status, 2);
 });
 
+test('--repeat says whether a flow passes every time, and why not', () => {
+  const dir = newDir();
+  writeFileSync(join(dir, 'good.yaml'), '- wait: 1');
+  writeFileSync(join(dir, 'bad.yaml'), '- open: "data:text/html,Hi"\n- assertVisible: {text: Nothing, timeout: 0}');
+  const run = (...args) => cli([...args, '--json'], { cwd: dir });
+  const result = run('run', 'good.yaml', 'bad.yaml', '--repeat', '2');
+  assert.equal(result.status, 1, result.stderr);
+  const { ok, planned, repeats, flows } = JSON.parse(result.stdout);
+  assert.deepEqual([ok, planned, flows.map((f) => f.flow)], [false, 4, ['good-run-1', 'good-run-2', 'bad-run-1', 'bad-run-2']]);
+  assert.deepEqual(repeats.map((r) => r.verdict), ['good passed each of 2 runs', 'bad failed each of 2 runs, so this is not bad luck']);
+  assert.match(result.stderr, /2 of 4 runs passed.*\n✅ good passed each of 2 runs\n❌ bad failed each of 2 runs, so this is not bad luck\n {3}2 times, step 2, assertVisible: .*\(bad-run-1, bad-run-2\)/);
+  assert.match(readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8'), /<strong>bad failed each of 2 runs, so this is not bad luck<\/strong><\/p><ul><li>2 times, step 2/);
+  assert.equal(run('run', 'good.yaml', '--repeat', '3').status, 0);
+  for (const [args, reason] of [[['run', 'good.yaml', '--repeat', '0'], /from 1 to 100/], [['run', 'good.yaml', '--repeat', 'often'], /from 1 to 100/], [['cloud', 'good.yaml', '--repeat', '3'], /with the command run only/]]) {
+    const wrong = run(...args);
+    assert.equal(wrong.status, 2);
+    assert.match(JSON.parse(wrong.stdout).error.message, reason);
+  }
+});
+
 test('junit.xml has one test for each flow, in the form that CI servers read', { skip: process.platform === 'darwin' && 'a Mac can start iOS' }, () => {
   const dir = newDir();
   const write = (name, flow) => writeFileSync(join(dir, name), flow);

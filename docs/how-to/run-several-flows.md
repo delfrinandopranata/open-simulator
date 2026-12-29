@@ -61,3 +61,21 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --device "iPhon
 ```
 
 It runs on one after the other, each with its own report, and `open-simulator-out/index.html` shows the final screens together. A flow can also name them itself, with `device: [iPhone 17, Pixel 9]`, and the [action](../reference/github-action.md) takes the same text as `device`. `setup` with the same device names installs every browser they need. The `cloud` command takes one device; start one run for each with `--no-wait`.
+
+## Find out whether a flow passes every time
+
+A test that fails now and then makes people stop believing it, and a repair that passed once may have been lucky. Run the flow more than once:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --repeat 10
+```
+
+Each run gets a new simulator and a report of its own. The end says how many passed, and what went wrong how often:
+
+```text
+❌ flow is not reliable: it passed 7 of 10 runs
+   2 times, step 4, tap: "Pay" is covered by div#banner (flow-run-03, flow-run-08)
+   1 time, step 5, assertVisible: "Thank you" not found after 5000 ms (flow-run-06)
+```
+
+The command fails if one of the runs fails. A flow that fails once in ten runs still passes ten of them a third of the time, so take 30 to be more sure. It works with several flows and devices too, on this computer; the `cloud` command runs a flow once.

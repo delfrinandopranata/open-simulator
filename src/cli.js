@@ -18,10 +18,11 @@ import { timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { prove } from './proof.js';
+import { reasonOf, repeated, steadiness, timesOf, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'upgrade', 'version'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -199,6 +200,8 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore'].includes(name);
+  if (opt.repeat !== undefined && name !== 'run') throw new UsageError('--repeat works with the command run only');
+  const times = timesOf(opt.repeat);
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
@@ -262,10 +265,10 @@ async function command(argv) {
     if (usual && isRun) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
     return {
-      checked: checked.map((each, i) => ({ ...each, name: folders[i] })),
-      several: manyFlows || checked.length > 1,
+      checked: repeated(checked.map((each, i) => ({ ...each, name: folders[i] })), times),
+      several: manyFlows || checked.length * times > 1,
       // What the runs are, to count them.
-      noun: checked.length === flowArgs.length ? 'flows' : manyFlows ? 'runs' : 'devices',
+      noun: times > 1 ? 'runs' : checked.length === flowArgs.length ? 'flows' : manyFlows ? 'runs' : 'devices',
     };
   };
 
@@ -365,9 +368,9 @@ async function command(argv) {
         for (const each of checked) {
           if (several) log(`\n▶ ${each.name}`);
           try {
-            done.push({ name: each.name, ...(await runOne(each, signal)) });
+            done.push({ name: each.name, of: each.of, ...(await runOne(each, signal)) });
           } catch (err) {
-            done.push({ name: each.name, report: { ok: false, error: problemOf(err) }, code: err.exitCode ?? EXIT.failed });
+            done.push({ name: each.name, of: each.of, report: { ok: false, error: problemOf(err) }, code: err.exitCode ?? EXIT.failed });
             if (!several) {
               await junit();
               throw err;
@@ -386,9 +389,11 @@ async function command(argv) {
         const passed = done.filter((d) => d.report.ok).length;
         const failed = done.filter((d) => !d.report.ok).map((d) => d.name);
         log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}. Report: ${join(outDir, 'index.html')}`);
+        const repeats = times > 1 ? steadiness(done).map((flow) => ({ ...flow, verdict: verdict(flow) })) : undefined;
+        for (const flow of repeats ?? []) log([`${flow.runs && flow.passed === flow.runs ? '✅' : '❌'} ${flow.verdict}`, ...flow.failures.map((failure) => `   ${reasonOf(failure)}`)].join('\n'));
         await mkdir(outDir, { recursive: true });
-        await writeOverview(outDir, { flows: done, planned: checked.length, noun });
-        print({ ok: passed === checked.length, version: VERSION, planned: checked.length, flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
+        await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: repeats?.map((flow) => ({ verdict: flow.verdict, reasons: flow.failures.map(reasonOf) })) });
+        print({ ok: passed === checked.length, version: VERSION, planned: checked.length, ...(repeats && { repeats }), flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
         if (signal.aborted) return EXIT.cancelled;
         const codes = new Set(done.filter((d) => !d.report.ok).map((d) => d.code));
         return codes.size > 1 ? EXIT.failed : ([...codes][0] ?? EXIT.ok);
