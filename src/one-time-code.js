@@ -17,7 +17,7 @@ export function readKey(text) {
     settings = new URLSearchParams(key.split('?')[1]);
     key = settings.get('secret') ?? '';
   }
-  const letters = key.toUpperCase().replace(/[\s-]/g, '').replace(/=+$/, '');
+  const letters = key.toUpperCase().replace(/[\s=-]/g, '');
   if (!/^[A-Z2-7]{8,}$/.test(letters)) throw new Error('this is no key of an authenticator app. It has letters and the digits 2 to 7, as the site shows them beside its QR code');
   const bits = [...letters].map((letter) => LETTERS.indexOf(letter).toString(2).padStart(5, '0')).join('');
   const bytes = Buffer.from(bits.match(/.{8}/g).map((byte) => parseInt(byte, 2)));
