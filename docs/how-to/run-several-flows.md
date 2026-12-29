@@ -95,7 +95,11 @@ Several machines can share a folder of flows, also on phones. Each runs its own 
 npx -y github:delfrinandopranata/open-simulator#v1 run flows --shard 1/3
 ```
 
-In GitHub Actions, [a few lines](test-in-github-actions.md#share-the-flows-between-jobs) start all parts at once.
+In GitHub Actions, [a few lines](test-in-github-actions.md#share-the-flows-between-jobs) start all parts at once. Bring the report folders of all parts together in one folder, here `parts`, to make one report of them:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 merge parts
+```
 
 After a repair, run only the flows that did not pass last time:
 
