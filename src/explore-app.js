@@ -1,6 +1,10 @@
 import { CancelledError } from './errors.js';
 import { DEFAULTS, LEAVES, shorten, untilStill } from './explore.js';
 import { count, Findings, some } from './findings.js';
+import { around, slipsIn } from './slips.js';
+
+/** What a screen says, for `slipsIn`. Nothing tells which words are the name of a picture, and Apple's are called "plus.message", like the key of a text. */
+const wordsOf = ({ texts, controls }) => [...texts, ...controls.map(({ label, isField }) => ({ text: label, isField }))].map((one) => ({ ...one, role: 'Image' }));
 
 /** How many taps to go into an app. */
 const MAX_DEPTH = 6;
@@ -166,6 +170,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
     for (let i = 0; ; i++) {
       addAll(screen, state, isOverlay ? newIn(from, state) : state.controls);
       for (const line of await driver.unnamed()) findings.add(`no name for screen readers: ${line}`, way(path));
+      for (const { text, part, why } of slipsIn(wordsOf(state))) findings.add(privacy.screenHidden ? why : `"${around(text, part)}" shows: ${why}`, way(path));
       if (!state.scrolls || i >= MAX_SCROLLS || isOverlay) break;
       await driver.swipe('up', undefined, { slow: true });
       const next = await settle();

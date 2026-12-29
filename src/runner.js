@@ -14,6 +14,7 @@ import { differences, readPicture } from './picture.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { summarize, writeReport } from './report.js';
 import { sentHolds, sentNames } from './sent.js';
+import { around, slipsOn } from './slips.js';
 import { VERSION } from './version.js';
 
 const DEFAULT_TIMEOUT = 15_000;
@@ -301,6 +302,26 @@ async function checkTapSize(driver, step, { privacy, signal }) {
   throw new Error(`${count} hard to hit with a finger:\n${lines.slice(0, MAX_SMALL).join('\n')}${rest}\n${advice}`);
 }
 
+/** Fails if a text shows what only a program should see, such as "Hello undefined" or "{{name}}". */
+async function checkText(driver, step, { privacy, signal }) {
+  const until = Date.now() + FADE_TIME;
+  let slips;
+  for (;;) {
+    slips = (await slipsOn(driver)).filter((e) => !step.except?.some((text) => e.text.includes(text) || e.place?.includes(text)));
+    if (!slips.length || Date.now() > until) break;
+    await sleep(200, signal);
+  }
+  if (!slips.length) return {};
+  const count = slips.length === 1 ? '1 text shows' : `${slips.length} texts show`;
+  const lines = slips.map(({ text, place, part, why, at, more }) => {
+    const words = privacy.screenHidden ? 'a text' : `"${around(privacy.clean(text), privacy.clean(part))}"`;
+    const which = privacy.screenHidden || part === text ? '' : `, "${privacy.clean(part)}"`;
+    return `${words}${at ? ` at ${Math.round(at.x)},${Math.round(at.y)}` : ''}${place && !privacy.screenHidden ? ` in ${privacy.clean(place)}` : ''}: ${why}${which}${more ? `, and ${more} more like it` : ''}`;
+  });
+  const rest = lines.length > MAX_SLIPS ? `\n... and ${lines.length - MAX_SLIPS} more` : '';
+  throw new Error(`${count} what only a program should see:\n${lines.slice(0, MAX_SLIPS).join('\n')}${rest}`);
+}
+
 /** Fails if the largest part of a page shows late, or if the page jumps while it loads. */
 async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMPS }, { privacy, signal }) {
   const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -358,7 +379,8 @@ const KEYS_TIMEOUT = 30_000;
 const ERRORS_SETTLE = 500;
 const MAX_ERRORS = 10;
 const MAX_UNNAMED = 20;
-/** How long `assertContrast`, `assertFits` and `assertTapSize` give what is just fading or sliding in, in milliseconds, and how much they show. */
+const MAX_SLIPS = 20;
+/** How long `assertCleanText`, `assertContrast`, `assertFits` and `assertTapSize` give what is just loading, fading or sliding in, in milliseconds, and how much they show. */
 const FADE_TIME = 2_000;
 const MAX_PALE = 20;
 const MAX_MISFITS = 20;
@@ -1165,6 +1187,8 @@ export async function runStep(driver, given, { signal } = {}) {
       const more = unnamed.length > MAX_UNNAMED ? `\n... and ${unnamed.length - MAX_UNNAMED} more` : '';
       throw new Error(`${count} no name that a screen reader could say:\n${privacy.clean(unnamed.slice(0, MAX_UNNAMED)).join('\n')}${more}\nGive each ${driver.nameWith}`);
     }
+    case 'assertCleanText':
+      return checkText(driver, step, { privacy, signal });
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
     case 'explore':

@@ -76,6 +76,7 @@ steps:
   - background: 2s
   - waitFor: Hello
   - assertLabels
+  - assertCleanText
   - assertTapSize
   - swipe: { direction: left, text: Swipe me }
   - waitFor: Swiped left

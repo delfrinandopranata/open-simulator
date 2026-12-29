@@ -1,6 +1,7 @@
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
 import { count, Findings, some } from './findings.js';
+import { around, slipsOn } from './slips.js';
 
 export const DEFAULTS = { screens: 20, time: 120_000 };
 /** How deep to go into what taps open on one page: a menu, a dialog in it, and a question on top. */
@@ -128,6 +129,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
       else report(`${what} is cut off on the ${each.side}, ${Math.ceil(each.by)} of ${Math.round(each.width)}`, from);
     }
     for (const line of await driver.unnamed()) report(`no name for screen readers: ${line}`, from);
+    for (const { text, part, why } of await slipsOn(driver)) report(privacy.screenHidden ? why : `"${around(text, part)}" shows: ${why}`, from);
     for (const control of state.controls) {
       if (before.has(control.key)) continue;
       if (control.isCovered && !control.href) {

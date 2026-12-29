@@ -120,6 +120,7 @@ steps:
         <p class="on">Calm and strong</p><p class="off">As always</p>
   - open: https://shop.example/wishes
   - assertVisible: As always
+  - assertCleanText
   - prefers: reduced motion
   - prefers: more contrast
   - assertVisible: Calm and strong
