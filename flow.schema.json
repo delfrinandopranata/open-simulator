@@ -2250,6 +2250,56 @@
       ],
       "minProperties": 1
      },
+     "request": {
+      "description": "Call a server, to prepare data or to read a value for later steps",
+      "markdownDescription": "Call a server, to prepare data or to read a value for later steps.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "url": {
+         "$ref": "#/definitions/url"
+        },
+        "method": {
+         "$ref": "#/definitions/method"
+        },
+        "headers": {
+         "$ref": "#/definitions/headers"
+        },
+        "body": {
+         "$ref": "#/definitions/request.body"
+        },
+        "secret": {
+         "$ref": "#/definitions/secret"
+        },
+        "status": {
+         "$ref": "#/definitions/status"
+        },
+        "contains": {
+         "$ref": "#/definitions/request.contains"
+        },
+        "read": {
+         "$ref": "#/definitions/read"
+        },
+        "as": {
+         "$ref": "#/definitions/as"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "url"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/url"
+      }
+     },
      "assertAddress": {
       "description": "Wait until the address of the page holds this text",
       "markdownDescription": "Wait until the address of the page holds this text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -4549,6 +4599,16 @@
    ],
    "description": "Only one with this in it"
   },
+  "headers": {
+   "type": "object",
+   "additionalProperties": {
+    "type": [
+     "string",
+     "number",
+     "boolean"
+    ]
+   }
+  },
   "id": {
    "type": [
     "string",
@@ -4769,6 +4829,21 @@
    "type": "integer",
    "minimum": 1,
    "maximum": 65535
+  },
+  "read": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "The place of a value in the answer, such as items.0.id"
+  },
+  "request.body": {},
+  "request.contains": {
+   "type": [
+    "string",
+    "number",
+    "boolean",
+    "object",
+    "array"
+   ]
   },
   "restart": {
    "type": "boolean"

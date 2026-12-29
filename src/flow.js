@@ -68,6 +68,7 @@ export const ACTIONS = {
   assertVisible: 'text',
   assertNotVisible: 'text',
   remember: 'as',
+  request: 'url',
   assertAddress: 'address',
   assertSent: 'address',
   assertCopied: 'text',
@@ -181,6 +182,7 @@ export const FIELDS = {
   assertVisible: [...TARGET, 'state', 'count'],
   assertNotVisible: SELECTOR,
   remember: [...TARGET, 'as'],
+  request: ['url', 'method', 'headers', 'body', 'secret', 'status', 'contains', 'read', 'as', 'timeout'],
   assertAddress: ['address', 'timeout'],
   assertSent: ['address', 'method', 'contains', 'count', 'timeout'],
   assertCopied: ['text', 'timeout'],
@@ -717,6 +719,21 @@ export function normalizeStep(step, index = 0) {
     if (!isText(params.name) || !String(params.name).trim() || String(params.name).length > MAX_NAME) fail(`person needs a name of up to ${MAX_NAME} letters, such as Ben`);
     params.name = String(params.name).trim();
     if (params.device !== undefined && (typeof params.device !== 'string' || !params.device.trim())) fail('device must be the name of a device, such as Pixel 9');
+  }
+  if (action === 'request') {
+    const { method, headers, status, read, as } = params;
+    if (method !== undefined && !/^[a-z]+$/i.test(method)) fail('method must be one such as POST or DELETE');
+    if (method) params.method = method.toUpperCase();
+    if (params.body !== undefined && /^(GET|HEAD)$/.test(params.method)) fail(`a ${params.method} request has no body`);
+    if (headers !== undefined && !(isObject(headers) && Object.values(headers).every(isText))) fail('headers must be names with their value, such as { X-Tenant: demo }');
+    if (status !== undefined && !(Number.isInteger(status) && status >= 200 && status <= 599)) fail('status must be a number from 200 to 599');
+    const { contains } = params;
+    if (contains !== undefined && (isText(contains) ? !String(contains).trim() : !isObject(contains) && !Array.isArray(contains))) fail('contains must be a text of the answer, or fields with their values, such as {state: paid}');
+    if (isText(contains)) params.contains = String(contains);
+    if (read !== undefined && (!isText(read) || !/^[^.]+(\.[^.]+)*$/.test(read))) fail('read must be the place of a value in the answer, such as id or items.0.id');
+    if (read !== undefined) params.read = String(read);
+    if (read !== undefined && as === undefined) fail('read in request needs as, the name under which later steps use the value');
+    if (as !== undefined && !(typeof as === 'string' && /^[a-z]\w{0,63}$/i.test(as))) fail('as must be a name made of letters, digits and _, such as order');
   }
   if (action === 'mock') {
     if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');
