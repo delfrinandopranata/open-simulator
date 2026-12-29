@@ -67,6 +67,13 @@ test('a mail without HTML has links that can be tapped, and nothing in it become
   assert.equal(read('Content-Type: text/plain; charset=nobody-knows\n\nTea').text, 'Tea');
 });
 
+test('a broken header does not keep the computer busy', () => {
+  const start = Date.now();
+  const mail = read(`Subject: Hi\nContent-Type: text/plain; name="${'\\!'.repeat(40)}\n\nHello`);
+  assert.equal(mail.text, 'Hello');
+  assert.ok(Date.now() - start < 1_000);
+});
+
 test('the newest mail that fits is found', () => {
   const mail = (subject, text, ...to) => ({ subject, text, to });
   const mails = [mail('Welcome', 'Code 1', 'ada@example.com'), mail('Welcome', 'Code 2', 'Ben@example.com'), mail('News', 'Tea', 'ada@example.com')];

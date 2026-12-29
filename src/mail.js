@@ -30,7 +30,7 @@ function words(text) {
 
 /** The value of a header such as `text/html; charset="utf-8"`, and what follows it. */
 function valueOf(header = '') {
-  const [value, ...rest] = header.match(/(?:"(?:\\.|[^"])*"|[^;"])+/g) ?? [''];
+  const [value, ...rest] = header.match(/(?:"(?:\\.|[^"\\])*"|[^;"])+/g) ?? [''];
   const fields = rest.map((part) => /^\s*([^=\s*]+)(\*?)(?:\d+\*?)?\s*=\s*(.*?)\s*$/s.exec(part)).filter(Boolean);
   return {
     value: value.trim().toLowerCase(),
@@ -93,12 +93,18 @@ function asPage(text) {
   return `<body style="font: 16px/1.5 sans-serif; white-space: pre-wrap; overflow-wrap: anywhere">${html}${esc(text.slice(from))}</body>`;
 }
 
-/** What people read of some HTML. */
-const readable = (html) =>
-  html
-    .replace(/<!--[\s\S]*?-->|<(style|script|title)\b[\s\S]*?<\/\1\s*>/gi, ' ')
-    .replace(/<\/?(?:p|div|br|tr|td|th|li|h[1-6]|table)\b[^>]*>/gi, ' ')
-    .replace(/<[^>]*>/g, '')
+// What nobody sees, then what ends a line (as `apart`), then every other tag.
+const TAGS = /<!--[\s\S]*?-->|<(style|script|title)\b[\s\S]*?<\/\1\s*>|(?<apart><\/?(?:p|div|br|tr|td|th|li|h[1-6]|table)\b[^>]*>)|<[^>]*>/gi;
+
+/** What people read of some HTML, to look for words in it. It is never shown as HTML. */
+function readable(html) {
+  let text = '';
+  let from = 0;
+  for (const { 0: tag, 1: hidden, index, groups } of html.matchAll(TAGS)) {
+    text += html.slice(from, index) + (hidden || groups.apart ? ' ' : '');
+    from = index + tag.length;
+  }
+  return (text + html.slice(from))
     .replace(/&#(x[0-9a-f]{1,6}|\d{1,7});/gi, (all, code) => {
       const number = /^x/i.test(code) ? parseInt(code.slice(1), 16) : Number(code);
       return number <= 0x10ffff ? String.fromCodePoint(number) : all;
@@ -106,6 +112,7 @@ const readable = (html) =>
     .replace(/&(nbsp|lt|gt|quot|apos|amp);/g, (_, name) => ({ nbsp: ' ', lt: '<', gt: '>', quot: '"', apos: "'", amp: '&' })[name])
     .replace(/\s+/g, ' ')
     .trim();
+}
 
 /**
  * A mail as `{from, to, subject, text, files, page}`. `to` holds everybody who gets it, also in blind copy,
