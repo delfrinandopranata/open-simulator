@@ -55,6 +55,8 @@ import android.widget.Switch;
 import android.widget.TextView;
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Locale;
 import java.util.TimeZone;
 
@@ -400,6 +402,54 @@ public class Main extends Activity {
                     .setContentTitle("Water the plants").setContentText("Ann (2): the \"big\" one = first").setAutoCancel(true)
                     .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE)).build());
             }, 2000));
+        }
+    }
+
+    /** Leads to screens that close as they should, and to one that a list keeps for good. */
+    public static class Shop extends Activity {
+        static final List<Object> kept = new ArrayList<>();
+
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(0, 300, 0, 0);
+            page.addView(button("Open help", () -> startActivity(new Intent(this, Help.class))));
+            page.addView(button("Open cart", () -> startActivity(new Intent(this, Cart.class))));
+            page.addView(button("Read news", () -> kept.add(new News())));
+            page.addView(button("Take picture", () -> kept.add(android.graphics.Bitmap.createBitmap(50, 50, android.graphics.Bitmap.Config.ARGB_8888))));
+            setContentView(page);
+        }
+
+        private Button button(String text, Runnable run) {
+            Button button = new Button(this);
+            button.setText(text);
+            button.setOnClickListener((view) -> run.run());
+            return button;
+        }
+
+        static class News {
+            final byte[] text = new byte[200_000];
+        }
+    }
+
+    public static class Help extends Activity {
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            TextView words = new TextView(this);
+            words.setPadding(0, 700, 0, 0);
+            words.setText(getClass() == Cart.class ? "The cart is empty" : "How to use it");
+            setContentView(words);
+        }
+    }
+
+    public static class Cart extends Help {
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            Shop.kept.add(this);
         }
     }
 

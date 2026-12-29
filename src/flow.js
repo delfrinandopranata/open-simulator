@@ -283,7 +283,6 @@ const BROWSER_ONLY = {
   assertFields: [],
   assertHandlesErrors: [],
   assertKeyboard: [],
-  assertNoLeak: [],
   assertLinksShow: [],
   assertScreenReader: [],
   assertFast: ['jumps'],
@@ -292,7 +291,7 @@ const BROWSER_ONLY = {
   vision: [],
   open: ['user', 'secret'],
 };
-const NOT_ON_IOS = { network: [], assertFast: [] };
+const NOT_ON_IOS = { network: [], assertFast: [], assertNoLeak: [] };
 const APPS_ONLY = { assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],

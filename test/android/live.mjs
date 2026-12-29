@@ -101,6 +101,14 @@ try {
   const unknown = await flow('unknown-link', [{ open: 'nobody-has-this://a' }]);
   assert.match(unknown.steps[0].error, /no app here opens this link/);
 
+  const there = (name, words) => [{ tap: name }, see(words), 'back', see('Open cart')];
+  const tidy = await passes('no-leak', [{ open: 'sample-shop://now' }, { assertNoLeak: { steps: there('Open help', 'How to use it'), times: 3 } }]);
+  assert.equal(tidy.steps[1].output, 'nothing stays in memory after 3 times');
+  const kept = await flow('leak', [{ open: 'sample-shop://now' }, { assertNoLeak: { steps: [{ tap: 'Read news' }, { tap: 'Take picture' }, ...there('Open cart', 'The cart is empty')], times: 3 } }]);
+  console.log(kept.steps[1].error);
+  assert.match(kept.steps[1].error, /^the app keeps more in memory each time, in all of 3 times:\n1 screen that is closed: 1 x dev\.opensimulator\.sample\.Main\$Cart\n\d+ views that no screen shows: .*\n1 picture\n2\d\d kB of data, with .*1 x dev\.opensimulator\.sample\.Main\$Shop\$News/);
+  await passes('leak-over', ['back', see('Link: ')]);
+
   // Row 12 begins under the bar, and row 9 behind the keyboard.
   const under = await passes('under-a-bar', [{ open: 'sample-rows://list' }, { tap: 'Row 12' }, see('Chosen: Row 12'), { tap: 'Cart' }, see('Chosen: Cart'), 'back']);
   assert.doesNotMatch(under.steps[1].output, /covered/);
