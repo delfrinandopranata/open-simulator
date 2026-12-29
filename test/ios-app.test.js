@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { IosDriver } from '../src/drivers/ios.js';
+import { normalizeStep } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
 
 const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
@@ -20,7 +21,9 @@ beforeEach(async () => {
     await chmod(join(dir, name), 0o755);
   };
   await script('sqlite3', `require('node:fs').appendFileSync(process.env.HOME + '/calls.txt', 'sqlite3 ' + process.argv.slice(4).join(' ') + '\\n');`);
-  await script('plutil', `console.log('com.example.demo');`);
+  await script('plutil', `const [, , , key, , file] = process.argv;
+const old = file.startsWith('/there');
+console.log({ CFBundleIdentifier: 'com.example.demo', CFBundleShortVersionString: old ? '1.9' : file.match(/[\\d.]*\\d(?=\\.app)/)?.[0] ?? '1', CFBundleVersion: old ? '4' : '5' }[key]);`);
   await script('xcrun', `require('node:fs').appendFileSync(process.env.HOME + '/calls.txt', process.argv.slice(3).join(' ') + '\\n');
 if (process.argv[3] === 'launch') {
   console.log('com.example.demo: ${app.pid}');
@@ -31,7 +34,7 @@ if (process.argv[3] === 'location') require('node:fs').writeFileSync(process.env
 if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
 if (process.argv[3] === 'push') require('node:fs').writeFileSync(process.env.HOME + '/push.json', require('node:fs').readFileSync(0));
 if (process.argv[3] === 'ui' && process.argv.length === 6) console.log(process.argv[5] === 'appearance' ? 'light' : 'medium');
-if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER);`);
+if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER ?? '');`);
   await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
   await mkdir(join(dir, 'Library/Logs/DiagnosticReports'), { recursive: true });
   await mkdir(join(dir, 'Library/Developer/CoreSimulator/Devices/FAKE/data/tmp'), { recursive: true });
@@ -161,6 +164,16 @@ test('an iOS app gets its permissions only when the flow asks for that', async (
   assert.match(await calls(), /grant contacts com.example.demo/);
   assert.match(await calls(), /install FAKE Demo.app\n(privacy FAKE grant (?!all)[a-z-]+ com.example.demo\n)+sqlite3 /);
   assert.match(await calls(), /Devices\/FAKE\/data\/Library\/TCC\/TCC.db UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = 'com.example.demo'\n$/);
+});
+
+test('an iOS app is updated only by a version that is higher', async () => {
+  const install = async (path, driver = newDriver()) => (await runStep(driver, normalizeStep({ install: { path, update: true } }))).text;
+  await assert.rejects(install('Demo1.10.app'), /com\.example\.demo is not on the simulator\. Install the older version first/);
+  process.env.FAKE_CONTAINER = '/there/Demo.app';
+  assert.equal(await install('Demo1.10.app'), 'updated com.example.demo from version 1.9 (4) to 1.10 (5)');
+  assert.match(await readFile(join(dir, 'calls.txt'), 'utf8'), /terminate FAKE com\.example\.demo\ninstall FAKE Demo1\.10\.app\n$/);
+  assert.equal(await install('Demo1.9.app'), 'updated com.example.demo from version 1.9 (4) to 1.9 (5)', 'a higher build is enough');
+  await assert.rejects(install('Demo1.8.app'), /version 1\.8 \(5\) of com\.example\.demo is not higher than 1\.9 \(4\)/);
 });
 
 test('an iOS app starts with the answers that the flow gives', async () => {
