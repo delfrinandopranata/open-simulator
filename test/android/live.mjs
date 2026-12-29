@@ -94,6 +94,10 @@ try {
     { open: { url: 'https://example.com/a?b=1&c=2', app: APP } },
     see('Link: https://example.com/a?b=1&c=2'),
   ]);
+  const broken = await flow('errors', ['assertNoErrors', { open: 'sample://broken/tea' }, see('Link: sample://broken/tea'), 'assertNoErrors']);
+  assert.equal(broken.steps.length, 4);
+  assert.equal(broken.steps[3].error, 'the app had an error:\njava.lang.IllegalStateException: no stock for /tea');
+  await passes('errors-passed-over', ['assertNoErrors', { open: 'sample://broken/milk' }, see('Link: sample://broken/milk'), { assertNoErrors: { except: 'no stock' } }]);
   const unknown = await flow('unknown-link', [{ open: 'nobody-has-this://a' }]);
   assert.match(unknown.steps[0].error, /no app here opens this link/);
 

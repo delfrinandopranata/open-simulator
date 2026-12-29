@@ -41,6 +41,12 @@ jobs:
           test "$(sips -g pixelWidth "$sideways" | awk 'END { print $2 }')" -gt "$(sips -g pixelHeight "$sideways" | awk 'END { print $2 }')"
           jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
           jq -e '[.steps[] | select(.action == "assertNoSecrets")][0].output | test("passed over [1-9][0-9]* for except")' "$RUNNER_TEMP/demo/report.json"
+      - name: Find an error that only the log tells of
+        if: ${{ !cancelled() }}
+        run: |
+          node bin/open-simulator.js run test/ios/errors.yaml --out "$RUNNER_TEMP/errors" && exit 1
+          jq -r '.steps[-1].error' "$RUNNER_TEMP/errors/report.json"
+          jq -e '.failedStep == .planned and .steps[-1].error == "the app had an error:\nno tea left"' "$RUNNER_TEMP/errors/report.json"
       - name: Find buttons that are too small for a finger
         if: ${{ !cancelled() }}
         run: |

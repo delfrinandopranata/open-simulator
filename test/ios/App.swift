@@ -2,6 +2,7 @@ import AVFoundation
 import Contacts
 import CoreLocation
 import LocalAuthentication
+import os
 import Photos
 import PhotosUI
 import SwiftUI
@@ -173,6 +174,8 @@ struct Greeting: View {
                     Button("Greet") {
                         shown = "Hello"
                         NSLog("the demo greeted")
+                        // Nothing on the screen tells of it.
+                        Logger().error("no tea left")
                     }
                     Button("Copy") { UIPasteboard.general.string = "SAVE20 for Zoë" }
                     PasteButton(payloadType: String.self) { texts in shown = "Got \(texts.first ?? "nothing")" }.labelStyle(.titleOnly)

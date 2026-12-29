@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { errorsInLogcat, LOGCAT_TAGS } from '../app-errors.js';
 import { filesOfApk } from '../app-files.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
@@ -556,6 +557,8 @@ export class AndroidDriver {
   /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
   #apps = new Map();
   #app;
+  /** Until when the log was read for errors, in seconds on the clock of the phone. */
+  #checkedUntil = 0;
   #installedApp;
   /** The versions `{from, to}` of the last installation, if it replaced an app. */
   updated;
@@ -669,6 +672,8 @@ export class AndroidDriver {
     // A new watch on its charger covers the first app with a screen that says so.
     if (this.system.kind === 'watch' && !this.#borrowed) await this.shell('dumpsys battery unplug');
     for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
+    // A phone that was running before has older errors in its log.
+    this.#checkedUntil = Number((await this.shell('date +%s', { check: false })).stdout.trim()) || 0;
     this.timings.bootMs = Date.now() - started;
   }
 
@@ -1146,6 +1151,18 @@ export class AndroidDriver {
     for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
     this.#apps.set(crash.app.split(':')[0], crash.pid);
     return crash;
+  }
+
+  /** The errors that the apps of this flow wrote to the log since its start or the last call. */
+  async takeErrors() {
+    if (!this.#apps.size) throw new Error('this flow has not opened an app yet. Put this step after launch');
+    const pid = this.#app && (await this.#pid(this.#app));
+    const apps = new Map(this.#apps);
+    if (pid) apps.set(this.#app, pid);
+    const { stdout } = await this.shell(`logcat -d -v threadtime -v epoch ${LOGCAT_TAGS}`);
+    const { errors, last } = errorsInLogcat(stdout, { apps, after: this.#checkedUntil });
+    this.#checkedUntil = last;
+    return errors;
   }
 
   /** The last lines that the app logged, also after it closed. */

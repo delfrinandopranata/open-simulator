@@ -1,0 +1,9 @@
+# The demo greets, and only its log says that something went wrong.
+target: ios
+steps:
+  - install: { path: Demo.app, grant: true }
+  - launch: com.example.demo
+  - assertNoErrors
+  - tap: Greet
+  - waitFor: Hello
+  - assertNoErrors
