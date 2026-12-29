@@ -2020,6 +2020,11 @@ export class BrowserDriver {
     ]);
   }
 
+  /** The language that the page says it is in. */
+  async pageLanguage() {
+    return this.#answerOf((page) => page.evaluate(() => document.documentElement.lang.trim()));
+  }
+
   /** What does not fit on the screen: a page that scrolls sideways or shows small, and what an edge cuts off. */
   async misfits() {
     const isPhone = Boolean(this.profile.hasTouch);

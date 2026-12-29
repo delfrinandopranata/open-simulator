@@ -26,6 +26,7 @@ import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
+import { isSame, textsOn, untranslated } from './translated.js';
 import { VERSION } from './version.js';
 
 const DEFAULT_TIMEOUT = 15_000;
@@ -419,6 +420,65 @@ async function checkText(driver, step, { privacy, signal }) {
   throw new Error(`${count} what only a program should see:\n${lines.slice(0, MAX_SLIPS).join('\n')}${rest}`);
 }
 
+/** Does steps of another step. A mistake says in which of them it happened. */
+async function doInner(driver, steps, name, { privacy, signal }) {
+  for (const step of steps) {
+    if (signal?.aborted) throw new CancelledError('cancelled');
+    try {
+      await runStep(driver, step, { signal });
+    } catch (err) {
+      err.message = `${name}, ${summarize(shownStep(step, privacy))}: ${err.message}`;
+      throw err;
+    }
+  }
+}
+
+/** Switches the language, and fails if texts stay in the first one. */
+async function checkTranslation(driver, { steps, except }, { privacy, signal }) {
+  /** What the screen says once two looks are the same, or what it says in the end. `isDone` can ask for more looks. */
+  const atRest = async (isDone = () => true) => {
+    const until = Date.now() + SWITCH_TIME;
+    let last = await textsOn(driver);
+    for (;;) {
+      await sleep(300, signal);
+      const now = await textsOn(driver);
+      if ((now.texts.length && isSame(last, now) && isDone(now)) || Date.now() > until) return now;
+      last = now;
+    }
+  };
+  const passes = (text) => except?.some((part) => text.includes(part));
+  const judge = (before, after) => {
+    const { missed, unsure, count, changed, lang } = untranslated(before, after);
+    return { missed: missed.filter((e) => !passes(e.text) && !passes(e.place ?? '')), unsure: unsure.filter((e) => !passes(e.text)), count, changed, lang: lang && !passes(`<html lang="${lang}">`) ? lang : undefined };
+  };
+  const before = await atRest();
+  if (!before.texts.length) throw new Error('there is no text on the screen to compare. Put this step after the ones that open it');
+  await doInner(driver, steps, 'switching the language', { privacy, signal });
+  const after = await atRest((now) => {
+    const { missed, changed, lang } = judge(before, now);
+    return changed > 0 && !missed.length && !lang;
+  });
+  const { missed, unsure, count, changed, lang } = judge(before, after);
+  if (!count) throw new Error('there are no words on the screen after these steps, so there is nothing to compare');
+  if (!changed) throw new Error('these steps did not change the language: every text is still the same. Use the steps that switch it, such as a tap on its name or an open with its address');
+  const show = (e) => `"${cutText(privacy.clean(e.text))}"`;
+  const lines = missed.map((e) =>
+    privacy.screenHidden ? `a text at ${Math.round(e.at?.x ?? 0)},${Math.round(e.at?.y ?? 0)}` : `${show(e)}${e.at ? ` at ${Math.round(e.at.x)},${Math.round(e.at.y)}` : ''}${e.place ? ` in ${privacy.clean(e.place)}` : ''}${e.more ? `, and ${e.more} more like it` : ''}`,
+  );
+  const names = unsure.length && !privacy.screenHidden ? `Also the same, but maybe names: ${unsure.slice(0, MAX_UNSURE).map(show).join(', ')}${unsure.length > MAX_UNSURE ? `, and ${unsure.length - MAX_UNSURE} more` : ''}` : '';
+  if (lines.length || lang) {
+    const rest = lines.length > MAX_SLIPS ? `\n... and ${lines.length - MAX_SLIPS} more` : '';
+    throw new Error(
+      [
+        lines.length && `${lines.length === 1 ? '1 text' : `${lines.length} texts`} of ${count} stayed in the first language:\n${lines.slice(0, MAX_SLIPS).join('\n')}${rest}`,
+        lang && `the page still says that it is in the first language, with <html lang="${privacy.clean(lang)}">. Change that as well, because screen readers and translation tools go by it`,
+        names,
+      ].filter(Boolean).join('\n'),
+    );
+  }
+  return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
+}
+
 /** Fails if the largest part of a page shows late, or if the page jumps while it loads. */
 async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMPS }, { privacy, signal }) {
   const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -579,17 +639,7 @@ async function checkLinks(driver, { except }, { privacy }) {
 
 /** Repeats steps, and fails if the page keeps more in memory after each time. */
 async function checkMemory(driver, { steps, times }, { privacy, signal }) {
-  const round = async (name) => {
-    for (const step of steps) {
-      if (signal?.aborted) throw new CancelledError('cancelled');
-      try {
-        await runStep(driver, step, { signal });
-      } catch (err) {
-        err.message = `${name}, ${summarize(shownStep(step, privacy))}: ${err.message}`;
-        throw err;
-      }
-    }
-  };
+  const round = (name) => doInner(driver, steps, name, { privacy, signal });
   // The first times fill what a page needs only once, such as its pictures and code that loads late.
   for (let i = 1; i <= WARM_UPS; i++) await round(`warming up, time ${i}`);
   const samples = [await driver.memory()];
@@ -654,6 +704,9 @@ const ERRORS_SETTLE = 500;
 const MAX_ERRORS = 10;
 const MAX_UNNAMED = 20;
 const MAX_SLIPS = 20;
+/** How long `assertTranslated` gives a screen to come to rest in the new language, in milliseconds, and how many texts it shows that may be names. */
+const SWITCH_TIME = 5_000;
+const MAX_UNSURE = 5;
 /** How long `assertCleanText`, `assertContrast`, `assertFields`, `assertFits` and `assertTapSize` give what is just loading, fading or sliding in, in milliseconds, and how much they show. */
 const FADE_TIME = 2_000;
 const MAX_PALE = 20;
@@ -1636,6 +1689,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal });
+    case 'assertTranslated':
+      return checkTranslation(driver, step, { privacy, signal });
     case 'assertFields':
       return checkFields(driver, step, { privacy, signal });
     case 'assertKeyboard':
@@ -1814,7 +1869,7 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
   const saveProgress = () => writeFile(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
   await saveProgress();
   // Before the first step, because an error page can show the address of a later one.
-  for (const step of flow.steps) for (const password of passwordsIn(step.url ?? step.app ?? '')) privacy.add(password);
+  for (const step of flow.steps.flatMap((s) => [s, ...(s.steps ?? [])])) for (const password of passwordsIn(step.url ?? step.app ?? '')) privacy.add(password);
   // All of the flow, also what does not run, so that two reports can be told to be of the same one.
   report.flowSteps = flow.steps.map((step) => summarize(shownStep(step, privacy)));
 
