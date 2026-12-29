@@ -33,6 +33,7 @@ const ABOUT = {
   assertInstallable: 'Fail if the page cannot be installed as an app',
   assertKeyboard: 'Fail if something cannot be reached or used with the keyboard alone',
   assertLabels: 'Fail if a button or a field has no name for screen readers',
+  assertLight: 'Fail if the page makes people load too much',
   assertLinks: 'Fail if a link of the page leads nowhere',
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertNoErrors: 'Fail if a script broke or a request failed',
@@ -135,6 +136,7 @@ const KINDS = {
   as: about(NAME, 'The name under which later steps use it, as ${name}'),
   at: { type: 'string', pattern: '^(now|\\d{4}-\\d\\d-\\d\\d(T\\d\\d:\\d\\d(:\\d\\d(\\.\\d+)?)?(Z|[+-]\\d\\d:\\d\\d)?)?)$' },
   below: about(PLACE, 'Only the closest one below this'),
+  'assertLight.max': { type: 'string', pattern: '^\\d+(\\.\\d+)?\\s*([kK][bB]|[mM][bB])$' },
   body: TEXT,
   'call.state': oneOf(CALLS),
   charging: FLAG,
@@ -230,7 +232,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertFast', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertFast', 'assertLight', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['clipboard', 'clock', 'type'];
 
