@@ -3487,7 +3487,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(check('keeps-listener'), /: 1 x div\.dialog\.wide\nlisteners that nobody removes: 1 x window resize\nLet go/);
         await assert.rejects(check('keeps-data'), /in all of 5 times:\n\d{3} kB of data\nLet go/);
         await assert.rejects(check('lets-go', [{ tap: 'Leave' }]), /these steps load another page/);
-        await assert.rejects(check('lets-go', [{ tap: 'Show' }, { assertNotVisible: { text: 'Hello', timeout: 0 } }]), /warming up, time 1, assertNotVisible \{.*"Hello".*\}: /);
+        await assert.rejects(check('lets-go', [{ tap: 'Show' }, { assertNotVisible: { text: 'Hello', timeout: 0 } }]), /warming up, time 1, assertNotVisible \{.*\}: "Hello" is still on screen/);
       });
       await t.test('large text, also in a new tab and on a turned phone', async () => {
         const width = () => driver.page.evaluate(() => document.documentElement.clientWidth); // a phone shows more of a page that is too wide
