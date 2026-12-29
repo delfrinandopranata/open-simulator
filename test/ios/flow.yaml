@@ -7,6 +7,10 @@ steps:
   - assertVisible: 'Allowed: contacts, photos, microphone, location'
   - launch: com.example.demo
   - waitFor: Start 2
+  # An update keeps what the app counted.
+  - install: { path: Demo-2.app, update: true }
+  - launch: com.example.demo
+  - waitFor: Start 3
   - launch: { app: com.example.demo, permissions: { all: allow, photos: deny, contacts: deny, microphone: ask } }
   - assertVisible: 'Allowed: location; refused: contacts, photos'
   - language: id-ID

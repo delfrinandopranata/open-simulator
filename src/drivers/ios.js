@@ -317,6 +317,16 @@ function screenOf([root]) {
   return root;
 }
 
+/** Above 0 if `a` is the higher version. Versions go by their numbers, so 1.10 is higher than 1.9, and 1.0 is 1. */
+export function compareVersions(a, b) {
+  const [left, right] = [a, b].map((version) => version.split('.').map((part) => parseInt(part, 10) || 0));
+  for (let i = 0; i < Math.max(left.length, right.length); i++) {
+    const apart = (left[i] ?? 0) - (right[i] ?? 0);
+    if (apart) return apart;
+  }
+  return 0;
+}
+
 export class IosDriver {
   target = 'ios';
   /** Where the time goes, because a slow Mac is the usual reason for a failure. */
@@ -355,6 +365,8 @@ export class IosDriver {
   /** What the home screen calls the app that was launched, and the app that was installed last. */
   #title;
   #installedApp;
+  /** The versions `{from, to}` of the last installation, if it had to be an update. */
+  updated;
   /** How long a free cloud Mac may take to show what a tap did, and between two looks of `explore`. */
   reactTime = 10_000;
   restTime = 500;
@@ -491,8 +503,9 @@ export class IosDriver {
   }
 
   /** With `grant`, the app does not have to ask for its permissions. Returns the name of the app. */
-  async install(path, { grant = false } = {}) {
+  async install(path, { grant = false, update = false } = {}) {
     if (!path.endsWith('.zip')) {
+      this.updated = update ? await this.#newerThanInstalled(path) : undefined;
       await this.simctl(['install', this.udid, path]);
       const { code, stdout } = await exec('plutil', ['-extract', 'CFBundleIdentifier', 'raw', join(path, 'Info.plist')], { check: false });
       const app = code === 0 ? stdout.trim() : undefined;
@@ -508,7 +521,7 @@ export class IosDriver {
       await exec('ditto', ['-x', '-k', path, dir]);
       const app = (await readdir(dir)).find((f) => f.endsWith('.app'));
       if (!app) throw new Error(`${path} has no .app at its top level`);
-      return await this.install(join(dir, app), { grant });
+      return await this.install(join(dir, app), { grant, update });
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
@@ -571,6 +584,27 @@ export class IosDriver {
     const crash = await this.takeCrash();
     if (crash) throw new Error(`${app} closed right after it opened: ${crash.text}`);
     return without;
+  }
+
+  /** Compare the app in `path` with the one on the simulator, and end that one, as an update does. */
+  async #newerThanInstalled(path) {
+    const read = async (folder, key) => {
+      const { code, stdout } = await exec('plutil', ['-extract', key, 'raw', join(folder, 'Info.plist')], { check: false });
+      return code === 0 ? stdout.trim() : '';
+    };
+    const version = async (folder) => Promise.all(['CFBundleShortVersionString', 'CFBundleVersion'].map((key) => read(folder, key)));
+    const app = await read(path, 'CFBundleIdentifier');
+    if (!app) throw new Error(`${path} has no readable Info.plist, so it cannot be compared with the version on the simulator`);
+    const { stdout } = await this.simctl(['get_app_container', this.udid, app, 'app'], { check: false });
+    if (!stdout.trim()) throw new Error(`update: true installs a new version over an older one, but ${app} is not on the simulator. Install the older version first, start it and use it`);
+    const [old, now] = await Promise.all([version(stdout.trim()), version(path)]);
+    const says = ([short, build]) => `${short || '?'} (${build || '?'})`;
+    if ((compareVersions(now[0], old[0]) || compareVersions(now[1], old[1])) <= 0) {
+      throw new Error(`version ${says(now)} of ${app} is not higher than ${says(old)}, which is on the simulator, so nobody would get it as an update. Raise CFBundleShortVersionString or CFBundleVersion in the app`);
+    }
+    await this.simctl(['terminate', this.udid, app], { check: false });
+    if (this.#app?.name === app) this.#app = undefined;
+    return { from: says(old), to: says(now) };
   }
 
   /** The files of the app that is tested, as anybody who has the app can read them. */
