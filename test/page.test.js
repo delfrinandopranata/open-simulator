@@ -1458,7 +1458,8 @@ before(async () => {
 });
 after(() => http.close());
 
-for (const device of ['Desktop Chrome', 'Pixel 9']) {
+// Each device takes minutes. The phone has a file of its own, page-phone.test.js, so that both run at the same time.
+for (const device of [process.env.TEST_PAGE_DEVICE ?? 'Desktop Chrome']) {
   test(`${device} shows and scrolls what a person can`, async (t) => {
     const driver = await createDriver('browser', { device });
     const run = (step) => runStep(driver, normalizeStep(step));
