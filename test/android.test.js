@@ -215,11 +215,14 @@ test('rotate waits out what Android does with the screen after a foldable was fo
     driver.foldTime = 900;
     let now = { free: '1', turn: '0' };
     let resetAt = Infinity;
+    let locks = '0:1:1:2:2:0';
     driver.adb = async () => ({ code: 0, stdout: 'OK', stderr: '' });
     driver.shell = async (command) => {
-      if (Date.now() >= resetAt) [now, resetAt] = [{ ...after }, Infinity];
-      if (command.includes('device_state')) return { stdout: "DeviceState{name='HALF_OPENED'} DeviceState{name='OPENED'}" };
-      if (command.startsWith('settings get')) return { stdout: `${now.free}\n${now.turn}\n` };
+      if (Date.now() >= resetAt) [now, resetAt, locks] = [{ ...after }, Infinity, '0:1:1:2:2:0'];
+      if (command.includes('cmd device_state')) return { stdout: "DeviceState{name='HALF_OPENED'} DeviceState{name='OPENED'}" };
+      if (command === 'settings get secure device_state_rotation_lock') return { stdout: `${locks}\n` };
+      locks = /put secure device_state_rotation_lock (\S+)/.exec(command)?.[1] ?? locks;
+      if (command.startsWith('settings get')) return { stdout: `${now.free}\n${now.turn}\n${locks}\n` };
       now.free = /put system accelerometer_rotation (\d)/.exec(command)?.[1] ?? now.free;
       now.turn = /put system user_rotation (\d)/.exec(command)?.[1] ?? now.turn;
       return { stdout: command === 'wm size' ? 'Physical size: 2076x2152' : now.free === '0' && now.turn === '1' ? 'cur=2152x2076' : 'cur=2076x2152', stderr: '' };
@@ -229,6 +232,7 @@ test('rotate waits out what Android does with the screen after a foldable was fo
     assert.equal(await driver.rotate('landscape'), true);
     assert.equal(resetAt, Infinity, 'Android was done');
     assert.deepEqual(now, { free: '0', turn: '1' }, 'and the screen is held again');
+    assert.equal(locks, '0:1:1:1:2:0');
   }
 });
 

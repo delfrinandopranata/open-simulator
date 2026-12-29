@@ -85,6 +85,9 @@ export function asBuilt({ x, y }, { width, height }, turn) {
   return [{ x, y }, { x: height - 1 - y, y: x }, { x: width - 1 - x, y: height - 1 - y }, { x: y, y: width - 1 - x }][turn > 3 ? turn / 90 : turn];
 }
 
+/** Every state of a foldable in which the screen turns by itself (2) holds it (1) instead. Pairs of state and lock, such as "0:1:1:2:2:0". */
+const lockedStates = (locks) => locks.replace(/(\d+):(\d+)/g, (_, state, lock) => `${state}:${lock === '2' ? 1 : lock}`);
+
 /** The size of the largest screen of the device, from `dumpsys display`. A foldable has two, and the emulator counts touches on the inner one. */
 export function largestScreen(dump) {
   const screens = [...dump.matchAll(/DisplayDeviceInfo\{"[^"]*": uniqueId="local:[^"]*", (\d+) x (\d+)/g)].map(([, width, height]) => ({ width: Number(width), height: Number(height) }));
@@ -829,19 +832,26 @@ export class AndroidDriver {
   async rotate(orientation) {
     const wide = orientation === 'landscape';
     const [, width, height] = (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/).map(Number);
-    await this.#change('system accelerometer_rotation', 0);
     // 0 is how the device is built: upright for a phone, sideways for most tablets.
     const turn = width > height === wide ? 0 : 1;
+    const LOCKS = 'secure device_state_rotation_lock';
+    const locks = this.#folded ? (await this.shell(`settings get ${LOCKS}`, { check: false })).stdout.trim() : '';
+    // First what Android keeps for each way a device is folded, or it goes back to that.
+    if (/^\d+:\d/.test(locks)) await this.#change(LOCKS, lockedStates(locks));
+    await this.#change('system accelerometer_rotation', 0);
     await this.#change('system user_rotation', turn);
     const settled = this.#folded && this.#folded + this.foldTime;
     const deadline = Math.max(Date.now(), settled) + TURN_TIMEOUT;
     for (;;) {
       const size = await this.screenSize();
-      // Some seconds after a device was folded, Android lets the screen turn by itself again, or holds it as it is then.
-      const held = !this.#folded || (await this.shell('settings get system accelerometer_rotation; settings get system user_rotation')).stdout.trim() === `0\n${turn}`;
-      if (!held) await this.shell(`settings put system accelerometer_rotation 0; settings put system user_rotation ${turn}`);
-      else if (Date.now() > settled && size.width > size.height === wide) return true;
+      if (Date.now() > settled && size.width > size.height === wide) return true;
       if (Date.now() > deadline) return false;
+      // Some seconds after a device was folded, Android lets the screen turn by itself again, or holds it as it is then.
+      if (this.#folded) {
+        const [free, now, kept = ''] = (await this.shell(`settings get system accelerometer_rotation; settings get system user_rotation; settings get ${LOCKS}`)).stdout.trim().split(/\s+/);
+        if (lockedStates(kept) !== kept) await this.shell(`settings put ${LOCKS} ${lockedStates(kept)}`);
+        if (free !== '0' || now !== `${turn}`) await this.shell(`settings put system accelerometer_rotation 0; settings put system user_rotation ${turn}`);
+      }
       await sleep(500);
     }
   }
