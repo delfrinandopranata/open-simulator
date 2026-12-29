@@ -64,7 +64,7 @@ test('help shows examples, and every command has a page of its own', () => {
   assert.ok(short.stdout.length < full.stdout.length / 2);
   for (const text of ['Examples:', 'Exit codes:', '/issues', ...optionNames.map((name) => `--${name}`)]) assert.ok(full.stdout.includes(text), text);
   const names = [...full.stdout.matchAll(/^ {2}open-simulator ([\w-]+).* {2,}[A-Z]/gm)].map(([, name]) => name);
-  assert.equal(names.length, 15);
+  assert.equal(names.length, 16);
   for (const name of names) {
     const page = cli([name, '--help']);
     assert.match(page.stdout, new RegExp(`Usage: open-simulator ${name}\\b[^]*Examples:[^]*More: https://`), name);
@@ -76,7 +76,7 @@ test('help shows examples, and every command has a page of its own', () => {
 
 test('the addresses in the help lead to pages of the website', () => {
   const pages = groups(readFileSync(join(root, 'docs/README.md'), 'utf8')).flatMap((g) => g.pages.map((p) => p.slug));
-  for (const name of ['demo', 'run', 'cloud', 'result', 'validate', 'init', 'mcp', 'setup', 'doctor', 'list-devices', 'use']) assert.ok(pages.includes(/More: \S+\/docs\/(\S+)/.exec(help(name))[1]), name);
+  for (const name of ['demo', 'run', 'cloud', 'result', 'validate', 'convert', 'init', 'mcp', 'setup', 'doctor', 'list-devices', 'use']) assert.ok(pages.includes(/More: \S+\/docs\/(\S+)/.exec(help(name))[1]), name);
 });
 
 test('the quick start of the README works from any folder, without the internet and the same each time', () => {

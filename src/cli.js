@@ -14,7 +14,7 @@ import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } fro
 import { holdFolder } from './hold.js';
 import { clearJunit, writeJunit } from './junit.js';
 import { clearPart, mergeParts, writePart } from './merge.js';
-import { fromOthers } from './others.js';
+import { fromOthers, toYaml } from './others.js';
 import { checkSecrets } from './redact.js';
 import { cell, timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
@@ -410,6 +410,16 @@ async function command(argv) {
       log(`For a pull request: ${join(outDir, 'proof.md')}${proof.picture ? ` and ${join(outDir, proof.picture)}` : ''}. Page: ${join(outDir, 'index.html')}`);
       print(proof);
       return proof.ok ? EXIT.ok : EXIT.failed;
+    }
+    case 'convert': {
+      if (!arg) throw new UsageError(`convert takes a file: ${PROGRAM} convert recording.json > flow.yaml`);
+      if (!existsSync(arg) || isFolder(arg)) throw new UsageError(`no such file: ${arg}`);
+      const text = await readFile(arg, 'utf8');
+      const flow = fromOthers(text, dirname(arg));
+      if (flow === text) throw new UsageError(`${arg} is no recording of Chrome and no Maestro file. A flow of ${PROGRAM} needs no converting`);
+      parseFlow(flow); // What it prints has to run.
+      console.log(toYaml(flow).trimEnd());
+      return EXIT.ok;
     }
     case 'validate': {
       const { checked, several } = await requests();
