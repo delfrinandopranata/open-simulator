@@ -12,6 +12,7 @@ import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
+import { MailServer } from '../mail.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
@@ -280,6 +281,8 @@ async function unnamedIn(frame, role) {
   return found.filter((e) => e?.box?.width > 0 && e.box.height > 0).map(({ box, ...e }) => ({ ...e, at: center(box) }));
 }
 
+/** Where a mail shows. No server has this name, and the page may load pictures from any. */
+const MAIL_ADDRESS = 'http://mail.localhost/';
 /** Each has a browser of their own, which takes memory. */
 const MAX_PEOPLE = 5;
 /** How much `textSize` enlarges a page. Android has the same sizes. */
@@ -304,6 +307,8 @@ export class BrowserDriver {
   front = this;
   #people = new Map();
   #stopped = false;
+  #mailbox;
+  #shownMails = 0;
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
   dialogAnswer = 'dismiss';
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
@@ -660,12 +665,38 @@ export class BrowserDriver {
 
   async stop() {
     this.#stopped = true;
+    await this.#mailbox?.stop();
     await Promise.all([this.browser, ...this.others().map((other) => other.browser)].map((browser) => browser?.close()));
   }
 
   /** Everybody whom `person` steps added. */
   others() {
     return [...this.#people.values()].filter((other) => other !== this);
+  }
+
+  /** The mails of everybody in the flow, once a `mail` step has begun to take them. */
+  get mailbox() {
+    return this.host ? this.host.mailbox : this.#mailbox;
+  }
+
+  /** Take the mails that an app sends to this port, beginning with none. */
+  async takeMail(port) {
+    if (this.host) return this.host.takeMail(port);
+    await this.#mailbox?.stop();
+    this.#mailbox = undefined;
+    const box = new MailServer();
+    await box.start(port);
+    this.#mailbox = box;
+  }
+
+  /** Show a mail in a tab of its own, as people read it beside the app. */
+  async openMail({ page: html }) {
+    const tab = this.hasOpened ? await this.context.newPage() : this.page;
+    this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
+    const address = `${MAIL_ADDRESS}${++this.#shownMails}`;
+    await tab.route(address, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+    this.#openedAt = Date.now();
+    await tab.goto(address, { waitUntil: 'load' });
   }
 
   /** Whether the flow has begun to open a page here. */
@@ -1745,6 +1776,11 @@ export class BrowserDriver {
     // A step before can have changed the address a moment ago, or the next page is still on its way. Hear of that first,
     // or it would count as going back.
     await this.#answerOf(() => page.evaluate(() => 0)).catch(() => {});
+    // Before a mail, its tab was empty.
+    if (page.url().startsWith(MAIL_ADDRESS) && page !== this.#firstTab && this.#pages.length > 1) {
+      await page.close();
+      return 'closed the tab';
+    }
     let moved = false;
     const onMove = (frame) => (moved ||= frame === page.mainFrame());
     page.on('framenavigated', onMove);

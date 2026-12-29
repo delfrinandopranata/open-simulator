@@ -70,6 +70,9 @@ export const ACTIONS = {
   assertCopied: 'text',
   assertNotified: 'text',
   openNotification: 'text',
+  mail: 'port',
+  assertMailed: 'text',
+  openMail: 'text',
   assertShared: 'text',
   assertNoErrors: null,
   assertNoSecrets: null,
@@ -175,6 +178,9 @@ const FIELDS = {
   assertCopied: ['text', 'timeout'],
   assertNotified: ['text', 'app', 'timeout'],
   openNotification: ['text', 'app', 'timeout'],
+  mail: ['port'],
+  assertMailed: ['text', 'to', 'timeout'],
+  openMail: ['text', 'to', 'timeout'],
   assertShared: ['text', 'timeout'],
   assertNoErrors: ['except'],
   assertNoSecrets: ['except'],
@@ -213,6 +219,9 @@ const BROWSER_ONLY = {
   camera: [],
   microphone: [],
   mock: [],
+  mail: [],
+  assertMailed: [],
+  openMail: [],
   socket: [],
   clock: [],
   cookie: [],
@@ -625,7 +634,7 @@ export function normalizeStep(step, index = 0) {
   } else if (main && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
-      if (!['screenshot', 'logs'].includes(action)) fail(`${action} needs ${main}`);
+      if (!['screenshot', 'logs', 'assertMailed', 'openMail'].includes(action)) fail(`${action} needs ${main}`);
     } else if (!isText(v)) fail(`${main} must be text`);
     else params[main] = String(v);
   }
@@ -708,6 +717,18 @@ export function normalizeStep(step, index = 0) {
   if (action === 'assertNotified' || action === 'openNotification') {
     if (!isText(params.text) || !String(params.text).trim()) fail(`${action} needs a text that the notification shows, or a part of it`);
     params.text = String(params.text);
+  }
+  if (action === 'mail') {
+    params.port = Number(isText(params.port) ? params.port : NaN);
+    if (!(Number.isInteger(params.port) && params.port >= 1 && params.port <= 65_535)) fail('mail needs the port to which your app sends, such as 1025');
+  }
+  if (action === 'assertMailed' || action === 'openMail') {
+    if (params.text === undefined && params.to === undefined) fail(`${action} needs a text of the mail, or to with an address`);
+    for (const name of ['text', 'to']) {
+      if (params[name] === undefined) continue;
+      if (!isText(params[name]) || !String(params[name]).trim()) fail(`${name} in ${action} must be ${name === 'to' ? 'the address that got the mail' : 'a part of its subject or its words'}`);
+      params[name] = String(params[name]);
+    }
   }
   if (action === 'sms') {
     if (!isText(params.text) || !String(params.text).trim() || /[\r\n]/.test(params.text)) fail('sms needs the text of the message, on one line');

@@ -57,6 +57,9 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"remember":{"matches":"Order #(\\\\d+)","as":"order"}} (reads a text, or the part in brackets, for later steps: {"assertVisible":"Your order \${order}"}), \
 {"assertAddress":"/thanks"} (browser: the address of the page holds this), \
 {"assertSent":{"address":"/api/cart","method":"POST","contains":{"quantity":2}}} (browser: the page sent this to the server; "contains" can also be a text, or left out; "count":1 fails if it was sent twice, to test an impatient double tap on "Pay", and "count":0 if it was sent at all), \
+{"mail":1025} (browser: takes the mails that the app under test sends to localhost:1025 by SMTP without encryption, and passes none on; put it before the step that makes the app send one), \
+{"assertMailed":{"text":"Confirm","to":"ada@example.com"}} (waits for a mail with this text; either field is enough), \
+{"openMail":"Confirm"} (the same, and shows that mail in a tab, to tap its link or remember its code; back leaves it), \
 {"assertCopied":"SAVE20"} (the copied text holds this, to check a "Copy" button), \
 {"clipboard":"SAVE20"} (puts this text on the clipboard, to test a "Paste" button; also takes "secret"), \
 {"assertShared":"https://shop.example/tea"} (browser on a phone: a "Share" button gave the phone this title, text, address or file name), \
