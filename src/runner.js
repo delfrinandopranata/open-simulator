@@ -1276,6 +1276,14 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
   const privacy = privacyOf(driver);
   // Typed text is known before the first step, so even an early step cannot show it.
   for (const s of flow.steps) if (s.action === 'type' && s.text && !s.reveal) privacy.add(s.text);
+  // The same for secrets, which a later step can spell out, such as one that looks for the text on the screen.
+  for (const { secret } of flow.steps) {
+    try {
+      if (secret) privacy.add(readSecret(secret));
+    } catch {
+      // The step itself says that its secret is missing.
+    }
+  }
   const started = Date.now();
   const report = {
     version: VERSION,

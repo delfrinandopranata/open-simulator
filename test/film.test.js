@@ -85,6 +85,9 @@ test('a step that is tried again has one picture, and no secret is filmed', asyn
   const secret = await run(true, { film: true, steps: ['back', { type: { secret: 'login' } }, 'back'] });
   assert.equal(framesOf(await readFile(join(secret, 'film.png')), 'film.png').length, 1);
   assert.match(JSON.parse(await readFile(join(secret, 'report.json'))).filmError, /secret/);
+  // A step can spell the secret out, also one that is never reached.
+  const named = await run(true, [{ tap: { text: 'Nothing', timeout: 0 } }, { type: { secret: 'login' } }, { assertVisible: 'synthetic-secret' }]);
+  for (const file of ['report.json', 'report.md', 'index.html']) assert.doesNotMatch(await readFile(join(named, file), 'utf8'), /synthetic-secret/);
 });
 
 test('a repair is proven by the same flow that failed before and passes now', async () => {
