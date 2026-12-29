@@ -116,6 +116,20 @@ test('explore goes through an app, and says what is broken and how to get there'
   assert.deepEqual([app.stack, app.front], [['home'], APP], 'the next step finds the app as it starts');
 });
 
+test('a problem of an app comes with a flow, unless the way there has no names', async () => {
+  const { step } = await explore({
+    home: [{ text: 'Tea shop' }, { text: 'Offers', to: 'offers' }, { text: 'Twice', to: 'twice' }, { text: 'Twice', to: 'twice' }],
+    offers: [{ text: 'Offers of today' }, ...Array.from({ length: 6 }, (_, i) => ({ text: `Text ${i}` })), { text: 'Open cart', run: crash }],
+    twice: [{ text: 'All of it' }, { id: 'heart', type: 'ImageButton', run: () => {} }],
+  });
+  assert.match(step.error, /^found 2 problems/);
+  assert.equal(step.flows.length, 1);
+  const { target, steps } = parseFlow(step.flows[0].flow);
+  assert.equal(target, 'android');
+  assert.deepEqual(steps.map(({ action, text }) => [action, text].filter(Boolean).join(' ')), ['launch', 'tap Offers', 'scrollTo Open cart', 'tap Open cart', 'wait']);
+  assert.equal(steps[0].restart, true);
+});
+
 test('explore buys and sends in an app only when it may, and passes over what it is told to', async () => {
   const screens = { home: [{ text: 'Shop' }, { text: 'Buy now', run: crash }] };
   assert.equal((await explore(screens)).step.ok, true);

@@ -792,6 +792,8 @@ export class AndroidDriver {
       if (!/^Success/m.test(stdout)) throw new Error(`could not clear the data of ${app}: ${(stdout + stderr).trim()}`);
     }
     if (this.#language) await this.#translate(app);
+    // Android's note that another app, or an earlier run of this one, "keeps stopping" stays until someone answers it.
+    await this.shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS', { check: false });
     // An app that runs already would also keep showing the times of the zone before.
     if (restart) await this.shell(`am force-stop ${quote(app)}`);
     const without = permissions && (await this.#setPermissions(app, permissions));

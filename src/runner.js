@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs';
+import { stringify } from 'yaml';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { explore } from './explore.js';
+import { some } from './findings.js';
 import { exploreApp } from './explore-app.js';
 import { filmOf } from './film.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
@@ -13,6 +15,7 @@ import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
+import { FLOW_FILE } from './evidence.js';
 import { summarize, writeReport } from './report.js';
 import { sentHolds, sentNames } from './sent.js';
 import { VERSION } from './version.js';
@@ -1285,6 +1288,7 @@ export async function clearReport(dir) {
   const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
   if (old.film === FILM) own.push(FILM);
+  own.push(...old.steps.flatMap((s) => (Array.isArray(s?.flows) ? s.flows.map((f) => f?.file) : [])).filter((file) => FLOW_FILE.test(file)));
   for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
 }
 
@@ -1293,6 +1297,25 @@ function shownStep(step, privacy) {
   const { action, when: _, retry: __, ...params } = step;
   if (action === 'type' && params.text !== undefined && !params.reveal) params.text = HIDDEN;
   return { action, ...privacy.clean(params) };
+}
+
+/** Steps that only look, or that a flow for one problem does itself. */
+const NOT_NEEDED = ['open', 'launch', 'tree', 'logs', 'screenshot', 'wait'];
+
+/** A flow that repeats one problem that `explore` found. `before` are the steps ahead of it, such as those that sign in. */
+function repeatFlow(about, before, problem, found) {
+  const needed = before.filter(({ step }) => !NOT_NEEDED.includes(step.action));
+  const start = needed.length > (needed[0]?.step.action === 'install' ? 1 : 0) ? before : needed;
+  // What was typed is not in any report, and a condition may not hold again.
+  const isWhole = start.every(({ step, shown }) => !step.when && !step.retry && !JSON.stringify(shown).includes(HIDDEN));
+  const written = ({ shown: { action, ...params } }) => (Object.keys(params).length ? { [action]: params } : action);
+  const first = isWhole ? start : start.filter(({ step }) => step.action === 'install');
+  const remarks = [
+    ...problem.split('\n').map((line) => line.trim()),
+    'It fails as long as the problem is there. Other problems of the same kind in this place count too.',
+    ...(isWhole ? [] : ['Put the steps that come before the exploring at the start, such as those that sign in. A report does not repeat them all.']),
+  ];
+  return `${remarks.map((line) => `# ${line}`).join('\n')}\n${stringify({ ...about, steps: [...first.map(written), ...found] }, { lineWidth: 0 })}`;
 }
 
 /** In the cloud, say which request this report answers. */
@@ -1438,6 +1461,13 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
       entry.error = privacy.clean(String(err?.message ?? err));
       if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
       if (err?.pictures) entry.pictures = await saveAll(place, err.pictures);
+      if (err?.flows?.length) {
+        const before = flow.steps.slice(0, i).map((s) => ({ step: s, shown: shownStep(s, privacy) }));
+        const about = { target: driver.target, ...(deviceName !== driver.target && { device: deviceName }), ...(driver.engine && { engine: driver.engine }) };
+        const earlier = Math.max(0, ...report.steps.flatMap((s) => s.flows ?? []).map(({ file }) => Number(file.match(/\d+/)[0])));
+        entry.flows = err.flows.map(({ number, problem, steps: found }) => ({ file: `problem-${earlier + number}.yaml`, flow: repeatFlow(about, before, problem, found) }));
+        entry.error += `\nTo repeat a problem, run its flow: ${some(entry.flows.map(({ file }) => file))}`;
+      }
       report.failedStep = place + 1;
     }
     const crash = await crashOf(driver, privacy);
