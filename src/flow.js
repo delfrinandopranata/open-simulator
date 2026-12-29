@@ -75,6 +75,7 @@ export const ACTIONS = {
   assertCleanText: null,
   assertContrast: null,
   assertLinksShow: null,
+  assertScreenReader: null,
   assertFits: null,
   explore: null,
   assertTapSize: 'min',
@@ -171,6 +172,7 @@ const FIELDS = {
   assertCleanText: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
+  assertScreenReader: ['except'],
   assertFits: ['except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
@@ -185,7 +187,7 @@ const FIELDS = {
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { reload: [], hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertPreview: [], assertLinks: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
-const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [], vision: [] };
+const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [], assertScreenReader: [], vision: [] };
 const NOT_ON_IOS = { network: [], assertFast: [] };
 const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
