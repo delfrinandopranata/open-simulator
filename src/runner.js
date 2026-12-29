@@ -1040,8 +1040,9 @@ export async function runStep(driver, given, { signal } = {}) {
   const privacy = privacyOf(driver);
   switch (step.action) {
     case 'install': {
-      const app = await driver.install(step.path, { grant: step.grant });
-      return app ? { text: `installed ${app}` } : {};
+      const app = await driver.install(step.path, { grant: step.grant, update: step.update });
+      const { from, to } = driver.updated ?? {};
+      return app ? { text: from !== to ? `updated ${app} from version ${from} to ${to}` : `installed ${app}` } : {};
     }
     case 'launch': {
       const without = await driver.launch(step.app, { fresh: step.fresh, restart: step.restart, permissions: step.permissions });
@@ -1258,6 +1259,9 @@ export async function runStep(driver, given, { signal } = {}) {
       return {};
     case 'appearance':
       await driver.appearance(step.mode);
+      return {};
+    case 'vision':
+      await driver.vision(step.sees);
       return {};
     case 'prefers':
       await driver.prefers(step.what);

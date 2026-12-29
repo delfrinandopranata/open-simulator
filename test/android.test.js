@@ -6,7 +6,7 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
-import { checkRequest } from '../src/flow.js';
+import { checkRequest, normalizeStep } from '../src/flow.js';
 import { zip } from './helpers/zip.js';
 import { androidProfile, androidSystem } from '../src/targets.js';
 import { runStep } from '../src/runner.js';
@@ -68,7 +68,7 @@ if (args[0] === '-s') {
   else if (command.startsWith('pidof')) console.log(state.pid ?? '');
   else if (command.startsWith('dumpsys package')) console.log(state.package ?? '');
   else if (command.startsWith('pm clear')) console.log(state.clear ?? 'Success');
-  else if (command.startsWith('pm list')) console.log((state.apps ?? []).map((a) => 'package:' + a).join('\\n'));
+  else if (command.startsWith('pm list')) console.log(Object.entries({ 'com.other': [7, 'o'], ...state.apps }).map(([app, [version, place]]) => 'package:/data/app/~~' + place + '==/' + app + '-x==/base.apk=' + app + ' versionCode:' + version).join('\\n'));
   else if (args[3] === 'finger' && state.finger) {
     if (args[4] === 'touch') state.finger.touched.push(args[5]);
     if (args[4] === 'touch' && state.finger.page === 'Touch the sensor') state.finger.page = 'DONE';
@@ -83,7 +83,12 @@ if (args[0] === '-s') {
   else if (state.finger && command.startsWith('uiautomator')) console.log('<hierarchy><node text="' + state.finger.page + '" resource-id="' + (state.finger.page === 'PIN' ? 'com.android.settings:id/password_entry' : '') + '" class="android.widget.Button" bounds="[0,0][100,50]" /></hierarchy>');
   else if (state.finger && command === 'dumpsys fingerprint') console.log('{"prints":[{"id":0,"count":' + state.finger.count + '}]}\\nCurrent operation: ' + (state.finger.asking ? '{[17] FingerprintAuthenticationClient}' : 'null'));
   else if (args[2] === 'emu') console.log(state.emu ?? 'OK');
-  else if (args[2] === 'install') state.apps = [...(state.apps ?? []), 'com.example'];
+  else if (args[2] === 'install') {
+    const [, version, refused] = args.at(-1).match(/(\\d*)(-other)?\\.apk$/);
+    if (refused) console.error('adb: failed to install ' + args.at(-1) + ': Failure [INSTALL_FAILED_UPDATE_INCOMPATIBLE: Existing package com.example signatures do not match newer version; ignoring!]'), process.exit(1);
+    if (Number(version || 1) < (state.apps?.['com.example']?.[0] ?? 0)) console.error('adb: failed to install: Failure [INSTALL_FAILED_VERSION_DOWNGRADE: Downgrade detected]'), process.exit(1);
+    state.apps = { ...state.apps, 'com.example': [Number(version || 1), process.pid] };
+  }
   else if (command.startsWith('am start')) {
     if (state.unresolved) console.log('Error: Activity not started, unable to resolve Intent { act=android.intent.action.VIEW }'), (process.exitCode = 1);
     else console.log('Status: ok\\nActivity: com.example/.Main');
@@ -521,6 +526,19 @@ test('logs come from the app, also after it closed', async () => {
   await change({ pid: '' });
   assert.match(await driver.logs(), /^I\/App +: logcat .*--pid=77 /);
   await assert.rejects(driver.logs('com.other'), /com\.other is not running/);
+});
+
+test('an app is updated, and what a phone would refuse as an update is an error', async () => {
+  const driver = await onEmulator({ front: 'com.example/.Main' });
+  const install = async (path, update = true) => (await runStep(driver, normalizeStep({ install: { path, update } }))).text;
+  await assert.rejects(install('a1.apk'), /com\.example was not on the device\. Install the older version first/);
+  assert.equal(await install('a9.apk'), 'updated com.example from version 1 to 9');
+  assert.equal(await install('a10.apk', false), 'updated com.example from version 9 to 10');
+  assert.equal(driver.opened, 'com.example', 'also an app that was there before is the one that is tested');
+  assert.equal(await install('a10.apk', false), 'installed com.example', 'the same version once more');
+  await assert.rejects(install('a10.apk'), /versionCode of com\.example is 10, not higher than the 10/);
+  await assert.rejects(install('a2.apk'), /a newer version of this app is on the device already/);
+  await assert.rejects(install('a11-other.apk'), /com\.example is on the device already, signed with another key.*Sign both versions with the same key$/);
 });
 
 test('an app can keep its permission prompts, start clean and open its own links', async () => {

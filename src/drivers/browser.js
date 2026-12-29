@@ -259,6 +259,9 @@ async function unnamedIn(frame, role) {
 
 /** How much `textSize` enlarges a page. Android has the same sizes. */
 const TEXT_SCALES = { normal: 1, large: 1.3, largest: 2 };
+/** The step `vision` in the words of Chrome. */
+const VISIONS = { 'no red': 'protanopia', 'no green': 'deuteranopia', 'no blue': 'tritanopia', 'no colors': 'achromatopsia', blurred: 'blurredVision', normal: 'none' };
+
 /** The step `prefers` in the words of Playwright. */
 const PREFERS = {
   'reduced motion': { reducedMotion: 'reduce' },
@@ -319,6 +322,9 @@ export class BrowserDriver {
   #lastDownload;
   /** How pages look for people with other settings, as `emulateMedia` takes it. */
   #media = {};
+  /** How the person sees, in the words of Chrome, and what makes each page show that for as long as it lasts. */
+  #vision = 'none';
+  #visionSessions = new WeakMap();
   /** After `rotate` or `textSize`. New tabs do not get the size by themselves. */
   #resized = false;
   #screen;
@@ -393,6 +399,7 @@ export class BrowserDriver {
     this.context.on('page', (page) => {
       this.#receive(page).catch(() => {}); // it can be closed already
       if (Object.keys(this.#media).length) page.emulateMedia(this.#media).catch(() => {}); // it can be closed already
+      if (this.#vision !== 'none') this.#showAsSeen(page).catch(() => {});
       if (this.#resized) this.#turnTab(page).catch(() => {});
       if (this.#slow) this.#slowDown(page).catch(() => {});
       if (this.#held && this.engine === 'chromium') this.#passWorkers(page).catch(() => {});
@@ -1194,6 +1201,19 @@ export class BrowserDriver {
   async prefers(what) {
     if (what === 'forced colors' && this.engine === 'webkit') throw new UsageError('Safari has no forced colors. Use Chromium or Firefox');
     await this.#look(PREFERS[what]);
+  }
+
+  /** Show pages as somebody sees them who does not see all colors, or not clearly. */
+  async vision(sees) {
+    if (this.engine !== 'chromium') throw new UsageError(`${this.engine} cannot show a page as other people see it. Use Chromium for vision`);
+    this.#vision = VISIONS[sees];
+    await Promise.all(this.#pages.map((page) => this.#showAsSeen(page)));
+  }
+
+  async #showAsSeen(page) {
+    if (!this.#visionSessions.has(page)) this.#visionSessions.set(page, this.context.newCDPSession(page));
+    const session = await this.#visionSessions.get(page);
+    await session.send('Emulation.setEmulatedVisionDeficiency', { type: this.#vision });
   }
 
   async #look(media) {
