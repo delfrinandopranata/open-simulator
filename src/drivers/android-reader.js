@@ -7,7 +7,7 @@ import { fileURLToPath } from 'node:url';
 
 const PLACE = '/data/local/tmp/open-simulator-reader.dex';
 const FILE = '/sdcard/open-simulator.xml';
-/** How often our reader may fail before Android's own takes over for good. */
+/** How often in a row Android's own may have to help out before it takes over for good. */
 const TRIES = 3;
 
 export class ScreenReader {
@@ -21,15 +21,18 @@ export class ScreenReader {
 
   /** One look at the screen, as adb answers it. It holds no `<hierarchy` while the screen cannot be read. */
   async read(option = '') {
-    if (this.#failed < TRIES) {
+    const isOurs = this.#failed < TRIES;
+    if (isOurs) {
       const answer = await this.#readOwn(option).catch((err) => ({ stdout: '', stderr: err.message }));
       if (answer.stdout.includes('</hierarchy>')) {
         this.#failed = 0;
         return answer;
       }
-      this.#failed += 1;
     }
-    return this.#adb(['exec-out', `uiautomator dump ${option} ${FILE} >/dev/null 2>&1 && cat ${FILE}; rm -f ${FILE}`], { check: false });
+    const answer = await this.#adb(['exec-out', `uiautomator dump ${option} ${FILE} >/dev/null 2>&1 && cat ${FILE}; rm -f ${FILE}`], { check: false });
+    // A screen that neither can read says nothing about ours.
+    if (isOurs && answer.stdout.includes('<hierarchy')) this.#failed += 1;
+    return answer;
   }
 
   async #readOwn(option) {

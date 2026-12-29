@@ -12,7 +12,7 @@ const LOWEST = 80;
 /** The year 1 is row 0. Wheels that begin again stand near row 5000. */
 const YEARS = [1000, 3999];
 
-const isWheel = (node) => node.type === 'Slider' && !node.AXLabel && !node.AXUniqueId && Number.isInteger(node.AXValue) && node.frame?.height >= LOWEST;
+export const isWheel = (node) => node.type === 'Slider' && !node.AXLabel && !node.AXUniqueId && Number.isInteger(node.AXValue) && node.frame?.height >= LOWEST;
 const holds = (f, { x, y }) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height;
 
 /** The wheels that a node holds side by side, from left to right. */

@@ -38,8 +38,8 @@ async function demoFlow() {
 /** Steps instead of a file name. */
 const INLINE = /^\s*[-[{]|\n/;
 
-/** An Android app instead of a flow. */
-const ANDROID_APP = /\.apk$/i;
+/** An app instead of a flow. */
+const APP = /\.(apk|app|zip)\/?$/i;
 
 /** A page instead of a flow, such as https://example.com, localhost:3000 or index.html. */
 const PAGE = /^https?:\/\/\S+$|^(localhost|127\.0\.0\.1)(:\d+)?(\/\S*)?$|\.html?$/i;
@@ -50,7 +50,7 @@ const isFolder = (path) => Boolean(path) && existsSync(path) && statSync(path).i
 async function flowsIn(args) {
   const all = [];
   for (const arg of args) {
-    if (!isFolder(arg)) {
+    if (!isFolder(arg) || APP.test(arg)) { // an iPhone app is a folder
       all.push(arg);
       continue;
     }
@@ -215,7 +215,7 @@ async function command(argv) {
 
   /** The flow with the options from the command line, checked together: one request for each device. */
   const requestsOf = async (from) => {
-    const source = name === 'explore' && ANDROID_APP.test(from) ? JSON.stringify({ target: 'android', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
+    const source = name === 'explore' && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
     const flow = parseFlow(source);
     if (name === 'explore') flow.steps = withExplore(flow.steps);
     const engine = opt.engine ?? flow.engine;

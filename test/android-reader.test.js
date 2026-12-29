@@ -51,3 +51,11 @@ test("the reader is copied to the device once, and Android's own reads the scree
   for (let i = 0; i < 4; i++) assert.match((await bad.read()).stdout, /theirs/);
   assert.deepEqual(calls, ['push', 'Reader', 'uiautomator', 'Reader', 'uiautomator', 'Reader', 'uiautomator', 'uiautomator']);
 });
+
+test('a time in which nothing can read the screen does not switch off the reader that finds the labels of Flutter', async () => {
+  let own = '';
+  const reader = new ScreenReader(async (args) => ({ stdout: /Reader/.test(args[1]) ? own : 'cat: No such file or directory' }));
+  for (let i = 0; i < 5; i++) assert.doesNotMatch((await reader.read()).stdout, /hierarchy/);
+  own = FORM;
+  assert.equal((await reader.read()).stdout, FORM);
+});

@@ -6,7 +6,7 @@ on:
     - cron: '47 3 * * 6'
   workflow_dispatch:
   pull_request:
-    paths: [action.yml, 'src/drivers/ios*.js', examples/ios-settings.yaml, 'test/ios/**', .github/workflows/ios.yml]
+    paths: [action.yml, 'src/drivers/ios*.js', src/explore-app.js, examples/ios-settings.yaml, 'test/ios/**', .github/workflows/ios.yml]
 
 permissions:
   contents: read
@@ -40,6 +40,12 @@ jobs:
           sideways=$(find "$RUNNER_TEMP/demo" -name '*sideways*.png')
           test "$(sips -g pixelWidth "$sideways" | awk 'END { print $2 }')" -gt "$(sips -g pixelHeight "$sideways" | awk 'END { print $2 }')"
           jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
+      - name: Explore an app of our own
+        if: ${{ !cancelled() }}
+        run: |
+          # It has a button that crashes, so the run has to fail with that.
+          node bin/open-simulator.js run test/ios/explore.yaml --out "$RUNNER_TEMP/explore" && exit 1
+          jq -e '.steps[-1] | .action == "explore" and (.error | test("com.example.demo crashed: .*on purpose[^\n]*\n   at the first screen > tap \"Crash\"") and test("Explored [2-9] screens"))' "$RUNNER_TEMP/explore/report.json"
       - name: Show where the time went
         if: always()
         run: |

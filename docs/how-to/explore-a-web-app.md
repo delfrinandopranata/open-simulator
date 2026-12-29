@@ -1,6 +1,6 @@
 # Find what is broken without writing a test
 
-`explore` goes through a web app or an [Android app](#an-android-app) by itself. In a web app it opens the pages that links lead to, taps the buttons, and lists what is broken:
+`explore` goes through a web app or a [phone app](#a-phone-app) by itself. In a web app it opens the pages that links lead to, taps the buttons, and lists what is broken:
 
 ```bash
 npx -y github:delfrinandopranata/open-simulator#v1 explore http://localhost:3000
@@ -60,12 +60,13 @@ steps:
   - explore: { send: true }
 ```
 
-## An Android app
+## A phone app
 
-Pass the `.apk` file. This needs a machine that can run the Android emulator, such as a [free one on GitHub](run-in-the-cloud.md):
+Pass the `.apk` file, or for an iPhone the `.app` that Xcode built for the simulator. Android needs a machine that can run its emulator, and iOS needs a Mac. GitHub has [both for free](run-in-the-cloud.md):
 
 ```bash
 npx -y github:delfrinandopranata/open-simulator#v1 explore build/app.apk
+npx -y github:delfrinandopranata/open-simulator#v1 explore build/Demo.app
 ```
 
 ```

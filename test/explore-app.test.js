@@ -6,6 +6,7 @@ import { test } from 'node:test';
 import { parseFlow, runFlow } from '../src/index.js';
 import { readControls } from '../src/drivers/android-controls.js';
 import { readNodes } from '../src/drivers/android.js';
+import { readIosControls } from '../src/drivers/ios-controls.js';
 import { checkRequest } from '../src/flow.js';
 
 const APP = 'com.example.tea';
@@ -135,10 +136,9 @@ test('explore needs an app that was opened', async () => {
   assert.match(report.steps[0].error, /explore needs an app\. Put a launch step before it/);
 });
 
-test('explore is for browsers and Android', () => {
+test('explore is for every target', () => {
   const steps = parseFlow([{ launch: APP }, 'explore']).steps;
-  checkRequest({ target: 'android', steps });
-  assert.throws(() => checkRequest({ target: 'ios', steps }), /explore/);
+  for (const target of ['android', 'ios', 'browser']) checkRequest({ target, steps: target === 'browser' ? [{ action: 'explore' }] : steps });
 });
 
 test('what can be tapped on an Android screen has the words inside it, and its own place to tap', () => {
@@ -151,4 +151,51 @@ test('what can be tapped on an Android screen has the words inside it, and its o
     { label: 'Green tea', kind: 'LinearLayout', aim: { x: 100, y: 50 } },
     { label: 'Like', kind: 'Button', aim: { x: 250, y: 50 } },
   ]);
+});
+
+test('what can be tapped on an iPhone is told apart from words, the keyboard and the questions of iOS', () => {
+  const at = (x, y, width, height) => ({ x, y, width, height });
+  const phone = (name, ...children) => [{ type: 'Application', AXLabel: name, frame: at(0, 0, 402, 874), children }];
+  const button = (AXLabel, y, more) => ({ type: 'Button', AXLabel, frame: at(20, y, 100, 40), ...more });
+  const words = (AXLabel, y) => ({ type: 'StaticText', AXLabel, frame: at(20, y, 100, 20) });
+  const screen = readIosControls(phone('Tea', button('Back', 50, { AXUniqueId: 'BackButton' }), words('All teas', 100), button(null, 200, { children: [words('Green', 205)] }),
+    { type: 'CheckBox', AXLabel: 'Alerts', AXValue: '0', frame: at(20, 300, 300, 30), children: [{ type: 'CheckBox', AXValue: '0', frame: at(260, 300, 60, 30) }] },
+    { type: 'TextField', AXValue: 'Name', frame: at(20, 400, 300, 30) }, { type: 'Group', AXUniqueId: 'UIKeyboardLayoutStar', frame: at(0, 874, 402, 300), children: [button('q', 880)] }));
+  assert.equal(screen.app, 'Tea');
+  assert.deepEqual(screen.texts, [{ text: 'All teas', id: '' }]);
+  assert.deepEqual(screen.controls.map(({ label, isField, isSwitch, aim }) => [label, isField, isSwitch, aim.x]), [['Back', false, false, 70], ['Green', false, false, 70], ['Alerts', false, true, 290], ['Name', true, false, 170]]);
+  assert.deepEqual([screen.canGoBack, screen.scrolls, screen.isQuestion], [true, false, false]);
+  assert.equal(readIosControls(phone(' ', words('Allow?', 300), button('Allow', 400), button("Don't Allow", 450))).isQuestion, true);
+  assert.equal(readIosControls(phone(' ', ...Array.from({ length: 12 }, (_, i) => button(`App ${i}`, i * 60)))).isQuestion, false, 'the home screen');
+  assert.equal(readIosControls(phone('Tea', words('Last row', 850))).scrolls, true);
+});
+
+test('explore starts an app again where it cannot go back, and waits for a slow device', async () => {
+  const { app, driver } = teaApp({ home: [{ text: 'Shop' }, { text: 'Slow', run: (at) => setTimeout(() => at.show('late'), 60) }, { text: 'Other', to: 'other' }], late: [{ text: 'It came late' }], other: [{ text: 'Another one' }] });
+  const { readScreen } = driver;
+  Object.assign(driver, { target: 'ios', reactTime: 1_000, readScreen: async () => ({ ...(await readScreen()), canGoBack: false }), back: () => assert.fail('there is no way back') });
+  const report = await runFlow(driver, parseFlow(['explore']), { outDir: mkdtempSync(join(tmpdir(), 'os-explore-app-')) });
+  assert.match(report.steps[0].output, /Explored 3 screens with 2 taps in \ds: the first screen, "It came late", "Another one"/);
+  assert.equal(app.starts, 3);
+});
+
+test('explore does not blame the app for one screen that could not be read, and does not pass when it cannot go on', async () => {
+  const run = async (blind) => {
+    const { app, driver } = teaApp({ home: [{ text: 'Shop' }, ...['One', 'Two', 'Three', 'Four'].map((text) => ({ text, to: text }))], ...Object.fromEntries(['One', 'Two', 'Three', 'Four'].map((name) => [name, [{ text: `Page ${name}` }]])) });
+    const { readScreen } = driver;
+    driver.readScreen = async () => {
+      if (blind.includes(app.stack.at(-1))) throw new Error('could not read the Android screen: no file');
+      return readScreen();
+    };
+    return (await runFlow(driver, parseFlow(['explore']), { outDir: mkdtempSync(join(tmpdir(), 'os-explore-app-')) })).steps[0];
+  };
+  const once = await run(['One']);
+  assert.equal(once.ok, true);
+  assert.match(once.output, /Explored 4 screens[^]*Could not see what happened: the first screen > tap "One" \(could not read the Android screen: no file\)/);
+  assert.match((await run(['One', 'Two', 'Three', 'Four'])).error, /^found 1 problem:\n1\. could not go on after 3 tries: could not read the Android screen: no file\n/);
+});
+
+test('explore names a menu by what is new in it, and not by the screen below', async () => {
+  const { step } = await explore({ home: [{ text: 'Shop' }, { text: 'Welcome' }, { text: 'Open now' }, { text: 'Menu', to: 'menu' }], menu: [{ text: 'Shop' }, { text: 'Welcome' }, { text: 'Open now' }, { text: 'Choose one' }, { text: 'Tea', run: () => {} }] });
+  assert.match(step.output, /Explored 2 screens with 2 taps in \ds: the first screen, "Choose one"/);
 });

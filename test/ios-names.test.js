@@ -113,3 +113,9 @@ test('the keys of the hidden keyboard are no controls of the app', () => {
   assert.deepEqual(findUnnamed(app({ type: 'Group', AXUniqueId: 'UIKeyboardLayoutStar Preview', frame: frame(0, 952, 402, 233), children: [key] })), []);
   assert.equal(findUnnamed(app(key)).length, 1);
 });
+
+test('the wheels of a date need no name, because iOS makes them and reads their rows', () => {
+  const wheel = { type: 'Slider', AXLabel: null, AXValue: 5, frame: frame(20, 201, 120, 213) };
+  assert.deepEqual(findUnnamed(app({ type: 'Group', frame: frame(20, 201, 362, 213), children: [wheel, { ...wheel, AXValue: 27 }] })), []);
+  assert.equal(findUnnamed(app({ ...wheel, AXValue: 0.5, frame: frame(20, 201, 120, 30) })).length, 1);
+});
