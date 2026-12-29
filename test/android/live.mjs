@@ -202,13 +202,6 @@ env: { NAME: Ada }
   const slip = await flow('clean-text', ['assertCleanText', { clipboard: 'NaN' }, { longPress: 'Pasted CODE9 für Ann' }, see('Pasted NaN'), 'assertCleanText']);
   assert.match(slip.steps.at(-1).error, /^1 text shows what only a program should see:\n"Pasted NaN" at \d+,\d+: a value is missing, "NaN"$/);
   await passes('clean-text-except', [{ assertCleanText: { except: 'Pasted' } }, { clipboard: 'CODE9 für Ann' }, { longPress: 'Pasted NaN' }, see('Pasted CODE9 für Ann'), { clipboard: 'SAVE20 for Zoë' }]);
-  // Also while another screen is in front.
-  await passes('notification', [
-    { open: 'sample-reminders://x' }, { tap: 'Remind me' }, { assertNotified: 'the "big" one' }, { openNotification: 'Water the plants' }, see('Link: sample://reminder/7'),
-    { open: 'sample-reminders://x' }, { tap: 'Remind me' }, 'home', { openNotification: 'Water the plants' }, see('Link: sample://reminder/7'),
-  ]);
-  const unnoticed = await flow('notification-none', [{ assertNotified: { text: 'Feed the cat', timeout: 0 } }]);
-  assert.match(unnoticed.steps[0].error, /^no notification with "Feed the cat" after 0s: the app shows none/);
   const wrong = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
   assert.equal(wrong.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
   const nameless = await flow('labels', ['assertLabels']);
@@ -262,6 +255,13 @@ env: { NAME: Ada }
     { location: { route: ['52.37, 4.9', '52.40, 4.9', '52.40, 4.95'], speed: '5000 km/h' } },
     see('Place: 52.40, 4.95'),
   ]);
+  // Also while another screen is in front.
+  await passes('notification', [
+    { launch: { app: APP, permissions: { notifications: 'allow' } } }, { open: 'sample-reminders://x' }, { tap: 'Remind me' }, { assertNotified: 'the "big" one' }, { openNotification: 'Water the plants' }, see('Link: sample://reminder/7'),
+    { open: 'sample-reminders://x' }, { tap: 'Remind me' }, 'home', { openNotification: 'Water the plants' }, see('Link: sample://reminder/7'),
+  ]);
+  const unnoticed = await flow('notification-none', [{ assertNotified: { text: 'Feed the cat', timeout: 0 } }]);
+  assert.match(unnoticed.steps[0].error, /^no notification with "Feed the cat" after 0s: the app shows none/);
   // As on a real phone, which has no clipboard service of an emulator.
   const phone = new ScreenReader((...args) => driver.adb(...args));
   await phone.clipboard('write', 'mine für Ann');
