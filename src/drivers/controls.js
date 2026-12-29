@@ -1,9 +1,9 @@
 /**
  * Runs in the page, for `explore`: what a person could tap, and enough about the page to notice that a tap changed it.
  * With `tap`, the key of one control, it brings that one into sight and says where to tap it. With `fill`, the key of
- * one form, it fills in what is still empty there, and says what it wrote.
+ * one form, it fills in what is still empty there, and says what it wrote. `answers` are for text fields, by a word in their name.
  */
-export function lookAround({ tap: wanted, fill } = {}) {
+export function lookAround({ tap: wanted, fill, answers, otherwise } = {}) {
   const CONTROLS =
     'a[href], button, summary, input:is([type=submit], [type=button], [type=image], [type=checkbox], [type=radio]), [onclick], ' +
     '[role=button], [role=link], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=radio], [role=option], [aria-haspopup]';
@@ -116,10 +116,7 @@ export function lookAround({ tap: wanted, fill } = {}) {
       number: String(el.min !== '' ? el.min : el.max !== '' && Number(el.max) < 1 ? el.max : 1),
     }[el.type];
     if (known) return known;
-    const text = [
-      [/e-?mail/, 'ada@example.com'], [/phone|mobile|\btel/, '2025550123'], [/zip|postal|post-?code/, '12345'], [/user-?_?name|login/, 'ada'], [/first|given/, 'Ada'],
-      [/last-?_? ?name|family|surname/, 'Lovelace'], [/name/, 'Ada Lovelace'], [/city|town/, 'London'], [/quantity|\bqty|amount|price|\bage\b/, '2'],
-    ].find(([words]) => words.test(hint))?.[1] ?? (/numeric|decimal/.test(el.inputMode) ? '12' : el.localName === 'textarea' ? 'Hello from Ada' : 'tea');
+    const text = answers.find(([words]) => new RegExp(words).test(hint))?.[1] ?? (/numeric|decimal/.test(el.inputMode) ? '12' : el.localName === 'textarea' ? 'Hello from Ada' : otherwise);
     const long = el.minLength > text.length ? text.repeat(Math.ceil(el.minLength / text.length)) : text;
     return el.maxLength > 0 ? long.slice(0, el.maxLength) : long;
   };
