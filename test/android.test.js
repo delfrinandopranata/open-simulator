@@ -208,24 +208,53 @@ test('in a car, the app of the driver is meant, who is not the first user', asyn
   assert.ok(inCar.every((command) => command.includes(' --user 10 ')));
 });
 
-test('rotate waits out that Android turns a foldable back after it was folded', async () => {
+test('the screen of a device that was folded is held, and turns with rotate alone', async () => {
   const driver = new AndroidDriver({ device: 'foldable' });
-  driver.foldTime = 900;
-  let lock = '1';
+  let held = false;
+  let turn = '0';
   let resetAt = Infinity;
   driver.adb = async () => ({ code: 0, stdout: 'OK', stderr: '' });
   driver.shell = async (command) => {
-    if (Date.now() >= resetAt) [lock, resetAt] = ['1', Infinity];
-    if (command.startsWith('settings put system accelerometer_rotation')) lock = command.at(-1);
+    // Android notes the screen as it is while it still turns.
+    if (Date.now() >= resetAt) [turn, resetAt] = ['0', Infinity];
+    if (command === 'cmd window fixed-to-user-rotation enabled') held = true;
     if (command.includes('device_state')) return { stdout: "DeviceState{name='HALF_OPENED'} DeviceState{name='OPENED'}" };
-    if (command.startsWith('settings get')) return { stdout: lock };
-    return { stdout: command === 'wm size' ? 'Physical size: 2076x2152' : lock === '0' ? 'cur=2152x2076' : 'cur=2076x2152', stderr: '' };
+    if (command.includes('user_rotation')) [turn, resetAt] = [command.at(-1), resetAt === Infinity && command.startsWith('settings') ? 0 : Infinity];
+    return { stdout: command === 'wm size' ? 'Physical size: 2076x2152' : held && turn === '1' ? 'cur=2152x2076' : 'cur=2076x2152', stderr: '' };
   };
   await driver.fold('open');
-  resetAt = Date.now() + 300;
   assert.equal(await driver.rotate('landscape'), true);
-  assert.equal(resetAt, Infinity, 'Android was done');
-  assert.equal(lock, '0', 'and the screen is held again');
+  assert.deepEqual([held, turn], [true, '1']);
+});
+
+test('a call rings, is answered and ends, and says when the device takes none', async () => {
+  const driver = new AndroidDriver();
+  const sent = [];
+  let state = 0;
+  let phone = true;
+  driver.adb = async (args) => {
+    sent.push(args.join(' '));
+    if (phone) state = { call: 1, accept: 2, cancel: 0 }[args[2]];
+    return { code: 0, stdout: phone ? 'OK' : 'KO: no modem', stderr: '' };
+  };
+  driver.shell = async () => ({ stdout: `    mCallState=${state}\n` });
+  await assert.rejects(driver.call('answer'), /nobody is calling\. Put call: ring before call: answer/);
+  await driver.call('ring', '+15551234567');
+  await assert.rejects(driver.call('ring', '1234'), /there is a call already/);
+  await driver.call('answer');
+  await driver.call('end');
+  assert.deepEqual(sent, ['emu gsm call +15551234567', 'emu gsm accept +15551234567', 'emu gsm cancel +15551234567']);
+  phone = false;
+  await assert.rejects(driver.call('ring', '1234'), /could not call, which works on emulators only: KO: no modem/);
+});
+
+test('a borrowed device tells the truth about its battery again', async () => {
+  await setState({ devices: phones() });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  await driver.battery(5, { saver: true });
+  await driver.stop();
+  const said = (await calls()).flat().filter((arg) => /battery|set-mode/.test(arg));
+  assert.deepEqual(said, ['dumpsys battery unplug; dumpsys battery set status 3; dumpsys battery set level 5', 'cmd power set-mode 1', 'cmd power set-mode 0; dumpsys battery reset']);
 });
 
 test('device states are read', () => {

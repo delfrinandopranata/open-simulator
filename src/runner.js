@@ -1066,6 +1066,12 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'sms':
       await driver.sms(step.text, step.from);
       return {};
+    case 'call':
+      await driver.call(step.state, step.from);
+      return {};
+    case 'battery':
+      await driver.battery(step.level, step);
+      return {};
     case 'clipboard': {
       const text = step.secret ? readSecret(step.secret) : step.text;
       if (step.secret) privacy.add(text);

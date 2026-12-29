@@ -44,6 +44,7 @@ const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
 const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
+const CALL_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
 /** Apps draw themselves again after a change between light and dark. */
 const REDRAW_TIME = 1_000;
@@ -57,6 +58,8 @@ const NIGHT = 'uimode night';
 /** The steps of Android's own font size setting. Before Android 14 it ends at 1.3, but apps get the larger one too. */
 const FONT_SCALES = { normal: '1.0', large: '1.3', largest: '2.0' };
 const AIRPLANE = 'airplane mode';
+const BATTERY = 'battery';
+const HELD = 'held screen';
 const ZONE = 'time zone';
 const LANGUAGE = 'language of ';
 const NETWORK_TIMEOUT = 60_000;
@@ -350,12 +353,12 @@ export class AndroidDriver {
   #slider;
   #lost = false;
   #isTv;
+  /** The number of the phone call that `call` began. */
+  #caller;
   /** Whose apps are on the screen. In a car, it is not the first user. */
   #user = '0';
-  /** Until Android has set its own rotation for the new state of a foldable. That took it up to 3 seconds. */
-  foldTime = 6_000;
-  /** When the device was folded last. */
-  #folded = 0;
+  /** Whether `fold` was used. */
+  #folded = false;
   #reader = new ScreenReader((...args) => this.adb(...args));
   #oldCrashes = new Set();
   #booting = new AbortController();
@@ -572,6 +575,14 @@ export class AndroidDriver {
     for (const [name, value] of Object.entries(borrowed ?? {})) {
       if (name === NIGHT) {
         await this.#night(value).catch((err) => problems.push(`dark mode (was ${value}): ${err.message}`));
+        continue;
+      }
+      if (name === HELD) {
+        await this.shell('cmd window fixed-to-user-rotation default').catch((err) => problems.push(`how the screen turns: ${err.message}`));
+        continue;
+      }
+      if (name === BATTERY) {
+        await this.shell('cmd power set-mode 0; dumpsys battery reset').catch((err) => problems.push(`the battery: ${err.message}`));
         continue;
       }
       if (name === AIRPLANE) {
@@ -823,16 +834,15 @@ export class AndroidDriver {
     const [, width, height] = (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/).map(Number);
     await this.#change('system accelerometer_rotation', 0);
     // 0 is how the device is built: upright for a phone, sideways for most tablets.
-    await this.#change('system user_rotation', width > height === wide ? 0 : 1);
-    const settled = this.#folded && this.#folded + this.foldTime;
-    const deadline = Math.max(Date.now(), settled) + TURN_TIMEOUT;
+    const turn = width > height === wide ? 0 : 1;
+    await this.#change('system user_rotation', turn);
+    const deadline = Date.now() + TURN_TIMEOUT;
     for (;;) {
       const size = await this.screenSize();
-      // Some seconds after a device was folded, Android lets the screen turn by itself again.
-      const held = !this.#folded || (await this.shell('settings get system accelerometer_rotation')).stdout.trim() === '0';
-      if (!held) await this.shell('settings put system accelerometer_rotation 0');
-      else if (Date.now() > settled && size.width > size.height === wide) return true;
+      if (size.width > size.height === wide) return true;
       if (Date.now() > deadline) return false;
+      // Some seconds after a device was folded, Android can note the screen as it is then.
+      if (this.#folded) await this.shell(`[ "$(settings get system user_rotation)" = ${turn} ] || settings put system user_rotation ${turn}`);
       await sleep(500);
     }
   }
@@ -843,6 +853,10 @@ export class AndroidDriver {
     if (!(await this.shell('cmd device_state print-states', { check: false })).stdout.includes("name='HALF_OPENED'")) {
       throw new UsageError('this device does not fold. Use the device "foldable"');
     }
+    // Android lets the screen of a device that was just folded turn by itself, which undoes `rotate`. This holds it.
+    if (this.#borrowed) this.#borrowed[HELD] = '';
+    await this.shell('cmd window fixed-to-user-rotation enabled');
+    this.#folded = true;
     const { code, stdout, stderr } = await this.adb(['emu', 'posture', String(posture)], { check: false });
     if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not fold the device: ${(stdout + stderr).trim()}. A real phone is folded by hand`);
     const deadline = Date.now() + TURN_TIMEOUT;
@@ -850,10 +864,7 @@ export class AndroidDriver {
       const now = (await this.shell('cmd device_state state')).stdout;
       const { width, height } = await this.screenSize();
       const size = now.includes(`name='${name}'`) && `${width}x${height}`;
-      if (size && size === before) {
-        this.#folded = Date.now();
-        return;
-      }
+      if (size && size === before) return;
       if (Date.now() > deadline) throw new Error(`the device did not fold in time: ${now.trim()}`);
       before = size;
     }
@@ -869,6 +880,31 @@ export class AndroidDriver {
   async sms(text, from) {
     const { code, stdout, stderr } = await this.adb(['emu', 'sms', 'send', from, text], { check: false });
     if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not send the text message, which works on emulators only: ${(stderr || stdout).trim()}`);
+  }
+
+  /** A phone call from outside: it rings, somebody here answers it, or the caller ends it. */
+  async call(state, from) {
+    const now = async () => Number((await this.shell('dumpsys telephony.registry', { check: false })).stdout.match(/\bmCallState=(\d)/)?.[1] ?? 0);
+    if (state === 'ring') {
+      if (await now()) throw new Error('there is a call already. End it first, with call: end');
+      this.#caller = from;
+    } else if (!this.#caller) throw new UsageError(`nobody is calling. Put call: ring before call: ${state}`);
+    const [command, wanted] = { ring: ['call', 1], answer: ['accept', 2], end: ['cancel', 0] }[state];
+    const { code, stdout, stderr } = await this.adb(['emu', 'gsm', command, this.#caller], { check: false });
+    if (state === 'end') this.#caller = undefined;
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not ${state === 'ring' ? 'call' : `${state} the call`}, which works on emulators only: ${(stderr || stdout).trim()}`);
+    for (const deadline = Date.now() + CALL_TIMEOUT; (await now()) !== wanted; await sleep(300)) {
+      if (Date.now() > deadline) throw new Error(state === 'ring' ? 'the call did not reach the device. Tablets, TVs and cars take no phone calls' : `Android did not ${state} the call`);
+    }
+  }
+
+  /** What the battery says from here on, off the charger unless `charging`. */
+  async battery(level, { saver = false, charging = false } = {}) {
+    if (this.#borrowed) this.#borrowed[BATTERY] = '';
+    const state = charging ? 'dumpsys battery set ac 1; dumpsys battery set status 2' : 'dumpsys battery unplug; dumpsys battery set status 3';
+    await this.shell(`${state}; dumpsys battery set level ${level}`);
+    await this.shell(`cmd power set-mode ${saver ? 1 : 0}`);
+    await sleep(REDRAW_TIME);
   }
 
   /** Airplane mode, which leaves adb connected unless that goes over the network too. */

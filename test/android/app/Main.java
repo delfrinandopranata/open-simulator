@@ -17,10 +17,14 @@ import android.graphics.BitmapFactory;
 import android.graphics.Color;
 import android.hardware.biometrics.BiometricPrompt;
 import android.location.LocationManager;
+import android.media.AudioManager;
 import android.net.ConnectivityManager;
 import android.net.Network;
 import android.os.Bundle;
 import android.os.CancellationSignal;
+import android.os.Handler;
+import android.os.Looper;
+import android.os.PowerManager;
 import android.provider.MediaStore;
 import android.provider.Telephony;
 import android.telephony.SmsMessage;
@@ -326,6 +330,41 @@ public class Main extends Activity {
             }
             page.addView(row);
             setContentView(page);
+        }
+    }
+
+    /** What an app hears of calls and of the battery. It needs no permission for either. */
+    public static class Life extends Activity {
+        private final Handler clock = new Handler(Looper.getMainLooper());
+
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(0, 700, 0, 0);
+            TextView sound = new TextView(this);
+            TextView battery = new TextView(this);
+            page.addView(sound);
+            page.addView(battery);
+            setContentView(page);
+            clock.post(new Runnable() {
+                @Override
+                public void run() {
+                    int mode = getSystemService(AudioManager.class).getMode();
+                    sound.setText("Sound: " + (mode == AudioManager.MODE_RINGTONE ? "ringing" : mode == AudioManager.MODE_IN_CALL ? "in a call" : "free"));
+                    Intent now = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+                    boolean saver = getSystemService(PowerManager.class).isPowerSaveMode();
+                    battery.setText("Battery: " + now.getIntExtra("level", -1) + (now.getIntExtra("plugged", 0) != 0 ? ", charging" : "") + (saver ? ", saver" : ""));
+                    clock.postDelayed(this, 300);
+                }
+            });
+        }
+
+        @Override
+        protected void onDestroy() {
+            clock.removeCallbacksAndMessages(null);
+            super.onDestroy();
         }
     }
 
