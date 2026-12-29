@@ -82,6 +82,14 @@ steps:
         <input placeholder="Your name" style="background: #fff"><button disabled>Not yet</button><p style="opacity: 0">Clear</p><p style="color: #999">Terms apply</p>
   - open: https://shop.example/colors
   - assertContrast: { except: '"Terms apply" #999999 on #ffffff' }
+  # Each browser says in its own way what a link looks like.
+  - mock:
+      address: shop.example/links
+      body: |
+        <!doctype html><style>body { color: #111827 } a { color: #1d4ed8 }</style><p>Before you buy, please read <a href="/a">our terms</a> and the rest.</p><p>Before you buy, please read <a href="/a" style="text-decoration: none; font-weight: 700">our prices</a> and the rest.</p>
+        <p>Before you buy, please read <a href="/a" style="text-decoration: none">the plain one</a> and the rest.</p>
+  - open: https://shop.example/links
+  - assertLinksShow: { except: '"the plain one" #1d4ed8 beside #111827' }
   # Each browser measures a page that is too wide in its own way.
   - mock:
       address: shop.example/wide

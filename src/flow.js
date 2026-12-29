@@ -74,6 +74,7 @@ export const ACTIONS = {
   assertLabels: null,
   assertCleanText: null,
   assertContrast: null,
+  assertLinksShow: null,
   assertFits: null,
   explore: null,
   assertTapSize: 'min',
@@ -170,6 +171,7 @@ const FIELDS = {
   assertLabels: ['except'],
   assertCleanText: ['except'],
   assertContrast: ['except'],
+  assertLinksShow: ['except'],
   assertFits: ['except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
@@ -184,13 +186,39 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { reload: [], hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertPreview: [], assertLinks: [], assertFindable: [], assertFits: [], assertFields: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
-const CHROMIUM_ONLY = { assertNoLeak: [] };
+// A line for each, so that changes to different steps do not conflict.
+const BROWSER_ONLY = {
+  reload: [],
+  hover: [],
+  rightClick: [],
+  camera: [],
+  microphone: [],
+  mock: [],
+  clock: [],
+  cookie: [],
+  localStorage: [],
+  allow: [],
+  download: [],
+  assertAddress: [],
+  assertSent: [],
+  assertShared: [],
+  assertNoErrors: [],
+  assertPreview: [],
+  assertLinks: [],
+  assertFindable: [],
+  assertFits: [],
+  assertFields: [],
+  assertKeyboard: [],
+  assertFast: ['jumps'],
+  prefers: [],
+  open: ['user', 'secret'],
+};
+const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [] };
 const NOT_ON_IOS = { network: [], assertFast: [] };
 const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
-  android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser'], [CHROMIUM_ONLY, 'browser']],
-  ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser'], [CHROMIUM_ONLY, 'browser']],
+  android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser'], [BROWSER_CHECKS, 'browser']],
+  ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser'], [BROWSER_CHECKS, 'browser']],
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
