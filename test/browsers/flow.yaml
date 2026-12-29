@@ -131,6 +131,12 @@ steps:
         <p><button id="less" style="all: unset; width: 12px; height: 12px">-</button><button id="more" style="all: unset; width: 12px; height: 12px">+</button></p>
   - open: https://shop.example/small
   - assertTapSize: { except: ['#less', '#more'] }
+  # Each browser sends a paste in its own way.
+  - mock:
+      address: shop.example/fields
+      body: <!doctype html><meta name="viewport" content="width=device-width"><style>input { font-size:16px }</style><input type="tel" aria-label="Phone"><input type="email" aria-label="Email"><input type="password" aria-label="Password" autocomplete="new-password" id="closed" onpaste="return false">
+  - open: https://shop.example/fields
+  - assertFields: { except: ['"Email" <input>: password managers have to guess', '<input#closed>: it refuses what somebody pastes'] }
   # Tab stops at other controls in each browser, and each draws the focus in its own way.
   - mock:
       address: shop.example/keys
@@ -148,6 +154,21 @@ steps:
   - assertVisible: Seen 1
   - reload
   - assertVisible: Seen 2
+  # A chat that answers over a WebSocket, and loses its connection.
+  - mock:
+      address: shop.example/chat
+      body: |
+        <!doctype html><p id="state">Connecting</p><p id="last"></p><script>
+        const live = new WebSocket('wss://shop.example/live')
+        live.onopen = () => live.send('{"type":"join"}')
+        live.onmessage = ({ data }) => last.textContent = data
+        live.onclose = () => state.textContent = 'Offline'</script>
+  - socket: { address: shop.example/live, on: { type: join }, send: Hello Ada }
+  - open: https://shop.example/chat
+  - assertVisible: Hello Ada
+  - assertSent: { address: shop.example/live, method: MESSAGE, contains: { type: join }, count: 1 }
+  - socket: { address: shop.example/live, closed: true }
+  - assertVisible: Offline
   # Links to a page that is there, to one that is not, and to a part of this page.
   - mock: { address: shop.example/lost, status: 404 }
   - mock:

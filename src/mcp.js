@@ -63,6 +63,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertNoErrors" (browser: no broken script, logged error or failed request so far; {"assertNoErrors":{"except":"analytics"}} passes over some), \
 "assertNoSecrets" (the page, or the files of the phone app, hand out no key that only a server may know, such as one of Stripe or OpenAI; also takes "except"), \
 "assertPreview" (browser: a shared link shows a title, a description and a picture of the page in apps such as WhatsApp and Slack; also takes "except"), \
+"assertFindable" (browser: nothing keeps the page out of Google, such as a noindex, robots.txt or a wrong canonical address; also takes "except"), \
 "assertLinks" (browser: no link of the page leads nowhere, also those to other sites; also takes "except"), \
 {"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ), \
 "assertLabels" (no button, link or field without a name for screen readers; also takes "except"), \
@@ -73,6 +74,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "explore" (goes through the app by itself, a web app from the page that is open and a phone app from its first screen, opens links, taps buttons, fills in forms with made-up answers, and lists what is broken with the way to get there: crashes, script errors, failed requests, dead links, empty screens, what does not fit or has no name; saves a flow like problem-1.yaml that repeats each, to run again after the repair; sends nothing that could change something on the server, and taps no "Buy" or "Delete" in a phone app, unless {"explore":{"send":true}}; "known":"known-problems.txt" passes over the problems in that file, saved from problems.txt in the report; also "screens":20, "time":"2m" and "except"), \
 "assertFits" (browser: the page does not scroll sideways, and no edge cuts off words or buttons; also takes "except"), \
 "assertTapSize" (no button or link too small or too close to others for a finger, by WCAG AA; {"assertTapSize":44} asks for 44 pixels, in apps pt or dp; also takes "except"), \
+"assertFields" (browser: no field makes an iPhone zoom in, brings up the wrong keyboard, keeps password managers and codes from messages out, or refuses a paste; also takes "except"), \
 "assertKeyboard" (browser: Tab reaches every control, leaves it again and shows where it is; also takes "except"), \
 "assertFast" (browser and Android; browser: the largest part of the page showed within 2.5 seconds, and nothing jumped while it loaded; {"assertFast":"4s"} allows more time; Android: the app started within 5 seconds, or 2 if it was still in memory; put it after launch), \
 {"assertNoLeak":[{"tap":"Open"},{"tap":"Close"}]} (browser, Chromium: repeats steps that end where they began, and names what the page keeps in memory each time), \
@@ -86,7 +88,8 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"rotate":"landscape"} (or "portrait"; not on a desktop), \
 {"fold":"closed"} (or "half", "open"; Android on the device "foldable"), \
 {"network":"offline"} (or "online"; browser and Android; "slow", browser only, is a weak phone network, to see what shows while a page loads), \
-{"mock":{"address":"/api/cart","status":500,"body":{"error":"full"}}} (browser: answers these requests instead of the server, to test errors; "delay":"5s" holds the answer back, also the server's own, to test loading screens; "off":true ends it), \
+{"mock":{"address":"/api/cart","status":500,"body":{"error":"full"}}} (browser: answers these requests instead of the server, to test errors; "delay":"5s" holds the answer back, also the server's own, to test loading screens; "times":1 answers only the next request, to test a second try; "file":"cart.json" is the answer from a file; "off":true ends it), \
+{"socket":{"address":"/live","on":{"type":"join"},"send":[{"type":"joined"}]}} (browser: answers a WebSocket instead of the server, put it before the page connects; without "on", "send" goes out at once; "closed":true ends the connection and refuses new ones, false takes them again; "off":true asks the server again), \
 {"cookie":{"name":"session","value":"abc","address":"https://example.com"}} and {"localStorage":{"name":"theme","value":"dark","address":"https://example.com"}} (browser, before "open": the site finds this, to start signed in; "secret":"name" in place of "value" for a token), \
 {"allow":"notifications"} (or "clipboard" for a "Paste" button, or "passkeys" to create them and sign in with them; browser: what a person would allow when the page asks).
 {"language":"id-ID"} and {"timezone":"Asia/Jakarta"} count for apps launched after them; in a browser they go before the first open. {"clock":"2026-12-31T23:59"} (browser: the time that pages see; also "now") before the open, and {"clock":{"forward":"30m"}} lets time pass at once, to test countdowns and sessions that expire.

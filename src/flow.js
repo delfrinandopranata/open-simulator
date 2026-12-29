@@ -43,6 +43,7 @@ export const ACTIONS = {
   clock: 'at',
   network: 'state',
   mock: 'address',
+  socket: 'address',
   cookie: 'name',
   localStorage: 'name',
   allow: 'permission',
@@ -73,6 +74,7 @@ export const ACTIONS = {
   assertNoSecrets: null,
   assertPreview: null,
   assertLinks: null,
+  assertFindable: null,
   assertLabels: null,
   assertCleanText: null,
   assertContrast: null,
@@ -81,6 +83,7 @@ export const ACTIONS = {
   assertFits: null,
   explore: null,
   assertTapSize: 'min',
+  assertFields: null,
   assertKeyboard: null,
   assertFast: 'within',
   assertNoLeak: 'steps',
@@ -142,7 +145,8 @@ const FIELDS = {
   timezone: ['zone'],
   clock: ['at', 'forward'],
   network: ['state'],
-  mock: ['address', 'method', 'status', 'body', 'delay', 'off'],
+  mock: ['address', 'method', 'status', 'body', 'file', 'times', 'delay', 'off'],
+  socket: ['address', 'on', 'send', 'closed', 'off'],
   cookie: ['name', 'value', 'secret', 'address'],
   localStorage: ['name', 'value', 'secret', 'address'],
   allow: ['permission'],
@@ -172,6 +176,7 @@ const FIELDS = {
   assertNoSecrets: ['except'],
   assertPreview: ['except'],
   assertLinks: ['except'],
+  assertFindable: ['except'],
   assertLabels: ['except'],
   assertCleanText: ['except'],
   assertContrast: ['except'],
@@ -180,6 +185,7 @@ const FIELDS = {
   assertFits: ['except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
+  assertFields: ['except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
   assertNoLeak: ['steps', 'times'],
@@ -190,13 +196,43 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [], assertNotified: [], openNotification: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { reload: [], hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertPreview: [], assertLinks: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
-const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [], assertScreenReader: [], vision: [] };
+// A line for each, so that changes to different steps do not conflict.
+const BROWSER_ONLY = {
+  reload: [],
+  hover: [],
+  rightClick: [],
+  camera: [],
+  microphone: [],
+  mock: [],
+  socket: [],
+  clock: [],
+  cookie: [],
+  localStorage: [],
+  allow: [],
+  download: [],
+  assertAddress: [],
+  assertSent: [],
+  assertShared: [],
+  assertNoErrors: [],
+  assertPreview: [],
+  assertLinks: [],
+  assertFindable: [],
+  assertFits: [],
+  assertFields: [],
+  assertKeyboard: [],
+  assertNoLeak: [],
+  assertLinksShow: [],
+  assertScreenReader: [],
+  assertFast: ['jumps'],
+  prefers: [],
+  vision: [],
+  open: ['user', 'secret'],
+};
 const NOT_ON_IOS = { network: [], assertFast: [] };
 const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
-  android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser'], [BROWSER_CHECKS, 'browser']],
-  ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser'], [BROWSER_CHECKS, 'browser']],
+  android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
+  ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
@@ -391,7 +427,7 @@ export function normalizeStep(step, index = 0) {
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
   for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send', 'ended', 'update']) {
-    if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
+    if (params[name] !== undefined && !(action === 'socket' && name === 'send') && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   if (action === 'background') params.time ??= 3_000;
   for (const name of ['timeout', 'ms', 'delay', 'time', 'within']) {
@@ -589,8 +625,8 @@ export function normalizeStep(step, index = 0) {
   }
   // Every address holds a slash, so that alone would check nothing.
   if (action === 'assertAddress' && !/[\p{L}\p{N}]/u.test(params.address)) fail('assertAddress needs a part of the address, such as /thanks');
-  if (['mock', 'assertSent'].includes(action)) {
-    if (!isText(params.address) || !/[\p{L}\p{N}]/u.test(params.address)) fail(`${action} needs a part of the address ${action === 'mock' ? 'to answer for' : 'that the page sent something to'}, such as /api/cart`);
+  if (['mock', 'socket', 'assertSent'].includes(action)) {
+    if (!isText(params.address) || !/[\p{L}\p{N}]/u.test(params.address)) fail(`${action} needs a part of the address ${action === 'assertSent' ? 'that the page sent something to' : 'to answer for'}, such as ${action === 'socket' ? '/live' : '/api/cart'}`);
     params.address = String(params.address);
     if (params.method !== undefined && !/^[a-z]+$/i.test(params.method)) fail('method must be one such as GET or POST');
     if (params.method) params.method = params.method.toUpperCase();
@@ -612,10 +648,26 @@ export function normalizeStep(step, index = 0) {
     if (action === 'cookie' && (/[=;\s]/.test(params.name) || /[;\r\n]/.test(params.value ?? ''))) fail('a cookie cannot hold a ; or a line break, and its name no = or space');
     if (params.address !== undefined && !isText(params.address)) fail('address must be the site that gets it, such as https://example.com');
   }
+  if (action === 'socket') {
+    const { on, send, closed, off } = params;
+    if (closed !== undefined && typeof closed !== 'boolean') fail('closed must be true or false');
+    if ((closed || off) && [on, send, closed && off].some(Boolean)) fail(`${closed ? 'closed' : 'off'} in socket stands alone; put on and send into a step of their own`);
+    if (on !== undefined && send === undefined) fail('on in socket needs the answer: send');
+    if (on !== undefined && (isText(on) ? !String(on).trim() : !isObject(on) || !Object.keys(on).length)) fail('on must be a text that the page sends, or fields with their values, such as {type: join}');
+    if (isText(on)) params.on = String(on);
+    if (send !== undefined) {
+      const messages = [send].flat();
+      if (!messages.length || !messages.every((message) => isText(message) || isObject(message))) fail('send must be a message, as a text or fields that the page gets as JSON, or a list of messages');
+      params.send = messages.map((message) => (isObject(message) ? message : String(message)));
+    }
+  }
   if (action === 'mock') {
     if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');
     if (params.delay > MAX_DELAY) fail('delay in mock must be one minute at most');
-    if (!params.off && [params.status, params.body, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or both, or a delay for the answer of the server, or off: true for the real server');
+    if (params.file !== undefined && (typeof params.file !== 'string' || !params.file.trim())) fail('file in mock must be the path of the saved answer');
+    if (params.file !== undefined && params.body !== undefined) fail('mock takes either body or file');
+    if (params.times !== undefined && !(Number.isInteger(params.times) && params.times >= 1)) fail('times in mock must be a whole number from 1 up');
+    if (!params.off && [params.status, params.body, params.file, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or file, or a delay for the answer of the server, or off: true for the real server');
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();

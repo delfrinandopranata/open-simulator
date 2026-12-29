@@ -11,15 +11,18 @@ import { judgePreview, pictureKind } from '../preview.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
+import { judgeFindable } from '../findable.js';
 import { judgeLinks } from '../links.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
+import { awkwardFields } from './fields.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
 import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { speed } from './speed.js';
+import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
 import { atStop, focusAgain, unreachable } from './keyboard.js';
@@ -182,6 +185,10 @@ function decoded(address) {
 }
 
 /** What a server would say that this text is. */
+const TYPES = {
+  json: 'application/json', html: 'text/html; charset=utf-8', csv: 'text/csv; charset=utf-8', xml: 'application/xml', js: 'text/javascript', css: 'text/css; charset=utf-8',
+  svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', zip: 'application/zip',
+};
 function typeOf(text) {
   if (text.trimStart().startsWith('<')) return 'text/html; charset=utf-8';
   try {
@@ -201,10 +208,26 @@ const NOBODY = { username: '', password: '' };
 /** The way to the web, on a computer that has only one. */
 const proxy = () => (process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined);
 
-/** How long the page and its picture may take for `assertPreview`, each, in milliseconds. */
-const PREVIEW_TIME = 15_000;
+/** How long the page and what belongs to it may take for `assertPreview` and `assertFindable`, each, in milliseconds. */
+const STRANGER_TIME = 15_000;
+/** The shorter side of the smallest tablets, in pixels. */
+const SMALLEST_TABLET = 600;
 /** How long each link may take to answer for `assertLinks`, in milliseconds. */
 const LINK_TIME = 15_000;
+
+/** A button looks pressed only from this long after the tap, in milliseconds. */
+const PRESS_STARTS = 50;
+/** How long a button can look pressed after a tap, in milliseconds. A page may hold it longer, and is not waited for. */
+const PRESSED_TIME = 500;
+/** Runs in the page: a browser draws a tapped button as pressed for a moment, also when the page has answered already. */
+async function untilReleased(most) {
+  const until = performance.now() + most;
+  // Without a doctype, ":active" alone finds links only.
+  while (document.querySelector(':active:not(none)') && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
+const placeIn = (address) => new URL(address).host + new URL(address).pathname.replace(/\/$/, '');
+const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 
 /** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
 const LOADS_TIME = 5_000;
@@ -331,6 +354,11 @@ export class BrowserDriver {
   #devicesScript;
   /** Answers that the flow gives instead of the server, the newest first. */
   #mocks = [];
+  #answersSockets = false;
+  #sockets = new Sockets({
+    hear: (address, text) => this.#said(address, text),
+    tell: (address) => this.#note(`the page connected to ${readable(address)}, which the socket step answers for`),
+  });
   /** What was not sent, while nothing may change on a server. */
   #held;
   /** What makes Chromium load past the service workers of pages, for as long as they last. */
@@ -388,6 +416,8 @@ export class BrowserDriver {
     if (this.engine === 'chromium') await this.context.addInitScript(stayOnPage);
     if (this.profile.hasTouch) await this.context.addInitScript(shareHere, SHARED);
     if (this.#mocks.length || this.#slow || this.#held) await this.#takeRequests();
+    this.#answersSockets = false;
+    await this.#answerSockets();
     if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
@@ -425,6 +455,7 @@ export class BrowserDriver {
       this.#sent.push(request);
       if (this.#sent.length > MAX_SENT) this.#sent.shift();
     });
+    this.context.on('page', (page) => page.on('websocket', (socket) => socket.on('framesent', ({ payload }) => this.#said(socket.url(), payload.toString()))));
     for (const end of ['requestfinished', 'requestfailed']) this.context.on(end, (request) => {
       this.#asked.delete(request);
       if (this.#scripts.delete(request)) this.#scriptAt = Date.now();
@@ -557,11 +588,17 @@ export class BrowserDriver {
     this.#wrong(`${request.method()} ${readable(request.url())} failed: ${reason}`, MAX_LOADING_NOTES);
   }
 
-  /** What pages asked servers for, the oldest first. `count` takes a request out of the list. */
+  /** The page sent this over a WebSocket. */
+  #said(url, body) {
+    this.#sent.push({ message: { method: 'MESSAGE', url, short: `MESSAGE ${readable(url)}`, body, type: '', byScript: true } });
+    if (this.#sent.length > MAX_SENT) this.#sent.shift();
+  }
+
+  /** What pages sent to servers, the oldest first. `count` takes a request out of the list. */
   sent() {
     return this.#sent
       .filter((request) => !this.#counted.has(request))
-      .map((request) => ({
+      .map((request) => request.message ? { ...request.message, count: () => this.#counted.add(request) } : ({
         method: request.method(),
         url: request.url(),
         short: `${request.method()} ${readable(request.url())}`,
@@ -1068,9 +1105,11 @@ export class BrowserDriver {
   }
 
   /** From here on, answer requests to an address that holds this one, or let them through to the server again. */
-  async mock({ address, method, status, body, delay, off }) {
+  async mock({ address, method, status, body, file, times = Infinity, delay, off }) {
     const first = !this.#mocks.length;
-    const isOver = (m) => m.address === address && (!method || m.method === method);
+    const saved = file === undefined ? undefined : await readFile(file);
+    // One that ends by itself lies over those before it, which go on after it.
+    const isOver = (m) => m.address === address && (!method || m.method === method) && times === Infinity;
     // What still waits for its answer gets it now.
     for (const old of this.#mocks.filter(isOver)) old.end();
     this.#mocks = this.#mocks.filter((m) => !isOver(m));
@@ -1078,9 +1117,22 @@ export class BrowserDriver {
     const text = typeof body === 'string' ? body : body === undefined ? '' : JSON.stringify(body);
     let end;
     const ended = new Promise((resolve) => (end = resolve));
-    const isOwn = status !== undefined || body !== undefined;
-    this.#mocks.unshift({ address, method, isOwn, status: status ?? 200, body: text, contentType: typeOf(text), delay, end, ended });
+    const isOwn = status !== undefined || body !== undefined || Boolean(saved);
+    const contentType = (saved && TYPES[extname(file).slice(1).toLowerCase()]) ?? typeOf(saved?.toString() ?? text);
+    this.#mocks.unshift({ address, method, isOwn, status: status ?? 200, body: saved ?? text, contentType, left: times, delay, end, ended });
     if (first && !this.#slow) await this.#takeRequests();
+  }
+
+  /** Answer for the server at the other end of a WebSocket. Only what connects from now on. */
+  async socket(settings) {
+    await this.#sockets.set(settings);
+    await this.#answerSockets();
+  }
+
+  async #answerSockets() {
+    if (this.#answersSockets || !this.#sockets.isUsed) return;
+    this.#answersSockets = true;
+    await this.#sockets.route(this.context);
   }
 
   /** Take every request first, for the answers of `mock` and for a slow network. */
@@ -1091,7 +1143,8 @@ export class BrowserDriver {
       const address = decoded(request.url());
       // Before some requests to another site, the browser asks whether that site allows them.
       const asked = await request.headerValue('access-control-request-method');
-      const mock = this.#mocks.find((m) => address.includes(m.address) && (!m.method || m.method === (asked ?? request.method())));
+      const mock = this.#mocks.find((m) => m.left && address.includes(m.address) && (!m.method || m.method === (asked ?? request.method())));
+      if (mock && !asked) mock.left--;
       if (mock?.isOwn) this.#mocked.add(request);
       if (this.#held && !mock?.isOwn && !asked && changesServer(request)) {
         this.#held.push(`${request.method()} ${readable(request.url())}`);
@@ -1693,7 +1746,11 @@ export class BrowserDriver {
   /** `tapScale` draws one pixel per tap position, instead of the sharper picture of a phone's screen. */
   async screenshot({ tapScale = false } = {}) {
     // The limit is the one above, and not Playwright's own of 30 seconds.
-    return this.#answerOf((page) => page.screenshot({ scale: tapScale ? 'css' : 'device', timeout: 0 }));
+    return this.#answerOf(async (page) => {
+      await sleep(Math.max(0, this.#touchedAt + PRESS_STARTS - Date.now()));
+      await page.evaluate(untilReleased, PRESSED_TIME).catch(() => {}); // a page that is just changing has no such button
+      return page.screenshot({ scale: tapScale ? 'css' : 'device', timeout: 0 });
+    });
   }
 
   async elements() {
@@ -1821,6 +1878,21 @@ export class BrowserDriver {
     return this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(smallTargets, min) }))));
   }
 
+  /** Fields anywhere on the page that are harder to fill in than they need to be. */
+  async awkward() {
+    return this.#answerOf(async (page) => {
+      const { width, height } = page.viewportSize();
+      const isPhone = Boolean(this.profile.hasTouch) && Math.min(width, height) < SMALLEST_TABLET;
+      // Frames follow the viewport line of the page around them. A page that may not grow stays as it is.
+      const zooms = await page.evaluate(() => {
+        const line = [...document.querySelectorAll('meta[name=viewport]')].at(-1)?.content ?? '';
+        const most = /maximum-scale\s*=\s*([\d.]+)/i.exec(line)?.[1];
+        return !(Number(most) <= 1);
+      });
+      return inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(awkwardFields, { isPhone, zooms }) })));
+    });
+  }
+
   /** How the page in front loaded: when its largest part showed, and what jumped. */
   async speed({ atLeast, timeout }) {
     // What still loads can bring the largest part. A page that keeps asking its server never comes to rest.
@@ -1833,7 +1905,7 @@ export class BrowserDriver {
     const { page } = this;
     // What still loads belongs to the page as well. One that keeps asking its server never comes to rest.
     await page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
-    const own = this.#sent.filter((request) => pageOf(request) === page);
+    const own = this.#sent.filter((request) => !request.message && pageOf(request) === page);
     const opened = own.findLastIndex(opensPage);
     const answers = await Promise.all(own.slice(Math.max(0, opened)).map((request) => soon(textOf(request), READ_TIME, { unread: true })));
     const texts = answers.filter((answer) => answer?.text);
@@ -1846,20 +1918,26 @@ export class BrowserDriver {
     return [...texts, ...answers.filter((answer) => answer?.unread)];
   }
 
+  /** Asks servers as somebody who was never there: without cookies, and without running scripts. */
+  async #stranger() {
+    const stranger = await playwright.request.newContext({ ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: STRANGER_TIME });
+    const ask = async (from) => {
+      try {
+        const answer = await stranger.get(from);
+        return { address: readable(from), url: answer.url(), status: answer.status(), headers: answer.headers(), data: await answer.body() };
+      } catch (err) {
+        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, '') };
+      }
+    };
+    return { ask, leave: () => stranger.dispose() };
+  }
+
   /** What other apps show of this page. They ask the server for it as strangers: without cookies, and without running scripts. */
   async preview() {
     const address = this.page.url().split('#')[0];
     if (!/^https?:/.test(address)) throw new Error('only a page that a server sends has a preview. Start your app, and open its address');
     const written = await this.#answerOf((page) => page.content());
-    const stranger = await playwright.request.newContext({ ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: PREVIEW_TIME });
-    const ask = async (from) => {
-      try {
-        const answer = await stranger.get(from);
-        return { address: readable(from), url: answer.url(), status: answer.status(), data: await answer.body() };
-      } catch (err) {
-        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, '') };
-      }
-    };
+    const { ask, leave } = await this.#stranger();
     const load = async (picture) => {
       if (!isLocal(address)) return isLocal(picture) ? { address: readable(picture), error: 'nobody else can reach that computer' } : ask(picture);
       // A page that is still being made names the picture where it will be. The server that runs here has it already.
@@ -1870,10 +1948,27 @@ export class BrowserDriver {
     try {
       const { status, url, data, error } = await ask(address);
       if (error) throw new Error(`the page did not answer a second time: ${error}`);
-      const place = (from) => new URL(from).host + new URL(from).pathname.replace(/\/$/, '');
-      return await judgePreview({ status, leadsTo: place(url) === place(address) ? undefined : readable(url), html: data.toString(), written }, load);
+      return await judgePreview({ status, leadsTo: isSamePlace(url, address) ? undefined : readable(url), html: data.toString(), written }, load);
     } finally {
-      await stranger.dispose();
+      await leave();
+    }
+  }
+
+  /** What keeps this page out of search engines, which come as strangers too. */
+  async findable() {
+    const address = this.page.url().split('#')[0];
+    if (!/^https?:/.test(address)) throw new Error('search engines only find a page that a server sends. Start your app, and open its address');
+    const written = await this.#answerOf((page) => page.content());
+    const { ask, leave } = await this.#stranger();
+    try {
+      const [{ status, url, data, headers, error }, robots] = await Promise.all([ask(address), ask(new URL('/robots.txt', address).href)]);
+      if (error) throw new Error(`the page did not answer a second time: ${error}`);
+      return await judgeFindable({
+        page: address, status, leadsTo: isSamePlace(url, address) ? undefined : readable(url), html: data.toString(), written,
+        header: headers['x-robots-tag'], robots: { status: robots.status, error: robots.error, text: robots.data?.toString() },
+      }, { ask, isLocal });
+    } finally {
+      await leave();
     }
   }
 
@@ -1904,7 +1999,7 @@ export class BrowserDriver {
     });
     const ask = async (address) => {
       // What the flow answers itself is there, also when no server is.
-      const mock = this.#mocks.find((m) => m.isOwn && decoded(address).includes(m.address) && (!m.method || m.method === 'GET'));
+      const mock = this.#mocks.find((m) => m.left && m.isOwn && decoded(address).includes(m.address) && (!m.method || m.method === 'GET'));
       if (mock) return { status: mock.status };
       let failed;
       // Some servers answer only when the whole page is asked for.
