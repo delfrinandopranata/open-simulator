@@ -131,13 +131,13 @@ function devicesOf(option, flow) {
 }
 
 /** The connected devices that `--serial` names: one, several with commas, all that may be used, or "any" for a free one. */
-async function serialsOf(option, allowPhysical, log) {
+async function serialsOf(option, allowPhysical, api, log) {
   const named = [...new Set(option.split(',').map((name) => name.trim()).filter(Boolean))];
   if (!named.length) throw new UsageError('--serial must name a connected device, or all');
   const word = ['all', 'any'].find((each) => named.includes(each));
   if (word && named.length > 1) throw new UsageError(`--serial ${word} already means ${word === 'all' ? 'every' : 'one free'} connected device, so leave out the others`);
   if (word !== 'all') return named;
-  const { usable, leftOut } = await usableDevices(allowPhysical);
+  const { usable, leftOut } = await usableDevices(allowPhysical, api);
   for (const line of leftOut) log(`Left out: ${line}`);
   log(`Connected: ${usable.map((d) => `${d.serial} (${nameOf(d)})`).join(', ')}`);
   return usable.map((d) => d.serial);
@@ -281,7 +281,7 @@ async function command(argv) {
           checkSecrets(found[0].flow.steps);
           checkFiles(found[0].flow.steps);
         }
-        serials ??= isRun && opt.serial ? await serialsOf(opt.serial, opt['allow-physical'], log) : [opt.serial];
+        serials ??= isRun && opt.serial ? await serialsOf(opt.serial, opt['allow-physical'], opt.api, log) : [opt.serial];
         for (const each of found) {
           for (const serial of serials) {
             const onDevice = (found.length > 1 && folderName(each.chosen.device)) || (serials.length > 1 && folderName(serial));
@@ -533,7 +533,7 @@ async function command(argv) {
       const connected = targets.some(([target]) => target === 'android') ? (await connectedDevices().catch(() => [])).filter((d) => !d.isOfRun) : [];
       if (connected.length) {
         const width = Math.max(...connected.map((d) => d.serial.length)) + 2;
-        log(`Android devices connected to this computer, for run <flow> --serial <id>, or --serial all:\n${connected.map((d) => `  ${d.serial.padEnd(width)}${d.model ? `${nameOf(d)}${d.isEmulator ? '' : ', a real device: add --allow-physical'}` : d.state}`).join('\n')}\n`);
+        log(`Android devices connected to this computer, for run <flow> --serial <id>, or --serial all:\n${connected.map((d) => `  ${d.serial.padEnd(width)}${d.model ? `${d.name === d.model ? '' : `${d.name}: `}${nameOf(d)}${d.isEmulator ? '' : ', a real device: add --allow-physical'}` : d.state}`).join('\n')}\n`);
       }
       log(`Choose one for later runs: ${PROGRAM} use iphone-17-pro\nFor one run: ${PROGRAM} run <flow> --device iphone-17-pro`);
       print({

@@ -39,8 +39,9 @@ Options:
                                 run, explore, check: "iPhone 17, Pixel 9" runs the flow on each, one after the other
   --use <device>                Save the device for later runs, the same as the command use
   --engine <name>               chromium, webkit or firefox (browser only)
-  --api <level>                 Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only)
-  --serial <id>                 run, explore: use this connected Android device instead of a new emulator.
+  --api <level>                 Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only).
+                                With --serial all or any, only connected devices with it
+  --serial <id>                 run, explore: use this connected Android device instead of a new emulator, by its serial number, name or model.
                                 "PHONE1, PHONE2" runs the flow on each, at the same time, and all on every one that is connected. any takes one that no other run uses
   --allow-physical              run, explore: let --serial name a real phone. Flows can change what is on it
   --film                        run: also save film.png, an animated picture with the screen after each step.

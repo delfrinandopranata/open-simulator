@@ -420,7 +420,9 @@ if (first !== '-s') process.exit(0);
 require('node:fs').appendFileSync(${JSON.stringify(join(dir, 'calls'))}, serial + ' ' + command + '\\n');
 if (command.includes('avd_name')) console.log(serial === 'emulator-5558' ? 'open-simulator-1-abc' : '');
 else if (command.includes('qemu')) console.log(serial.startsWith('emulator') ? '1' : '');
-else if (command.includes('ro.product.model')) console.log(serial === 'PHONE1' ? 'Galaxy S24' : 'Pixel');
+else if (command.includes('ro.product.model')) console.log(serial === 'PHONE1' ? 'SM-S921B' : 'Pixel');
+else if (command.includes('device_name')) console.log(serial === 'PHONE1' ? 'Galaxy S24' : 'null');
+else if (command.includes('ro.build.version.sdk')) console.log(serial === 'emulator-5556' ? '34' : '35');
 else if (command.includes('ro.build')) console.log('15');
 else if (command.startsWith('settings get')) console.log('1.0');
 else if (command.startsWith('uiautomator')) console.log('<hierarchy><node text="Hello" class="android.widget.TextView" bounds="[0,0][100,50]" /></hierarchy>');
@@ -440,8 +442,8 @@ test('--serial runs a flow on several connected phones at the same time, and lea
   const all = run('--serial', 'all');
   const { flows } = JSON.parse(all.stdout);
   assert.deepEqual(flows.map((f) => [f.flow, f.ok]), [['emulator-5554', true], ['emulator-5556', true]], all.stderr);
-  assert.match(all.stderr, /Left out: PHONE2 is unauthorized\. Accept[^]*Left out: PHONE1 \(Galaxy S24\) is a real device, and needs --allow-physical/);
-  assert.ok(calls().filter((line) => line.startsWith('PHONE1')).every((line) => / getprop /.test(line)), 'a real phone was only asked what it is');
+  assert.match(all.stderr, /Left out: PHONE2 is unauthorized\. Accept[^]*Left out: PHONE1 \(SM-S921B\) is a real device, and needs --allow-physical/);
+  assert.ok(calls().filter((line) => line.startsWith('PHONE1')).every((line) => / getprop | settings get global device_name$/.test(line)), 'a real phone was only asked what it is');
   // Both start before either puts its settings back.
   const marks = calls().filter((line) => /settings put global window_animation_scale/.test(line)).map((line) => line.replace(/^(\S+).* '?([\d.]+)'?$/, '$1 $2'));
   assert.deepEqual(marks.slice(0, 2).sort(), ['emulator-5554 0', 'emulator-5556 0'], marks.join(', '));
@@ -476,7 +478,7 @@ test('--serial any takes a phone that no other run uses, so that several runs sh
     const scales = calls().filter((line) => line.startsWith(`${serial} settings put global window_animation_scale`)).map((line) => /'?([\d.]+)'?$/.exec(line)[1]);
     assert.deepEqual(scales, ['0', '1.0', '0', '1.0'], serial);
   }
-  assert.ok(!calls().some((line) => /^(PHONE1|emulator-5558) (?!getprop)/.test(line)), 'a real phone and the emulator of another run are left alone');
+  assert.ok(!calls().some((line) => /^(PHONE1|emulator-5558) (?!getprop|settings get global device_name$)/.test(line)), 'a real phone and the emulator of another run are left alone');
 
   // The owner of a computer can say that runs use its phones.
   const owned = { ...env, OPEN_SIMULATOR_SERIAL: 'PHONE1', OPEN_SIMULATOR_ALLOW_PHYSICAL: '1' };
@@ -489,16 +491,33 @@ test('--serial any takes a phone that no other run uses, so that several runs sh
     return { code, stderr, report: JSON.parse(stdout) };
   };
   const both = await Promise.all([ended(run(owned)), ended(run(owned))]);
-  assert.deepEqual(both.map((each) => [each.code, each.report.device]), [[0, 'Galaxy S24, Android 15'], [0, 'Galaxy S24, Android 15']], JSON.stringify(both));
+  assert.deepEqual(both.map((each) => [each.code, each.report.device]), [[0, 'SM-S921B, Android 15'], [0, 'SM-S921B, Android 15']], JSON.stringify(both));
   assert.equal(both.filter((each) => /Waiting: PHONE1 is in use by another run/.test(each.stderr)).length, 1);
   assert.match((await ended(run({ ...owned, OPEN_SIMULATOR_SERIAL: 'all' }))).report.error.message, /one connected device, or any/);
 });
 
+test('--serial takes the name or model of a phone, and --api picks among the connected ones', { skip: process.platform === 'win32' }, () => {
+  const { env } = fakePhones();
+  const run = (...args) => cli(['run', '- wait: 1', '--target', 'android', '--out', newDir(), '--json', ...args], { env });
+  const device = (...args) => JSON.parse(run(...args).stdout).device;
+  assert.equal(device('--serial', 'galaxy s24', '--allow-physical'), 'SM-S921B, Android 15 (PHONE1)', 'the name of a phone stays out of the report, because people put their own in it');
+  assert.equal(device('--serial', 'SM-S921B', '--allow-physical'), 'SM-S921B, Android 15 (PHONE1)');
+  assert.equal(device('--serial', 'pixel'), 'Pixel, Android 15 (emulator-5554)', 'the emulator of another run is left alone');
+  assert.match(run('--serial', 'Galaxy S24').stdout, /PHONE1 is a real device/);
+  assert.match(run('--serial', 'Galaxy S25').stdout, /no Android device \\"Galaxy S25\\"/);
+
+  assert.equal(device('--serial', 'any', '--api', '34'), 'Pixel, Android 15 (emulator-5556)');
+  assert.match(run('--serial', 'any', '--api', '33').stdout, /no connected device has API 33\. Connected: emulator-5554 \(API 35\), emulator-5556 \(API 34\)/);
+  const all = run('--serial', 'all', '--api', '35', '--allow-physical');
+  assert.deepEqual(JSON.parse(all.stdout).flows.map((f) => f.flow), ['emulator-5554', 'PHONE1'], all.stderr);
+  assert.match(all.stderr, /Left out: emulator-5556 \(Pixel\) has API 34/);
+});
+
 test('list-devices shows the Android devices that are connected', { skip: process.platform === 'win32' }, () => {
   const { env } = fakePhones();
-  assert.match(cli(['list-devices', '--target', 'android'], { env }).stdout, /emulator-5554 +Pixel, Android 15\n +emulator-5556 .*\n +PHONE1 +Galaxy S24, Android 15, a real device: add --allow-physical\n +PHONE2 +unauthorized\n/);
+  assert.match(cli(['list-devices', '--target', 'android'], { env }).stdout, /emulator-5554 +Pixel, Android 15\n +emulator-5556 .*\n +PHONE1 +Galaxy S24: SM-S921B, Android 15, a real device: add --allow-physical\n +PHONE2 +unauthorized\n/);
   const { connected } = JSON.parse(cli(['list-devices', '--json'], { env }).stdout);
-  assert.deepEqual(connected.at(2), { serial: 'PHONE1', state: 'device', model: 'Galaxy S24', version: '15', isEmulator: false });
+  assert.deepEqual(connected.at(2), { serial: 'PHONE1', state: 'device', name: 'Galaxy S24', model: 'SM-S921B', version: '15', api: 35, isEmulator: false });
   assert.deepEqual(JSON.parse(cli(['list-devices', '--json', '--target', 'ios'], { env }).stdout).connected, []);
 });
 

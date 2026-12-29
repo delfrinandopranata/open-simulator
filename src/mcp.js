@@ -281,7 +281,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         target: target.default('browser'),
         device,
         engine,
-        serial: z.string().optional().describe('Android only: use this running emulator instead of starting a new one, or "any" for one that no other run uses'),
+        serial: z.string().optional().describe('Android only: use this running emulator or connected phone instead of starting a new emulator, by its serial number, name or model, or "any" for one that no other run uses'),
       },
     },
     async ({ target, ...options }, extra) => {

@@ -113,7 +113,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 list-devices --target android
 npx -y github:delfrinandopranata/open-simulator#v1 run flows --serial all --allow-physical
 ```
 
-`list-devices` shows what is connected. Each phone runs every flow, one after the other, and has a report of its own, named after its serial number. `--serial "PHONE1, PHONE2"` takes only these. Without `--allow-physical`, only emulators are used, because flows can change what is on a phone. A phone that is offline or has not allowed the connection is left out, with the reason, when you say `all`. With `--shard`, the parts share the flows, and each phone runs all flows of its part.
+`list-devices` shows what is connected. Each phone runs every flow, one after the other, and has a report of its own, named after its serial number. `--serial "PHONE1, PHONE2"` takes only these. Instead of the serial number, a phone can be called by its name or model, such as `--serial "Galaxy S24"`: the name is the one under Settings > About phone, and you can change it there. Where several have it, one of them that is free is used. `--api 34` with `all` or `any` takes only phones with that Android version. Without `--allow-physical`, only emulators are used, because flows can change what is on a phone. A phone that is offline or has not allowed the connection is left out, with the reason, when you say `all`. With `--shard`, the parts share the flows, and each phone runs all flows of its part.
 
 To be done sooner, let the phones share the flows. Each flow then runs once, on whichever phone is free, and its report names that phone:
 
