@@ -397,6 +397,8 @@ export class BrowserDriver {
   /** How many times slower than this computer pages run, and what makes each page do that for as long as it lasts. */
   #pace = 1;
   #paceSessions = new WeakMap();
+  /** Resolves when the newest tab runs as slowly as the others. */
+  #paceSet;
   /** After `rotate` or `textSize`. New tabs do not get the size by themselves. */
   #resized = false;
   #screen;
@@ -480,7 +482,7 @@ export class BrowserDriver {
       this.#receive(page).catch(() => {}); // it can be closed already
       if (Object.keys(this.#media).length) page.emulateMedia(this.#media).catch(() => {}); // it can be closed already
       if (this.#vision !== 'none') this.#showAsSeen(page).catch(() => {});
-      if (this.#pace > 1) this.#setPace(page).catch(() => {});
+      if (this.#pace > 1) this.#paceSet = this.#setPace(page).catch(() => {}); // it can be closed already
       if (this.#resized) this.#turnTab(page).catch(() => {});
       if (this.#slow) this.#slowDown(page).catch(() => {});
       if (this.#held && this.engine === 'chromium') this.#passWorkers(page).catch(() => {});
@@ -889,6 +891,8 @@ export class BrowserDriver {
     // Until its server answers, a new tab is not known here, and the next step would still use the page before.
     for (const started = Date.now(); this.#comingTabs.size && Date.now() - started < TAB_TIME; ) await sleep(20);
     this.#comingTabs.clear();
+    // On a busy machine, the first scripts of the new tab would still run at full speed.
+    await Promise.race([this.#paceSet, sleep(TAB_TIME)]);
   }
 
   #forgetDate() {
