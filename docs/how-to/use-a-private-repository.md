@@ -23,7 +23,7 @@ OPEN_SIMULATOR_SERIAL=any
 OPEN_SIMULATOR_ALLOW_PHYSICAL=1
 ```
 
-Every Android run that names no `device` then takes a phone that is free, and waits up to 30 minutes for one. Instead of `any`, the first line can name one phone by its serial number, as `adb devices` lists it. Without the second line, only emulators that are already running are used.
+Every Android run that names no `device` then takes a phone that is free, and waits up to 30 minutes for one. Instead of `any`, the first line can name one phone by its serial number, name or model, as `open-simulator list-devices` shows them. Without the second line, only emulators that are already running are used.
 
 ```bash
 npx -y github:delfrinandopranata/open-simulator#v1 cloud flow.yaml --target android --app build/app.apk --runner self-hosted
