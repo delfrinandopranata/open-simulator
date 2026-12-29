@@ -412,10 +412,39 @@ export function parseCrashes(log) {
   });
 }
 
+/** How long a phone may take to say what it is. */
+const LIST_TIME = 15_000;
+
 /** The devices that adb knows, as `[{serial, state}]`. */
 export function parseDevices(stdout) {
   return [...stdout.matchAll(/^(\S+)\s+(device|offline|unauthorized|authorizing|connecting|recovery|sideload|bootloader|no permissions)\b/gm)].map(
     ([, serial, state]) => ({ serial, state }),
+  );
+}
+
+/** A tool of the Android SDK, or its name alone where it may be on the PATH. */
+function tool(dir, name) {
+  const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
+  return home && existsSync(join(home, dir, name)) ? join(home, dir, name) : name;
+}
+
+const IS_EMULATOR = 'getprop ro.boot.qemu; getprop ro.kernel.qemu';
+
+/** Every connected Android device, as `[{serial, state, model, version, isEmulator}]`. What is not ready says only its state. Nothing on them changes. */
+export async function connectedDevices() {
+  const adb = tool('platform-tools', 'adb');
+  const { stdout } = await exec(adb, ['devices'], { timeout: LIST_TIME });
+  return Promise.all(
+    parseDevices(stdout).map(async (device) => {
+      if (device.state !== 'device') return device;
+      const ask = async (command) => (await exec(adb, ['-s', device.serial, 'shell', command], { timeout: LIST_TIME })).stdout.trim();
+      try {
+        const [model, version, isEmulator] = await Promise.all([ask('getprop ro.product.model'), ask('getprop ro.build.version.release'), ask(IS_EMULATOR)]);
+        return { ...device, model, version, isEmulator: /^1$/m.test(isEmulator) };
+      } catch {
+        return { ...device, state: 'not answering' };
+      }
+    }),
   );
 }
 
@@ -537,8 +566,6 @@ export class AndroidDriver {
     }
     this.wanted = serial;
     this.allowPhysical = allowPhysical;
-    const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
-    const tool = (dir, name) => (home && existsSync(join(home, dir, name)) ? join(home, dir, name) : name);
     this.adbPath = tool('platform-tools', 'adb');
     this.emulatorPath = () => tool('emulator', 'emulator');
     this.sdkmanager = tool('cmdline-tools/latest/bin', 'sdkmanager');
@@ -613,7 +640,7 @@ export class AndroidDriver {
     if (found.state === 'unauthorized') throw new UnavailableError(`${serial} is not authorized. Accept the debugging prompt on its screen`);
     if (found.state !== 'device') throw new UnavailableError(`${serial} is ${found.state}. Reconnect it, then try again`);
     this.serial = serial;
-    const { stdout } = await this.shell('getprop ro.boot.qemu; getprop ro.kernel.qemu');
+    const { stdout } = await this.shell(IS_EMULATOR);
     const emulator = /^1$/m.test(stdout);
     if (!emulator && !this.allowPhysical) {
       this.serial = undefined;

@@ -104,6 +104,19 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --device "iPhon
 
 It runs on one after the other, each with its own report, and `open-simulator-out/index.html` shows the final screens together. A flow can also name them itself, with `device: [iPhone 17, Pixel 9]`, and the [action](../reference/github-action.md) takes the same text as `device`. `setup` with the same device names installs every browser they need. The `cloud` command takes one device; start one run for each with `--no-wait`.
 
+## Run on all your connected phones
+
+Connect Android phones to the computer, by cable or over the network, and run a flow on all of them at the same time:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 list-devices --target android
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --serial all --allow-physical
+```
+
+`list-devices` shows what is connected. Each phone runs every flow, one after the other, and has a report of its own, named after its serial number. `--serial "PHONE1, PHONE2"` takes only these. Without `--allow-physical`, only emulators are used, because flows can change what is on a phone. A phone that is offline or has not allowed the connection is left out, with the reason, when you say `all`. With `--shard`, the parts share the flows, and each phone runs all flows of its part.
+
+The `cloud` command cannot reach them: use `run` on the computer that they are connected to.
+
 ## Find out whether a flow passes every time
 
 A test that fails now and then makes people stop believing it, and a repair that passed once may have been lucky. Run the flow more than once:

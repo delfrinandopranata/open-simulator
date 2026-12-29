@@ -72,6 +72,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"person":"Ben"} (browser: from here on another person acts, in a browser of their own that is signed in to nothing; {"person":"first"} goes back to the one before, unless a person step before the first open named them; to test chats, invitations and roles; also takes "device"), \
 "assertNoTracking" (browser: before the visitor agrees to cookies, or after a tap that refuses: no Google Analytics, Meta Pixel, Hotjar or the like followed them since the flow began; also takes "except"), \
 "assertInstallable" (browser: people can put the web app on their home screen: manifest, name, start page and icons are there and load; also takes "except"), \
+"assertWorksOffline" (browser, Chromium: the web app opens without a network from what its service worker saved, with its pictures, scripts and designs; also takes "except"), \
 "assertLight" (browser: the open page loaded 3 MB or less, no text without compression and no picture far larger than it shows; {"assertLight":"1MB"} allows less; also takes "except"), \
 "assertLinks" (browser: no link of the page leads nowhere, also those to other sites; also takes "except"), \
 {"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ), \
@@ -86,6 +87,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertTapSize" (no button or link too small or too close to others for a finger, by WCAG AA; {"assertTapSize":44} asks for 44 pixels, in apps pt or dp; also takes "except"), \
 {"assertTranslated":[{"tap":"Deutsch"}]} (does these steps, which switch the language, and lists the texts that nobody translated; in phone apps [{"language":"de-DE"},{"launch":"com.example.app"}]; also takes "except", as {"steps":[...],"except":"Ada"}), \
 "assertFields" (browser: no field makes an iPhone zoom in, brings up the wrong keyboard, keeps password managers and codes from messages out, or refuses a paste; also takes "except"), \
+"assertHandlesErrors" (browser: opens the page again with each of its requests for data answered by 500, and fails if it stays empty, loads forever or silently leaves something out; also takes "except"), \
 "assertSecure" (browser: no sign-in cookie that scripts can read or that travels without encryption, no password in an address, nothing loaded or sent over http://; also takes "except"), \
 "assertReacts" (browser: the open page showed something new within 200 ms after each tap and key so far; {"assertReacts":"500ms"} allows more; put it after the taps), \
 "assertKeyboard" (browser: Tab reaches every control, leaves it again and shows where it is; also takes "except"), \
