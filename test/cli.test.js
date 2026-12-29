@@ -415,10 +415,11 @@ function fakePhones() {
     join(dir, 'adb'),
     `#!${process.execPath}
 const [first, serial, , command = ''] = process.argv.slice(2);
-if (first === 'devices') console.log('List of devices attached\\nemulator-5554\\tdevice\\nemulator-5556\\tdevice\\nPHONE1\\tdevice\\nPHONE2\\tunauthorized');
+if (first === 'devices') console.log('List of devices attached\\nemulator-5554\\tdevice\\nemulator-5556\\tdevice\\nemulator-5558\\tdevice\\nPHONE1\\tdevice\\nPHONE2\\tunauthorized');
 if (first !== '-s') process.exit(0);
 require('node:fs').appendFileSync(${JSON.stringify(join(dir, 'calls'))}, serial + ' ' + command + '\\n');
-if (command.includes('qemu')) console.log(serial.startsWith('emulator') ? '1' : '');
+if (command.includes('avd_name')) console.log(serial === 'emulator-5558' ? 'open-simulator-1-abc' : '');
+else if (command.includes('qemu')) console.log(serial.startsWith('emulator') ? '1' : '');
 else if (command.includes('ro.product.model')) console.log(serial === 'PHONE1' ? 'Galaxy S24' : 'Pixel');
 else if (command.includes('ro.build')) console.log('15');
 else if (command.startsWith('settings get')) console.log('1.0');
@@ -460,6 +461,37 @@ test('--serial runs a flow on several connected phones at the same time, and lea
   assert.match(refused.stderr, /PHONE1: PHONE1 is a real device.*--allow-physical/);
   assert.match(run('--serial', 'all, PHONE1').stdout, /leave out the others/);
   assert.match(cli(['run', '- open: example.com', '--serial', 'all'], { env }).stderr, /works with the android target only/);
+});
+
+test('--serial any takes a phone that no other run uses, so that several runs share the phones', { skip: process.platform === 'win32' }, async () => {
+  const { env, calls } = fakePhones();
+  const out = newDir();
+  const flow = '[{"wait": 1500}, {"assertVisible": "Hello"}]';
+  // Four flows share two emulators: two at a time, and never two on one.
+  const shared = cli(['run', flow, flow, flow, flow, '--target', 'android', '--serial', 'any', '--parallel', '4', '--out', out, '--json'], { env });
+  assert.equal(shared.status, 0, shared.stderr);
+  assert.match(shared.stderr, /Waiting: all 2 connected devices are in use by another run/);
+  assert.deepEqual([...new Set(JSON.parse(shared.stdout).flows.map((f) => f.device))].sort(), ['Pixel, Android 15 (emulator-5554)', 'Pixel, Android 15 (emulator-5556)'], 'each report names its phone');
+  for (const serial of ['emulator-5554', 'emulator-5556']) {
+    const scales = calls().filter((line) => line.startsWith(`${serial} settings put global window_animation_scale`)).map((line) => /'?([\d.]+)'?$/.exec(line)[1]);
+    assert.deepEqual(scales, ['0', '1.0', '0', '1.0'], serial);
+  }
+  assert.ok(!calls().some((line) => /^(PHONE1|emulator-5558) (?!getprop)/.test(line)), 'a real phone and the emulator of another run are left alone');
+
+  // The owner of a computer can say that runs use its phones.
+  const owned = { ...env, OPEN_SIMULATOR_SERIAL: 'PHONE1', OPEN_SIMULATOR_ALLOW_PHYSICAL: '1' };
+  const run = (vars, ...args) => spawn(process.execPath, [bin, 'run', flow, '--target', 'android', '--out', newDir(), '--json', ...args], { cwd: root, env: vars });
+  const ended = async (child) => {
+    let [stdout, stderr] = ['', ''];
+    child.stdout.on('data', (text) => (stdout += text));
+    child.stderr.on('data', (text) => (stderr += text));
+    const [code] = await once(child, 'close');
+    return { code, stderr, report: JSON.parse(stdout) };
+  };
+  const both = await Promise.all([ended(run(owned)), ended(run(owned))]);
+  assert.deepEqual(both.map((each) => [each.code, each.report.device]), [[0, 'Galaxy S24, Android 15'], [0, 'Galaxy S24, Android 15']], JSON.stringify(both));
+  assert.equal(both.filter((each) => /Waiting: PHONE1 is in use by another run/.test(each.stderr)).length, 1);
+  assert.match((await ended(run({ ...owned, OPEN_SIMULATOR_SERIAL: 'all' }))).report.error.message, /one connected device, or any/);
 });
 
 test('list-devices shows the Android devices that are connected', { skip: process.platform === 'win32' }, () => {

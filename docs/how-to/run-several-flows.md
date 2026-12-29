@@ -115,7 +115,13 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows --serial all --allo
 
 `list-devices` shows what is connected. Each phone runs every flow, one after the other, and has a report of its own, named after its serial number. `--serial "PHONE1, PHONE2"` takes only these. Without `--allow-physical`, only emulators are used, because flows can change what is on a phone. A phone that is offline or has not allowed the connection is left out, with the reason, when you say `all`. With `--shard`, the parts share the flows, and each phone runs all flows of its part.
 
-The `cloud` command cannot reach them: use `run` on the computer that they are connected to.
+To be done sooner, let the phones share the flows. Each flow then runs once, on whichever phone is free, and its report names that phone:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --serial any --parallel 3 --allow-physical
+```
+
+A phone belongs to one run at a time, also when several people or agents use the same computer: a run waits up to 30 minutes for one that is in use. To reach the phones from the cloud, see [Use your own phones](use-a-private-repository.md#use-your-own-phones).
 
 ## Find out whether a flow passes every time
 

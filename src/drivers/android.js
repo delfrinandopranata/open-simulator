@@ -9,6 +9,7 @@ import { filesOfApk } from '../app-files.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
+import { claim } from '../hold.js';
 import { androidChanges, missingOn, requestedIn } from '../permissions.js';
 import { ANDROID_KEYS as KEYS, androidProfile, androidSystem, DOUBLE_TAP_GAP, FOLDS, HOLD_TIME } from '../targets.js';
 import { readControls } from './android-controls.js';
@@ -413,6 +414,8 @@ export function parseCrashes(log) {
 
 /** How long a phone may take to say what it is. */
 const LIST_TIME = 15_000;
+/** How the emulators begin that runs start for themselves. */
+const OWN_NAME = 'open-simulator-';
 
 /** The devices that adb knows, as `[{serial, state}]`. */
 export function parseDevices(stdout) {
@@ -438,14 +441,34 @@ export async function connectedDevices() {
       if (device.state !== 'device') return device;
       const ask = async (command) => (await exec(adb, ['-s', device.serial, 'shell', command], { timeout: LIST_TIME })).stdout.trim();
       try {
-        const [model, version, isEmulator] = await Promise.all([ask('getprop ro.product.model'), ask('getprop ro.build.version.release'), ask(IS_EMULATOR)]);
-        return { ...device, model, version, isEmulator: /^1$/m.test(isEmulator) };
+        const [model, version, isEmulator, avd] = await Promise.all([ask('getprop ro.product.model'), ask('getprop ro.build.version.release'), ask(IS_EMULATOR), ask('getprop ro.boot.qemu.avd_name')]);
+        return { ...device, model, version, isEmulator: /^1$/m.test(isEmulator), ...(avd.startsWith(OWN_NAME) && { isOfRun: true }) };
       } catch {
         return { ...device, state: 'not answering' };
       }
     }),
   );
 }
+
+/** The connected devices that a run may use, and `leftOut`, a line for each that it may not. Throws when none is left. */
+export async function usableDevices(allowPhysical) {
+  const found = await connectedDevices().catch((err) => {
+    throw err instanceof UnavailableError ? new UnavailableError('to use a connected device, adb from the Android SDK is needed. Install it and set ANDROID_HOME') : err;
+  });
+  // The emulator that another run started for itself goes away with that run.
+  const ready = found.filter((d) => d.state === 'device' && !d.isOfRun);
+  const usable = ready.filter((d) => d.isEmulator || allowPhysical);
+  if (!usable.length && ready.length) throw new UsageError(`${ready.map((d) => d.serial).join(', ')}: ${ready.length > 1 ? 'these are real devices' : 'this is a real device'}. Flows can change what is on it, so pass --allow-physical to use it`);
+  if (!usable.length) throw new UnavailableError('no Android device is connected and ready. See them with: adb devices');
+  const leftOut = [
+    ...found.filter((d) => d.state !== 'device').map(({ serial, state }) => `${serial} is ${state}${state === 'unauthorized' ? '. Accept the debugging prompt on its screen' : ''}`),
+    ...ready.filter((d) => !usable.includes(d)).map(({ serial, model }) => `${serial} (${model}) is a real device, and needs --allow-physical`),
+  ];
+  return { usable, leftOut };
+}
+
+/** How long a run waits for a phone that another run uses. */
+const WAIT_FOR_PHONE = 30 * 60_000;
 
 const canListen = (port) =>
   new Promise((resolve) => {
@@ -553,7 +576,21 @@ export class AndroidDriver {
   #oldCrashes = new Set();
   #booting = new AbortController();
 
-  constructor({ device = 'pixel_7', api, serial, allowPhysical = false } = {}) {
+  /** Gives a connected device back to other runs. */
+  #release;
+
+  /**
+   * `serial` is a connected device, or "any" for one that no other run uses. The owner of a computer can choose it for all runs
+   * that name no device, with OPEN_SIMULATOR_SERIAL and OPEN_SIMULATOR_ALLOW_PHYSICAL.
+   */
+  constructor({ device, api, serial, allowPhysical = false, onStatus = () => {} } = {}) {
+    if (!serial && !device && !api && process.env.OPEN_SIMULATOR_SERIAL) {
+      serial = process.env.OPEN_SIMULATOR_SERIAL.trim();
+      allowPhysical ||= process.env.OPEN_SIMULATOR_ALLOW_PHYSICAL === '1';
+      if (serial === 'all' || serial.includes(',')) throw new UsageError('OPEN_SIMULATOR_SERIAL is one connected device, or any for a free one');
+    }
+    device ??= 'pixel_7';
+    this.onStatus = onStatus;
     this.profile = androidProfile(device);
     if (!/^\d{2}(\.\d)?$/.test(String(api ?? 35))) throw new UsageError('api must be a number, such as 35');
     try {
@@ -609,12 +646,13 @@ export class AndroidDriver {
       if (err instanceof UnavailableError) throw new UnavailableError('the Android SDK is missing. Install it and set ANDROID_HOME, or use: open-simulator cloud');
       throw err;
     });
-    if (this.wanted) await this.#useDevice(this.wanted);
+    if (this.wanted) await this.#useDevice(await this.#freeDevice(this.wanted));
     else await this.#bootEmulator();
     // Every new emulator calls itself something like sdk_gphone64_x86_64, whatever phone it was made as.
     const model = this.wanted ? (await this.shell('getprop ro.product.model')).stdout.trim() : this.profile;
     const release = await this.shell('getprop ro.build.version.release');
-    this.device = `${model}, Android ${release.stdout.trim()}`;
+    // Which of several phones it was matters when a flow fails on one of them only.
+    this.device = `${model}, Android ${release.stdout.trim()}${this.wanted === 'any' ? ` (${this.serial})` : ''}`;
     this.#user = (await this.shell('am get-current-user', { check: false })).stdout.match(/^\d+/)?.[0] ?? '0';
     // What was in front first in a car is not always its home screen.
     if (this.#user !== '0') this.homeApp = (await this.shell(this.#own('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'))).stdout.trim().split('\n').pop().split('/')[0];
@@ -623,6 +661,27 @@ export class AndroidDriver {
     if (this.system.kind === 'watch' && !this.#borrowed) await this.shell('dumpsys battery unplug');
     for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
     this.timings.bootMs = Date.now() - started;
+  }
+
+  /** Keep the device for this run, once no other one uses it. Two at the same time would tap into each other's app. */
+  async #freeDevice(wanted) {
+    const deadline = Date.now() + WAIT_FOR_PHONE;
+    for (let isTold = false; ; await sleep(1_000, this.#booting.signal)) {
+      const serials = wanted === 'any' ? (await usableDevices(this.allowPhysical)).usable.map((d) => d.serial) : [wanted];
+      let holder;
+      for (const serial of serials) {
+        const mine = claim(`android ${serial}`);
+        if (mine.release) {
+          this.#release = mine.release;
+          return serial;
+        }
+        ({ holder } = mine);
+      }
+      const what = serials.length > 1 ? `all ${serials.length} connected devices are` : `${serials[0]} is`;
+      if (Date.now() > deadline) throw new UnavailableError(`${what} in use by another run (process ${holder}), also after ${WAIT_FOR_PHONE / 60_000} minutes`);
+      if (!isTold) this.onStatus(`Waiting: ${what} in use by another run`);
+      isTold = true;
+    }
   }
 
   async #useDevice(serial) {
@@ -666,7 +725,7 @@ export class AndroidDriver {
     await installPackages(this.sdkmanager, ['emulator', 'platform-tools', image], { signal });
     await mkdir(AVD_ENV.ANDROID_AVD_HOME, { recursive: true });
     // A name of its own, so that two runs never share or replace an emulator.
-    const name = `open-simulator-${process.pid}-${randomBytes(3).toString('hex')}`;
+    const name = `${OWN_NAME}${process.pid}-${randomBytes(3).toString('hex')}`;
     this.avd = name;
     await exec(this.avdmanager, ['create', 'avd', '-n', name, '-k', image, '-d', this.profile], { input: 'no\n', env: AVD_ENV, signal });
 
@@ -837,6 +896,8 @@ export class AndroidDriver {
     const avd = this.avd;
     this.avd = undefined;
     if (avd) await exec(this.avdmanager, ['delete', 'avd', '-n', avd], { check: false, env: AVD_ENV }).catch(() => {});
+    this.#release?.();
+    this.#release = undefined;
     if (problems.length) throw new Error(`could not restore the settings of ${this.serial}: ${problems.join('; ')}`);
   }
 
