@@ -42,6 +42,7 @@ const ABOUT = {
   assertNotVisible: 'Wait until this does not show',
   assertNotified: 'Wait until the app shows a notification with this text',
   assertPreview: 'Fail if a shared link to the page shows no title, description or picture',
+  assertReacts: 'Fail if the page took too long to show something after a tap or a key',
   assertScreenReader: 'Fail if screen readers miss something, such as a picture without a description',
   assertSecure: 'Fail if the page makes it easy to take over an account',
   assertSent: 'Wait until the page sent a request to an address that holds this text',
@@ -229,7 +230,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertFast', 'assertTapSize', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertFast', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['clipboard', 'clock', 'type'];
 

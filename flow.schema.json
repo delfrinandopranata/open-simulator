@@ -2448,6 +2448,32 @@
        "type": "null"
       }
      },
+     "assertReacts": {
+      "description": "Fail if the page took too long to show something after a tap or a key",
+      "markdownDescription": "Fail if the page took too long to show something after a tap or a key.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "within": {
+         "$ref": "#/definitions/within"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/within"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertLinks": {
       "description": "Fail if a link of the page leads nowhere",
       "markdownDescription": "Fail if a link of the page leads nowhere.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -2919,6 +2945,7 @@
      "assertNoSecrets",
      "assertSecure",
      "assertPreview",
+     "assertReacts",
      "assertLinks",
      "assertFindable",
      "assertNoTracking",
