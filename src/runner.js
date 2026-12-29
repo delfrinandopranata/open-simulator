@@ -16,15 +16,18 @@ import { millisecondsOf, STATES } from './flow.js';
 import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
+import { ageOf, keepSession, keysIn, readSession } from './sessions.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { leaksIn } from './drivers/memory.js';
 import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
+import { findMail } from './mail.js';
 import { summarize, writeReport } from './report.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
 import { VERSION } from './version.js';
 
 const DEFAULT_TIMEOUT = 15_000;
+const MAIL_TIMEOUT = 15_000;
 // Long enough for a closing dialog, short enough not to slow a flow that always worked.
 const COVERED_TIMEOUT = 3_000;
 /** After this long, what covers the element does not go away by itself. A list for several choices and some calendars wait for a tap beside them. */
@@ -439,6 +442,23 @@ async function checkWeight(driver, { max, except }, { privacy }) {
   const { total, count, problems } = judgeLight({ files, pictures }, { max, except, isLocal, clean: (text) => privacy.clean(text.split(/[?#]/)[0]) });
   if (problems.length) throw new Error(`the page is heavier than it has to be:\n${problems.join('\n')}`);
   return { text: `${sizeOf(total)} in ${count === 1 ? '1 file' : `${count} files`}${unread ? `, without ${unread} that did not come to an end` : ''}` };
+}
+
+/** Fails if the page loses something on paper or in the PDF that people save of it. */
+async function checkPaper(driver, { except }, { privacy }) {
+  const { texts, sheets, cut, fixed, wide } = await driver.paperLosses();
+  const quote = (text) => `"${cutText(privacy.clean(text))}"`;
+  const problems = [
+    ...(texts ? [] : ['the sheet stays empty: nothing that can be read prints']),
+    ...cut.map(({ name, count, first }) => `${privacy.clean(name)} prints only the part that shows: ${count ? `${count === 1 ? '1 text is' : `${count} texts are`} missing, from ${quote(first)} on` : 'the rest of what somebody wrote in it is missing'}`),
+    ...fixed.map(({ name, text }) => `${privacy.clean(name)}${text ? ` ${quote(text)}` : ''} is drawn on every sheet, over what stands there`),
+    ...(wide ? [`${privacy.clean(wide.name)} is ${wide.times.toFixed(1)} times as wide as the sheet, so that it is cut off or very small`] : []),
+  ].filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const more = problems.length > MAX_JUMPS ? `\n... and ${problems.length - MAX_JUMPS} more` : '';
+    throw new Error(`the page loses something on paper. Give it a design for print, with @media print:\n${problems.slice(0, MAX_JUMPS).join('\n')}${more}`);
+  }
+  return { text: `about ${sheets === 1 ? '1 sheet' : `${sheets} sheets`} of A4` };
 }
 
 /** Fails if the page kept people waiting after a tap or a key. What was typed is not said. */
@@ -871,6 +891,27 @@ async function waitForNotification(driver, { text, app, timeout = driver.patienc
     await sleep(Math.min(300, Math.max(deadline - Date.now(), 0)), signal);
   }
 }
+
+/** The newest mail that fits. An app often sends it a moment after it says so. */
+async function waitForMail(driver, { text, to, timeout = driver.patience ?? MAIL_TIMEOUT }, signal) {
+  const privacy = privacyOf(driver);
+  const box = driver.mailbox;
+  if (!box) throw new Error('no mail can come before a mail step, such as mail: 1025, says where your app sends it');
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const found = findMail(box.mails, { text, to });
+    if (found) return found;
+    if (Date.now() >= deadline) {
+      const what = [text !== undefined && ` with "${text}"`, to !== undefined && ` to ${to}`].filter(Boolean).join('');
+      const came = box.mails.slice(-5).map((mail) => privacy.clean(mailLine(mail)).slice(0, MAX_NOTE));
+      const why = came.length ? (privacy.screenHidden ? `Others came, which are ${SCREEN_HIDDEN}` : `These came: ${came.join('; ')}`) : box.trouble ?? `None came at all. Does your app send to localhost, port ${box.port}, without encryption?`;
+      throw new Error(`no mail${what} after ${timeout / 1000}s. ${why}`);
+    }
+    await sleep(Math.min(100, Math.max(deadline - Date.now(), 0)), signal);
+  }
+}
+
+const mailLine = ({ subject, to, files }) => `"${subject}" to ${to.join(', ')}${files.length ? `, with ${files.join(', ')}` : ''}`;
 
 /** The same step with positions such as "50%" as points of this screen. */
 async function placed(driver, step) {
@@ -1358,6 +1399,20 @@ export async function runStep(driver, given, { signal } = {}) {
       await driver.store(step.action, { name: step.name, value, address: step.address });
       return {};
     }
+    case 'saveSession': {
+      const state = await driver.session();
+      for (const key of keysIn(state)) privacy.add(key);
+      await keepSession(step.name, state);
+      const { cookies: { length: cookies }, origins: { length: sites } } = state;
+      const parts = [cookies && `${cookies} ${cookies === 1 ? 'cookie' : 'cookies'}`, sites && `what ${sites} ${sites === 1 ? 'site' : 'sites'} stored`];
+      return { text: `kept as "${step.name}": ${parts.filter(Boolean).join(' and ')}` };
+    }
+    case 'useSession': {
+      const { at, state } = await readSession(step.name);
+      for (const key of keysIn(state)) privacy.add(key);
+      await driver.useSession(state);
+      return { text: `"${step.name}", kept ${ageOf(at)}` };
+    }
     case 'allow':
       await driver.allow(step.permission);
       return {};
@@ -1479,6 +1534,15 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'openNotification':
       await driver.openNotification(await waitForNotification(driver, step, signal), { signal });
       return {};
+    case 'mail':
+      await driver.takeMail(step.port);
+      return { text: `mails to localhost:${step.port} arrive here, and nowhere else` };
+    case 'assertMailed':
+    case 'openMail': {
+      const mail = await waitForMail(driver, step, signal);
+      if (step.action === 'openMail') await driver.openMail(mail);
+      return privacy.screenHidden ? {} : { text: mailLine(mail) };
+    }
     case 'assertShared':
       await waitForHanded(driver, 'shared', step, signal);
       return {};
@@ -1533,6 +1597,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkFields(driver, step, { privacy, signal });
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
+    case 'assertPrints':
+      return checkPaper(driver, step, { privacy });
     case 'assertReacts':
       return checkReactions(driver, step, { privacy });
     case 'assertLight':
@@ -1566,7 +1632,7 @@ async function crashOf(driver, privacy) {
 
 /** What works in a browser that has no page yet. */
 const BEFORE_OPEN = [
-  'open', 'launch', 'person', 'wait', 'mock', 'socket', 'cookie', 'localStorage', 'allow', 'network', 'appearance', 'vision', 'prefers', 'textSize', 'language', 'timezone', 'clock', 'location', 'rotate',
+  'open', 'mail', 'assertMailed', 'openMail', 'launch', 'person', 'wait', 'mock', 'socket', 'cookie', 'localStorage', 'useSession', 'allow', 'network', 'appearance', 'vision', 'prefers', 'textSize', 'language', 'timezone', 'clock', 'location', 'rotate',
   'camera', 'microphone', 'dialog',
 ];
 

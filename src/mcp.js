@@ -57,12 +57,16 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"remember":{"matches":"Order #(\\\\d+)","as":"order"}} (reads a text, or the part in brackets, for later steps: {"assertVisible":"Your order \${order}"}), \
 {"assertAddress":"/thanks"} (browser: the address of the page holds this), \
 {"assertSent":{"address":"/api/cart","method":"POST","contains":{"quantity":2}}} (browser: the page sent this to the server; "contains" can also be a text, or left out; "count":1 fails if it was sent twice, to test an impatient double tap on "Pay", and "count":0 if it was sent at all), \
+{"mail":1025} (browser: takes the mails that the app under test sends to localhost:1025 by SMTP without encryption, and passes none on; put it before the step that makes the app send one), \
+{"assertMailed":{"text":"Confirm","to":"ada@example.com"}} (waits for a mail with this text; either field is enough), \
+{"openMail":"Confirm"} (the same, and shows that mail in a tab, to tap its link or remember its code; back leaves it), \
 {"assertCopied":"SAVE20"} (the copied text holds this, to check a "Copy" button), \
 {"clipboard":"SAVE20"} (puts this text on the clipboard, to test a "Paste" button; also takes "secret"), \
 {"assertShared":"https://shop.example/tea"} (browser on a phone: a "Share" button gave the phone this title, text, address or file name), \
 "assertNoErrors" (browser: no broken script, logged error or failed request so far; {"assertNoErrors":{"except":"analytics"}} passes over some), \
 "assertNoSecrets" (the page, or the files of the phone app, hand out no key that only a server may know, such as one of Stripe or OpenAI; also takes "except"), \
 "assertPreview" (browser: a shared link shows a title, a description and a picture of the page in apps such as WhatsApp and Slack; also takes "except"), \
+"assertPrints" (browser: on paper or saved as a PDF the page is complete: nothing is lost in a part that scrolls, nothing such as a cookie banner lies on every sheet; also takes "except"), \
 "assertFindable" (browser: nothing keeps the page out of Google, such as a noindex, robots.txt or a wrong canonical address; also takes "except"), \
 {"person":"Ben"} (browser: from here on another person acts, in a browser of their own that is signed in to nothing; {"person":"first"} goes back to the one before, unless a person step before the first open named them; to test chats, invitations and roles; also takes "device"), \
 "assertNoTracking" (browser: before the visitor agrees to cookies, or after a tap that refuses: no Google Analytics, Meta Pixel, Hotjar or the like followed them since the flow began; also takes "except"), \
@@ -97,6 +101,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"mock":{"address":"/api/cart","status":500,"body":{"error":"full"}}} (browser: answers these requests instead of the server, to test errors; "delay":"5s" holds the answer back, also the server's own, to test loading screens; "times":1 answers only the next request, to test a second try; "file":"cart.json" is the answer from a file; "off":true ends it), \
 {"socket":{"address":"/live","on":{"type":"join"},"send":[{"type":"joined"}]}} (browser: answers a WebSocket instead of the server, put it before the page connects; without "on", "send" goes out at once; "closed":true ends the connection and refuses new ones, false takes them again; "off":true asks the server again), \
 {"cookie":{"name":"session","value":"abc","address":"https://example.com"}} and {"localStorage":{"name":"theme","value":"dark","address":"https://example.com"}} (browser, before "open": the site finds this, to start signed in; "secret":"name" in place of "value" for a token), \
+{"saveSession":"ada"} (browser, after signing in: keeps the sign-in on this computer under a name) and {"useSession":"ada"} (before "open", in any later flow: starts signed in), \
 {"allow":"notifications"} (or "clipboard" for a "Paste" button, or "passkeys" to create them and sign in with them; browser: what a person would allow when the page asks).
 {"language":"id-ID"} and {"timezone":"Asia/Jakarta"} count for apps launched after them; in a browser they go before the first open. {"clock":"2026-12-31T23:59"} (browser: the time that pages see; also "now") before the open, and {"clock":{"forward":"30m"}} lets time pass at once, to test countdowns and sessions that expire.
 {"type":{"text":"Ann","into":"Name"}} taps the field "Name" and replaces what is in it; {"type":"Ann"} types into the selected field, after what is there. Typed text shows as ••• in results; {"type":{"text":"hello","reveal":true}} shows it. For passwords use {"type":{"secret":"name"}},
