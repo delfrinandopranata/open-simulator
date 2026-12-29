@@ -15,7 +15,7 @@ import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
-import { FLOW_FILE } from './evidence.js';
+import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { summarize, writeReport } from './report.js';
 import { sentHolds, sentNames } from './sent.js';
 import { VERSION } from './version.js';
@@ -333,27 +333,38 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
 }
 
-/** Fails if a page hands out a key that only a server may know. Reports can be public, so the key itself never shows. */
+/** Fails if a page or an app hands out a key that only a server may know. Reports can be public, so the key itself never shows. */
 async function checkLeaks(driver, { except }, { privacy }) {
-  const { texts, unread } = await driver.received();
-  const places = new Map();
-  for (const { address, text } of texts) {
-    for (const { what, head, key, name } of secretsIn(text)) {
-      const line = `${what}${name ? ` in ${name}` : ''}${head ? `, ${head}...,` : ''} from ${address}`;
-      if (except?.some((part) => line.includes(part))) continue;
-      places.set(`${key} ${address}`, line);
+  const isPage = driver.target === 'browser';
+  const found = new Map();
+  let [read, unread, passed] = [0, 0, 0];
+  for await (const file of await driver.received()) {
+    if (file.unread) {
+      unread++;
+      continue;
+    }
+    read++;
+    for (const { what, head, key, name } of secretsIn(file.text, file)) {
+      const line = `${what}${name ? ` in ${name}` : ''}${head ? `, ${head}...,` : ''} from ${file.address}`;
+      if (except?.some((part) => line.includes(part))) {
+        passed++;
+        continue;
+      }
+      // An app holds its program once for each kind of processor.
+      found.set(isPage ? `${key} ${file.address}` : key, line);
       privacy.add(key); // it can show on the screen as well
     }
   }
-  const missed = unread ? `${unread} ${unread === 1 ? 'file' : 'files'} could not be read` : '';
-  if (!places.size) {
-    if (!texts.length) throw new Error('nothing that this page loaded could be read. Put this step after open');
-    return { text: `looked at ${texts.length} ${texts.length === 1 ? 'file' : 'files'}${missed && `; ${missed}`}` };
+  const files = (count) => `${count} ${count === 1 ? 'file' : 'files'}`;
+  if (!found.size) {
+    if (!read) throw new Error(isPage ? 'nothing that this page loaded could be read. Put this step after open' : 'no file of this app could be read');
+    return { text: [`looked at ${files(read)}`, unread && `${files(unread)} could not be read`, passed && `passed over ${passed} for except`].filter(Boolean).join('; ') };
   }
-  const lines = [...places.values()].map((line) => privacy.clean(line));
+  const lines = [...found.values()].map((line) => privacy.clean(line));
   const count = lines.length === 1 ? 'a secret key' : `${lines.length} secret keys`;
   const rest = lines.length > MAX_SECRETS ? `\n... and ${lines.length - MAX_SECRETS} more` : '';
-  throw new Error(`the page gives ${count} to everybody who opens it:\n${lines.slice(0, MAX_SECRETS).join('\n')}${rest}\nMake a new key and switch this one off, because it may be known already. Keep the new one on your server, and let the page ask that server`);
+  const [who, whom] = isPage ? ['the page', 'opens it'] : ['the app', 'has it'];
+  throw new Error(`${who} gives ${count} to everybody who ${whom}:\n${lines.slice(0, MAX_SECRETS).join('\n')}${rest}\nMake a new key and switch this one off, because it may be known already. Keep the new one on your server, and let ${who} ask that server`);
 }
 
 /** Fails if apps such as WhatsApp would show little or nothing of the page to somebody who gets its address. */
@@ -1224,8 +1235,10 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
-    case 'explore':
-      return (driver.target === 'browser' ? explore : exploreApp)(driver, step, { privacy, signal });
+    case 'explore': {
+      const known = step.known && { file: step.known, lines: existsSync(step.known) ? (await readFile(step.known, 'utf8')).split('\n') : undefined };
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known }, { privacy, signal });
+    }
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':
@@ -1277,6 +1290,7 @@ export async function clearReport(dir) {
   const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
   if (old.film === FILM) own.push(FILM);
+  if (old.steps.some((s) => s?.problems)) own.push(PROBLEMS_FILE);
   own.push(...old.steps.flatMap((s) => (Array.isArray(s?.flows) ? s.flows.map((f) => f?.file) : [])).filter((file) => FLOW_FILE.test(file)));
   for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
 }
@@ -1345,7 +1359,7 @@ function addNotes(entry, driver, privacy) {
 /**
  * Run every step, stopping at the first failure. A screenshot and the element
  * list are always saved at the end, so a failed run shows what was on screen.
- * `deviceName` is what the user calls the device. It stands in for {device} in the file of a `compare` step.
+ * `deviceName` is what the user calls the device. It stands in for {device} in the file of a `compare` step, and in `known`.
  * With `film: true` in the flow, the report also gets a film with the screen after each step.
  * `tapScale` asks for a final picture whose pixels are tap positions, where the simulator can draw one.
  */
@@ -1353,7 +1367,7 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
   const own = (file) => file.replaceAll('{device}', folderName(deviceName));
-  const flow = { steps: steps.map((s) => (s.action === 'compare' ? { ...s, file: own(s.file) } : s)) };
+  const flow = { steps: steps.map((s) => (s.action === 'compare' ? { ...s, file: own(s.file) } : s.known ? { ...s, known: own(s.known) } : s)) };
   const privacy = privacyOf(driver);
   // Typed text is known before the first step, so even an early step cannot show it.
   for (const s of flow.steps) if (s.action === 'type' && s.text && !s.reveal) privacy.add(s.text);
@@ -1450,6 +1464,7 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
       entry.error = privacy.clean(String(err?.message ?? err));
       if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
       if (err?.pictures) entry.pictures = await saveAll(place, err.pictures);
+      if (err?.problems) entry.problems = err.problems;
       if (err?.flows?.length) {
         const before = flow.steps.slice(0, i).map((s) => ({ step: s, shown: shownStep(s, privacy) }));
         const about = { target: driver.target, ...(deviceName !== driver.target && { device: deviceName }), ...(driver.engine && { engine: driver.engine }) };

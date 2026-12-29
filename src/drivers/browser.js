@@ -1693,7 +1693,12 @@ export class BrowserDriver {
 
   /** Bring one of the controls from `settle` into sight. Says where to tap it, or why that is not possible. */
   async bring(key) {
-    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, key));
+    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, { tap: key }));
+  }
+
+  /** Fill in what is empty in one of the forms from `settle`. Says what it wrote, or that the form is gone. */
+  async fillIn(key) {
+    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, { fill: key }));
   }
 
   /** How many tabs are open. */
@@ -1775,7 +1780,7 @@ export class BrowserDriver {
       if (text) texts.unshift({ address: placeOf(page.url()), text });
       if (text && answers[0]?.unread) answers.shift();
     }
-    return { texts, unread: answers.filter((answer) => answer?.unread).length };
+    return [...texts, ...answers.filter((answer) => answer?.unread)];
   }
 
   /** What other apps show of this page. They ask the server for it as strangers: without cookies, and without running scripts. */

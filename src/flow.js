@@ -161,7 +161,7 @@ const FIELDS = {
   assertLabels: ['except'],
   assertContrast: ['except'],
   assertFits: ['except'],
-  explore: ['screens', 'time', 'send', 'except'],
+  explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
@@ -172,7 +172,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertNoSecrets: [], assertPreview: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertPreview: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [], assertFast: [] };
 const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
@@ -450,6 +450,7 @@ export function normalizeStep(step, index = 0) {
     if (!/\.png$/i.test(params.file)) fail('compare needs the saved picture: a png file');
     if (params.allow !== undefined && !(Number.isFinite(params.allow) && params.allow >= 0 && params.allow < 100)) fail('allow must be the percentage of the screen that may differ, such as 0.5');
   }
+  if (params.known !== undefined && !(typeof params.known === 'string' && /\.txt$/i.test(params.known))) fail('known must be the list of known problems, a txt file such as known-problems.txt');
   if (action === 'camera' && !PICTURE.test(params.file)) fail('camera needs the picture to show: a png, jpg, gif or webp file');
   if (action === 'microphone' && !SOUND.test(params.file)) fail('microphone needs the sound to hear: a wav, mp3, ogg or flac file');
   if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);

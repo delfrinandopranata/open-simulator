@@ -5,6 +5,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { IosDriver } from '../src/drivers/ios.js';
+import { runStep } from '../src/runner.js';
 
 const saved = { PATH: process.env.PATH, HOME: process.env.HOME };
 let dir;
@@ -120,6 +121,17 @@ test('a fresh launch empties the folders of that app, and nothing else', async (
   process.env.FAKE_CONTAINER = join(dir, 'Library');
   await assert.rejects(newDriver().launch('com.example.demo', { fresh: true }), /could not find the data/);
   assert.deepEqual((await readdir(join(dir, 'Library'))).sort(), ['Developer', 'Logs']);
+});
+
+test('assertNoSecrets looks into the files of the app that the flow opened', async () => {
+  const folder = join(dir, 'Demo.app');
+  await mkdir(folder);
+  await writeFile(join(folder, 'main.jsbundle'), 'const DB="postgres://shop:V3ry-l0ng@db.shop.example/main"');
+  process.env.FAKE_CONTAINER = folder;
+  const driver = newDriver();
+  await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /has not opened an app yet/);
+  await driver.launch('com.example.demo');
+  await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /^Error: the app gives a secret key to everybody who has it:\na database password in DB, postgres:\/\/\.\.\., from main\.jsbundle\n/);
 });
 
 test('the last words of the app are used before macOS writes a crash report', async () => {

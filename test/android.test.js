@@ -7,6 +7,7 @@ import { afterEach, beforeEach, test } from 'node:test';
 import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest } from '../src/flow.js';
+import { zip } from './helpers/zip.js';
 import { androidProfile, androidSystem } from '../src/targets.js';
 import { runStep } from '../src/runner.js';
 import { createDriver } from '../src/drivers/index.js';
@@ -92,6 +93,8 @@ if (args[0] === '-s') {
   else if (command.includes('resolve-activity')) console.log('priority=0\\n' + (command.includes('HOME') ? 'car.home/.Home' : 'com.example/.Main'));
   else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
+  else if (args[2] === 'pull') fs.copyFileSync(state.archives[args[3]], args[4]);
+  else if (command.startsWith('pm path')) console.log(Object.keys(state.archives ?? {}).map((p) => 'package:' + p).join('\\n'));
   else if (args[2] === 'push') state.pushed = args[4];
   else if (command.startsWith('content call')) state.scanned = state.pushed;
   else if (command.startsWith('content query')) console.log(state.scanned && command.includes("_data='" + state.scanned + "'") ? 'Row: 0 _id=31' : 'No result found.');
@@ -210,6 +213,27 @@ test('an app is opened again when a second home screen covers it, as in a car', 
   };
   await driver.launch('tea');
   assert.equal(starts, 2);
+});
+
+test('assertNoSecrets looks into every archive of the app that the flow opened', async () => {
+  const archives = {};
+  for (const [name, files] of Object.entries({ base: [['classes.dex', 'one\0urlpostgres://shop:V3ry-l0ng@db.shop.example/main\0two', true]], split: [['assets/a.json', '{}', false]] })) {
+    archives[`/data/app/~~x==/com.example-1/${name}.apk`] = join(dir, `${name}.apk`);
+    await writeFile(join(dir, `${name}.apk`), zip(files));
+  }
+  await setState({ devices: phones(), front: 'com.example/.Main', archives });
+  const driver = new AndroidDriver();
+  driver.serial = 'emulator-5580';
+  await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /has not opened an app yet/);
+  await driver.launch('com.example');
+  await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), (err) => {
+    assert.match(err.message, /^the app gives a secret key to everybody who has it:\na database password, postgres:\/\/\.\.\., from classes\.dex\n/);
+    assert.doesNotMatch(err.message, /V3ry/);
+    return true;
+  });
+  assert.equal((await runStep(driver, { action: 'assertNoSecrets', except: ['classes.dex'] })).text, 'looked at 2 files; passed over 1 for except');
+  await setState({ devices: phones(), front: 'com.example/.Main' });
+  await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /com\.example is not installed/);
 });
 
 test('assertFast tells how long an Android app took to start', async () => {
