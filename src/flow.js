@@ -6,7 +6,7 @@ import { UsageError } from './errors.js';
 import { fromMaestro } from './maestro.js';
 import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
-import { ANDROID_KEYS, ENGINES, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
+import { ANDROID_KEYS, androidProfile, androidSystem, ENGINES, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
 /** Every action a flow can use, with the type of its shorthand value. */
 export const ACTIONS = {
@@ -726,6 +726,13 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
   if (api != null) {
     if (target !== 'android') throw new UsageError(`api works with the android target only, not ${target}`);
     if (!/^\d{2}$/.test(String(api))) throw new UsageError('api must be a number, such as 35');
+  }
+  if (target === 'android' && device != null) {
+    try {
+      androidSystem(androidProfile(device), api);
+    } catch (err) {
+      throw new UsageError(err.message);
+    }
   }
   if (runner != null && runner !== OWN_RUNNER && !allowPaid && !FREE_RUNNERS[target].includes(runner)) {
     throw new UsageError(

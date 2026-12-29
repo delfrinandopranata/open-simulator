@@ -137,7 +137,7 @@ async function whyNoReport(repo, run, jobs, signal) {
 /** Check everything that can be checked without GitHub. Returns the parsed flow. */
 export function checkCloudRequest({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push }) {
   const parsed = parseFlow(flow);
-  checkRequest({ target, device, engine, runner, allowPaid, steps: parsed.steps });
+  checkRequest({ target, device, engine, api: parsed.api, runner, allowPaid, steps: parsed.steps });
   checkOpens(target, parsed.steps);
   if (push && (repo || ref)) throw new UsageError('--push runs on the branch you are on, so it takes no repo or ref');
   if (repo && !/^[\w.-]+\/[\w.-]+$/.test(repo)) throw new UsageError('repo must be owner/name');

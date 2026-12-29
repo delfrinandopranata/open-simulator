@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
 import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
+import { checkRequest } from '../src/flow.js';
+import { androidProfile, androidSystem } from '../src/targets.js';
 import { runStep } from '../src/runner.js';
 import { createDriver } from '../src/drivers/index.js';
 
@@ -122,6 +124,41 @@ const phones = () => [
   { serial: 'PHONE2', state: 'unauthorized', settings: {} },
   { serial: 'PHONE3', state: 'offline', settings: {} },
 ];
+
+test('watches and TVs get the system that Google makes for them', () => {
+  const system = (device, api, arch) => androidSystem(androidProfile(device), api, arch).image.replace('system-images;android-', '');
+  assert.equal(system('pixel_7'), '35;google_apis;x86_64');
+  assert.equal(system('Pixel Tablet', 34, 'arm64'), '34;google_apis;arm64-v8a');
+  assert.equal(system('watch'), '36;android-wear-signed;x86_64');
+  assert.equal(system('wearos-small-round', '34'), '34;android-wear;x86_64');
+  assert.equal(system('TV'), '36;google-tv;x86_64');
+  assert.equal(system('tv-4k', 34), '34;google-tv;x86');
+  assert.throws(() => checkRequest({ target: 'android', device: 'watch', api: 35 }), /a watch has no system for api 35\. Use 33, 34, 36/);
+  assert.throws(() => new AndroidDriver({ device: 'tv', api: 35 }), /a TV has no system for api 35/);
+});
+
+test('launch opens the screen that an app has for a TV there, and the usual one on a phone', async () => {
+  const opened = async (characteristics, screens) => {
+    const driver = new AndroidDriver();
+    let started;
+    driver.shell = async (command) => {
+      if (command.startsWith('getprop ro.build')) return { stdout: `${characteristics}\n` };
+      const kind = /resolve-activity .*category\.(\w+)/.exec(command)?.[1];
+      if (kind) return { stdout: screens[kind] ? `priority=0\n${screens[kind]}\n` : 'No activity found\n' };
+      if (!command.startsWith('am start')) return { stdout: '', stderr: '' };
+      started = command;
+      throw new Error('enough');
+    };
+    await assert.rejects(driver.launch('tea'), /enough|has no launcher screen/);
+    return /tea\/\.\w+/.exec(started)?.[0];
+  };
+  const both = { LAUNCHER: 'tea/.Phone', LEANBACK_LAUNCHER: 'tea/.Tv' };
+  assert.equal(await opened('emulator', both), 'tea/.Phone');
+  assert.equal(await opened('tv,emulator', both), 'tea/.Tv');
+  assert.equal(await opened('tv', { LAUNCHER: 'tea/.Phone' }), 'tea/.Phone');
+  assert.equal(await opened('emulator', { LEANBACK_LAUNCHER: 'tea/.Tv' }), 'tea/.Tv');
+  assert.equal(await opened('nosdcard,watch', {}), undefined);
+});
 
 test('device states are read', () => {
   const list = parseDevices('List of devices attached\nA\tdevice\nB\tunauthorized\nC       offline transport_id:1\n\n');

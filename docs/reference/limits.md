@@ -26,6 +26,7 @@ What does not work, or works differently from a real device in the hand.
 - `permissions` in `launch` needs Android 11 or newer for `deny` and `ask`, and sets only what the app names in its manifest. `location: allow` does not include the location in the background.
 - `zoom`, `clipboard` and `assertCopied` need an Android emulator that open-simulator started, or one started with `-grpc 8554 -grpc-use-token`. A real Android phone cannot do them.
 - `explore` in a phone app sees what a screen reader could read, so not the inside of a game or a drawn canvas. It fills in no fields, and scrolls down five times at most on each screen. It cannot hold requests back as in a browser: with `send` off it only leaves buttons alone whose words begin with "Buy", "Send", "Delete" and the like, in English, German, Spanish, French, Portuguese and Indonesian. An icon without a name that deletes something is tapped. A tap after which the screen could not be read once is listed, but is no problem of the app; three in a row are one. Each tap takes about two seconds, so a large app needs more `time`.
+- A watch (`--device watch`) runs Wear OS 6, and a TV (`--device tv`) Google TV on Android 16; `api: 33` and `api: 34` give older ones. Android 13 and 14 for TVs run apps with 32-bit libraries only. Nobody is signed in to Google on them, and no phone is connected to the watch. `tree` also lists what the round edge of a watch cuts off.
 
 ## Browsers
 
