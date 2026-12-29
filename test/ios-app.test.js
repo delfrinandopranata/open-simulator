@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
-import { chmod, mkdir, mkdtemp, readdir, readFile, writeFile } from 'node:fs/promises';
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
@@ -215,4 +215,30 @@ test('a push notification goes to the app launched last, with its data', async (
   assert.deepEqual(await sent(), { order: 7, aps: { alert: { title: 'Order', body: 'On its way' }, sound: 'default' } });
   assert.match(await readFile(join(dir, 'calls.txt'), 'utf8'), /^push FAKE com.example.other -\n(.*\n)*push FAKE com.example.demo -\n$/);
   await driver.stop();
+});
+
+test('a push after home waits until the app is left, or iOS would give it to the app instead of showing it', async () => {
+  // A busy Mac: the app is still there at the first two looks.
+  const looks = join(dir, 'looks.txt');
+  await writeFile(
+    join(dir, 'axe'),
+    `#!/bin/sh
+[ "$1" = describe-ui ] || exit 0
+echo look >> '${looks}'
+[ "$(grep -c look '${looks}')" -gt 2 ] && name=' ' || name=Demo
+[ -f "$HOME/push.json" ] && echo sent >> '${looks}'
+echo "[{\\"type\\":\\"Application\\",\\"AXLabel\\":\\"$name\\",\\"frame\\":{\\"x\\":0,\\"y\\":0,\\"width\\":402,\\"height\\":874},\\"children\\":[]}]"
+`,
+    { mode: 0o755 },
+  );
+  const driver = Object.assign(newDriver(), { quick: false });
+  await driver.launch('com.example.demo');
+  await rm(looks, { force: true });
+  await driver.push({ body: 'in front' });
+  await assert.rejects(readFile(looks), /ENOENT/, 'nothing to wait for while the app is used');
+  await rm(join(dir, 'push.json'));
+  await driver.home();
+  await driver.push({ body: 'Hi' });
+  assert.equal(await readFile(looks, 'utf8'), 'look\nlook\nlook\n');
+  assert.equal(JSON.parse(await readFile(join(dir, 'push.json'), 'utf8')).aps.alert.body, 'Hi');
 });

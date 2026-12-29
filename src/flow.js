@@ -207,7 +207,7 @@ const FIELDS = {
   person: ['name', 'device'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
-const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [], assertNotified: [], openNotification: [] };
+const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
 // A line for each, so that changes to different steps do not conflict.
 const BROWSER_ONLY = {
@@ -248,7 +248,7 @@ const BROWSER_ONLY = {
   open: ['user', 'secret'],
 };
 const NOT_ON_IOS = { network: [], assertFast: [] };
-const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
+const APPS_ONLY = { assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
