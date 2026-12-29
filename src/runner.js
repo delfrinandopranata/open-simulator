@@ -74,7 +74,8 @@ async function checkContrast(driver, step, { privacy, signal }) {
     if (!pale.length || Date.now() > until) break;
     await sleep(200, signal);
   }
-  if (!pale.length) return unclear ? { text: `not checked: ${unclear === 1 ? '1 text' : `${unclear} texts`} on a picture, a gradient or the like` } : {};
+  const where = driver.target === 'browser' ? 'on a picture, a gradient or the like' : 'whose colors a picture of the screen does not tell, such as on a photo or in very small letters';
+  if (!pale.length) return unclear ? { text: `not checked: ${unclear === 1 ? '1 text' : `${unclear} texts`} ${where}` } : {};
   const groups = new Map();
   for (const e of pale) {
     const key = `${e.words} on ${e.ground}, needs ${e.needs}`;

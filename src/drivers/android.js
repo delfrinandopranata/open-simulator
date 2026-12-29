@@ -15,6 +15,8 @@ import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
 import { ScreenReader } from './android-reader.js';
 import { isRightToLeft, isWholeSlider, pictureOf, placeOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from './android-slider.js';
+import { paleInk } from './ink.js';
+import { readPicture } from '../picture.js';
 import { hardToHit } from './taps.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
@@ -276,6 +278,23 @@ export function smallOnScreen(nodes, { min, density, isHidden = () => false }) {
     .filter((node) => !nearest(node, isPage) && !isHidden(node))
     .map((node) => ({ node, box: node.box, name: tapName(node), isCut: isCut(node) }));
   return hardToHit(controls, { min, unit: density / 160, isSame: doesSame });
+}
+
+const crosses = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+
+/** The words that a person can read on the screen, as `{text, box}`, without those that are switched off, cut off or under something else. */
+export function wordsOnScreen(nodes, isHidden = () => false) {
+  const isOff = (node) => nearest(node, (n) => n.disabled && (n === node || n.clickable));
+  const isShown = (node) => node.box?.width > 0 && node.box.height > 0;
+  const words = nodes
+    .map((node) => ({ node, box: node.box, text: (node.attr('text') || node.attr('hint')).replace(/\s+/g, ' ').trim() }))
+    // Web pages have a check of their own, in a browser. A password shows dots only.
+    .filter(({ node, text }) => /[\p{L}\p{N}]/u.test(text) && isShown(node) && node.attr('password') !== 'true' && !nearest(node, isPage))
+    .filter(({ node }) => !isOff(node) && !isCut(node) && !isHidden(node));
+  // Where two things that have nothing to do with each other share a place, nothing tells which one is seen.
+  const others = nodes.filter((n) => isShown(n) && (n.clickable || n.attr('text')));
+  const isApart = (one, other) => one !== other && !one.inside.includes(other) && !other.inside.includes(one);
+  return words.filter(({ node }) => !others.some((n) => isApart(n, node) && crosses(n.box, node.box))).map(({ text, box }) => ({ text, box }));
 }
 
 /** The app in front, from `dumpsys activity activities`, as `{app, activity}`. */
@@ -1329,6 +1348,14 @@ export class AndroidDriver {
     const keyboard = await this.#keyboardTop();
     const isHidden = (node) => Boolean(coverOf(node, nodes)) || center(node.box).y >= keyboard;
     return smallOnScreen(nodes, { min, density: await this.#density(), isHidden });
+  }
+
+  /** The words that are too pale to read, by their colors in a picture of the screen, because Android does not tell them. */
+  async pale() {
+    const nodes = readNodes(await this.#dump());
+    const [keyboard, density, png] = await Promise.all([this.#keyboardTop(), this.#density(), this.screenshot()]);
+    const isHidden = (node) => Boolean(coverOf(node, nodes)) || node.box.y + node.box.height > keyboard;
+    return paleInk(readPicture(png, 'the picture of the screen'), wordsOnScreen(nodes, isHidden), { unit: density / 160 });
   }
 
   /** How many pixels an inch has, also where the user made everything larger. */
