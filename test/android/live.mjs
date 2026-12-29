@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { copyFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createDriver } from '../../src/drivers/index.js';
+import { ScreenReader } from '../../src/drivers/android-reader.js';
 import { framesOf } from '../../src/film.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
 import { fromMaestro } from '../../src/maestro.js';
@@ -190,6 +191,14 @@ env: { NAME: Ada }
   ]);
   await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
   await passes('paste', [{ clipboard: 'CODE9 für Ann' }, { longPress: 'Copy code' }, see('Pasted CODE9 für Ann'), { clipboard: 'SAVE20 for Zoë' }]);
+  // As on a real phone, which has no clipboard service of an emulator.
+  const phone = new ScreenReader((...args) => driver.adb(...args));
+  await phone.clipboard('write', 'mine für Ann');
+  await passes('phone-field', [{ launch: { app: APP, fresh: true } }, { tap: 'Your name' }]);
+  await phone.clipboard('paste', 'Zoë 中文 🎉');
+  await passes('phone-pasted', [see('Zoë 中文 🎉')]);
+  assert.equal(await phone.clipboard('read'), 'mine für Ann', 'the clipboard has its content back');
+  await driver.copy('SAVE20 for Zoë');
   const wrong = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
   assert.equal(wrong.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
   const nameless = await flow('labels', ['assertLabels']);
