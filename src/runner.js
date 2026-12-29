@@ -421,6 +421,14 @@ async function checkPreview(driver, { except }, { privacy }) {
   return { text: `shows ${[words, size && `a picture of ${size}`].filter(Boolean).join(', ')}` };
 }
 
+/** Fails if something keeps the page out of search engines. */
+async function checkFindable(driver, { except }, { privacy }) {
+  const { problems: all, title } = await driver.findable();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`search engines do not find this page as they should:\n${privacy.clean(problems).join('\n')}`);
+  return title ? { text: `listed as "${cutText(privacy.clean(title))}"` } : {};
+}
+
 /** Fails if links of the page lead nowhere. */
 async function checkLinks(driver, { except }, { privacy }) {
   const { problems: all, followed, risky, more } = await driver.deadLinks();
@@ -1342,6 +1350,8 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertLinks':
       return checkLinks(driver, step, { privacy });
+    case 'assertFindable':
+      return checkFindable(driver, step, { privacy });
     case 'assertPreview':
       return checkPreview(driver, step, { privacy });
     case 'assertNoSecrets':

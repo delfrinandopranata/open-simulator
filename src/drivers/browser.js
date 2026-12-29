@@ -11,6 +11,7 @@ import { judgePreview, pictureKind } from '../preview.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
+import { judgeFindable } from '../findable.js';
 import { judgeLinks } from '../links.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
@@ -200,12 +201,15 @@ const NOBODY = { username: '', password: '' };
 /** The way to the web, on a computer that has only one. */
 const proxy = () => (process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined);
 
-/** How long the page and its picture may take for `assertPreview`, each, in milliseconds. */
-const PREVIEW_TIME = 15_000;
+/** How long the page and what belongs to it may take for `assertPreview` and `assertFindable`, each, in milliseconds. */
+const STRANGER_TIME = 15_000;
 /** The shorter side of the smallest tablets, in pixels. */
 const SMALLEST_TABLET = 600;
 /** How long each link may take to answer for `assertLinks`, in milliseconds. */
 const LINK_TIME = 15_000;
+
+const placeIn = (address) => new URL(address).host + new URL(address).pathname.replace(/\/$/, '');
+const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 
 /** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
 const LOADS_TIME = 5_000;
@@ -1832,20 +1836,26 @@ export class BrowserDriver {
     return [...texts, ...answers.filter((answer) => answer?.unread)];
   }
 
+  /** Asks servers as somebody who was never there: without cookies, and without running scripts. */
+  async #stranger() {
+    const stranger = await playwright.request.newContext({ ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: STRANGER_TIME });
+    const ask = async (from) => {
+      try {
+        const answer = await stranger.get(from);
+        return { address: readable(from), url: answer.url(), status: answer.status(), headers: answer.headers(), data: await answer.body() };
+      } catch (err) {
+        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, '') };
+      }
+    };
+    return { ask, leave: () => stranger.dispose() };
+  }
+
   /** What other apps show of this page. They ask the server for it as strangers: without cookies, and without running scripts. */
   async preview() {
     const address = this.page.url().split('#')[0];
     if (!/^https?:/.test(address)) throw new Error('only a page that a server sends has a preview. Start your app, and open its address');
     const written = await this.#answerOf((page) => page.content());
-    const stranger = await playwright.request.newContext({ ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: PREVIEW_TIME });
-    const ask = async (from) => {
-      try {
-        const answer = await stranger.get(from);
-        return { address: readable(from), url: answer.url(), status: answer.status(), data: await answer.body() };
-      } catch (err) {
-        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, '') };
-      }
-    };
+    const { ask, leave } = await this.#stranger();
     const load = async (picture) => {
       if (!isLocal(address)) return isLocal(picture) ? { address: readable(picture), error: 'nobody else can reach that computer' } : ask(picture);
       // A page that is still being made names the picture where it will be. The server that runs here has it already.
@@ -1856,10 +1866,27 @@ export class BrowserDriver {
     try {
       const { status, url, data, error } = await ask(address);
       if (error) throw new Error(`the page did not answer a second time: ${error}`);
-      const place = (from) => new URL(from).host + new URL(from).pathname.replace(/\/$/, '');
-      return await judgePreview({ status, leadsTo: place(url) === place(address) ? undefined : readable(url), html: data.toString(), written }, load);
+      return await judgePreview({ status, leadsTo: isSamePlace(url, address) ? undefined : readable(url), html: data.toString(), written }, load);
     } finally {
-      await stranger.dispose();
+      await leave();
+    }
+  }
+
+  /** What keeps this page out of search engines, which come as strangers too. */
+  async findable() {
+    const address = this.page.url().split('#')[0];
+    if (!/^https?:/.test(address)) throw new Error('search engines only find a page that a server sends. Start your app, and open its address');
+    const written = await this.#answerOf((page) => page.content());
+    const { ask, leave } = await this.#stranger();
+    try {
+      const [{ status, url, data, headers, error }, robots] = await Promise.all([ask(address), ask(new URL('/robots.txt', address).href)]);
+      if (error) throw new Error(`the page did not answer a second time: ${error}`);
+      return await judgeFindable({
+        page: address, status, leadsTo: isSamePlace(url, address) ? undefined : readable(url), html: data.toString(), written,
+        header: headers['x-robots-tag'], robots: { status: robots.status, error: robots.error, text: robots.data?.toString() },
+      }, { ask, isLocal });
+    } finally {
+      await leave();
     }
   }
 
