@@ -10,6 +10,7 @@ import { some } from './findings.js';
 import { exploreApp } from './explore-app.js';
 import { filmOf } from './film.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
+import { judgeEchoes, probeOf } from './echo.js';
 import { sleep } from './exec.js';
 import { isLocal } from './drivers/address.js';
 import { judgeLight, sizeOf } from './light.js';
@@ -86,6 +87,26 @@ async function checkSecure(driver, { except }, { privacy }) {
   const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`the page is not as safe as it could be:\n${privacy.clean(problems).join('\n')}`);
   return {};
+}
+
+/** Types a tag, quotes and an ampersand, and fails if the page takes them for HTML or shows them as codes. */
+async function checkEscapes(driver, { into, steps }, { privacy, signal }) {
+  // A mark of its own each time, because a server can still show those of earlier runs.
+  const mark = String(Math.floor(10_000 + Math.random() * 90_000));
+  const { text: missing } = await runStep(driver, { action: 'type', text: probeOf(mark), into, reveal: true }, { signal });
+  await doInner(driver, steps, 'after typing', { privacy, signal });
+  const look = async () => judgeEchoes(await driver.echoes(mark));
+  const until = Date.now() + ECHO_TIME;
+  let seen = await look();
+  // Fails at once, but only believes a page that is good after a second look.
+  for (let isSecond = false; !seen.problems.length && !isSecond && Date.now() < until; ) {
+    isSecond = seen.shows;
+    await sleep(300, signal);
+    seen = await look();
+  }
+  if (seen.problems.length) throw new Error(`the page does not show what people write as they wrote it:\n${seen.problems.map((line) => privacy.clean(line)).join('\n')}`);
+  const where = seen.shows ? undefined : `what was typed shows ${seen.showsInField ? 'only in a field' : 'nowhere on this page'}. Add the steps that lead to where people read it, such as steps: [{ tap: Send }]`;
+  return { text: [missing, where].filter(Boolean).join('; ') || undefined };
 }
 
 /** Goes somewhere and back, and fails if people do not land where they were. */
@@ -781,6 +802,8 @@ const JUMPS = 0.1;
 const REACTS_WITHIN = 200;
 /** How long `assertBack` gives a page to open, and to be as before, in milliseconds. */
 const BACK_TIME = 5_000;
+/** How long `assertEscapes` waits for the page to show what was typed, in milliseconds. */
+const ECHO_TIME = 5_000;
 /** How long `assertCalm` watches, in milliseconds. Most carousels wait 3 to 5 seconds before they turn, and have to turn twice. */
 const WATCH_TIME = 11_000;
 /** From where Android calls a start excessive, in milliseconds: with nothing in memory, with the app there but not its screen, and with both. */
@@ -1743,6 +1766,8 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertCleanText':
       return checkText(driver, step, { privacy, signal });
+    case 'assertEscapes':
+      return checkEscapes(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
     case 'assertBack':
