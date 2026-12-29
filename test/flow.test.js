@@ -296,6 +296,30 @@ test('only free standard machines are accepted without allow-paid', () => {
   for (const [target, runners] of Object.entries(FREE_RUNNERS)) for (const runner of runners) checkRequest({ target, runner });
 });
 
+test('run gives its steps values, and runs them for each of several', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'os-with-'));
+  const login = join(dir, 'login.yaml');
+  writeFileSync(login, "steps:\n  - type: { text: '${email}', into: Email }\n  - type: { secret: '${who}_password' }\n  - assertVisible: Hello ${name}\n");
+  const steps = (list) => parseFlow({ steps: list }).steps;
+  assert.deepEqual(steps([{ run: { file: login, with: { email: 'ada@example.com', who: 'ada' } } }]), [
+    { action: 'type', text: 'ada@example.com', into: { text: 'Email' } },
+    { action: 'type', secret: 'ada_password' },
+    { action: 'assertVisible', text: 'Hello ${name}' }, // for a remember step
+  ]);
+  // Numbers stay numbers, patterns take a value as it is written, and each entry has a condition and tries of its own.
+  const both = steps([{ run: { with: [{ n: 2, word: 'a.b' }, { n: 3, word: 'c' }], when: '${word}', retry: 1, steps: [{ tap: { matches: '${word}+', nth: '${n}' } }] } }]);
+  assert.deepEqual(both.map(({ nth, matches, when }) => [nth, matches, when[0].visible.text]), [[2, 'a\\.b+', 'a.b'], [3, 'c+', 'c']]);
+  assert.notEqual(both[0].retry[0], both[1].retry[0]);
+  // An inner step goes by its own values first, which can hold outer ones.
+  const inner = { run: { with: { a: '${a}${b}' }, steps: [{ tap: '${a} ${b}' }] } };
+  assert.deepEqual(steps([{ run: { with: { a: 1, b: 2 }, steps: [inner, { tap: '${a}' }] } }]).map((s) => s.text), ['12 2', '1']);
+  assert.throws(() => steps([{ wait: 1 }, { run: { file: login, with: [] } }]), /^UsageError: step 2: with needs names and their values/);
+  assert.throws(() => steps([{ run: { file: login, with: { 'a b': 1 } } }]), /"a b" in with must be a name/);
+  assert.throws(() => steps([{ run: { file: login, with: { a: {} } } }]), /a in with must be a text or a number/);
+  assert.throws(() => steps([{ run: { with: Array(501).fill({ a: 1 }), steps: ['back'] } }]), /at most 500 steps/);
+  assert.equal(JSON.parse(inOneFile(JSON.stringify({ steps: [{ run: { file: login, with: { email: 'x', who: 'ada' } } }] }))).steps[0].type.text, 'x');
+});
+
 test('run puts the steps of a file in its place, and names that file in a mistake', () => {
   const dir = mkdtempSync(join(tmpdir(), 'os-flow-'));
   const file = (name, text) => {

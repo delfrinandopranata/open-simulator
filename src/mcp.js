@@ -55,6 +55,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"assertVisible":{"id":"result","count":3}} (exactly so many show on the screen), \
 {"assertNotVisible":"Error"}, \
 {"remember":{"matches":"Order #(\\\\d+)","as":"order"}} (reads a text, or the part in brackets, for later steps: {"assertVisible":"Your order \${order}"}), \
+{"request":{"url":"http://localhost:3000/api/orders","body":{"tea":2},"read":"id","as":"order"}} (calls a server from this computer, to prepare data; also "method", "headers", "status" to expect, "secret" for a bearer token), \
 {"assertAddress":"/thanks"} (browser: the address of the page holds this), \
 {"assertSent":{"address":"/api/cart","method":"POST","contains":{"quantity":2}}} (browser: the page sent this to the server; "contains" can also be a text, or left out; "count":1 fails if it was sent twice, to test an impatient double tap on "Pay", and "count":0 if it was sent at all), \
 {"mail":1025} (browser: takes the mails that the app under test sends to localhost:1025 by SMTP without encryption, and passes none on; put it before the step that makes the app send one), \
@@ -91,7 +92,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"screenshot":"name"}, \
 "tree", \
 {"run":"login.yaml"} (the steps of that file), \
-{"run":{"steps":["back"],"when":"Rate us"}} (only if this text shows; "when" also takes {"notVisible":"Home"} and {"target":"ios"}, and "file" can stand instead of "steps"; "retry":2 runs them again up to twice if one fails), \
+{"run":{"steps":["back"],"when":"Rate us"}} (only if this text shows; "when" also takes {"notVisible":"Home"} and {"target":"ios"}, and "file" can stand instead of "steps"; "retry":2 runs them again up to twice if one fails; "with":{"email":"ada@example.com"} puts values in the place of \${email} in them, and a list of such values runs them once for each), \
 {"appearance":"dark"} (or "light"), \
 {"vision":"no green"} (browser, Chromium: shows pages as people see them who do not see green, to look at in screenshots; or "no red", "no blue", "no colors", "blurred", and "normal" ends it), \
 {"prefers":"reduced motion"} (browser: what the person asks their device for; or "more contrast", "forced colors", and "nothing" ends them), \
@@ -104,7 +105,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"saveSession":"ada"} (browser, after signing in: keeps the sign-in on this computer under a name) and {"useSession":"ada"} (before "open", in any later flow: starts signed in), \
 {"allow":"notifications"} (or "clipboard" for a "Paste" button, or "passkeys" to create them and sign in with them; browser: what a person would allow when the page asks).
 {"language":"id-ID"} and {"timezone":"Asia/Jakarta"} count for apps launched after them; in a browser they go before the first open. {"clock":"2026-12-31T23:59"} (browser: the time that pages see; also "now") before the open, and {"clock":{"forward":"30m"}} lets time pass at once, to test countdowns and sessions that expire.
-{"type":{"text":"Ann","into":"Name"}} taps the field "Name" and replaces what is in it; {"type":"Ann"} types into the selected field, after what is there. Typed text shows as ••• in results; {"type":{"text":"hello","reveal":true}} shows it. For passwords use {"type":{"secret":"name"}},
+{"type":{"text":"Ann","into":"Name"}} taps the field "Name" and replaces what is in it; {"type":"Ann"} types into the selected field, after what is there. Typed text shows as ••• in results; {"type":{"text":"hello","reveal":true}} shows it. {"type":{"codeFrom":"two_step_key","into":"Code"}} types the code that an authenticator app would show, from the key in OPEN_SIMULATOR_SECRET_TWO_STEP_KEY. For passwords use {"type":{"secret":"name"}},
 which types the environment variable OPEN_SIMULATOR_SECRET_NAME. {"open":{"url":"https://staging.example.com","user":"ada","secret":"name"}} opens a site behind a browser password. {"dialog":"accept"} before a tap accepts the browser dialogs it opens; otherwise they are dismissed. On iOS and Android: {"addMedia":"photo.png"} puts a photo or video on the phone for the photo picker (then {"tap":"Photo,"} on iOS, \
 {"tap":"Photo taken on"} on Android), \
 {"textSize":"largest"} (or "large", "normal"; also in browsers) shows whether a layout breaks with big text, \

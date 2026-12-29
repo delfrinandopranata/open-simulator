@@ -17,11 +17,13 @@ import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
 import { ageOf, keepSession, keysIn, readSession } from './sessions.js';
-import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
+import { HIDDEN, passwordsIn, Privacy, readSecret, secretOf } from './redact.js';
+import { freshCode, readKey } from './one-time-code.js';
 import { leaksIn } from './drivers/memory.js';
 import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { findMail } from './mail.js';
 import { summarize, writeReport } from './report.js';
+import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
 import { VERSION } from './version.js';
@@ -1226,8 +1228,12 @@ export async function runStep(driver, given, { signal } = {}) {
       return { text: `${done} ${x},${y}${notes.length ? ` (${notes.join('; ')})` : ''}` };
     }
     case 'type': {
-      const text = step.secret ? readSecret(step.secret) : step.text;
-      if (step.secret || !step.reveal) privacy.add(text);
+      // What a site shows on the screen to set up an authenticator app can be remembered, and is the key itself then.
+      const written = step.codeFrom && (secretOf(given) ? readSecret(step.codeFrom) : step.codeFrom);
+      if (written) privacy.add(written);
+      const key = written && readKey(written);
+      const text = key ? '0'.repeat(key.digits) : step.secret ? readSecret(step.secret) : step.text;
+      if (!key && (step.secret || !step.reveal)) privacy.add(text);
       if (step.secret && !step.reveal) privacy.screenHidden = true;
       if (step.into) {
         const tapped = await runStep(driver, { action: 'tap', field: 'text', ...step.into, ...(step.timeout !== undefined && { timeout: step.timeout }) }, { signal });
@@ -1238,6 +1244,13 @@ export async function runStep(driver, given, { signal } = {}) {
           const what = cover ?? ((await driver.openOptions?.())?.length ? 'a list of options. Pick one with a select step, which takes a text or id and an option' : (await isCalendar()) ? 'a field that takes its date from the calendar that is open now. Tap the day there' : 'no text field');
           throw new Error(`${describe(step.into)} is ${what}`, { cause: err });
         });
+      }
+      if (key) {
+        // Made last, because it is good for seconds only.
+        const { code, waited } = await freshCode(key, { spare: driver.target === 'ios' ? 15_000 : 5_000, signal });
+        if (!step.reveal) privacy.add(code);
+        const missing = await driver.type(code);
+        return { text: [waited && `waited ${Math.ceil(waited / 1000)}s for a new code`, missing].filter(Boolean).join('; ') || undefined };
       }
       const missing = await driver.type(text);
       return missing ? { text: missing } : {};
@@ -1517,6 +1530,16 @@ export async function runStep(driver, given, { signal } = {}) {
       memoryOf(driver).set(step.as, value);
       return { text: privacy.screenHidden ? `remembered a text, which is ${SCREEN_HIDDEN}` : `remembered "${value}"` };
     }
+    case 'request': {
+      const token = step.secret && readSecret(step.secret);
+      if (token) privacy.add(token);
+      const { status, text } = await request(step, { token, signal });
+      const value = step.as && (step.read ? partOf(text, step.read) : text.trim());
+      // A token that the server gave out opens an account as well.
+      if (step.as && IS_KEY.test(`${step.as} ${step.read ?? ''}`)) privacy.add(value);
+      if (step.as) memoryOf(driver).set(step.as, value);
+      return { text: `the server answered ${status}${step.as ? `; remembered ${step.read ? `"${value}"` : 'the answer'} as ${step.as}` : ''}` };
+    }
     case 'assertNotVisible':
       await waitForGone(driver, step, { timeout: step.timeout ?? driver.patience, signal });
       return {};
@@ -1632,7 +1655,7 @@ async function crashOf(driver, privacy) {
 
 /** What works in a browser that has no page yet. */
 const BEFORE_OPEN = [
-  'open', 'mail', 'assertMailed', 'openMail', 'launch', 'person', 'wait', 'mock', 'socket', 'cookie', 'localStorage', 'useSession', 'allow', 'network', 'appearance', 'vision', 'prefers', 'textSize', 'language', 'timezone', 'clock', 'location', 'rotate',
+  'open', 'mail', 'assertMailed', 'openMail', 'launch', 'person', 'wait', 'mock', 'socket', 'cookie', 'localStorage', 'useSession', 'request', 'allow', 'network', 'appearance', 'vision', 'prefers', 'textSize', 'language', 'timezone', 'clock', 'location', 'rotate',
   'camera', 'microphone', 'dialog',
 ];
 
@@ -1739,8 +1762,10 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
   const privacy = privacyOf(driver);
   // Typed text is known before the first step, so even an early step cannot show it.
   for (const s of flow.steps) if (s.action === 'type' && s.text && !s.reveal) privacy.add(s.text);
+  for (const s of flow.steps) if (s.action === 'request') for (const key of keysOf(s.headers)) if (!key.includes('${')) privacy.add(key);
   // The same for secrets, which a later step can spell out, such as one that looks for the text on the screen.
-  for (const { secret } of flow.steps) {
+  for (const step of flow.steps) {
+    const secret = secretOf(step);
     try {
       if (secret) privacy.add(readSecret(secret));
     } catch {
