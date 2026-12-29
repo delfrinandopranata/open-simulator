@@ -142,7 +142,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | A two-step sign-in | [`codeFrom`](docs/how-to/pass-a-two-step-sign-in.md) types the code that an authenticator app would show, in a browser, on Android and on iOS |
 | One sign-in for many flows | [`saveSession`](docs/how-to/sign-in-once.md) keeps it on your computer, outside the project and the report, and `useSession` starts the next flows signed in |
 | Several people at once | [`person`](docs/how-to/test-with-several-people.md) lets Ada write and Ben read in one flow, each signed in on their own, for chats, shared lists, invitations and roles |
-| Other people's phones | `appearance: dark`, `prefers: reduced motion`, `vision: no green`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
+| Other people's phones | `appearance: dark`, `prefers: reduced motion`, `vision: no green`, `cpu: slow`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
 | Many cases at once | [`run` with a list of values](docs/how-to/run-several-flows.md#run-steps-for-each-of-several-values) goes through every mistake that a form should notice |
 | What belongs to the device | `biometrics`, `push`, `assertNotified`, `sms`, `camera`, `addMedia` |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself, lists what is broken, saves a flow that repeats each problem, and can fail for new ones only |
@@ -156,7 +156,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether it respects a "No" | `assertNoTracking` for Google Analytics, Meta Pixel, Hotjar and others that start before a visitor agreed to cookies, or although they refused |
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |
 | Whether it is light | `assertLight` for pages that load too much, pictures far larger than they show, and text that travels without compression |
-| Whether it reacts quickly | `assertReacts` for taps and keys after which nothing happens for too long, with the script that is to blame |
+| Whether it reacts quickly | `assertReacts` for taps and keys after which nothing happens for too long, with the script that is to blame, also after `cpu: slow` |
 | Whether it stays quick | `assertNoLeak` for web apps that keep more in memory each time a dialog or a screen opens |
 | Whether a program's mistakes show | `assertCleanText` for "Hello undefined", `NaN`, `{{name}}` and "CafÃ©" |
 | Whether forms are easy to fill in | `assertFields` for fields that make an iPhone zoom in, bring up the wrong keyboard, keep password managers out or refuse a paste |

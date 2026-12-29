@@ -254,6 +254,9 @@ const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 const LOADS_TIME = 5_000;
 const READ_TIME = 5_000;
 
+/** How many times slower pages run after `cpu`. Lighthouse takes 4 for a usual phone. */
+const PACES = { normal: 1, slow: 4, slowest: 8 };
+
 /** What a sheet of A4 has room for between margins of 1 cm, in pixels of a page, and how long the page gets to change for it. */
 const SHEET = { width: 718, height: 1047 };
 const PRINT_TIME = 300;
@@ -384,6 +387,9 @@ export class BrowserDriver {
   /** How the person sees, in the words of Chrome, and what makes each page show that for as long as it lasts. */
   #vision = 'none';
   #visionSessions = new WeakMap();
+  /** How many times slower than this computer pages run, and what makes each page do that for as long as it lasts. */
+  #pace = 1;
+  #paceSessions = new WeakMap();
   /** After `rotate` or `textSize`. New tabs do not get the size by themselves. */
   #resized = false;
   #screen;
@@ -466,6 +472,7 @@ export class BrowserDriver {
       this.#receive(page).catch(() => {}); // it can be closed already
       if (Object.keys(this.#media).length) page.emulateMedia(this.#media).catch(() => {}); // it can be closed already
       if (this.#vision !== 'none') this.#showAsSeen(page).catch(() => {});
+      if (this.#pace > 1) this.#setPace(page).catch(() => {});
       if (this.#resized) this.#turnTab(page).catch(() => {});
       if (this.#slow) this.#slowDown(page).catch(() => {});
       if (this.#held && this.engine === 'chromium') this.#passWorkers(page).catch(() => {});
@@ -1393,6 +1400,19 @@ export class BrowserDriver {
     if (!this.#visionSessions.has(page)) this.#visionSessions.set(page, this.context.newCDPSession(page));
     const session = await this.#visionSessions.get(page);
     await session.send('Emulation.setEmulatedVisionDeficiency', { type: this.#vision });
+  }
+
+  /** Let pages run as on a slower device. */
+  async cpu(speed) {
+    if (this.engine !== 'chromium') throw new UsageError(`${this.engine} cannot run pages more slowly. Use Chromium for cpu`);
+    this.#pace = PACES[speed];
+    await Promise.all(this.#pages.map((page) => this.#setPace(page)));
+  }
+
+  async #setPace(page) {
+    if (!this.#paceSessions.has(page)) this.#paceSessions.set(page, this.context.newCDPSession(page));
+    const session = await this.#paceSessions.get(page);
+    await session.send('Emulation.setCPUThrottlingRate', { rate: this.#pace });
   }
 
   async #look(media) {

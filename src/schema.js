@@ -7,7 +7,7 @@
  * can tell, such as two fields that exclude each other, `open-simulator validate` still has to check.
  */
 import {
-  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
+  ACTIONS, ANSWERS, BIOMETRICS, CALLS, CPU_SPEEDS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
   NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
@@ -64,6 +64,7 @@ const ABOUT = {
   clock: 'Set the time that pages see, or let time pass',
   compare: 'Compare the screen with a saved picture',
   cookie: 'Leave a cookie for a site',
+  cpu: 'Let pages run as slowly as on a cheap phone',
   dialog: 'Say how to answer dialogs from here on',
   doubleTap: 'Tap something twice',
   download: 'Tap a button and check the file that comes',
@@ -153,6 +154,7 @@ const KINDS = {
   codeFrom: about({ type: 'string', pattern: '^([A-Za-z]\\w{0,63}|\\$\\{\\w+\\})$' }, 'The secret that holds the key of an authenticator app, to type its code'),
   contains: TEXT,
   count: whole(1),
+  'cpu.speed': oneOf(CPU_SPEEDS),
   data: { type: 'object' },
   delay: about(TIME, `How long the answer waits, up to ${MAX_DELAY / 1000}s`),
   direction: oneOf(DIRECTIONS),

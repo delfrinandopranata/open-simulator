@@ -1426,6 +1426,28 @@
        "$ref": "#/definitions/at"
       }
      },
+     "cpu": {
+      "description": "Let pages run as slowly as on a cheap phone",
+      "markdownDescription": "Let pages run as slowly as on a cheap phone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "anyOf": [
+       {
+        "$ref": "#/definitions/cpu.speed"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "speed": {
+          "$ref": "#/definitions/cpu.speed"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "speed"
+        ],
+        "minProperties": 1
+       }
+      ]
+     },
      "network": {
       "description": "Set the network to online, offline or slow",
       "markdownDescription": "Set the network to online, offline or slow.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -4522,6 +4544,13 @@
   "count": {
    "type": "integer",
    "minimum": 1
+  },
+  "cpu.speed": {
+   "enum": [
+    "normal",
+    "slow",
+    "slowest"
+   ]
   },
   "data": {
    "type": "object"
