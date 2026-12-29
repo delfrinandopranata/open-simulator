@@ -245,6 +245,10 @@ test('on a headset, the screen is the window of the app, and the system is its h
   assert.deepEqual(await driver.screenSize(), { width: 2048, height: 1328 });
   await driver.launch('tea');
   assert.equal(starts, 2);
+  const swiped = [];
+  driver.shell = async (command) => (command.startsWith('input swipe') && swiped.push(command), { code: 0, stdout: dump, stderr: '' });
+  await driver.swipe('up');
+  assert.match(swiped[0], /^input swipe 1024 \d+ 1024 \d+ 1200$/);
   await assert.rejects(driver.zoom('in'), /zoom does not work on a headset/);
   await assert.rejects(driver.pale(), /colors cannot be measured on a headset/);
   assert.deepEqual([driver.patience, new AndroidDriver().patience], [30_000, undefined]);

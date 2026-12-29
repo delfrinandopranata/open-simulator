@@ -90,7 +90,10 @@ const FLOWS = {
     see('Ann'),
     { launch: 'com.android.settings' },
     see('Network & internet'),
-    { scrollTo: 'System' },
+    // Settings has two lists beside each other here, and the middle is on the right one.
+    { swipe: 'up' },
+    { assertNotVisible: 'Add VPN profile' },
+    { scrollTo: { text: 'System', in: { id: 'com.android.settings:id/main_content_scrollable_container' } } },
     'screenshot',
   ],
   tv: [

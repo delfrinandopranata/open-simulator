@@ -1387,7 +1387,8 @@ export class AndroidDriver {
   async swipe(direction, on, { slow = false } = {}) {
     this.#slider = undefined;
     const [from, to] = swipePoints({ ...(await this.screenSize()), floor: await this.#keyboardTop() }, direction, on);
-    await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} ${slow ? 1_200 : 300}`);
+    // On a slow headset, a quick finger can arrive without its way, as a tap.
+    await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} ${slow || this.showsRoom ? 1_200 : 300}`);
   }
 
   /** The same for the screen that was read last. */
