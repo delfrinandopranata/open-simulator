@@ -255,6 +255,18 @@ env: { NAME: Ada }
     { location: { route: ['52.37, 4.9', '52.40, 4.9', '52.40, 4.95'], speed: '5000 km/h' } },
     see('Place: 52.40, 4.95'),
   ]);
+  const [newer, foreign] = ['-2.apk', '-other.apk'].map((end) => apk.replace(/\.apk$/, end));
+  const updated = await passes('update', [
+    { launch: { app: APP, fresh: true } },
+    see('Visits: 1'),
+    { install: { path: newer, update: true } },
+    { launch: APP },
+    see('Visits: 2'),
+  ]);
+  assert.equal(updated.steps[2].output, `updated ${APP} from version 1 to 2`);
+  for (const [path, reason] of [[newer, /is 2, not higher than the 2/], [apk, /a newer version of this app is on the device/], [foreign, /sample is on the device already, signed with another key/]]) {
+    assert.match((await flow('update-refused', [{ install: { path, update: true } }])).steps[0].error, reason);
+  }
   // Also while another screen is in front.
   await passes('notification', [
     { launch: { app: APP, permissions: { notifications: 'allow' } } }, { open: 'sample-reminders://x' }, { tap: 'Remind me' }, { assertNotified: 'the "big" one' }, { openNotification: 'Water the plants' }, see('Link: sample://reminder/7'),

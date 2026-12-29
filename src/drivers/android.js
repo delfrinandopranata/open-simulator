@@ -433,6 +433,16 @@ export async function installPackages(sdkmanager, packages, { signal, pause = 5_
   }
 }
 
+/** What it means for the people who have the app when Android refuses to put a version over the one that is there. */
+function refusedUpdate(message) {
+  if (/INSTALL_FAILED_UPDATE_INCOMPATIBLE/.test(message)) {
+    const app = message.match(/package (\S+) signatures/i)?.[1] ?? 'this app';
+    return new Error(`${app} is on the device already, signed with another key. Android refuses such an update, and people would have to remove the app and lose its data. Sign both versions with the same key`);
+  }
+  if (/INSTALL_FAILED_VERSION_DOWNGRADE/.test(message)) return new Error('a newer version of this app is on the device already, and Android does not go back to an older one. Install the older version first, or raise versionCode in the app');
+  return undefined;
+}
+
 /**
  * By default this starts an emulator of its own and removes it at the end. It
  * never touches a device that is already connected, unless `serial` names it,
@@ -451,6 +461,8 @@ export class AndroidDriver {
   #apps = new Map();
   #app;
   #installedApp;
+  /** The versions `{from, to}` of the last installation, if it replaced an app. */
+  updated;
   /** The last look at the screen, as Android told it. */
   #screen;
   /** Where the last tap went, if it was a slider, until the next input other than typing. */
@@ -743,12 +755,21 @@ export class AndroidDriver {
   }
 
   /** With `grant: false`, the app has to ask for its permissions, as it does on a user's phone. Returns the name of a new app. */
-  async install(path, { grant = true } = {}) {
+  async install(path, { grant = true, update = false } = {}) {
     const before = await this.#installed();
+    this.updated = undefined;
     // -t also takes the builds that Android Studio marks as for testing only.
-    await this.adb(['install', '-r', '-t', ...(grant ? ['-g'] : []), path], { timeout: 5 * 60_000 });
-    this.#installedApp = (await this.#installed()).find((app) => !before.includes(app));
-    return this.#installedApp;
+    await this.adb(['install', '-r', '-t', ...(grant ? ['-g'] : []), path], { timeout: 5 * 60_000 }).catch((err) => {
+      throw refusedUpdate(err.message) ?? err;
+    });
+    // Android gives an app a new folder each time that it is installed.
+    const [app, now] = [...(await this.#installed())].find(([name, { place }]) => before.get(name)?.place !== place) ?? [];
+    this.#installedApp = app;
+    const old = before.get(app);
+    if (update && !old) throw new Error(`update: true installs a new version over an older one, but ${app ?? 'this app'} was not on the device. Install the older version first, start it and use it`);
+    if (update && now.version <= old.version) throw new Error(`the versionCode of ${app} is ${now.version}, not higher than the ${old.version} that was on the device, so nobody would get it as an update. Raise versionCode in the app`);
+    if (old) this.updated = { from: old.version, to: now.version };
+    return app;
   }
 
   /** Put a photo or a video where the gallery and the photo pickers of all apps find it. */
@@ -815,9 +836,10 @@ export class AndroidDriver {
     }
   }
 
+  /** The apps that somebody installed, each with its folder and its versionCode. */
   async #installed() {
-    const { stdout } = await this.shell('pm list packages -3', { check: false });
-    return [...stdout.matchAll(/^package:(\S+)/gm)].map((m) => m[1]);
+    const { stdout } = await this.shell('pm list packages -3 -f --show-versioncode', { check: false });
+    return new Map([...stdout.matchAll(/^package:(.*)=(\S+) versionCode:(\d+)/gm)].map(([, place, app, version]) => [app, { place, version: Number(version) }]));
   }
 
   /**

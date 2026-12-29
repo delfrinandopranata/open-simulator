@@ -35,6 +35,7 @@ export const ACTIONS = {
   fold: 'state',
   appearance: 'mode',
   prefers: 'what',
+  vision: 'sees',
   textSize: 'size',
   biometrics: 'state',
   language: 'language',
@@ -107,7 +108,7 @@ const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'idMatches', 'nth
 /** For steps about one element, where several can look the same. */
 const TARGET = [...SELECTOR, 'near'];
 const FIELDS = {
-  install: ['path', 'grant'],
+  install: ['path', 'grant', 'update'],
   launch: ['app', 'fresh', 'restart', 'permissions'],
   open: ['url', 'timeout', 'app', 'user', 'secret'],
   tap: [...TARGET, 'x', 'y', 'optional'],
@@ -133,6 +134,7 @@ const FIELDS = {
   fold: ['state'],
   appearance: ['mode'],
   prefers: ['what'],
+  vision: ['sees'],
   textSize: ['size'],
   biometrics: ['state'],
   language: ['language'],
@@ -187,9 +189,9 @@ const FIELDS = {
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [], assertNotified: [], openNotification: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { reload: [], hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertPreview: [], assertLinks: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
-const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [] };
+const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [], vision: [] };
 const NOT_ON_IOS = { network: [], assertFast: [] };
-const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
+const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser'], [BROWSER_CHECKS, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser'], [BROWSER_CHECKS, 'browser']],
@@ -202,6 +204,7 @@ export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 export const STATES = ['checked', 'not checked', 'partly checked', 'pressed', 'not pressed', 'expanded', 'collapsed', 'selected', 'not selected', 'disabled', 'enabled'];
 const MODES = ['light', 'dark'];
 /** What people ask their device for, and pages can ask about. */
+const VISIONS = ['no red', 'no green', 'no blue', 'no colors', 'blurred', 'normal'];
 const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
 const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
@@ -385,7 +388,7 @@ export function normalizeStep(step, index = 0) {
   checkFields(where, params, FIELDS[action], action);
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
-  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send', 'ended']) {
+  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send', 'ended', 'update']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   if (action === 'background') params.time ??= 3_000;
@@ -518,6 +521,8 @@ export function normalizeStep(step, index = 0) {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'prefers') {
     if (!PREFERENCES.includes(params.what)) fail(`prefers needs ${PREFERENCES.join(', ')}. Dark mode has the appearance step`);
+  } else if (action === 'vision') {
+    if (!VISIONS.includes(params.sees)) fail(`vision needs ${VISIONS.join(', ')}`);
   } else if (action === 'biometrics') {
     if (!BIOMETRICS.includes(params.state)) fail(`biometrics needs ${BIOMETRICS.join(', ')}`);
   } else if (action === 'textSize') {
