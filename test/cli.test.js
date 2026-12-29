@@ -568,7 +568,7 @@ test('a flow runs on every device it is given, each with a report of its own', (
     [['validate', 'wait.yaml', '--device', ' , '], /at least one device/],
     [['validate', '{"device": [], "steps": ["home"]}'], /a name or a list of names/],
     [['cloud', 'narrow.yaml'], /a cloud run takes one device/],
-    [['run', 'wait.yaml', '--target', 'android', '--serial', 'emulator-5554', '--device', 'pixel_7, pixel_9'], /--serial is one device/],
+    [['run', 'wait.yaml', '--target', 'android', '--serial', 'emulator-5554', '--device', 'pixel_7, pixel_9'], /--serial says which devices to use/],
   ]) {
     const wrong = run(...args);
     assert.equal(wrong.status, 2, wrong.stdout);
