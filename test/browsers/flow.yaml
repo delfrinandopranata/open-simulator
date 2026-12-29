@@ -147,6 +147,21 @@ steps:
   - assertVisible: Seen 1
   - reload
   - assertVisible: Seen 2
+  # A chat that answers over a WebSocket, and loses its connection.
+  - mock:
+      address: shop.example/chat
+      body: |
+        <!doctype html><p id="state">Connecting</p><p id="last"></p><script>
+        const live = new WebSocket('wss://shop.example/live')
+        live.onopen = () => live.send('{"type":"join"}')
+        live.onmessage = ({ data }) => last.textContent = data
+        live.onclose = () => state.textContent = 'Offline'</script>
+  - socket: { address: shop.example/live, on: { type: join }, send: Hello Ada }
+  - open: https://shop.example/chat
+  - assertVisible: Hello Ada
+  - assertSent: { address: shop.example/live, method: MESSAGE, contains: { type: join }, count: 1 }
+  - socket: { address: shop.example/live, closed: true }
+  - assertVisible: Offline
   # Links to a page that is there, to one that is not, and to a part of this page.
   - mock: { address: shop.example/lost, status: 404 }
   - mock:

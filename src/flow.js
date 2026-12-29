@@ -43,6 +43,7 @@ export const ACTIONS = {
   clock: 'at',
   network: 'state',
   mock: 'address',
+  socket: 'address',
   cookie: 'name',
   localStorage: 'name',
   allow: 'permission',
@@ -142,6 +143,7 @@ const FIELDS = {
   clock: ['at', 'forward'],
   network: ['state'],
   mock: ['address', 'method', 'status', 'body', 'delay', 'off'],
+  socket: ['address', 'on', 'send', 'closed', 'off'],
   cookie: ['name', 'value', 'secret', 'address'],
   localStorage: ['name', 'value', 'secret', 'address'],
   allow: ['permission'],
@@ -196,6 +198,7 @@ const BROWSER_ONLY = {
   camera: [],
   microphone: [],
   mock: [],
+  socket: [],
   clock: [],
   cookie: [],
   localStorage: [],
@@ -415,7 +418,7 @@ export function normalizeStep(step, index = 0) {
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
   for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send', 'ended', 'update']) {
-    if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
+    if (params[name] !== undefined && !(action === 'socket' && name === 'send') && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   if (action === 'background') params.time ??= 3_000;
   for (const name of ['timeout', 'ms', 'delay', 'time', 'within']) {
@@ -613,8 +616,8 @@ export function normalizeStep(step, index = 0) {
   }
   // Every address holds a slash, so that alone would check nothing.
   if (action === 'assertAddress' && !/[\p{L}\p{N}]/u.test(params.address)) fail('assertAddress needs a part of the address, such as /thanks');
-  if (['mock', 'assertSent'].includes(action)) {
-    if (!isText(params.address) || !/[\p{L}\p{N}]/u.test(params.address)) fail(`${action} needs a part of the address ${action === 'mock' ? 'to answer for' : 'that the page sent something to'}, such as /api/cart`);
+  if (['mock', 'socket', 'assertSent'].includes(action)) {
+    if (!isText(params.address) || !/[\p{L}\p{N}]/u.test(params.address)) fail(`${action} needs a part of the address ${action === 'assertSent' ? 'that the page sent something to' : 'to answer for'}, such as ${action === 'socket' ? '/live' : '/api/cart'}`);
     params.address = String(params.address);
     if (params.method !== undefined && !/^[a-z]+$/i.test(params.method)) fail('method must be one such as GET or POST');
     if (params.method) params.method = params.method.toUpperCase();
@@ -635,6 +638,19 @@ export function normalizeStep(step, index = 0) {
     if (params.value !== undefined) params.value = String(params.value);
     if (action === 'cookie' && (/[=;\s]/.test(params.name) || /[;\r\n]/.test(params.value ?? ''))) fail('a cookie cannot hold a ; or a line break, and its name no = or space');
     if (params.address !== undefined && !isText(params.address)) fail('address must be the site that gets it, such as https://example.com');
+  }
+  if (action === 'socket') {
+    const { on, send, closed, off } = params;
+    if (closed !== undefined && typeof closed !== 'boolean') fail('closed must be true or false');
+    if ((closed || off) && [on, send, closed && off].some(Boolean)) fail(`${closed ? 'closed' : 'off'} in socket stands alone; put on and send into a step of their own`);
+    if (on !== undefined && send === undefined) fail('on in socket needs the answer: send');
+    if (on !== undefined && (isText(on) ? !String(on).trim() : !isObject(on) || !Object.keys(on).length)) fail('on must be a text that the page sends, or fields with their values, such as {type: join}');
+    if (isText(on)) params.on = String(on);
+    if (send !== undefined) {
+      const messages = [send].flat();
+      if (!messages.length || !messages.every((message) => isText(message) || isObject(message))) fail('send must be a message, as a text or fields that the page gets as JSON, or a list of messages');
+      params.send = messages.map((message) => (isObject(message) ? message : String(message)));
+    }
   }
   if (action === 'mock') {
     if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');

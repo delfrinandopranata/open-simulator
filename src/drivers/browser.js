@@ -21,6 +21,7 @@ import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
 import { plainLinks } from './plain-links.js';
 import { speed } from './speed.js';
+import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
 import { atStop, focusAgain, unreachable } from './keyboard.js';
@@ -337,6 +338,11 @@ export class BrowserDriver {
   #devicesScript;
   /** Answers that the flow gives instead of the server, the newest first. */
   #mocks = [];
+  #answersSockets = false;
+  #sockets = new Sockets({
+    hear: (address, text) => this.#said(address, text),
+    tell: (address) => this.#note(`the page connected to ${readable(address)}, which the socket step answers for`),
+  });
   /** What was not sent, while nothing may change on a server. */
   #held;
   /** What makes Chromium load past the service workers of pages, for as long as they last. */
@@ -394,6 +400,8 @@ export class BrowserDriver {
     if (this.engine === 'chromium') await this.context.addInitScript(stayOnPage);
     if (this.profile.hasTouch) await this.context.addInitScript(shareHere, SHARED);
     if (this.#mocks.length || this.#slow || this.#held) await this.#takeRequests();
+    this.#answersSockets = false;
+    await this.#answerSockets();
     if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
@@ -431,6 +439,7 @@ export class BrowserDriver {
       this.#sent.push(request);
       if (this.#sent.length > MAX_SENT) this.#sent.shift();
     });
+    this.context.on('page', (page) => page.on('websocket', (socket) => socket.on('framesent', ({ payload }) => this.#said(socket.url(), payload.toString()))));
     for (const end of ['requestfinished', 'requestfailed']) this.context.on(end, (request) => {
       this.#asked.delete(request);
       if (this.#scripts.delete(request)) this.#scriptAt = Date.now();
@@ -563,11 +572,17 @@ export class BrowserDriver {
     this.#wrong(`${request.method()} ${readable(request.url())} failed: ${reason}`, MAX_LOADING_NOTES);
   }
 
-  /** What pages asked servers for, the oldest first. `count` takes a request out of the list. */
+  /** The page sent this over a WebSocket. */
+  #said(url, body) {
+    this.#sent.push({ message: { method: 'MESSAGE', url, short: `MESSAGE ${readable(url)}`, body, type: '', byScript: true } });
+    if (this.#sent.length > MAX_SENT) this.#sent.shift();
+  }
+
+  /** What pages sent to servers, the oldest first. `count` takes a request out of the list. */
   sent() {
     return this.#sent
       .filter((request) => !this.#counted.has(request))
-      .map((request) => ({
+      .map((request) => request.message ? { ...request.message, count: () => this.#counted.add(request) } : ({
         method: request.method(),
         url: request.url(),
         short: `${request.method()} ${readable(request.url())}`,
@@ -1087,6 +1102,18 @@ export class BrowserDriver {
     const isOwn = status !== undefined || body !== undefined;
     this.#mocks.unshift({ address, method, isOwn, status: status ?? 200, body: text, contentType: typeOf(text), delay, end, ended });
     if (first && !this.#slow) await this.#takeRequests();
+  }
+
+  /** Answer for the server at the other end of a WebSocket. Only what connects from now on. */
+  async socket(settings) {
+    await this.#sockets.set(settings);
+    await this.#answerSockets();
+  }
+
+  async #answerSockets() {
+    if (this.#answersSockets || !this.#sockets.isUsed) return;
+    this.#answersSockets = true;
+    await this.#sockets.route(this.context);
   }
 
   /** Take every request first, for the answers of `mock` and for a slow network. */
@@ -1849,7 +1876,7 @@ export class BrowserDriver {
     const { page } = this;
     // What still loads belongs to the page as well. One that keeps asking its server never comes to rest.
     await page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
-    const own = this.#sent.filter((request) => pageOf(request) === page);
+    const own = this.#sent.filter((request) => !request.message && pageOf(request) === page);
     const opened = own.findLastIndex(opensPage);
     const answers = await Promise.all(own.slice(Math.max(0, opened)).map((request) => soon(textOf(request), READ_TIME, { unread: true })));
     const texts = answers.filter((answer) => answer?.text);
