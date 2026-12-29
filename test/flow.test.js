@@ -74,6 +74,7 @@ test('mistakes are refused before anything starts', () => {
     ['- waitFor: { text: Row, count: 2, nth: 1 }', /leave out nth/],
     ['- assertShared: " "', /needs a text that was shared/],
     ['- assertCopied: " "', /needs a text that was copied/],
+    ['- openNotification: " "', /needs a text that the notification shows/],
     ['- assertNoErrors: analytics', /takes no value/],
     ['- sms: " "', /needs the text of the message/],
     ['- sms: "a\\nsms send 1 b"', /on one line/],
@@ -83,6 +84,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertLabels: { except: [] }', /except must be a part of the lines/],
     ['- assertCleanText: { except: [] }', /except must be a part of the lines/],
     ['- assertContrast: { except: [] }', /except must be a part of the lines/],
+    ['- assertScreenReader: { except: [] }', /except must be a part of the lines/],
     ['- assertLinksShow: { except: [] }', /except must be a part of the lines/],
     ['- explore: { screens: 0 }', /screens must be a whole number from 1 to 200/],
     ['- explore: { time: 20m }', /explore needs milliseconds from 0 to 600000 for time/],
@@ -263,6 +265,7 @@ test('a text message comes from a number, and goes to Android only', () => {
   const [step] = parseFlow([{ sms: 123456 }]).steps;
   assert.deepEqual(step, { action: 'sms', text: '123456', from: '5551234' });
   checkRequest({ target: 'android', steps: [step] });
+  assert.throws(() => checkRequest({ target: 'ios', steps: parseFlow([{ assertNotified: 'a' }]).steps }), /assertNotified works on android only/);
   assert.throws(() => checkRequest({ target: 'ios', steps: [step] }), /sms works on android only/);
 });
 

@@ -66,6 +66,8 @@ export const ACTIONS = {
   assertAddress: 'address',
   assertSent: 'address',
   assertCopied: 'text',
+  assertNotified: 'text',
+  openNotification: 'text',
   assertShared: 'text',
   assertNoErrors: null,
   assertNoSecrets: null,
@@ -75,6 +77,7 @@ export const ACTIONS = {
   assertCleanText: null,
   assertContrast: null,
   assertLinksShow: null,
+  assertScreenReader: null,
   assertFits: null,
   explore: null,
   assertTapSize: 'min',
@@ -162,6 +165,8 @@ const FIELDS = {
   assertAddress: ['address', 'timeout'],
   assertSent: ['address', 'method', 'contains', 'count', 'timeout'],
   assertCopied: ['text', 'timeout'],
+  assertNotified: ['text', 'app', 'timeout'],
+  openNotification: ['text', 'app', 'timeout'],
   assertShared: ['text', 'timeout'],
   assertNoErrors: ['except'],
   assertNoSecrets: ['except'],
@@ -171,6 +176,7 @@ const FIELDS = {
   assertCleanText: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
+  assertScreenReader: ['except'],
   assertFits: ['except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
@@ -182,10 +188,10 @@ const FIELDS = {
   logs: ['app'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
-const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
+const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [], assertNotified: [], openNotification: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { reload: [], hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertPreview: [], assertLinks: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
-const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [], vision: [] };
+const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [], assertScreenReader: [], vision: [] };
 const NOT_ON_IOS = { network: [], assertFast: [] };
 const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
@@ -627,6 +633,10 @@ export function normalizeStep(step, index = 0) {
   }
   if (action === 'assertCopied' || action === 'assertShared') {
     if (!isText(params.text) || !String(params.text).trim()) fail(`${action} needs a text that was ${action === 'assertCopied' ? 'copied' : 'shared'}, or a part of it`);
+    params.text = String(params.text);
+  }
+  if (action === 'assertNotified' || action === 'openNotification') {
+    if (!isText(params.text) || !String(params.text).trim()) fail(`${action} needs a text that the notification shows, or a part of it`);
     params.text = String(params.text);
   }
   if (action === 'sms') {

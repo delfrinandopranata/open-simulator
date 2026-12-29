@@ -98,6 +98,23 @@ async function checkContrast(driver, step, { privacy, signal }) {
   throw new Error(`${count} too pale to read well:\n${lines.slice(0, MAX_PALE).join('\n')}${rest}\nMake the words darker or the background lighter, or the other way round in a dark design`);
 }
 
+/** Fails if people who hear the page with a screen reader miss something that others see. */
+async function checkScreenReader(driver, step, { privacy, signal }) {
+  const until = Date.now() + FADE_TIME;
+  let missed;
+  for (;;) {
+    const { page, found } = await driver.unheard();
+    const lines = [...page, ...found.map(({ tag, why, at }) => `${tag} at ${Math.round(at.x)},${Math.round(at.y)}: ${why}`)];
+    missed = lines.filter((line) => !step.except?.some((text) => line.includes(text)));
+    if (!missed.length) return {};
+    if (Date.now() > until) break;
+    await sleep(200, signal);
+  }
+  const count = missed.length === 1 ? '1 thing goes' : `${missed.length} things go`;
+  const rest = missed.length > MAX_UNNAMED ? `\n... and ${missed.length - MAX_UNNAMED} more` : '';
+  throw new Error(`${count} wrong for people who hear the page with a screen reader:\n${privacy.clean(missed.slice(0, MAX_UNNAMED)).join('\n')}${rest}`);
+}
+
 /** Fails if links inside a text look like the words around them, but for their color. Those in the same two colors share a line. */
 async function checkLinkLooks(driver, step, { privacy, signal }) {
   const line = (e) => `"${e.text}" ${e.link} beside ${e.words}`;
@@ -744,6 +761,22 @@ async function waitForHanded(driver, what, { text, timeout = driver.patience ?? 
   }
 }
 
+/** Wait until an app shows a notification that holds this text, and return it. */
+async function waitForNotification(driver, { text, app, timeout = driver.patience ?? DEFAULT_TIMEOUT }, signal) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const notes = await driver.notifications(app);
+    const found = notes.find((note) => Object.values(note).some((words) => words.includes(text)));
+    if (found) return found;
+    if (Date.now() >= deadline) {
+      const seen = notes.map(({ title, text: words }) => `"${[title, words].filter(Boolean).join(': ').slice(0, 120)}"`);
+      const why = seen.length ? `the app shows ${seen.join(', ')}` : ((await driver.whyNotNotified(app)) ?? 'the app shows none');
+      throw new Error(`no notification with "${text}" after ${timeout / 1000}s: ${why}`);
+    }
+    await sleep(Math.min(300, Math.max(deadline - Date.now(), 0)), signal);
+  }
+}
+
 /** The same step with positions such as "50%" as points of this screen. */
 async function placed(driver, step) {
   if (![step.x, step.y, step.to?.x, step.to?.y, step.in?.x, step.in?.y].some((v) => typeof v === 'string')) return step;
@@ -1336,6 +1369,12 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertCopied':
       await waitForHanded(driver, 'copied', step, signal);
       return {};
+    case 'assertNotified':
+      await waitForNotification(driver, step, signal);
+      return {};
+    case 'openNotification':
+      await driver.openNotification(await waitForNotification(driver, step, signal), { signal });
+      return {};
     case 'assertShared':
       await waitForHanded(driver, 'shared', step, signal);
       return {};
@@ -1366,6 +1405,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkText(driver, step, { privacy, signal });
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
+    case 'assertScreenReader':
+      return checkScreenReader(driver, step, { privacy, signal });
     case 'assertLinksShow':
       return checkLinkLooks(driver, step, { privacy, signal });
     case 'explore': {

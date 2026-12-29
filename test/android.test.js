@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, windowSize, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, windowSize, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readNotifications, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest, normalizeStep } from '../src/flow.js';
 import { zip } from './helpers/zip.js';
@@ -99,6 +99,11 @@ if (args[0] === '-s') {
   else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
   else if (command === 'dumpsys window windows') console.log(state.windows ?? '');
   else if (command.includes('CLOSE_SYSTEM_DIALOGS')) delete state.windows;
+  else if (command.startsWith('dumpsys notification')) console.log(state.notes ?? '');
+  else if (command.startsWith('cmd statusbar')) state.shade = command.includes('expand');
+  else if (state.shade && command === 'dumpsys window') console.log('  mCurrentFocus=Window{1 u0 NotificationShade}');
+  else if (state.shade && command.startsWith('uiautomator')) console.log(state.shown);
+  else if (state.shade && command.startsWith('input tap')) (state.tapped = command), (state.shade = false);
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
   else if (args[2] === 'pull') fs.copyFileSync(state.archives[args[3]], args[4]);
   else if (command.startsWith('pm path')) console.log(Object.keys(state.archives ?? {}).map((p) => 'package:' + p).join('\\n'));
@@ -856,6 +861,61 @@ test('a phone that keeps its clipboard from adb says so, without the text', asyn
   for (const use of [() => running.type('secret é'), () => running.copy('secret'), () => running.copied()]) {
     await assert.rejects(use(), { message: 'this Android does not let adb use its clipboard' });
   }
+});
+
+// Android 16 puts the values deeper than the versions before.
+const NOTES = `Current Notification Manager state:
+  Notification List:
+    NotificationRecord(0x07e91aa7: pkg=com.example user=UserHandle{0} id=7 tag=null importance=4 key=0|com.example|7|null|10216: Notification(channel=reminders vis=PRIVATE))
+      uid=10216 userId=0
+            tickerText=null
+            extras={
+                android.title=String (Water the plants)
+                android.reduced.images=Boolean (true)
+                android.text=SpannableString (Ann (2): the "big" one = first
+and a second line)
+                android.appInfo=ApplicationInfo (ApplicationInfo{82e7afd com.example})
+            }
+    NotificationRecord(0x05baf56d: pkg=android user=UserHandle{-1} id=26 tag=null importance=2 key=-1|android|26|null|1000: Notification(channel=DEVELOPER vis=PUBLIC))
+      extras={
+          android.title=String (USB debugging connected)
+          android.text=String (Tap to disable USB debugging.)
+      }
+    NotificationRecord(0x0302ba43: pkg=com.example user=UserHandle{0} id=1 tag=null importance=2 key=0|com.example|1|null|10216: Notification(channel=reminders flags=GROUP_SUMMARY))
+      extras={
+          android.reduced.images=Boolean (true)
+      }
+  mSoundNotificationKey=null
+  Archive:
+    NotificationRecord(0x1: pkg=com.example)
+          android.title=String (An old one)
+      }
+`;
+
+test('what an app shows in its notifications is read from Android', () => {
+  assert.deepEqual(readNotifications(NOTES, 'com.example'), [{ title: 'Water the plants', text: 'Ann (2): the "big" one = first\nand a second line', more: '' }]);
+  assert.deepEqual(readNotifications(NOTES).map((note) => note.title), ['Water the plants', 'USB debugging connected']);
+  assert.deepEqual(readNotifications('', 'com.example'), []);
+});
+
+test('a step waits for a notification of the app, and opens it from the list', async () => {
+  const shown = '<hierarchy><node text="Water the plants" class="android.widget.TextView" bounds="[100,600][500,700]" /></hierarchy>';
+  await setState({ devices: phones(), apps: ['com.example'], front: 'com.example/.Main', notes: NOTES, shown });
+  running = await createDriver('android', { serial: 'emulator-5580' });
+  await running.launch('com.example');
+  const step = (action, text, more) => runStep(running, { action, text, timeout: 0, ...more });
+  await step('assertNotified', 'the "big" one');
+  await assert.rejects(step('assertNotified', 'USB debugging'), /no notification with "USB debugging" after 0s: the app shows "Water the plants: Ann/);
+  await step('assertNotified', 'USB debugging', { app: 'android' });
+  await step('openNotification', 'the "big" one');
+  assert.equal((await getState()).tapped, 'input tap 300 650');
+  await setState({ ...(await getState()), shown: '<hierarchy><node text="Other" class="android.widget.TextView" bounds="[0,0][9,9]" /></hierarchy>' });
+  await assert.rejects(step('openNotification', 'Water'), /it is not in the list that opens from the top/);
+  assert.equal((await getState()).shade, false, 'the list is closed again');
+  await setState({ ...(await getState()), notes: '', package: '      android.permission.POST_NOTIFICATIONS: granted=false, flags=[]' });
+  await assert.rejects(step('assertNotified', 'Water'), /com\.example may not show any: nobody has allowed it to/);
+  await setState({ ...(await getState()), package: '' });
+  await assert.rejects(step('assertNotified', 'Water'), /the app shows none/);
 });
 
 test("Android's note about a copied text is closed before it takes a tap", async () => {

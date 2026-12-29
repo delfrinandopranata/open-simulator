@@ -247,6 +247,19 @@ export function isUnderCopyNote(dump, { x, y }) {
   });
 }
 
+/** What an app shows in its notifications, the newest first, from `dumpsys notification --noredact`. Without an app, those of all. */
+export function readNotifications(dump, app) {
+  const [, list = ''] = dump.split(/^ {2}Notification List:\r?\n/m);
+  const notes = list.split(/^ {2}\S/m)[0].split(/^ {4}NotificationRecord\(/m).slice(1).filter((note) => !app || note.match(/pkg=(\S+)/)?.[1] === app);
+  return notes
+    .map((note) => {
+      // Up to the bracket that ends the value: the text itself can hold brackets and lines of its own.
+      const value = (name) => note.match(new RegExp(`^ +android\\.${name}=\\w+ \\(([^]*?)\\)\\r?\\n(?= +(?:[\\w.]+=|\\}))`, 'm'))?.[1] ?? '';
+      return { title: value('title'), text: value('text'), more: value('bigText') };
+    })
+    .filter(({ title, text, more }) => title || text || more);
+}
+
 /** What names a field that has something in it. Flutter keeps the label in sight above the field; elsewhere the hint is gone, and only names the field for a step. */
 const labelOf = ({ attr, parent, box }) => ({ text: attr('hint'), id: '', role: 'label', ...box, takes: 'text', reacts: true, ...(!nearest(parent, (at) => at.attr('class') === 'android.view.View') && { unseen: true }) });
 
@@ -1408,6 +1421,43 @@ export class AndroidDriver {
     if (!emulator) return void (await this.#reader.clipboard('write', text));
     await emulator.write(text);
     await sleep(CLIPBOARD_TIME); // the emulator hands it to Android a moment later
+  }
+
+  /** The notifications of the app launched last, or of another one. */
+  async notifications(app = this.opened) {
+    const { stdout } = await this.shell('dumpsys notification --noredact', { check: false });
+    return readNotifications(stdout, app);
+  }
+
+  /** Why an app may show no notification. */
+  async whyNotNotified(app = this.opened) {
+    const { stdout } = await this.shell(`dumpsys package ${quote(app)}`, { check: false });
+    if (/POST_NOTIFICATIONS: granted=false/.test(stdout)) return `${app} may not show any: nobody has allowed it to`;
+  }
+
+  /** Pull down the notifications and tap the one that shows this text, as a person would. */
+  async openNotification(note, { signal } = {}) {
+    const isDown = async () => /mCurrentFocus=.*(NotificationShade|StatusBar)\b/.test((await this.shell('dumpsys window', { check: false })).stdout);
+    const words = [note.title, note.text, note.more].filter(Boolean);
+    await this.shell('cmd statusbar expand-notifications', { check: false });
+    for (let before, i = 0; i < 6; i++) {
+      const shown = parseUiAutomator(await this.#dump('--focused'));
+      const found = words.map((text) => shown.find((e) => e.text === text && e.width && e.height)).find(Boolean);
+      if (found) {
+        const { x, y } = center(found);
+        await this.tap(x, y);
+        for (let j = 0; j < 20 && (await isDown()); j++) await sleep(250, signal);
+        return;
+      }
+      const now = JSON.stringify(shown);
+      if (now === before) break;
+      before = now;
+      const { width, height } = await this.screenSize();
+      const middle = Math.round(width / 2);
+      await this.shell(`input swipe ${middle} ${Math.round(height * 0.6)} ${middle} ${Math.round(height * 0.3)} 400`);
+    }
+    await this.shell('cmd statusbar collapse', { check: false });
+    throw new Error('the app shows this notification, but it is not in the list that opens from the top of the screen');
   }
 
   /** Two fingers, which Android's own `input` command does not have. */

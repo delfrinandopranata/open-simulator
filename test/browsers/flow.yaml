@@ -90,6 +90,13 @@ steps:
         <p>Before you buy, please read <a href="/a" style="text-decoration: none">the plain one</a> and the rest.</p>
   - open: https://shop.example/links
   - assertLinksShow: { except: '"the plain one" #1d4ed8 beside #111827' }
+  - mock:
+      address: shop.example/heard
+      body: |
+        <!doctype html><html lang="en"><title>Tea</title><h1>Tea</h1><h2>Green</h2><img alt="A cup of tea" width="20" height="20"><div aria-hidden="true"><button style="display: none">x</button></div>
+        <h4>Sencha</h4><img class="pot" width="20" height="20">
+  - open: https://shop.example/heard
+  - assertScreenReader: { except: ['level 4 right after one of level 2', '<img class="pot">'] }
   # Each browser measures a page that is too wide in its own way.
   - mock:
       address: shop.example/wide

@@ -88,12 +88,15 @@ const FLOWS = {
     'home',
     { launch: { app, restart: false } },
     see('Ann'),
+    { open: 'sample-rows://list' },
+    { scrollTo: 'Row 25' },
+    { tap: 'Row 25' },
+    see('Chosen: Row 25'),
     { launch: 'com.android.settings' },
     see('Network & internet'),
     // Settings has two lists beside each other here, and the middle is on the right one.
     { swipe: 'up' },
     { assertNotVisible: 'Add VPN profile' },
-    { scrollTo: { text: 'System', in: { id: 'com.android.settings:id/main_content_scrollable_container' } } },
     'screenshot',
   ],
   tv: [
