@@ -61,6 +61,14 @@ test('what may be public, examples and look-alikes are no secrets', () => {
   ]) assert.deepEqual(kinds(`"${text}"`), [], text);
 });
 
+test('in a program, a key is found right behind another word, and names that look like one are not', () => {
+  const inProgram = (text) => secretsIn(text, { packed: true }).map(({ what }) => what);
+  const random = (n) => letters(n, 'aB3dEfG7hJkLm9NpQrS2tUvWx');
+  assert.deepEqual(inProgram(`getItemsk_${'live'}_${random(24)}`), ['a Stripe secret key']);
+  assert.deepEqual(inProgram(`urlpostgres://shop:V3ry-l0ng@db.shop.example/main`), ['a database password']);
+  for (const text of [`shf${'_'}${letters(34, 'someLongNameAnotherOne')}`, `are${'_'}useState_useCallbackUseMemoUseEffect`, `task_${'live'}_${letters(40, 'someLongNameAnotherOne')}`]) assert.deepEqual(inProgram(text), [], text);
+});
+
 test('a long text without line breaks is read quickly', () => {
   const started = Date.now();
   for (const part of ['sk-', 'eyJ', 'eyJaaaaaaaaaaaa.', 'postgres://a:', '1234567890', 'AKIA', 'a', `"AKIA${letters(16, 'ABCDEFGH23456789')}"`]) secretsIn(part.repeat(Math.ceil(2_000_000 / part.length)));

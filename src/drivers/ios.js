@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { filesOfBundle } from '../app-files.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
@@ -570,6 +571,15 @@ export class IosDriver {
     const crash = await this.takeCrash();
     if (crash) throw new Error(`${app} closed right after it opened: ${crash.text}`);
     return without;
+  }
+
+  /** The files of the app that is tested, as anybody who has the app can read them. */
+  async *received() {
+    const app = this.#last?.name ?? this.#installedApp;
+    if (!app) throw new Error('this flow has not opened an app yet. Put a launch step first');
+    const { stdout } = await this.simctl(['get_app_container', this.udid, app, 'app'], { check: false });
+    if (!stdout.trim()) throw new Error(`${app} is not installed`);
+    yield* filesOfBundle(stdout.trim());
   }
 
   /** What a Flutter app is launched with to draw fewer pictures. Without a graphics card, it is too busy with them to answer. */

@@ -40,6 +40,7 @@ jobs:
           sideways=$(find "$RUNNER_TEMP/demo" -name '*sideways*.png')
           test "$(sips -g pixelWidth "$sideways" | awk 'END { print $2 }')" -gt "$(sips -g pixelHeight "$sideways" | awk 'END { print $2 }')"
           jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
+          jq -e '[.steps[] | select(.action == "assertNoSecrets")][0].output | test("passed over [1-9][0-9]* for except")' "$RUNNER_TEMP/demo/report.json"
       - name: Find buttons that are too small for a finger
         if: ${{ !cancelled() }}
         run: |

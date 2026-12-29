@@ -1,8 +1,10 @@
-/** Keys that only a server may know, in what a browser received, for the step `assertNoSecrets`. */
+/** Keys that only a server may know, in what a browser received or an app holds, for the step `assertNoSecrets`. */
 
 /** How many different letters a real key has at least. An example such as `sk_live_xxxxxxxx` has fewer. */
 const VARIETY = 8;
 const isRandom = (text) => new Set(text).size >= VARIETY;
+/** In a program, names stand side by side without a gap, and some look like a key. Names have few digits, and what follows a key does not count. */
+const isRandomInProgram = (text) => isRandom(text) && /\d/.test(text.slice(0, 80));
 
 const EXAMPLE_PASSWORD = /^(pass(word)?|passwd|secret|changeme|example|your[-_]?.*|x+|\*+)$/i;
 const OWN_MACHINE = /^(localhost|127\.0\.0\.1|0\.0\.0\.0|host|hostname)$/i;
@@ -64,16 +66,17 @@ const nameBefore = (text) => /([\w$-]{2,60})["'`]?\s{0,4}[:=]\s{0,4}["'`]$/.exec
 /**
  * The secret keys in a text, each once, with what it is, how it begins and the name before it.
  * The key itself is in `key`, to tell two apart. Nothing may show it.
+ * With `packed`, the text is that of a program, where a key can stand right behind another word.
  */
-export function secretsIn(text) {
+export function secretsIn(text, { packed = false } = {}) {
   const found = new Map();
   for (const { what, find, varied = true, fits = () => true } of KINDS) {
     for (const match of text.matchAll(find)) {
       const { head, key, host } = match.groups;
       const end = match.index + match[0].length;
       // Part of a longer word, such as a line of a picture written as text.
-      if (/[\w-]/.test(text[match.index - 1] ?? '') && /^\w/.test(match[0])) continue;
-      if (varied && !isRandom(key)) continue;
+      if (!packed && /[\w-]/.test(text[match.index - 1] ?? '') && /^\w/.test(match[0])) continue;
+      if (varied && !(packed ? isRandomInProgram : isRandom)(key)) continue;
       if (found.has(match[0]) || !fits({ text: match[0], key, host, after: text.slice(end, end + BESIDE) })) continue;
       found.set(match[0], { what, head, key: match[0], name: nameBefore(text.slice(Math.max(0, match.index - 80), match.index)) });
     }
