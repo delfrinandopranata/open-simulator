@@ -1197,7 +1197,7 @@ async function crashOf(driver, privacy) {
 }
 
 /** A device as part of a file name: "iPad (gen 7)" is iPad-gen-7. */
-export const folderName = (device) => device.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'device';
+export const folderName = (device) => device.replace(/\W+/g, '-').replace(/^-|-$/g, '') || 'device';
 
 const slug = (s) => String(s).replace(/[^\w-]+/g, '-').slice(0, 60);
 const imageName = (i, { name, action }) => `${String(i + 1).padStart(2, '0')}-${slug(name ?? (action === 'compare' ? action : 'screen'))}.png`;

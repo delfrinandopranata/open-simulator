@@ -4,10 +4,11 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
 import { crc32 } from 'node:zlib';
+import { readNodes } from '../src/drivers/android.js';
 import { blank, filmOf, framesOf, paste } from '../src/film.js';
 import { parseFlow } from '../src/flow.js';
 import { prove } from '../src/proof.js';
-import { runFlow } from '../src/runner.js';
+import { folderName, runFlow } from '../src/runner.js';
 import { box, fakeDriver } from './helpers/fake-driver.js';
 
 const newDir = () => mkdtemp(join(tmpdir(), 'os-film-'));
@@ -115,4 +116,12 @@ test('runs that prove nothing say why', async () => {
   await writeFile(join(elsewhere, 'report.json'), JSON.stringify({ ...report, device: 'Other' }));
   assert.match(await why(bad, elsewhere), /different devices/);
   await assert.rejects(prove(out, good, out), /holds no report/);
+});
+
+test('names with very many dashes are read at once', () => {
+  const dashes = '-'.repeat(100_000);
+  const started = Date.now();
+  assert.equal(folderName(`Pixel${dashes}7`), 'Pixel-7');
+  assert.equal(readNodes(`<hierarchy><node ${dashes} text="Pay"/></hierarchy>`)[0].attr('text'), 'Pay');
+  assert.ok(Date.now() - started < 1_000);
 });
