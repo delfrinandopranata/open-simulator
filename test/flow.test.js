@@ -283,7 +283,7 @@ test('a text message comes from a number, and goes to Android only', () => {
   const [step] = parseFlow([{ sms: 123456 }]).steps;
   assert.deepEqual(step, { action: 'sms', text: '123456', from: '5551234' });
   checkRequest({ target: 'android', steps: [step] });
-  assert.throws(() => checkRequest({ target: 'ios', steps: parseFlow([{ assertNotified: 'a' }]).steps }), /assertNotified works on android only/);
+  assert.throws(() => checkRequest({ target: 'browser', steps: parseFlow([{ assertNotified: 'a' }]).steps }), /assertNotified works on ios and android only/);
   assert.throws(() => checkRequest({ target: 'ios', steps: [step] }), /sms works on android only/);
 });
 

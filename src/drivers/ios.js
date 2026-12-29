@@ -15,6 +15,7 @@ import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js
 import { androidNodes, flutterSliders, flutterWheels, isForFlutter, turnFlutterWheel } from './ios-flutter.js';
 import { FieldHints, nameSwitches, statesInWords } from './ios-names.js';
 import { isWheel, turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
+import { notificationsOf, openNote } from './ios-notifications.js';
 import { paleInk } from './ink.js';
 import { readPicture } from '../picture.js';
 import { hardToHit } from './taps.js';
@@ -534,9 +535,14 @@ export class IosDriver {
     await this.#permissionNotes(`UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = '${app.replaceAll("'", "''")}'`);
   }
 
+  /** The folder of the simulator's own files. */
+  get #data() {
+    return join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data');
+  }
+
   /** Read or change what the simulator notes about the permissions of its apps. */
   async #permissionNotes(sql, options) {
-    const notes = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', 'Library', 'TCC', 'TCC.db');
+    const notes = join(this.#data, 'Library', 'TCC', 'TCC.db');
     return (await exec('sqlite3', ['-cmd', '.timeout 10000', notes, sql], options)).stdout.trim();
   }
 
@@ -570,7 +576,7 @@ export class IosDriver {
     const since = Date.now();
     // simctl puts this file inside the data folder of the simulator, whatever the path.
     const name = `/tmp/open-simulator-${since}.txt`;
-    const errors = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', name);
+    const errors = join(this.#data, name);
     this.#printed.push(errors);
     const { stdout } = await this.#timed('lastLaunchMs', () =>
       this.simctl(['launch', ...(restart ? ['--terminate-running-process'] : []), `--stderr=${name}`, this.udid, app, ...TYPED_AS_IS, ...this.#language], { env: { ...this.#zone, ...frames } }),
@@ -1203,8 +1209,40 @@ export class IosDriver {
   /** Deliver a push notification, as Apple's servers would. iOS drops it silently if the app may not show any. */
   async push({ body, title, data, app = this.#last?.name }) {
     if (!app) throw new Error('push needs app, or a launch step before it');
+    // A busy Mac takes a while to leave an app after `home`. Until then iOS hands the message to the app instead of
+    // showing it, as it does for the app in front.
+    if (this.#app?.behind && this.#app.name === app) {
+      const isLeft = async () => isSystem(await this.#ownElements().catch(() => []));
+      for (const until = Date.now() + Math.min(MOVE_TIME, this.patienceToMove); !(await isLeft()) && Date.now() < until; ) await sleep(200);
+    }
     const alert = title === undefined ? { body } : { title: String(title), body };
     await this.simctl(['push', this.udid, app, '-'], { input: JSON.stringify({ ...data, aps: { alert, sound: 'default' } }) });
+  }
+
+  /** The notifications of the app launched last, or of another one. */
+  async notifications(app = this.opened) {
+    return app ? notificationsOf(this.#data, app) : [];
+  }
+
+  /** Why an app may show no notification. */
+  async whyNotNotified(app = this.opened) {
+    return `${app ?? 'the app'} shows none. Somebody has to allow it first, with a tap on "Allow" when the app asks, and an app in front decides itself whether to show one`;
+  }
+
+  /** Pull down the notifications and open one, as a person would. */
+  async openNotification(note, { signal } = {}) {
+    await openNote(
+      {
+        patience: this.patienceToMove,
+        size: async () => screenOf(await this.#ownElements()),
+        at: (point) => this.#reader().at(point).catch(() => undefined),
+        swipe: (from, to, seconds) => this.#cutShort(['swipe', '--start-x', String(from.x), '--start-y', String(from.y), '--end-x', String(to.x), '--end-y', String(to.y), '--duration', String(seconds)]),
+        close: () => this.home(),
+      },
+      note,
+      { signal },
+    );
+    if (this.#app) this.#app.behind = false;
   }
 
   async appearance(mode) {
