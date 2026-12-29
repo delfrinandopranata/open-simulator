@@ -84,6 +84,7 @@ export const ACTIONS = {
   assertNoErrors: null,
   assertNoSecrets: null,
   assertSecure: null,
+  assertEscapes: 'into',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -206,6 +207,7 @@ export const FIELDS = {
   assertNoErrors: ['except'],
   assertNoSecrets: ['except'],
   assertSecure: ['except'],
+  assertEscapes: ['into', 'steps'],
   assertPreview: ['except'],
   assertPrints: ['except'],
   assertReacts: ['within'],
@@ -266,6 +268,7 @@ const BROWSER_ONLY = {
   assertShared: [],
   assertNoErrors: [],
   assertSecure: [],
+  assertEscapes: [],
   assertBack: [],
   assertCalm: [],
   assertPreview: [],
@@ -694,6 +697,17 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
+  } else if (action === 'assertEscapes') {
+    if (!isText(params.into) && !isObject(params.into)) fail('assertEscapes needs the field to type into, such as assertEscapes: { into: Comment, steps: [{ tap: Send }] }');
+    const { action: _, ...field } = normalizeStep({ tap: params.into }, index);
+    params.into = field;
+    if (!Array.isArray((params.steps ??= []))) fail('steps must be a list, such as [{ tap: Send }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertEscapes cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPEATABLE.includes(inner.action)) fail(`assertEscapes cannot take ${inner.action}. Fill in the other fields before it. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
   } else if (action === 'assertTranslated') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertTranslated needs the steps that switch the language, such as [{ tap: Deutsch }]');
     params.steps = params.steps.map((step, i) => {

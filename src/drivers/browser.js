@@ -20,6 +20,7 @@ import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
+import { echoes } from './echo.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -2133,6 +2134,11 @@ export class BrowserDriver {
         .map((el) => ({ address: el.currentSrc, own: [el.naturalWidth, el.naturalHeight], shown: [el.offsetWidth, el.offsetHeight], dots: devicePixelRatio })),
     ));
     return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
+  }
+
+  /** Where the page and its frames show a text with this mark, and what they made of the tag in it. */
+  async echoes(mark) {
+    return this.#answerOf(async (page) => (await Promise.all(page.frames().map((frame) => frame.evaluate(echoes, mark).catch(() => undefined)))).filter(Boolean));
   }
 
   /** Where the person is: the address, how far they scrolled, what they filled in and which dialogs are open. */

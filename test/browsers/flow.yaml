@@ -265,6 +265,12 @@ steps:
   - mock: { address: shop.example/shoe, body: "<!doctype html><title>Shoe</title><h1>One shoe</h1>" }
   - open: https://shop.example/shelf
   - assertBack: [{ scrollTo: The last shoe }, { tap: The last shoe }, { waitFor: One shoe }]
+  - mock:
+      address: shop.example/comments
+      body: |
+        <!doctype html><title>Comments</title><input aria-label="Comment"><button onclick="list.textContent = document.querySelector('input').value">Send</button><p id="list"></p>
+  - open: https://shop.example/comments
+  - assertEscapes: { into: Comment, steps: [{ tap: Send }] }
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me

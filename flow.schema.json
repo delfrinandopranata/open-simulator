@@ -2647,6 +2647,32 @@
        "type": "null"
       }
      },
+     "assertEscapes": {
+      "description": "Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes",
+      "markdownDescription": "Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "into": {
+         "$ref": "#/definitions/into"
+        },
+        "steps": {
+         "$ref": "#/definitions/assertEscapes.steps"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "into"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/into"
+      }
+     },
      "assertPreview": {
       "description": "Fail if a shared link to the page shows no title, description or picture",
       "markdownDescription": "Fail if a shared link to the page shows no title, description or picture.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6399,6 +6425,12 @@
   "times": {
    "type": "integer",
    "minimum": 1
+  },
+  "assertEscapes.steps": {
+   "type": "array",
+   "items": {
+    "$ref": "#/definitions/repeatable"
+   }
   },
   "assertBack.steps": {
    "type": "array",
