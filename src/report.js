@@ -58,9 +58,10 @@ export function nextAction(report) {
   return 'Look at the final screen and the message of the failed step, then run the flow again.';
 }
 
+/** Text in a table. GitHub hides what looks like a tag, such as a page text with `<b>` in it. */
+export const cell = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/[\\|]/g, '\\$&').replace(/\s+/g, ' ');
+
 export function toMarkdown(report) {
-  // GitHub hides what looks like a tag, such as a page text with `<b>` in it.
-  const cell = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/[\\|]/g, '\\$&').replace(/\s+/g, ' ');
   const next = nextAction(report);
   const spent = timeSpent(report);
   return [
@@ -119,6 +120,10 @@ ${spent ? `<p><strong>Time:</strong> ${esc(spent)}</p>` : ''}
 <h2>Steps</h2>
 <ol>${rows}</ol>
 ${skipped > 0 ? `<p>${skipped} later ${skipped === 1 ? 'step was' : 'steps were'} not run.</p>` : ''}
+${report.film ? `<h2>Film</h2>
+<p>The screen after each step, one second for each.</p>
+<a href="${esc(report.film)}"><img src="${esc(report.film)}" alt="Film of the screen after each step"></a>` : ''}
+${report.filmError ? `<p>${esc(report.filmError)}</p>` : ''}
 <h2>Final screen</h2>
 ${report.finalScreenshot ? `<a href="${esc(report.finalScreenshot)}"><img src="${esc(report.finalScreenshot)}" alt="Final screen"></a>` : ''}
 ${report.captureError ? `<p>${esc(report.captureError)}</p>` : ''}
@@ -146,6 +151,18 @@ ${reason ? `<pre>${esc(reason)}</pre>` : ''}${screen ? link('index.html', screen
   await writeFile(join(dir, 'index.html'), `${pageStart(`${title}: open-simulator report`)}<h1>${title}</h1>
 <ol>${rows.join('\n')}</ol>
 ${missing > 0 ? `<p>${missing} ${missing === 1 ? 'was' : 'were'} not run.</p>` : ''}
+</main></body></html>
+`);
+}
+
+/** The page about a repair. `proof` is what `prove` returns. */
+export async function writeProofPage(dir, proof) {
+  const title = proof.ok ? 'Repaired' : 'Not proven';
+  await writeFile(join(dir, 'index.html'), `${pageStart(`${title}: open-simulator proof`)}<h1>${title} on ${esc(proof.device)}</h1>
+${proof.reason ? `<section class="box" aria-labelledby="why"><h2 id="why">Why not</h2><p>${esc(proof.reason)}</p></section>` : ''}
+${proof.step ? `<p class="bad"><strong>Before:</strong> step ${proof.failedStep} failed, <code>${esc(proof.step)}</code></p><pre>${esc(proof.error)}</pre>` : '<p>Before: no step failed.</p>'}
+<p class="${proof.ok ? 'ok' : ''}"><strong>After:</strong> ${proof.passedSteps} of ${proof.planned} steps passed.</p>
+${proof.picture ? `<p>Before the repair on the left, after it on the right.</p><a href="${proof.picture}"><img style="max-width:100%" src="${proof.picture}" alt="The same steps before the repair on the left, and after it on the right"></a>` : '<p>One of the runs has no picture of its screen.</p>'}
 </main></body></html>
 `);
 }

@@ -14,7 +14,7 @@ steps:
   - screenshot: home
 ```
 
-`target` is `ios`, `android` or `browser`. `device`, `engine` and `api` can stand beside it, with the same values as the [options of the command line](command-line.md). Steps that run a file of steps, only under a condition or once more are in [Run several flows](../how-to/run-several-flows.md).
+`target` is `ios`, `android` or `browser`. `device`, `engine` and `api` can stand beside it, with the same values as the [options of the command line](command-line.md). `film: true` saves the screen after each step as `film.png`, an animated picture, for example to [show that a repair works](../how-to/prove-a-repair.md). Steps that run a file of steps, only under a condition or once more are in [Run several flows](../how-to/run-several-flows.md).
 
 ## All steps
 

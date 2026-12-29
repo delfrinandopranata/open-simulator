@@ -184,7 +184,7 @@ const MODES = ['light', 'dark'];
 const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
 const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
-const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'steps'];
+const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'film', 'steps'];
 const DIRECTIONS = ['up', 'down', 'left', 'right'];
 const ZOOMS = ['in', 'out'];
 const MEDIA = /[^/\\]\.(png|jpe?g|gif|webp|heic|mp4|mov)$/i;
@@ -642,6 +642,7 @@ function readSource(source) {
     throw new UsageError('a flow needs a list of steps, such as: [{"open": "https://example.com"}, {"tap": "Log in"}]');
   }
   checkFields('flow', flow, FLOW_FIELDS, 'a flow');
+  if (flow.film !== undefined && typeof flow.film !== 'boolean') throw new UsageError('film must be true or false');
   return flow;
 }
 

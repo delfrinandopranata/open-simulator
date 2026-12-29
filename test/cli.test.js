@@ -39,6 +39,24 @@ test('version, validate and errors have stable exit codes and one JSON answer', 
   assert.equal(cli(['run', '- type: {secret: absent}']).status, 2);
 });
 
+test('proof compares two report folders, and says how it ended with its exit code', () => {
+  const report = (ok) => {
+    const dir = newDir();
+    const flowSteps = ['open {"url":"localhost:3000"}', 'tap {"text":"Pay"}'];
+    const steps = [{ action: 'open', url: 'localhost:3000', ok: true }, { action: 'tap', text: 'Pay', ok, ...(!ok && { error: '"Pay" not on screen' }) }];
+    writeFileSync(join(dir, 'report.json'), JSON.stringify({ ok, state: ok ? 'passed' : 'failed', target: 'browser', device: 'Pixel 7', planned: 2, flowSteps, steps, ...(!ok && { failedStep: 2, failedFlowStep: 2 }) }));
+    return dir;
+  };
+  const [before, after, out] = [report(false), report(true), newDir()];
+  const good = cli(['proof', before, after, '--out', out, '--json']);
+  assert.equal(good.status, 0, good.stderr);
+  assert.deepEqual([JSON.parse(good.stdout).ok, JSON.parse(good.stdout).failedStep], [true, 2]);
+  assert.ok(existsSync(join(out, 'proof.md')) && !existsSync(join(out, 'proof.png')));
+  assert.equal(cli(['proof', after, before, '--out', out]).status, 1);
+  assert.equal(cli(['proof', before, '--out', out]).status, 2);
+  assert.equal(cli(['proof', before, out, '--out', out]).status, 2);
+});
+
 test('help shows examples, and every command has a page of its own', () => {
   const short = cli([]);
   const full = cli(['--help']);
@@ -46,7 +64,7 @@ test('help shows examples, and every command has a page of its own', () => {
   assert.ok(short.stdout.length < full.stdout.length / 2);
   for (const text of ['Examples:', 'Exit codes:', '/issues', ...optionNames.map((name) => `--${name}`)]) assert.ok(full.stdout.includes(text), text);
   const names = [...full.stdout.matchAll(/^ {2}open-simulator ([\w-]+).* {2,}[A-Z]/gm)].map(([, name]) => name);
-  assert.equal(names.length, 12);
+  assert.equal(names.length, 13);
   for (const name of names) {
     const page = cli([name, '--help']);
     assert.match(page.stdout, new RegExp(`Usage: open-simulator ${name}\\b[^]*Examples:[^]*More: https://`), name);

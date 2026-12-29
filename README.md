@@ -139,6 +139,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Other people's phones | `appearance: dark`, `prefers: reduced motion`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
 | What belongs to the device | `biometrics`, `push`, `sms`, `camera`, `addMedia` |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself and lists what is broken |
+| That a repair works | [`proof`](docs/how-to/prove-a-repair.md) puts the run that failed and the run that passes side by side, for a pull request |
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow` |
 | Whether everybody can use it | `assertLabels` for screen readers, `assertContrast` for words that are too pale, `assertFits` for pages that scroll sideways or cut words off, `assertTapSize` for buttons too small for a finger, `assertKeyboard` for people without a mouse |
 
