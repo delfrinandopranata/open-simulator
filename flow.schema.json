@@ -2873,6 +2873,29 @@
        "type": "null"
       }
      },
+     "assertBack": {
+      "description": "Do the steps, go back, and fail if people do not land where they were",
+      "markdownDescription": "Do the steps, go back, and fail if people do not land where they were.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertBack.steps"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "steps"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/assertBack.steps"
+      }
+     },
      "assertCalm": {
       "description": "Fail if something moves by itself for people who asked for less motion",
       "markdownDescription": "Fail if something moves by itself for people who asked for less motion.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6376,6 +6399,13 @@
   "times": {
    "type": "integer",
    "minimum": 1
+  },
+  "assertBack.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/repeatable"
+   }
   },
   "assertTranslated.steps": {
    "type": "array",
