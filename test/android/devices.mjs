@@ -90,6 +90,24 @@ const FLOWS = {
 const driver = await createDriver('android', { device });
 try {
   console.log(`Ready: ${driver.device}`);
+  // PROBE
+  if (device === 'foldable') {
+    const look = async (command) => { const { stdout, stderr } = await driver.shell(command, { check: false }); console.log(`PROBE ${command.slice(0, 150)}\n${(stdout + stderr).trim().slice(0, 2500)}`); };
+    const state = 'echo "lock $(settings get secure device_state_rotation_lock) accel $(settings get system accelerometer_rotation) user $(settings get system user_rotation)"; dumpsys window displays | grep -oE "cur=[0-9x]+|mUserRotationMode=[A-Z_]+|mUserRotation=[A-Z_0-9]+" | tr "\\n" " "';
+    const who = 'dumpsys settings | grep -E "accelerometer_rotation|device_state_rotation" | tail -25; dumpsys window | grep -iE "rotat" | head -40';
+    for (const fold of ['closed', 'half', 'open']) { await driver.fold(fold); await look(state); }
+    await look(who);
+    await look(`settings put system accelerometer_rotation 0; settings put system user_rotation 1; for i in 1 2 3 4 5 6 7 8; do ${state}; echo; sleep 0.3; done`);
+    await look(who);
+    await look(`settings put system accelerometer_rotation 0; sleep 2; ${state}`);
+    await look(`cmd window fixed-to-user-rotation enabled; sleep 3; ${state}`);
+    await look(`settings put system user_rotation 0; sleep 3; ${state}`);
+    await look(`settings put system user_rotation 1; sleep 3; ${state}`);
+    await driver.fold('closed'); await look(state);
+    await driver.fold('open'); await look(state);
+    await look(`cmd window fixed-to-user-rotation default; settings put system user_rotation 0; settings put system accelerometer_rotation 1; sleep 3; ${state}`);
+  }
+  // PROBE END
   const flow = parseFlow(FLOWS[device]);
   checkRequest({ target: 'android', device, steps: flow.steps });
   const report = await runFlow(driver, flow, { outDir: out, onStep: (e) => console.log(`${e.ok ? 'ok    ' : 'FAILED'} ${e.action} ${e.error ?? e.output ?? ''}`) });
