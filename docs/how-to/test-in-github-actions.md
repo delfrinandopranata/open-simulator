@@ -42,6 +42,24 @@ jobs:
 
 Each job takes every third flow and uploads a report of its own, so each needs its own `artifact` name. `fail-fast: false` lets the others finish when one fails. A folder that grows needs no change here. In other CI servers, and on your own machines, `run flows --shard 1/3` does the same.
 
+To get one report instead of three, add a job that waits for them:
+
+```yaml
+  report:
+    needs: android
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v8
+        with: { pattern: open-simulator-*, path: parts }
+      - run: npx -y github:delfrinandopranata/open-simulator#v1 merge parts
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with: { name: report, path: open-simulator-out }
+```
+
+`merge` puts all flows on one page and into one `junit.xml`. It fails if a flow failed, and also if a part is missing, for example because its machine stopped, so that a run that is not whole never looks green.
+
 ## In GitLab, Jenkins and others
 
 Every run also writes `junit.xml` into the report folder, the form in which most CI servers read test results. Each flow is one test, and a failed one names its step and holds the picture of the screen at the end. In GitLab:
