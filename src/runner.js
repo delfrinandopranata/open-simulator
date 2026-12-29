@@ -790,6 +790,22 @@ async function waitForHanded(driver, what, { text, timeout = driver.patience ?? 
   }
 }
 
+/** Wait until an app shows a notification that holds this text, and return it. */
+async function waitForNotification(driver, { text, app, timeout = driver.patience ?? DEFAULT_TIMEOUT }, signal) {
+  const deadline = Date.now() + timeout;
+  for (;;) {
+    const notes = await driver.notifications(app);
+    const found = notes.find((note) => Object.values(note).some((words) => words.includes(text)));
+    if (found) return found;
+    if (Date.now() >= deadline) {
+      const seen = notes.map(({ title, text: words }) => `"${[title, words].filter(Boolean).join(': ').slice(0, 120)}"`);
+      const why = seen.length ? `the app shows ${seen.join(', ')}` : ((await driver.whyNotNotified(app)) ?? 'the app shows none');
+      throw new Error(`no notification with "${text}" after ${timeout / 1000}s: ${why}`);
+    }
+    await sleep(Math.min(300, Math.max(deadline - Date.now(), 0)), signal);
+  }
+}
+
 /** The same step with positions such as "50%" as points of this screen. */
 async function placed(driver, step) {
   if (![step.x, step.y, step.to?.x, step.to?.y, step.in?.x, step.in?.y].some((v) => typeof v === 'string')) return step;
@@ -1384,6 +1400,12 @@ export async function runStep(driver, given, { signal } = {}) {
       return waitForSent(driver, step, signal);
     case 'assertCopied':
       await waitForHanded(driver, 'copied', step, signal);
+      return {};
+    case 'assertNotified':
+      await waitForNotification(driver, step, signal);
+      return {};
+    case 'openNotification':
+      await driver.openNotification(await waitForNotification(driver, step, signal), { signal });
       return {};
     case 'assertShared':
       await waitForHanded(driver, 'shared', step, signal);

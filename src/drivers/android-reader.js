@@ -65,7 +65,8 @@ export class ScreenReader {
 
   /**
    * One look at the screen, as adb answers it. It holds no `<hierarchy` while the screen cannot be read. `age` is how
-   * many milliseconds ago something was done to the device: what that does can show a moment later.
+   * many milliseconds ago something was done to the device: what that does can show a moment later. The options are
+   * `--compressed`, and `--focused`, which Android's own command does not have.
    */
   async read(option = '', age = 0) {
     const isOurs = this.#failed < TRIES;
@@ -78,7 +79,7 @@ export class ScreenReader {
     }
     // Only one program at a time may read the screen.
     this.close();
-    const answer = await this.#adb(['exec-out', `uiautomator dump ${option} ${FILE} >/dev/null 2>&1 && cat ${FILE}; rm -f ${FILE}`], { check: false });
+    const answer = await this.#adb(['exec-out', `uiautomator dump ${option === '--focused' ? '' : option} ${FILE} >/dev/null 2>&1 && cat ${FILE}; rm -f ${FILE}`], { check: false });
     // A screen that neither can read says nothing about ours.
     if (isOurs && answer.stdout.includes('<hierarchy')) this.#failed += 1;
     return answer;

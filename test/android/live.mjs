@@ -267,6 +267,13 @@ env: { NAME: Ada }
   for (const [path, reason] of [[newer, /is 2, not higher than the 2/], [apk, /a newer version of this app is on the device/], [foreign, /sample is on the device already, signed with another key/]]) {
     assert.match((await flow('update-refused', [{ install: { path, update: true } }])).steps[0].error, reason);
   }
+  // Also while another screen is in front.
+  await passes('notification', [
+    { launch: { app: APP, permissions: { notifications: 'allow' } } }, { open: 'sample-reminders://x' }, { tap: 'Remind me' }, { assertNotified: 'the "big" one' }, { openNotification: 'Water the plants' }, see('Link: sample://reminder/7'),
+    { open: 'sample-reminders://x' }, { tap: 'Remind me' }, 'home', { openNotification: 'Water the plants' }, see('Link: sample://reminder/7'),
+  ]);
+  const unnoticed = await flow('notification-none', [{ assertNotified: { text: 'Feed the cat', timeout: 0 } }]);
+  assert.match(unnoticed.steps[0].error, /^no notification with "Feed the cat" after 0s: the app shows none/);
   // As on a real phone, which has no clipboard service of an emulator.
   const phone = new ScreenReader((...args) => driver.adb(...args));
   await phone.clipboard('write', 'mine für Ann');
