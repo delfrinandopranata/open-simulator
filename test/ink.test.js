@@ -69,6 +69,18 @@ test('words on a gradient, and one letter beside an icon, cannot be judged', () 
   assert.equal(readInk(draw().picture, box, 'gone'), undefined);
 });
 
+test('in a line of settings the paler of two colors counts, and an icon with a name is not taken for words', () => {
+  const { picture, words } = draw();
+  words(10, 20, 6, 20, [0, 0, 0]);
+  words(120, 20, 4, 20, GREY);
+  const row = { ...box, width: 200 };
+  assert.deepEqual(readInk(picture, row, 'little, 26.5', { isRow: true }).ink, GREY);
+  assert.deepEqual(readInk(picture, row, 'little, 26.5').ink, [0, 0, 0]);
+  const icon = draw();
+  icon.rect(20, 20, 20, 20, GREY);
+  assert.equal(readInk(icon.picture, box, 'Back'), undefined);
+});
+
 test('pale words are found by the rules of WCAG, and large ones need less', () => {
   const { picture, words } = draw();
   words(20, 10, 6, 20, GREY);

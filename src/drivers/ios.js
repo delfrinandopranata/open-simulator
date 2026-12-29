@@ -14,6 +14,8 @@ import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js
 import { androidNodes, flutterSliders, isForFlutter } from './ios-flutter.js';
 import { FieldHints, nameSwitches, statesInWords } from './ios-names.js';
 import { isWheel, turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
+import { paleInk } from './ink.js';
+import { readPicture } from '../picture.js';
 import { hardToHit } from './taps.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
@@ -73,6 +75,8 @@ const FIELD_TIME = 5_000;
 const PICKER_TIME = 20_000;
 /** How high the area is where a swipe goes home. Taps there get lost, although axe reports them as sent. */
 const HOME_BAR = 34;
+/** So far down the screen shows the clock and the camera, on an iPhone that is held upright. */
+const CLOCK = 54;
 /** The clock at the top, from where a pull downwards opens the notices. */
 const STATUS_BAR = 60;
 /** iOS takes a shorter move for a tap. */
@@ -195,6 +199,33 @@ export function textOf(node) {
   const value = SWITCH.test(node.type) ? '' : String(node.AXValue || '');
   if (isField(node) && name && value && name !== value) return `${name}: ${value}`;
   return name || value || String(node.title || '');
+}
+
+/** What shows words of its own. */
+const SHOWS_WORDS = /^(StaticText|Heading|Button|Link|TextField|TextArea|SearchField|CheckBox|RadioButton|PopUpButton|MenuButton)$/;
+const hasLetters = (text) => /[\p{L}\p{N}]/u.test(text);
+
+/** The words that the app itself draws on the screen, as `{text, box, isRow, node}`, without those that are switched off or that something else lies over. */
+export function wordsInApp(tree) {
+  const [root] = [tree].flat();
+  if (!root?.frame) return [];
+  const words = [];
+  const visit = (node, path) => {
+    if (node.pid !== root.pid || node.covered || node.enabled === false || /^(UIKeyboard|SystemInputAssistantView)/.test(node.AXUniqueId ?? '')) return false;
+    const inside = (node.children ?? []).map((child) => visit(child, [...path, node])).some(Boolean);
+    // What a button holds says where its words are. What a field shows is its value, and not its name.
+    const text = String((isField(node) ? node.AXValue : node.AXLabel) || '').replace(/\s+/g, ' ').trim();
+    if (inside || !SHOWS_WORDS.test(node.type ?? '') || !hasLetters(text)) return inside;
+    const { x, y, width, height } = node.frame ?? {};
+    const isInside = width > 0 && height > 0 && x >= 0 && x + width <= root.frame.width && y >= CLOCK && y + height <= root.frame.height;
+    // iOS joins the texts of a line of settings with a comma.
+    if (isInside) words.push({ text, box: { x, y, width, height }, isRow: text.includes(', '), node, path });
+    return true;
+  };
+  visit(root, []);
+  // Where two things that have nothing to do with each other share a place, nothing tells which one is seen.
+  const crosses = (a, b) => a.x < b.x + b.width && b.x < a.x + a.width && a.y < b.y + b.height && b.y < a.y + a.height;
+  return words.filter((one) => !words.some((other) => one !== other && !one.path.includes(other.node) && !other.path.includes(one.node) && crosses(one.box, other.box)));
 }
 
 const CONTROLS = /^(Button|Link|Slider|Switch|CheckBox|RadioButton|PopUpButton|MenuButton)$/;
@@ -1340,6 +1371,30 @@ export class IosDriver {
       }
       controls = controls.filter((part) => !hidden.has(part));
     }
+  }
+
+  /** The words that are too pale to read, by their colors in a picture of the screen, because iOS does not tell them. */
+  async pale() {
+    const tree = await this.#describe();
+    const [root] = [tree].flat();
+    const words = wordsInApp(tree);
+    const picture = readPicture(await this.screenshot(), 'the picture of the screen');
+    const scale = picture.width / root.frame.width;
+    const read = (texts) => paleInk(picture, texts, { unit: scale, scale });
+    // iOS also lists what lies behind a bar or outside the part that scrolls. To ask takes time, so only about what counts.
+    const doubtful = words.filter((one) => {
+      const { found, unclear } = read([one]);
+      return found.length || unclear;
+    });
+    const shown = [];
+    for (const one of doubtful) if (await this.#isInSight(one)) shown.push(one);
+    return read(shown);
+  }
+
+  /** Whether iOS finds these words, or the button that they belong to, in their own place. */
+  async #isInSight({ node, path, box }) {
+    const answer = await this.#reader().at({ x: Math.round(box.x + box.width / 2), y: Math.round(box.y + box.height / 2) }).catch(() => node); // This axe is too old to be asked.
+    return Boolean(answer?.frame) && [node, ...path.filter((one) => one.type !== 'Application')].some((one) => one.type === answer.type && one.frame && ['x', 'y', 'width', 'height'].every((side) => Math.abs(one.frame[side] - answer.frame[side]) < 1));
   }
 
   /** Only what the app in front draws itself, which is quicker to read. */
