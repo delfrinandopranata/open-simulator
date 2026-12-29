@@ -12,6 +12,7 @@ import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
+import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
@@ -1919,8 +1920,8 @@ export class BrowserDriver {
   }
 
   /** Asks servers as somebody who was never there: without cookies, and without running scripts. */
-  async #stranger() {
-    const stranger = await playwright.request.newContext({ ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: STRANGER_TIME });
+  async #stranger(more) {
+    const stranger = await playwright.request.newContext({ ...more, ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: STRANGER_TIME });
     const ask = async (from) => {
       try {
         const answer = await stranger.get(from);
@@ -1967,6 +1968,24 @@ export class BrowserDriver {
         page: address, status, leadsTo: isSamePlace(url, address) ? undefined : readable(url), html: data.toString(), written,
         header: headers['x-robots-tag'], robots: { status: robots.status, error: robots.error, text: robots.data?.toString() },
       }, { ask, isLocal });
+    } finally {
+      await leave();
+    }
+  }
+
+  /** What keeps people from putting this page on their home screen as an app. */
+  async installable() {
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends can be installed. Start your app, and open its address');
+    const { manifest, isKnown, touchIcons, isSafe } = await this.#answerOf((page) => page.evaluate(() => {
+      const link = document.querySelector('link[rel~="manifest" i][href]');
+      const icons = [...document.querySelectorAll('link[rel~="apple-touch-icon" i][href], link[rel~="apple-touch-icon-precomposed" i][href]')];
+      return { manifest: link?.href, isKnown: link?.crossOrigin === 'use-credentials', touchIcons: icons.map((icon) => icon.href), isSafe: isSecureContext };
+    }));
+    // Browsers ask for a manifest without the cookies of the page, unless it says otherwise.
+    const { ask, leave } = await this.#stranger(isKnown && { storageState: await this.context.storageState() });
+    try {
+      return await judgeInstallable({ page: address, isSafe, manifest, touchIcons }, ask);
     } finally {
       await leave();
     }
