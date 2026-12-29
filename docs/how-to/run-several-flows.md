@@ -89,6 +89,14 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows --parallel 4
 npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --repeat 30 --parallel 4
 ```
 
+Several machines can share a folder of flows, also on phones. Each runs its own part, here the first of three:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --shard 1/3
+```
+
+In GitHub Actions, [a few lines](test-in-github-actions.md#share-the-flows-between-jobs) start all parts at once.
+
 After a repair, run only the flows that did not pass last time:
 
 ```bash

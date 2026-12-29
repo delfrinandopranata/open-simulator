@@ -17,6 +17,31 @@ jobs:
 
 The job fails if the flow fails, and its page holds the report. [All inputs](../reference/github-action.md) of the action.
 
+## Share the flows between jobs
+
+A folder of flows takes as long as all of them together, on phones above all, which run one after the other. Several jobs can share them:
+
+```yaml
+jobs:
+  android:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        part: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: delfrinandopranata/open-simulator@v1
+        with:
+          target: android
+          flow: flows
+          app: build/app.apk
+          shard: ${{ matrix.part }}/3
+          artifact: open-simulator-${{ matrix.part }}
+```
+
+Each job takes every third flow and uploads a report of its own, so each needs its own `artifact` name. `fail-fast: false` lets the others finish when one fails. A folder that grows needs no change here. In other CI servers, and on your own machines, `run flows --shard 1/3` does the same.
+
 ## In GitLab, Jenkins and others
 
 Every run also writes `junit.xml` into the report folder, the form in which most CI servers read test results. Each flow is one test, and a failed one names its step and holds the picture of the screen at the end. In GitLab:
