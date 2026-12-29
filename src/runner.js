@@ -350,6 +350,19 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
 }
 
+/** Fails if an app takes too long to start, which is until it says that it is ready, or else until its first picture. */
+async function checkStart(driver, { within }) {
+  const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
+  const start = await driver.startTime();
+  if (!start) throw new Error('there is no start to measure, because the app was on the screen already. Put this step after launch, with restart: true if the app may already run');
+  const { kind, shown, ready } = start;
+  const allowed = within ?? STARTS_WITHIN[kind] ?? STARTS_WITHIN.cold;
+  const way = kind ? `a ${kind} start` : 'a start';
+  const parts = [`its first screen shows after ${seconds(shown)}`, ready !== undefined && `it says that it is ready after ${seconds(ready)}`].filter(Boolean).join(' and ');
+  if (Math.max(shown, ready ?? 0) > allowed) throw new Error(`the app does not start fast enough: ${parts}, and ${seconds(allowed)} are allowed for ${way}`);
+  return { text: `${way}: ${parts}` };
+}
+
 /** Fails if a page cannot be used with the keyboard alone. */
 async function checkKeyboard(driver, step, { privacy }) {
   const nameOf = ({ tag, text }, clean = (words) => words) => `${clean(tag)}${text ? ` "${clean(text)}"` : ''}`;
@@ -389,6 +402,8 @@ const MAX_KEYLESS = 20;
 /** What Core Web Vitals call good: the time until the largest part of a page shows, in milliseconds, and how far it may jump. */
 const SHOWS_WITHIN = 2_500;
 const JUMPS = 0.1;
+/** From where Android calls a start excessive, in milliseconds: with nothing in memory, with the app there but not its screen, and with both. */
+const STARTS_WITHIN = { cold: 5_000, warm: 2_000, hot: 1_500 };
 /** How long `assertFast` waits for more to come, on top of the time that is allowed, in milliseconds, and how much it shows. */
 const SPEED_SETTLES = 3_000;
 const MAX_JUMPS = 10;
@@ -1200,7 +1215,7 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
     case 'assertFast':
-      return checkSpeed(driver, step, { privacy, signal });
+      return driver.target === 'android' ? checkStart(driver, step) : checkSpeed(driver, step, { privacy, signal });
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':
