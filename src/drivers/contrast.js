@@ -40,6 +40,8 @@ export function paleWords(isFrame) {
     for (let at = el; at; at = above(at)) if (at === outer) return true;
     return false;
   };
+  /** The nearest place inside, a little away from the edge. */
+  const within = (place, from, to) => Math.min(Math.max(place, from + 1), to - 1);
   const holds = (box, { x, y }) => x >= box.left && x <= box.right && y >= box.top && y <= box.bottom;
   const shows = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
   /** A layer that `::before` or `::after` lays over or under the words; where, nothing tells. */
@@ -74,24 +76,31 @@ export function paleWords(isFrame) {
     let words = ink;
     let ground = [0, 0, 0, 0];
     let base; // what covers all that lies behind it
+    let scroller; // the outermost box out of which the words have scrolled
+    let outer = at; // where they come to show in it, for all that lies around it
     for (let box = el; box; box = above(box)) {
       const style = styleOf(box);
       const isRoot = box === document.documentElement || box === document.body;
       if (style.mixBlendMode !== 'normal' || style.filter !== 'none') return undefined;
       // What scrolls out of a box still belongs on its background.
-      if (!base && (isRoot || !['visible', 'clip'].includes(style.overflowY) || [...box.getClientRects()].some((rect) => holds(rect, at)))) {
+      if (!base && (isRoot || !['visible', 'clip'].includes(style.overflowY) || [...box.getClientRects()].some((rect) => holds(rect, outer)))) {
         if (style.backgroundImage !== 'none' || hasLayer(box)) return undefined;
         const color = read(style.backgroundColor);
         words = over(words, color);
         ground = over(ground, color);
         if (ground[3] > 0.999) base = box;
       }
+      const rect = !isRoot && !['visible', 'clip'].includes(style.overflowY) && style.display !== 'inline' && box.getBoundingClientRect();
+      if (rect && !holds(rect, outer)) {
+        scroller = box;
+        outer = { x: within(outer.x, rect.left, rect.right), y: within(outer.y, rect.top, rect.bottom) };
+      }
       words = fade(words, Number(style.opacity));
       ground = fade(ground, Number(style.opacity));
     }
     // Behind the page of a frame lies the page around it.
     if (!base && isFrame) return undefined;
-    if (painted.some((other) => other.boxes.some((box) => holds(box, at)) && !isInside(el, other.el) && (!base || isInside(other.el, base)))) return undefined;
+    if (painted.some((other) => other.boxes.some((box) => holds(box, scroller && !isInside(other.el, scroller) ? outer : at)) && !isInside(el, other.el) && (!base || isInside(other.el, base)))) return undefined;
     return [over(words, canvas), over(ground, canvas)].map((color) => color.map(Math.round));
   };
 

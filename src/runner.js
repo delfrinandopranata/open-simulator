@@ -587,7 +587,7 @@ async function checkWeight(driver, { max, except }, { privacy }) {
 
 /** Fails if the page loses something on paper or in the PDF that people save of it. */
 async function checkPaper(driver, { except }, { privacy }) {
-  const { texts, sheets, cut, fixed, wide } = await driver.paperLosses();
+  const { texts, sheets, cut, fixed, wide, sheet } = await driver.paperLosses();
   const quote = (text) => `"${cutText(privacy.clean(text))}"`;
   const problems = [
     ...(texts ? [] : ['the sheet stays empty: nothing that can be read prints']),
@@ -599,7 +599,7 @@ async function checkPaper(driver, { except }, { privacy }) {
     const more = problems.length > MAX_JUMPS ? `\n... and ${problems.length - MAX_JUMPS} more` : '';
     throw new Error(`the page loses something on paper. Give it a design for print, with @media print:\n${problems.slice(0, MAX_JUMPS).join('\n')}${more}`);
   }
-  return { text: `about ${sheets === 1 ? '1 sheet' : `${sheets} sheets`} of A4` };
+  return { text: `about ${sheets === 1 ? '1 sheet' : `${sheets} sheets`} of ${sheet}` };
 }
 
 /** Fails if the page kept people waiting after a tap or a key. What was typed is not said. */
