@@ -200,7 +200,7 @@ env: { NAME: Ada }
   const pale = await flow('contrast', [{ open: 'sample-pale://list' }, see('Too pale'), 'assertContrast']);
   const [heading, ...shown] = (pale.steps[2].error ?? '').split('\n');
   assert.equal(heading, '4 texts are too pale to read well:');
-  for (const line of ['"Too pale" #999999 on #ffffff is 2.84:1', '"Buy now" #8ab4f8 on #1a73e8 is 2.15:1', '"Pale beside a box" #aaaaaa on #ffffff is 2.32:1', '"Pale hint" #bbbbbb on #ffffff is 1.91:1']) {
+  for (const line of ['"Too pale" #999999 on #ffffff is 2.84:1', '"Buy now" #8ab4f8 on #1a73e8 is 2.13:1', '"Pale beside a box" #aaaaaa on #ffffff is 2.32:1', '"Pale hint" #bbbbbb on #ffffff is 1.91:1']) {
     assert.ok(shown.some((l) => l.replace(/ at \d+,\d+:/, '').startsWith(`${line}, needs 4.5:1`)), `${line} is missing`);
   }
   const passed = await passes('contrast-except', [{ assertContrast: { except: ['Too pale', 'Buy now', 'Pale beside a box', 'Pale hint'] } }, 'back', see('Link: ')]);

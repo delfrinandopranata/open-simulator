@@ -30,7 +30,7 @@ test('both colors of words are read from a picture', () => {
   words(20, 20, 6, 20, GREY);
   const { ink, ground, size } = readInk(picture, box, 'little');
   assert.deepEqual([ink, ground], [GREY, WHITE]);
-  assert.equal(Math.round(size), 28);
+  assert.equal(Math.round(size), 27);
 });
 
 test('the page around a button, the frame and the line of a field, and an icon are not taken for words', () => {
@@ -85,6 +85,11 @@ test('pale words are found by the rules of WCAG, and large ones need less', () =
     found: [{ text: 'little', ratio: 2.84, needs: 4.5, words: '#999999', ground: '#ffffff', at: { x: 55, y: 20 } }],
     unclear: 1,
   });
+  // 18 units, as in a usual Android field, is not large yet.
+  const field = draw();
+  field.words(20, 10, 6, 40, GREY);
+  assert.equal(paleInk(field.picture, [{ text: 'little', box: { x: 10, y: 5, width: 90, height: 50 } }], { unit: 3 }).found[0].needs, 4.5);
+  assert.equal(paleInk(field.picture, [{ text: 'little', box: { x: 10, y: 5, width: 90, height: 50 } }], { unit: 2.8 }).found[0].needs, 3);
   const halved = texts.map(({ text, box: b }) => ({ text, box: { x: b.x / 2, y: b.y / 2, width: b.width / 2, height: b.height / 2 } }));
   assert.equal(paleInk(picture, halved, { unit: 2, scale: 2 }).found[0].text, 'little');
 });

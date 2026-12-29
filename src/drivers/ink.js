@@ -75,7 +75,7 @@ function sizeOf(pieces, text) {
   }
   const tallest = Math.max(...lines.map((line) => line.bottom - line.top));
   if (/[^\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Common}]/u.test(text)) return tallest / 0.9;
-  return tallest / ((/[\p{Lu}\p{N}bdfhklt]/u.test(text) ? 0.72 : 0.54) + (/[gjpqy]/.test(text) ? 0.21 : 0));
+  return tallest / ((/[bdfhkl]/.test(text) ? 0.74 : /[\p{Lu}\p{N}t]/u.test(text) ? 0.71 : 0.54) + (/[gjpqy]/.test(text) ? 0.21 : 0));
 }
 
 /**
@@ -144,8 +144,7 @@ export function paleInk(picture, texts, { unit, scale = 1 }) {
   for (const { text, box } of texts) {
     const seen = readInk(picture, { x: box.x * scale, y: box.y * scale, width: box.width * scale, height: box.height * scale }, text);
     const ratio = seen && ratioOf(seen.ink, seen.ground);
-    // Rounding can make large words a little smaller than they are.
-    const needs = seen && seen.size / unit >= LARGE_BOLD * 0.93 ? 3 : 4.5;
+    const needs = seen && seen.size / unit >= LARGE_BOLD ? 3 : 4.5;
     if (seen && ratio >= needs) continue;
     if (!seen || seen.size < CLEAR_SIZE) {
       unclear++;
