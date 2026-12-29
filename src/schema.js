@@ -52,6 +52,7 @@ const ABOUT = {
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
   assertVisible: 'Wait until this shows',
+  assertWorksOffline: 'Fail if the web app does not open without a network',
   back: 'Go back',
   background: 'Leave the app for a while and come back to it',
   battery: 'Set what the phone says of its battery',

@@ -13,6 +13,7 @@ import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
+import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
@@ -332,6 +333,8 @@ export class BrowserDriver {
   answerPatience = 60_000;
   #pages = [];
   #mailTabs = new WeakSet();
+  /** Whether `assertWorksOffline` took the network away. What fails now is no fault of the page, and the tab that opens is not for the flow. */
+  #isCut = false;
   #firstTab;
   #reloading = false;
   /** The field that got a date last, and what was typed. */
@@ -462,6 +465,7 @@ export class BrowserDriver {
     if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
+      if (this.#isCut) return void this.#comingTabs.delete([...this.#comingTabs][0]);
       this.#receive(page).catch(() => {}); // it can be closed already
       if (Object.keys(this.#media).length) page.emulateMedia(this.#media).catch(() => {}); // it can be closed already
       if (this.#vision !== 'none') this.#showAsSeen(page).catch(() => {});
@@ -493,11 +497,12 @@ export class BrowserDriver {
     this.context.on('request', (request) => this.#followScript(request));
     this.#trackers.clear();
     this.context.on('request', (request) => {
+      if (this.#isCut) return;
       this.#requestAt = Date.now();
       if (this.#trackers.size < MAX_SENT && trackerOf(request.url())) this.#trackers.add(request.url());
     });
     this.context.on('request', (request) => {
-      if (/^data:|^blob:/.test(request.url())) return;
+      if (this.#isCut || /^data:|^blob:/.test(request.url())) return;
       this.#sent.push(request);
       if (this.#sent.length > MAX_SENT) this.#sent.shift();
     });
@@ -550,7 +555,7 @@ export class BrowserDriver {
   }
 
   #followScript(request) {
-    if (request.serviceWorker()) return; // it has no page
+    if (this.#isCut || request.serviceWorker()) return; // the second has no page
     const isPage = request.isNavigationRequest();
     if (!isPage && request.resourceType() !== 'script') return;
     try {
@@ -573,6 +578,7 @@ export class BrowserDriver {
 
   /** A note on something that went wrong in the page, which `assertNoErrors` looks for as well. */
   #wrong(text, limit) {
+    if (this.#isCut) return;
     this.#note(text, limit);
     if (this.#errors.length < MAX_ERRORS) this.#errors.push(text.replace(/\s+/g, ' '));
   }
@@ -589,6 +595,7 @@ export class BrowserDriver {
   }
 
   #logged(message) {
+    if (this.#isCut) return;
     if (message.text().startsWith(OTHER_APP)) {
       this.#note(`the page tried to open another app with a ${message.text().slice(OTHER_APP.length)} link, and no app is here`);
       return;
@@ -1254,6 +1261,7 @@ export class BrowserDriver {
   async #takeRequests() {
     await this.context.unrouteAll();
     await this.context.route('**/*', async (route) => {
+      if (this.#isCut) return route.abort('internetdisconnected');
       const request = route.request();
       const address = decoded(request.url());
       // Before some requests to another site, the browser asks whether that site allows them.
@@ -2201,6 +2209,49 @@ export class BrowserDriver {
       return await judgeInstallable({ page: address, isSafe, manifest, touchIcons }, ask);
     } finally {
       await leave();
+    }
+  }
+
+  /** What does not work when somebody opens this web app without a network, in a tab of its own. The page of the flow stays as it is. */
+  async offline() {
+    if (this.engine !== 'chromium') throw new UsageError(`${this.engine} cannot take the network from a service worker. Use Chromium for assertWorksOffline`);
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends can work without a network. Start your app, and open its address');
+    const state = await this.#answerOf((page) => page.evaluate(awaitWorker, WORKER_TIME));
+    if (state !== 'ready') return { problems: [WHY_NOT[state]], opened: [] };
+    const start = await this.#startOfApp(address);
+    const opened = [];
+    const problems = new Set();
+    this.#isCut = true;
+    try {
+      await this.context.setOffline(true);
+      for (const place of new Set([address, start ?? address])) {
+        const tab = await this.context.newPage();
+        try {
+          const found = await openCut(tab, place, readable);
+          for (const problem of found.problems) problems.add(problem);
+          opened.push({ address: readable(place), name: found.name, data: found.data });
+        } finally {
+          await tab.close().catch(() => {});
+        }
+      }
+    } finally {
+      await this.context.setOffline(Boolean(this.#settings.offline));
+      this.#isCut = false;
+    }
+    return { problems: [...problems], opened };
+  }
+
+  /** The page that an installed app begins with, if its manifest names one on this site. */
+  async #startOfApp(address) {
+    const link = await this.#answerOf((page) => page.evaluate(() => document.querySelector('link[rel~="manifest" i][href]')?.href));
+    if (!link || !/^https?:/.test(link)) return undefined;
+    try {
+      const answer = await this.context.request.get(link, { timeout: STRANGER_TIME });
+      const start = new URL(JSON.parse((await answer.text()).replace(/^\uFEFF/, '')).start_url, link);
+      return start.origin === new URL(address).origin ? start.href : undefined;
+    } catch {
+      return undefined; // assertInstallable says what is wrong with it
     }
   }
 
