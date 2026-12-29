@@ -18,6 +18,7 @@ import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
 import { plainLinks } from './plain-links.js';
+import { unheard } from './screen-reader.js';
 import { speed } from './speed.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
@@ -1803,6 +1804,11 @@ export class BrowserDriver {
       });
       return { found: inOrder(lists), unclear: lists.reduce((sum, list) => sum + list.rest, 0) };
     });
+  }
+
+  /** What people miss who hear the page with a screen reader. Frames are often from others, so only the page itself counts. */
+  async unheard() {
+    return this.#answerOf((page) => page.mainFrame().evaluate(unheard));
   }
 
   /** Links anywhere on the page that only their color tells from the text around them. */

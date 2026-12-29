@@ -98,6 +98,23 @@ async function checkContrast(driver, step, { privacy, signal }) {
   throw new Error(`${count} too pale to read well:\n${lines.slice(0, MAX_PALE).join('\n')}${rest}\nMake the words darker or the background lighter, or the other way round in a dark design`);
 }
 
+/** Fails if people who hear the page with a screen reader miss something that others see. */
+async function checkScreenReader(driver, step, { privacy, signal }) {
+  const until = Date.now() + FADE_TIME;
+  let missed;
+  for (;;) {
+    const { page, found } = await driver.unheard();
+    const lines = [...page, ...found.map(({ tag, why, at }) => `${tag} at ${Math.round(at.x)},${Math.round(at.y)}: ${why}`)];
+    missed = lines.filter((line) => !step.except?.some((text) => line.includes(text)));
+    if (!missed.length) return {};
+    if (Date.now() > until) break;
+    await sleep(200, signal);
+  }
+  const count = missed.length === 1 ? '1 thing goes' : `${missed.length} things go`;
+  const rest = missed.length > MAX_UNNAMED ? `\n... and ${missed.length - MAX_UNNAMED} more` : '';
+  throw new Error(`${count} wrong for people who hear the page with a screen reader:\n${privacy.clean(missed.slice(0, MAX_UNNAMED)).join('\n')}${rest}`);
+}
+
 /** Fails if links inside a text look like the words around them, but for their color. Those in the same two colors share a line. */
 async function checkLinkLooks(driver, step, { privacy, signal }) {
   const line = (e) => `"${e.text}" ${e.link} beside ${e.words}`;
@@ -1366,6 +1383,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkText(driver, step, { privacy, signal });
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
+    case 'assertScreenReader':
+      return checkScreenReader(driver, step, { privacy, signal });
     case 'assertLinksShow':
       return checkLinkLooks(driver, step, { privacy, signal });
     case 'explore': {
