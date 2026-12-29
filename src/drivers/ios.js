@@ -1,15 +1,17 @@
 import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
-import { join, resolve } from 'node:path';
+import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { iosChanges, missingOn } from '../permissions.js';
 import { GRIP_TIME, HOLD_TIME, IOS_KEYS as KEYS } from '../targets.js';
+import { isWhen, setPicker } from './android-dates.js';
 import { AxeServer, coverOf, holds, inSightNear, withOutside } from './ios-outside.js';
 import { readIosControls } from './ios-controls.js';
 import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js';
+import { androidNodes, flutterSliders, isForFlutter } from './ios-flutter.js';
 import { FieldHints, nameSwitches, statesInWords } from './ios-names.js';
 import { isWheel, turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
@@ -25,6 +27,9 @@ const LAUNCH_CHECK = 1_000;
 const LOG_LINES = 100;
 const ENROLLED = 'com.apple.BiometricKit.enrollmentChanged';
 const TURNER = fileURLToPath(new URL('./ios-rotate.m', import.meta.url));
+const SLOWER = fileURLToPath(new URL('./ios-frames.m', import.meta.url));
+/** How many pictures a second a Flutter app draws while something moves. */
+const FLUTTER_FRAMES = process.env.OPEN_SIMULATOR_FLUTTER_FRAMES ?? '10';
 /** How iOS numbers the ways to hold a phone. For landscape its left side is down, as when Simulator.app turns it left. */
 const HELD = { portrait: 1, landscape: 3 };
 // What Swift and Objective-C print right before they end an app.
@@ -63,6 +68,8 @@ const REDRAW_TIME = 1_000;
 const EMPTY_TIME = 2_000;
 /** How long a page with a field may take to open after a tap. */
 const FIELD_TIME = 5_000;
+/** How long a calendar that the app draws itself may take to open. */
+const PICKER_TIME = 20_000;
 /** How high the area is where a swipe goes home. Taps there get lost, although axe reports them as sent. */
 const HOME_BAR = 34;
 /** The clock at the top, from where a pull downwards opens the notices. */
@@ -224,27 +231,35 @@ export function isOtherPage(before, after) {
 /** The fields in a screen, in order. */
 const fieldsIn = (tree) => [tree ?? []].flat().flatMap((node) => [...(isField(node) ? [node] : []), ...fieldsIn(node.children)]);
 
+/** An iPhone switch is 51 to 64 points wide, and stands about 20 from the end of its line. */
+const WIDEST_SWITCH = 120;
+const SWITCH_FROM_END = 48;
+
 export function parseAxe(json, hints) {
   const out = [];
   const fields = hints ? fieldsIn(json) : [];
+  const painted = new Map(flutterSliders(json).map((slider) => [slider.node, slider]));
   const visit = (node, holder) => {
     const f = node.frame ?? {};
     // A switch with a name holds its words and a second switch without a name, the part that a person sees and taps.
-    const knob = node.type === 'CheckBox' && textOf(node) && node.children?.find((n) => n.type === 'CheckBox' && !textOf(n))?.frame;
-    const aim = knob?.width > 0 ? center(knob) : holder?.aim;
+    const slider = painted.get(node);
+    const knob = slider ? f : node.type === 'CheckBox' && textOf(node) && node.children?.find((n) => n.type === 'CheckBox' && !textOf(n))?.frame;
+    // Flutter lists a line with a switch at its end as one switch. In the look of iOS, only that end takes a tap.
+    const isLine = node.subrole === 'AXSwitch' && !node.children?.length && f.width > WIDEST_SWITCH;
+    const aim = knob?.width > 0 ? center(knob) : isLine ? { x: Math.round(f.x + f.width - SWITCH_FROM_END), y: Math.round(f.y + f.height / 2) } : holder?.aim;
     const states = holder?.aim && node.type === 'CheckBox' ? [] : statesOf(node);
     out.push({
       text: textOf(node),
       id: String(node.AXUniqueId || ''),
       // Safari shows the words of a page's question in a text area, right above the field for the answer.
       role: holder?.isWords && node.type === 'TextArea' ? 'StaticText' : String(node.type || ''),
-      x: f.x ?? 0,
+      x: slider?.track.x ?? f.x ?? 0,
       y: f.y ?? 0,
-      width: f.width ?? 0,
+      width: slider?.track.width ?? f.width ?? 0,
       height: f.height ?? 0,
       ...(node.covered && { coveredBy: 'something that another app shows here' }),
       ...(states.length && { states }),
-      ...((wheelsIn(node).length || dateButton(node) || isCalendar(node)) && { takes: 'text' }),
+      ...((wheelsIn(node).length || dateButton(node) || isCalendar(node) || slider) && { takes: 'text' }),
       ...(wheelsIn(node).length && { wheels: wheelsIn(node).length }),
       // An iPhone form shows a date at the end of the line, far from its words.
       ...(dateButton(node) && { atEnd: true }),
@@ -314,6 +329,7 @@ export class IosDriver {
 
   /** The folder with the program that turns the simulator, once a flow needed it. */
   #turner;
+  #slower;
   #sideways = false;
   /** Whether Face ID was set up before the flow did it. */
   #enrolledBefore;
@@ -431,6 +447,7 @@ export class IosDriver {
     if (this.#sideways && !this.startedHere) await this.#hold('portrait').catch(() => {});
     if (this.#enrolledBefore === false) await this.#notify('-s', ENROLLED, '0', '-p', ENROLLED).catch(() => {});
     if (this.#turner) await rm(this.#turner, { recursive: true, force: true });
+    if (this.#slower) await rm(dirname(this.#slower), { recursive: true, force: true });
     if (this.startedHere) await this.simctl(['shutdown', this.udid], { check: false });
     for (const file of this.#printed.splice(0)) await rm(file, { force: true });
   }
@@ -463,9 +480,27 @@ export class IosDriver {
     for (const [verb, service] of changes) await this.simctl(['privacy', this.udid, verb, service, app]);
     if (!changes.some(([, service]) => service === 'photos')) return;
     // simctl notes the photos in the form from before iOS 14. Apps do not see that, and ask again.
+    await this.#permissionNotes(`UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = '${app.replaceAll("'", "''")}'`);
+  }
+
+  /** Read or change what the simulator notes about the permissions of its apps. */
+  async #permissionNotes(sql, options) {
     const notes = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', 'Library', 'TCC', 'TCC.db');
-    const client = app.replaceAll("'", "''");
-    await exec('sqlite3', ['-cmd', '.timeout 10000', notes, `UPDATE access SET auth_version = 2 WHERE service = 'kTCCServicePhotos' AND client = '${client}'`]);
+    return (await exec('sqlite3', ['-cmd', '.timeout 10000', notes, sql], options)).stdout.trim();
+  }
+
+  /**
+   * An app that reads the clipboard itself, as Flutter does for its fields, makes iOS ask whether it may paste. A flow
+   * did not ask for that when it types "Zoë". Returns what puts back the answer from before.
+   */
+  async #allowPaste() {
+    const client = this.#last?.name.replaceAll("'", "''");
+    if (!client) return async () => {};
+    const row = `service = 'kTCCServicePasteboard' AND client = '${client}'`;
+    const note = (sql) => this.#permissionNotes(sql, { check: false });
+    const before = await note(`SELECT auth_value FROM access WHERE ${row}`);
+    await note(`INSERT OR REPLACE INTO access (service, client, client_type, auth_value, auth_reason, auth_version, flags) VALUES ('kTCCServicePasteboard', '${client}', 0, 2, 2, 1, 0)`);
+    return () => note(/^\d$/.test(before) ? `UPDATE access SET auth_value = ${before} WHERE ${row}` : `DELETE FROM access WHERE ${row}`);
   }
 
   /**
@@ -480,13 +515,14 @@ export class IosDriver {
     this.#app = undefined;
     this.#title = undefined;
     if (permissions) await this.#setPermissions(app, iosChanges(permissions));
+    const frames = await this.#fewerFrames(app).catch(() => {}); // an app that is only slow is better than none
     const since = Date.now();
     // simctl puts this file inside the data folder of the simulator, whatever the path.
     const name = `/tmp/open-simulator-${since}.txt`;
     const errors = join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data', name);
     this.#printed.push(errors);
     const { stdout } = await this.#timed('lastLaunchMs', () =>
-      this.simctl(['launch', ...(restart ? ['--terminate-running-process'] : []), `--stderr=${name}`, this.udid, app, ...TYPED_AS_IS, ...this.#language], { env: this.#zone }),
+      this.simctl(['launch', ...(restart ? ['--terminate-running-process'] : []), `--stderr=${name}`, this.udid, app, ...TYPED_AS_IS, ...this.#language], { env: { ...this.#zone, ...frames } }),
     );
     const pid = Number(stdout.match(/:\s*(\d+)\s*$/)?.[1]);
     const without = missingOn('ios', permissions ?? {});
@@ -497,6 +533,21 @@ export class IosDriver {
     const crash = await this.takeCrash();
     if (crash) throw new Error(`${app} closed right after it opened: ${crash.text}`);
     return without;
+  }
+
+  /** What a Flutter app is launched with to draw fewer pictures. Without a graphics card, it is too busy with them to answer. */
+  async #fewerFrames(app) {
+    if (!(Number(FLUTTER_FRAMES) >= 1)) return undefined;
+    const { stdout } = await this.simctl(['get_app_container', this.udid, app, 'app'], { check: false });
+    const isFlutter = stdout.trim() && (await stat(join(stdout.trim(), 'Frameworks', 'Flutter.framework')).catch(() => undefined));
+    if (!isFlutter) return undefined;
+    if (!this.#slower) {
+      const library = join(await mkdtemp(join(tmpdir(), 'open-simulator-')), 'frames.dylib');
+      const sdk = ['--sdk', 'iphonesimulator', 'clang', '-arch', 'x86_64', '-arch', 'arm64', '-mios-simulator-version-min=15.0'];
+      await exec('xcrun', [...sdk, '-dynamiclib', '-fobjc-arc', '-framework', 'Foundation', '-framework', 'QuartzCore', SLOWER, '-o', library], { timeout: COMMAND_TIMEOUT });
+      this.#slower = library;
+    }
+    return { SIMCTL_CHILD_DYLD_INSERT_LIBRARIES: this.#slower, SIMCTL_CHILD_OPEN_SIMULATOR_FRAMES: FLUTTER_FRAMES };
   }
 
   /**
@@ -619,7 +670,7 @@ export class IosDriver {
     // An iPhone switch ignores a finger that is gone at once.
     const onSwitch = this.#seen?.some((e) => e.role === 'CheckBox' && holds(e, { x, y }));
     const own = Boolean(this.#seen) && ownFields(this.#tree).some((f) => holds(f, { x, y }));
-    const slider = this.#seen && sliderAt(this.#tree, { x, y });
+    const slider = this.#seen && (sliderAt(this.#tree, { x, y }) ?? flutterSliders(this.#tree).find(({ node }) => holds(node.frame, { x, y })));
     const wheels = this.#seen && wheelsAt(this.#tree, { x, y });
     if (wheels?.length && Math.abs(y - center(wheels[0].frame).y) < WHEEL_ROW / 2) {
       // The row in the middle is chosen already. On the wheels of a time, a tap there opens a keyboard over them.
@@ -660,15 +711,18 @@ export class IosDriver {
     if (this.#tapped?.slider) return this.#slide(text);
     if (this.#tapped?.wheels?.length) return this.#turnWheels(this.#tapped.wheels, text);
     if (this.#tapped?.date) return this.#setDate(this.#tapped, text);
+    if (isWhen(text) && isForFlutter(await this.#describe(), text)) return this.#setFlutter(text);
     if (/^[\x20-\x7e]*$/.test(text)) {
       const safe = new RegExp(`${CUT_SHORT.source}|${BLOCKED.source}|${REFUSED.source}`);
       return this.#enter(text, (rest) => this.axe(['type', '--stdin'], { input: rest, sensitive: true, safe }));
     }
     const before = (await this.simctl(['pbpaste', this.udid], { check: false, env: UTF8 })).stdout;
     await this.copy(text);
+    const askAgain = await this.#allowPaste();
     try {
       await this.#enter(text, () => this.axe(['key-combo', '--modifiers', '227', '--key', '25']));
     } finally {
+      await askAgain();
       await this.copy(before);
     }
   }
@@ -678,6 +732,7 @@ export class IosDriver {
     const percent = Number(text.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*$/)?.[1] ?? NaN);
     if (!(percent <= 100)) throw new Error('a slider on iOS takes how far along it is, from 0% to 100%');
     const { x, y, slider: tapped } = this.#tapped;
+    if (tapped.track) return this.#slideOnTrack(tapped, percent);
     if (isWebSlider(tapped)) return this.#slideOnPage(tapped, percent);
     for (let attempt = 1; ; attempt++) {
       const { width } = screenOf(await this.elements());
@@ -699,6 +754,28 @@ export class IosDriver {
       } catch (err) {
         if (!CUT_SHORT.test(err.message)) throw err; // the next look tells how far it got
       }
+    }
+  }
+
+  /** The slider of a Flutter app jumps to the finger, and says where it got to. */
+  async #slideOnTrack({ track }, percent) {
+    const read = async () => {
+      await this.elements();
+      const slider = flutterSliders(this.#tree).find((one) => one.track.x === track.x && one.track.y === track.y);
+      if (!slider) throw new Error('the slider went away while it was set');
+      return slider;
+    };
+    let now = await read();
+    let x = now.start + (percent / 100) * (now.end - now.start);
+    for (let attempt = 1; Math.round(now.at * 100) !== Math.round(percent); attempt++) {
+      if (attempt === 5) throw new Error(`the slider stops at ${Math.round(now.at * 100)}%, not at ${percent}%. One with steps stops at its steps only`);
+      const before = now.at;
+      await this.#touch(['tap', '-x', x.toFixed(1), '-y', now.y.toFixed(1)]).catch((err) => {
+        if (!CUT_SHORT.test(err.message)) throw err; // the next look tells where it got to
+      });
+      for (const until = Date.now() + Math.min(SLIDE_TIME, this.patienceToMove); (now = await read()).at === before && Date.now() < until; ) await sleep(300);
+      x += (percent / 100 - now.at) * (now.end - now.start);
+      x = Math.min(track.x + track.width - 1, Math.max(track.x + 1, x));
     }
   }
 
@@ -756,6 +833,25 @@ export class IosDriver {
       turn: (wheels, to) => this.#turnWheels(wheels, to),
     };
     await setDate(phone, { point: { x, y }, button }, text);
+  }
+
+  /** Set the calendar or the clock of a Flutter app. */
+  async #setFlutter(text) {
+    const phone = {
+      patience: this.patienceToMove,
+      pause: 300,
+      read: async () => androidNodes(await this.#describe()),
+      tap: (point) => this.#touch(['tap', '-x', String(point.x), '-y', String(point.y)]),
+      drag: async (from, to) => void (await this.#drag(from, to, await this.elements())),
+      clear: () => this.clear(),
+      write: (value) => this.type(value),
+      replace: async (value) => {
+        await this.clear();
+        await this.type(value);
+      },
+      locale: async () => (this.#language?.[3] ?? (await this.simctl(['spawn', this.udid, 'defaults', 'read', '-g', 'AppleLocale'], { check: false })).stdout.trim()).replace(/[_@].*/, '') || 'en',
+    };
+    await setPicker(phone, text);
   }
 
   /** Turn the wheels of a date, a time or a few words. Where a wheel comes to rest is not sure, so each is looked at until it is right. */
@@ -885,6 +981,7 @@ export class IosDriver {
     };
     [tree].flat().forEach(visit);
     return {
+      tree,
       fields,
       keyboard: /"(UIKeyboard|SystemInputAssistantView)/.test(JSON.stringify(tree)),
       screen: JSON.stringify(parseAxe(tree)),
@@ -903,6 +1000,13 @@ export class IosDriver {
     const own = this.#tapped?.own;
     let before = await this.#look(own);
     if (toType) {
+      // The calendar of a Flutter app takes a moment to open, on a free cloud Mac over 5 seconds, and other fields can stand on the page.
+      const isOnField = (look) => look.keyboard || look.fields.some((f) => this.#tapped && f.frame && holds(f.frame, this.#tapped));
+      for (const until = Date.now() + Math.min(PICKER_TIME, this.patienceToMove); isWhen(text ?? ''); before = await this.#look(own)) {
+        if (isForFlutter(before.tree, text)) return true;
+        if (isOnField(before) || Date.now() >= until) break;
+        await sleep(500);
+      }
       // Without a field or a keyboard the text would go nowhere, and axe would report success.
       for (const until = Date.now() + Math.min(FIELD_TIME, this.patienceToMove); !before.fields.length && !before.keyboard; before = await this.#look(own)) {
         if (Date.now() >= until) throw new Error('no text field is selected');

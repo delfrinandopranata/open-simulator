@@ -155,7 +155,7 @@ test('an iOS app starts with the answers that the flow gives', async () => {
   const calls = (await readFile(join(dir, 'calls.txt'), 'utf8')).split('\n').map((line) => line.split(' --')[0]);
   assert.deepEqual(calls.slice(0, 4), ['privacy FAKE revoke location com.example.demo', 'privacy FAKE grant photos com.example.demo', 'privacy FAKE grant photos-add com.example.demo', 'privacy FAKE reset siri com.example.demo']);
   assert.match(calls[4], /^sqlite3 .*kTCCServicePhotos/);
-  assert.equal(calls[5], 'launch');
+  assert.equal(calls.filter((call) => !call.startsWith('get_app_container'))[5], 'launch');
   await driver.stop();
 });
 

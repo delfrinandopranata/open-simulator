@@ -342,7 +342,7 @@ export async function setPicker(phone, text) {
       now = await waitFor((nodes) => [flutterMonth(nodes)].find((open) => open && open.label !== label), 'the calendar did not turn to another month');
     }
     const wanted = now.days.find((one) => one.day === day);
-    if (!wanted) throw refused(date);
+    if (!wanted || wanted.node.disabled) throw refused(date);
     await tap(wanted.node);
     await confirm('date', flutterDone, date);
   };
@@ -355,8 +355,9 @@ export async function setPicker(phone, text) {
       clock = await waitFor((nodes) => [flutterClock(nodes)].find((now) => now?.isTyped), 'the clock did not change to typing');
     }
     if (clock.halves && !clock.halves[which].checked) {
+      const isTold = clock.halves[which].checked !== undefined;
       await tap(clock.halves[which]);
-      await waitFor((nodes) => flutterClock(nodes)?.halves?.[which].checked, `the clock did not take the half of the day of ${time}`);
+      if (isTold) await waitFor((nodes) => flutterClock(nodes)?.halves?.[which].checked, `the clock did not take the half of the day of ${time}`);
     }
     await fillFlutter((nodes) => flutterClock(nodes)?.hour, two(halfDay(clock.halves)));
     await fillFlutter((nodes) => flutterClock(nodes)?.minute, two(minute));
