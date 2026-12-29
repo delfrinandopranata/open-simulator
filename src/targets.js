@@ -52,7 +52,9 @@ export const ANDROID_DEVICES = [
   'wearos_small_round', 'wearos_large_round', 'wearos_xl_round', 'wearos_square', 'wearos_rect', 'tv_720p', 'tv_1080p', 'tv_4k',
 ];
 /** The usual one of its kind. */
-const USUAL = { watch: 'wearos_large_round', tv: 'tv_1080p' };
+const USUAL = { watch: 'wearos_large_round', tv: 'tv_1080p', foldable: 'pixel_9_pro_fold' };
+/** How far a foldable is open: what Android calls it, and its number in the emulator. */
+export const FOLDS = { closed: ['CLOSED', 1], half: ['HALF_OPENED', 2], open: ['OPENED', 3] };
 /** What Android's tools call a device: pixel_7 for "Pixel 7" and pixel-7. */
 export const androidProfile = (name) => USUAL[name.toLowerCase()] ?? nameIn(ANDROID_DEVICES, name) ?? (/^pixel[ -]/i.test(name) ? idOf(name).replaceAll('-', '_') : name);
 

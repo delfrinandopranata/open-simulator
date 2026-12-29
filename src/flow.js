@@ -6,7 +6,7 @@ import { UsageError } from './errors.js';
 import { fromMaestro } from './maestro.js';
 import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
-import { ANDROID_KEYS, androidProfile, androidSystem, ENGINES, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
+import { ANDROID_KEYS, androidProfile, androidSystem, ENGINES, FOLDS, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
 /** Every action a flow can use, with the type of its shorthand value. */
 export const ACTIONS = {
@@ -32,6 +32,7 @@ export const ACTIONS = {
   swipe: 'direction',
   zoom: 'direction',
   rotate: 'orientation',
+  fold: 'state',
   appearance: 'mode',
   prefers: 'what',
   textSize: 'size',
@@ -116,6 +117,7 @@ const FIELDS = {
   swipe: ['direction', ...TARGET, 'x', 'y'],
   zoom: ['direction', ...TARGET, 'x', 'y'],
   rotate: ['orientation'],
+  fold: ['state'],
   appearance: ['mode'],
   prefers: ['what'],
   textSize: ['size'],
@@ -158,7 +160,7 @@ const FIELDS = {
   logs: ['app'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
-const ANDROID_ONLY = { open: ['app'], sms: [] };
+const ANDROID_ONLY = { open: ['app'], sms: [], fold: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertContrast: [], assertFits: [], assertTapSize: [], assertKeyboard: [], assertFast: [], prefers: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [] };
@@ -475,6 +477,8 @@ export function normalizeStep(step, index = 0) {
     if (params.ms === undefined) fail('wait needs milliseconds');
   } else if (action === 'rotate') {
     if (!ORIENTATIONS.includes(params.orientation)) fail(`rotate needs ${ORIENTATIONS.join(' or ')}`);
+  } else if (action === 'fold') {
+    if (!Object.hasOwn(FOLDS, params.state)) fail(`fold needs ${Object.keys(FOLDS).join(', ')}`);
   } else if (action === 'network') {
     if (!NETWORK.includes(params.state)) fail(`network needs ${NETWORK.join(', ')}`);
   } else if (action === 'allow') {

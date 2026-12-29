@@ -1,4 +1,4 @@
-// Tests an app of our own on a device that is no phone. Usage: node test/android/devices.mjs <watch|tv> <app.apk> [report folder]
+// Tests an app of our own on a device that is no phone. Usage: node test/android/devices.mjs <watch|tv|foldable> <app.apk> [report folder]
 import assert from 'node:assert/strict';
 import { createDriver } from '../../src/drivers/index.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
@@ -27,6 +27,26 @@ const FLOWS = {
     { assertNotVisible: 'Connectivity' },
     'back',
     see('Connectivity'),
+  ],
+  foldable: [
+    { install: apk },
+    { launch: app },
+    see('Zoom: none'),
+    { type: { text: 'Ann', into: 'Your name' } },
+    'screenshot',
+    { fold: 'closed' },
+    see('Screen: upright'),
+    { tap: 'Newsletter' },
+    { assertVisible: { text: 'Newsletter', state: 'checked' } },
+    { zoom: 'in' },
+    see('Zoom: in'),
+    'screenshot',
+    { fold: 'half' },
+    { fold: 'open' },
+    { zoom: 'out' },
+    see('Zoom: out'),
+    { rotate: 'landscape' },
+    see('Screen: sideways'),
   ],
   tv: [
     { install: apk },

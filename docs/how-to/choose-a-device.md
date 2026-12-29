@@ -24,7 +24,7 @@ opensim run https://example.com --device iphone-17-pro
 
 A flow can name its device too: `device: iphone-17-pro` beside its steps.
 
-## Test on a watch or a TV
+## Test on a watch, a TV or a foldable
 
 ```bash
 opensim run flow.yaml --target android --device watch
@@ -46,6 +46,8 @@ steps:
 ```
 
 On a watch, `key: crown` presses the button at its side.
+
+`--device foldable` is a Pixel 9 Pro Fold. The step [`fold`](../reference/steps.md) closes and opens it, to see whether your app keeps its place when the screen changes its size.
 
 ## Save one for all later runs
 

@@ -147,6 +147,7 @@ test('mistakes are refused before anything starts', () => {
     ['- appearance: blue', /light or dark/],
     ['- prefers: dark', /prefers needs reduced motion, .*Dark mode has the appearance step/],
     ['- rotate: sideways', /portrait or landscape/],
+    ['- fold: twice', /fold needs closed, half, open/],
     ['- biometrics: yes', /enrolled, match, noMatch/],
     ['- language: id_ID', /needs a code such as id-ID/],
     ['- language', /needs a code such as id-ID/],
@@ -220,7 +221,8 @@ test('the target, its options and the steps must fit together', () => {
   check({ target: 'ios', steps: parseFlow(['logs', { launch: { app: 'a', fresh: true } }]).steps })();
   assert.throws(check({ target: 'browser', steps: parseFlow([{ open: { url: 'a', app: 'b' } }]).steps }), /app in open works on android only/);
   check({ target: 'ios', steps: parseFlow([{ open: 'a://b' }, { launch: 'a' }]).steps })();
-  check({ target: 'android', steps: parseFlow(['logs', { rotate: 'landscape' }, { launch: { app: 'a', fresh: true } }]).steps })();
+  for (const target of ['browser', 'ios']) assert.throws(check({ target, steps: parseFlow([{ fold: 'closed' }]).steps }), /step 1: fold works on android only/);
+  check({ target: 'android', steps: parseFlow([{ fold: 'closed' }, 'logs', { rotate: 'landscape' }, { launch: { app: 'a', fresh: true } }]).steps })();
 });
 
 test('a text message comes from a number, and goes to Android only', () => {

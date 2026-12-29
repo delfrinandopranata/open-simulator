@@ -32,7 +32,7 @@ run, explore, validate and setup also take a folder of such files.
 Options:
   --target ios|android|browser  Default: the flow's target, then browser
   --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.
-                                Also watch and tv with the android target.
+                                Also watch, tv and foldable with the android target.
                                 run, explore: "iPhone 17, Pixel 9" runs the flow on each, one after the other
   --use <device>                Save the device for later runs, the same as the command use
   --engine <name>               chromium, webkit or firefox (browser only)

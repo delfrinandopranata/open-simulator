@@ -9,7 +9,7 @@ import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.j
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { androidChanges, missingOn, requestedIn } from '../permissions.js';
-import { ANDROID_KEYS as KEYS, androidProfile, androidSystem, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
+import { ANDROID_KEYS as KEYS, androidProfile, androidSystem, DOUBLE_TAP_GAP, FOLDS, HOLD_TIME } from '../targets.js';
 import { readControls } from './android-controls.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
@@ -808,6 +808,25 @@ export class AndroidDriver {
       if (size.width > size.height === wide) return true;
       if (Date.now() > deadline) return false;
       await sleep(500);
+    }
+  }
+
+  /** Fold or unfold the phone. Android then goes on with the app on its other screen. */
+  async fold(state) {
+    const [name, posture] = FOLDS[state];
+    if (!(await this.shell('cmd device_state print-states', { check: false })).stdout.includes("name='HALF_OPENED'")) {
+      throw new UsageError('this device does not fold. Use the device "foldable"');
+    }
+    const { code, stdout, stderr } = await this.adb(['emu', 'posture', String(posture)], { check: false });
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not fold the device: ${(stdout + stderr).trim()}. A real phone is folded by hand`);
+    const deadline = Date.now() + TURN_TIMEOUT;
+    for (let before; ; await sleep(500)) {
+      const now = (await this.shell('cmd device_state state')).stdout;
+      const { width, height } = await this.screenSize();
+      const size = now.includes(`name='${name}'`) && `${width}x${height}`;
+      if (size && size === before) return;
+      if (Date.now() > deadline) throw new Error(`the device did not fold in time: ${now.trim()}`);
+      before = size;
     }
   }
 

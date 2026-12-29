@@ -1019,6 +1019,9 @@ export async function runStep(driver, given, { signal } = {}) {
       await driver.zoom(step.direction, on);
       return {};
     }
+    case 'fold':
+      await driver.fold(step.state);
+      return {};
     case 'rotate':
       return (await driver.rotate(step.orientation)) ? {} : { text: `turned the phone, but what is on screen does not turn to ${step.orientation}` };
     case 'network':

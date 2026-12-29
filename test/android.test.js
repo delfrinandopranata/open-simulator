@@ -137,6 +137,31 @@ test('watches and TVs get the system that Google makes for them', () => {
   assert.throws(() => new AndroidDriver({ device: 'tv', api: 35 }), /a TV has no system for api 35/);
 });
 
+test('fold waits until the app is on the other screen, and says when a device does not fold', async () => {
+  const driver = new AndroidDriver({ device: 'foldable' });
+  assert.equal(driver.profile, 'pixel_9_pro_fold');
+  let looks = 0;
+  const calls = [];
+  const names = { 1: 'CLOSED', 2: 'HALF_OPENED', 3: 'OPENED' };
+  let posture = '3';
+  driver.adb = async (args) => {
+    calls.push(args.join(' '));
+    looks = 0;
+    posture = args[2];
+    return { code: 0, stdout: 'OK\n', stderr: '' };
+  };
+  driver.shell = async (command) => {
+    if (command.includes('print-states')) return { stdout: Object.values(names).map((name) => `DeviceState{name='${name}'}`).join('\n') };
+    if (command.includes('device_state state')) return { stdout: `Committed state: DeviceState{name='${++looks > 1 ? names[posture] : 'OPENED'}'}` };
+    return { stdout: posture === '1' && looks > 2 ? 'cur=1080x2424' : 'cur=2076x2152' };
+  };
+  await driver.fold('closed');
+  assert.deepEqual(calls, ['emu posture 1']);
+  assert.equal(looks, 4, 'the size came later, and stayed');
+  driver.shell = async () => ({ stdout: "DeviceState{identifier=0, name='DEFAULT'}" });
+  await assert.rejects(driver.fold('closed'), /this device does not fold\. Use the device "foldable"/);
+});
+
 test('launch opens the screen that an app has for a TV there, and the usual one on a phone', async () => {
   const opened = async (characteristics, screens) => {
     const driver = new AndroidDriver();
