@@ -83,6 +83,9 @@ export function asBuilt({ x, y }, { width, height }, turn) {
   return [{ x, y }, { x: height - 1 - y, y: x }, { x: width - 1 - x, y: height - 1 - y }, { x: y, y: width - 1 - x }][turn > 3 ? turn / 90 : turn];
 }
 
+/** Every state of a foldable that turns by itself (2) stays as it is (1) instead. Pairs of state and lock, such as "0:1:1:2:2:0". */
+export const lockedStates = (locks) => locks.replace(/(\d+):(\d+)/g, (_, state, lock) => `${state}:${lock === '2' ? 1 : lock}`);
+
 /** The size of the largest screen of the device, from `dumpsys display`. A foldable has two, and the emulator counts touches on the inner one. */
 export function largestScreen(dump) {
   const screens = [...dump.matchAll(/DisplayDeviceInfo\{"[^"]*": uniqueId="local:[^"]*", (\d+) x (\d+)/g)].map(([, width, height]) => ({ width: Number(width), height: Number(height) }));
@@ -815,6 +818,9 @@ export class AndroidDriver {
   async rotate(orientation) {
     const wide = orientation === 'landscape';
     const [, width, height] = (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/).map(Number);
+    // A foldable has a lock for each way it is folded, and Android would soon turn the screen back to what that says.
+    const locks = (await this.shell('settings get secure device_state_rotation_lock', { check: false })).stdout.trim();
+    if (/^\d+:\d/.test(locks)) await this.#change('secure device_state_rotation_lock', lockedStates(locks));
     await this.#change('system accelerometer_rotation', 0);
     // 0 is how the device is built: upright for a phone, sideways for most tablets.
     await this.#change('system user_rotation', width > height === wide ? 0 : 1);

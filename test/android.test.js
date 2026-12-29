@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseUiAutomator, readNodes, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, lockedStates, parseCrashes, parseDevices, parseUiAutomator, readNodes, wayClear } from '../src/drivers/android.js';
 import { smallOnScreen } from '../src/drivers/android-taps.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest } from '../src/flow.js';
@@ -205,6 +205,22 @@ test('in a car, the app of the driver is meant, who is not the first user', asyn
   const inCar = await used('10');
   assert.ok(inCar.some((command) => command.startsWith('pm clear --user 10 ')));
   assert.ok(inCar.every((command) => command.includes(' --user 10 ')));
+});
+
+test('rotate also holds a foldable that would turn itself back', async () => {
+  const turned = async (locks) => {
+    const driver = new AndroidDriver({ device: 'foldable' });
+    const puts = [];
+    driver.shell = async (command) => {
+      if (command.startsWith('settings put')) puts.push(command);
+      return { stdout: command === 'wm size' ? 'Physical size: 2076x2152' : command.includes('device_state') ? `${locks}\n` : 'cur=2152x2076', stderr: '' };
+    };
+    assert.equal(await driver.rotate('landscape'), true);
+    return puts;
+  };
+  assert.equal((await turned('0:1:1:2:2:0'))[0], 'settings put secure device_state_rotation_lock 0:1:1:1:2:0');
+  assert.match((await turned('null'))[0], /accelerometer_rotation 0/);
+  assert.equal(lockedStates('0:2:1:0:2:2:3:0'), '0:1:1:0:2:1:3:0');
 });
 
 test('device states are read', () => {
