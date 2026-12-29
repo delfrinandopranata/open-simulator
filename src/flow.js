@@ -35,6 +35,7 @@ export const ACTIONS = {
   fold: 'state',
   appearance: 'mode',
   prefers: 'what',
+  vision: 'sees',
   textSize: 'size',
   biometrics: 'state',
   language: 'language',
@@ -131,6 +132,7 @@ const FIELDS = {
   fold: ['state'],
   appearance: ['mode'],
   prefers: ['what'],
+  vision: ['sees'],
   textSize: ['size'],
   biometrics: ['state'],
   language: ['language'],
@@ -183,7 +185,7 @@ const FIELDS = {
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { reload: [], hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertPreview: [], assertLinks: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
-const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [] };
+const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [], vision: [] };
 const NOT_ON_IOS = { network: [], assertFast: [] };
 const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
@@ -198,6 +200,7 @@ export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 export const STATES = ['checked', 'not checked', 'partly checked', 'pressed', 'not pressed', 'expanded', 'collapsed', 'selected', 'not selected', 'disabled', 'enabled'];
 const MODES = ['light', 'dark'];
 /** What people ask their device for, and pages can ask about. */
+const VISIONS = ['no red', 'no green', 'no blue', 'no colors', 'blurred', 'normal'];
 const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
 const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 const TEXT_SIZES = ['normal', 'large', 'largest'];
@@ -514,6 +517,8 @@ export function normalizeStep(step, index = 0) {
     if (!MODES.includes(params.mode)) fail(`appearance needs ${MODES.join(' or ')}`);
   } else if (action === 'prefers') {
     if (!PREFERENCES.includes(params.what)) fail(`prefers needs ${PREFERENCES.join(', ')}. Dark mode has the appearance step`);
+  } else if (action === 'vision') {
+    if (!VISIONS.includes(params.sees)) fail(`vision needs ${VISIONS.join(', ')}`);
   } else if (action === 'biometrics') {
     if (!BIOMETRICS.includes(params.state)) fail(`biometrics needs ${BIOMETRICS.join(', ')}`);
   } else if (action === 'textSize') {
