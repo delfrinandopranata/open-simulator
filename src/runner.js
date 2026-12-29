@@ -430,6 +430,30 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
 }
 
+/** Fails if the page kept people waiting after a tap or a key. What was typed is not said. */
+async function checkReactions(driver, { within = REACTS_WITHIN }, { privacy }) {
+  const found = await driver.reactions();
+  if (!found) throw new Error('this browser does not measure how quickly a page reacts. Use Chromium');
+  if (!found.used) throw new Error('nobody tapped or typed on this page since it opened, so there is nothing to measure. Put this step after a tap');
+  const late = found.slow.filter(({ took }) => took > within);
+  const slowest = found.slow[0];
+  if (!late.length) return { text: slowest ? `the slowest took ${Math.round(slowest.took)}ms` : 'all took less than 104ms' };
+  const lines = new Map();
+  for (const { isKey, tag, text, took, script } of late) {
+    const name = privacy.screenHidden ? 'a part' : `${privacy.clean(tag)}${text ? ` "${cutText(privacy.clean(text))}"` : ''}`;
+    const file = script?.from.split(/[?#]/)[0].split('/').at(-1);
+    const from = script && [script.name, file && `in ${file}`].filter(Boolean).join(' ');
+    const why = from && !privacy.screenHidden ? `, ${Math.round(script.took)}ms of it in ${privacy.clean(from).replace(/^in /, '')}` : '';
+    const key = `${isKey ? 'a key in' : 'a tap on'} ${name}`;
+    // The slowest comes first and stands for the others in the same place.
+    if (!lines.has(key)) lines.set(key, { line: `${key} took ${Math.round(took)}ms${why}`, more: 0 });
+    else lines.get(key).more++;
+  }
+  const shown = [...lines.values()].map(({ line, more }) => `${line}${more ? `, and ${more} more there` : ''}`);
+  const rest = shown.length > MAX_JUMPS ? `\n... and ${shown.length - MAX_JUMPS} more` : '';
+  throw new Error(`the page reacts too slowly, and ${within}ms are allowed:\n${shown.slice(0, MAX_JUMPS).join('\n')}${rest}`);
+}
+
 /** Fails if a page or an app hands out a key that only a server may know. Reports can be public, so the key itself never shows. */
 async function checkLeaks(driver, { except }, { privacy }) {
   const isPage = driver.target === 'browser';
@@ -598,6 +622,8 @@ const MAX_SECRETS = 20;
 /** What Core Web Vitals call good: the time until the largest part of a page shows, in milliseconds, and how far it may jump. */
 const SHOWS_WITHIN = 2_500;
 const JUMPS = 0.1;
+/** What Core Web Vitals call good: the time from a tap or a key until the page shows something new, in milliseconds. */
+const REACTS_WITHIN = 200;
 /** From where Android calls a start excessive, in milliseconds: with nothing in memory, with the app there but not its screen, and with both. */
 const STARTS_WITHIN = { cold: 5_000, warm: 2_000, hot: 1_500 };
 /** How long `assertFast` waits for more to come, on top of the time that is allowed, in milliseconds, and how much it shows. */
@@ -1496,6 +1522,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkFields(driver, step, { privacy, signal });
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
+    case 'assertReacts':
+      return checkReactions(driver, step, { privacy });
     case 'assertNoLeak':
       return checkMemory(driver, step, { privacy, signal });
     case 'assertFast':

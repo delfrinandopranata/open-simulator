@@ -116,6 +116,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertNoLeak: [{ tap: { txt: Open } }]', /txt/],
     ['- assertFast: soon', /assertFast needs milliseconds from 0 to 600000 for within/],
     ['- assertFast: { jumps: some }', /jumps must be a number/],
+    ['- assertReacts: 50ms', /within must be 104ms or more/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
     ['- assertLinks: { except: [] }', /except must be a part of the lines/],
     ['- assertPreview: { except: [] }', /except must be a part of the lines/],

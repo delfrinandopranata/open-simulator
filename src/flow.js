@@ -75,6 +75,7 @@ export const ACTIONS = {
   assertNoSecrets: null,
   assertSecure: null,
   assertPreview: null,
+  assertReacts: 'within',
   assertLinks: null,
   assertFindable: null,
   assertNoTracking: null,
@@ -180,6 +181,7 @@ const FIELDS = {
   assertNoSecrets: ['except'],
   assertSecure: ['except'],
   assertPreview: ['except'],
+  assertReacts: ['within'],
   assertLinks: ['except'],
   assertFindable: ['except'],
   assertNoTracking: ['except'],
@@ -225,6 +227,7 @@ const BROWSER_ONLY = {
   assertNoErrors: [],
   assertSecure: [],
   assertPreview: [],
+  assertReacts: [],
   assertLinks: [],
   assertFindable: [],
   assertNoTracking: [],
@@ -619,6 +622,9 @@ export function normalizeStep(step, index = 0) {
       if (!REPEATABLE.includes(inner.action)) fail(`assertNoLeak cannot repeat ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
       return inner;
     });
+  } else if (action === 'assertReacts') {
+    // Browsers keep no time of what was quicker.
+    if (params.within < 104) fail('within must be 104ms or more, because browsers do not keep shorter times');
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
