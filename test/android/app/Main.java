@@ -12,9 +12,11 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.PackageManager;
+import android.content.res.ColorStateList;
 import android.content.res.Configuration;
 import android.graphics.BitmapFactory;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
 import android.hardware.biometrics.BiometricPrompt;
 import android.location.LocationManager;
 import android.media.AudioManager;
@@ -365,6 +367,43 @@ public class Main extends Activity {
         protected void onDestroy() {
             clock.removeCallbacksAndMessages(null);
             super.onDestroy();
+        }
+    }
+
+    /** Words in colors that are too pale, and in some that are just dark enough. */
+    public static class Pale extends Activity {
+        private LinearLayout page;
+
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(60, 400, 60, 0);
+            page.setBackgroundColor(Color.WHITE);
+            page.setFocusableInTouchMode(true);
+            add(new TextView(this), "Dark enough", 0xff767676, 14);
+            add(new TextView(this), "Too pale", 0xff999999, 14);
+            add(new TextView(this), "Large and pale", 0xff949494, 28);
+            add(new Button(this), "Buy now", 0xff8ab4f8, 14).setBackgroundTintList(ColorStateList.valueOf(0xff1a73e8));
+            add(new Button(this), "Sold out", 0xffcccccc, 14).setEnabled(false);
+            add(new CheckBox(this), "Pale beside a box", 0xffaaaaaa, 14);
+            EditText field = new EditText(this);
+            field.setHint("Pale hint");
+            field.setHintTextColor(0xffbbbbbb);
+            page.addView(field);
+            TextView sky = add(new TextView(this), "On a gradient", 0xffaaaaaa, 14);
+            sky.setBackground(new GradientDrawable(GradientDrawable.Orientation.LEFT_RIGHT, new int[] {Color.RED, Color.BLUE}));
+            setContentView(page);
+        }
+
+        private TextView add(TextView view, String words, int color, int size) {
+            view.setText(words);
+            view.setAllCaps(false);
+            view.setTextColor(color);
+            view.setTextSize(size);
+            page.addView(view);
+            return view;
         }
     }
 
