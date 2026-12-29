@@ -1,0 +1,326 @@
+/**
+ * What a flow file can hold, as a JSON Schema, for editors and other programs.
+ * It is made from the lists in flow.js, so a new step or value is in it by itself. A new field needs its kind in KINDS,
+ * and a new step its line in ABOUT. `npm run generate` writes it to flow.schema.json.
+ *
+ * It holds the forms that the documentation shows, and takes nothing for wrong that is right there. What only the program
+ * can tell, such as two fields that exclude each other, `open-simulator validate` still has to check.
+ */
+import {
+  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
+  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+} from './flow.js';
+import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
+import { ENGINES, FOLDS, TARGETS } from './targets.js';
+
+const REPO = 'delfrinandopranata/open-simulator';
+export const SCHEMA_URL = `https://raw.githubusercontent.com/${REPO}/v1/flow.schema.json`;
+const STEPS_PAGE = `https://github.com/${REPO}/blob/v1/docs/reference/steps.md`;
+
+/** What each step does, in one line that an editor shows. */
+const ABOUT = {
+  addMedia: 'Put a photo or video on the phone',
+  allow: 'Allow what the page will ask for',
+  appearance: 'Turn dark mode on or off',
+  assertAddress: 'Wait until the address of the page holds this text',
+  assertCleanText: 'Fail if the screen shows broken text, such as undefined or {{name}}',
+  assertContrast: 'Fail if a text is hard to read on its background',
+  assertCopied: 'Wait until the copied text holds this',
+  assertFast: 'Fail if the page took too long to show, or jumps while it loads',
+  assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
+  assertFindable: 'Fail if search engines cannot find or show the page',
+  assertFits: 'Fail if something is cut off or wider than the screen',
+  assertInstallable: 'Fail if the page cannot be installed as an app',
+  assertKeyboard: 'Fail if something cannot be reached or used with the keyboard alone',
+  assertLabels: 'Fail if a button or a field has no name for screen readers',
+  assertLight: 'Fail if the page makes people load too much',
+  assertLinks: 'Fail if a link of the page leads nowhere',
+  assertLinksShow: 'Fail if a link in a text cannot be told from the text',
+  assertNoErrors: 'Fail if a script broke or a request failed',
+  assertNoLeak: 'Repeat steps and fail if the page keeps more memory each time',
+  assertNoTracking: 'Fail if the page tells services that follow visitors about them',
+  assertNoSecrets: 'Fail if the page or the app holds a key that only a server may know',
+  assertNotVisible: 'Wait until this does not show',
+  assertNotified: 'Wait until the app shows a notification with this text',
+  assertPreview: 'Fail if a shared link to the page shows no title, description or picture',
+  assertReacts: 'Fail if the page took too long to show something after a tap or a key',
+  assertScreenReader: 'Fail if screen readers miss something, such as a picture without a description',
+  assertSecure: 'Fail if the page makes it easy to take over an account',
+  assertSent: 'Wait until the page sent a request to an address that holds this text',
+  assertShared: 'Wait until a "Share" button shared this text',
+  assertTapSize: 'Fail if something to tap is too small for a finger',
+  assertVisible: 'Wait until this shows',
+  back: 'Go back',
+  background: 'Leave the app for a while and come back to it',
+  battery: 'Set what the phone says of its battery',
+  biometrics: 'Set up or answer Face ID, Touch ID or a fingerprint',
+  call: 'Let somebody call the phone, answer or end the call',
+  camera: 'Give the page a camera that shows this picture',
+  clear: 'Empty the field that was tapped',
+  clipboard: 'Put a text on the clipboard',
+  clock: 'Set the time that pages see, or let time pass',
+  compare: 'Compare the screen with a saved picture',
+  cookie: 'Leave a cookie for a site',
+  dialog: 'Say how to answer dialogs from here on',
+  doubleTap: 'Tap something twice',
+  download: 'Tap a button and check the file that comes',
+  drag: 'Drag something onto something else',
+  explore: 'Go through the app by itself and list what is broken',
+  fold: 'Close or open a foldable phone',
+  home: 'Go to the home screen',
+  hover: 'Point the mouse at something',
+  install: 'Install an app',
+  key: 'Press a key, or keys together such as ctrl+k',
+  language: 'Set the language, such as id-ID',
+  launch: 'Start an app',
+  localStorage: 'Leave a value in the storage of a site',
+  location: 'Set where the phone is, or move it along a route',
+  logs: 'Show what the app logged',
+  longPress: 'Hold something for a second',
+  microphone: 'Give the page a microphone that hears this sound',
+  mock: 'Answer requests of the page instead of the server',
+  network: 'Set the network to online, offline or slow',
+  open: 'Open an address',
+  openNotification: 'Wait for a notification with this text and tap it',
+  person: 'Go on as another person, on a device of their own',
+  prefers: 'Set what people ask their device for, such as reduced motion',
+  push: 'Send a push notification to the app',
+  reload: 'Load the page again',
+  remember: 'Read a text from the screen for later steps, which use it as ${name}',
+  rightClick: 'Click something with the right mouse button',
+  rotate: 'Turn the screen',
+  screenshot: 'Save a picture of the screen',
+  scrollTo: 'Scroll until this shows',
+  select: 'Choose an option from a list',
+  sms: 'Let a text message arrive',
+  socket: 'Answer for the server at the other end of a WebSocket',
+  swipe: 'Swipe with a finger',
+  tap: 'Tap something',
+  textSize: 'Set the text size that people choose for all apps',
+  timezone: 'Set the time zone, such as Asia/Jakarta',
+  tree: 'List what is on the screen',
+  type: 'Type a text',
+  upload: 'Tap a button and pick a file',
+  vision: 'Show pages as people see them who do not see all colors',
+  wait: 'Wait for a time, such as 2s',
+  waitFor: 'Wait until this shows',
+  zoom: 'Zoom in or out with two fingers',
+};
+
+/** Either an object or something else. An editor then says what is wrong inside the object, and not that it is no text. */
+const objectOr = (object, other) => ({ if: { type: 'object' }, then: object, else: other });
+const TEXT = { type: ['string', 'number', 'boolean'] };
+const WORDS = { type: 'string', pattern: '\\S' };
+const FLAG = { type: 'boolean' };
+const NAME = { type: 'string', pattern: '^[A-Za-z]\\w{0,63}$' };
+const TIME = { anyOf: [{ type: 'number', minimum: 0, maximum: MAX_TIMEOUT }, { type: 'string', pattern: '^\\d+(\\.\\d+)?\\s*(ms|s|m)$' }], description: 'Milliseconds, or a time such as 500ms, 30s or 2m' };
+const POSITION = { anyOf: [{ type: 'number', minimum: 0, maximum: MAX_COORDINATE }, { type: 'string', pattern: '^\\d{1,3}(\\.\\d+)?%$' }], description: 'A position as tree lists it, or a part of the screen such as 50%' };
+const file = (endings) => ({ type: 'string', pattern: `\\.(${[...endings].map((c) => (/[a-z]/.test(c) ? `[${c}${c.toUpperCase()}]` : c)).join('')})$` });
+const oneOf = (values) => ({ enum: values });
+const orList = (one) => ({ anyOf: [one, { type: 'array', items: one, minItems: 1 }] });
+const whole = (minimum, maximum) => ({ type: 'integer', minimum, ...(maximum && { maximum }) });
+const about = (kind, description) => ({ ...kind, description });
+const ref = (name) => ({ $ref: `#/definitions/${name}` });
+const PLACE = ref('element');
+const FIELDS_OR_TEXT = { type: ['string', 'number', 'boolean', 'object'] };
+
+/** What each field takes: by its name, or by step and name where the same name means something else. */
+const KINDS = {
+  above: about(PLACE, 'Only the closest one above this'),
+  address: { type: 'string', pattern: '[^\\s/]' },
+  'assertSent.contains': { type: ['string', 'number', 'boolean', 'object', 'array'] },
+  'assertSent.count': whole(0),
+  allow: about({ type: 'number', minimum: 0, exclusiveMaximum: 100 }, 'How many percent of the screen may differ'),
+  answer: oneOf(ANSWERS),
+  app: WORDS,
+  as: about(NAME, 'The name under which later steps use it, as ${name}'),
+  at: { type: 'string', pattern: '^(now|\\d{4}-\\d\\d-\\d\\d(T\\d\\d:\\d\\d(:\\d\\d(\\.\\d+)?)?(Z|[+-]\\d\\d:\\d\\d)?)?)$' },
+  below: about(PLACE, 'Only the closest one below this'),
+  'assertLight.max': { type: 'string', pattern: '^\\d+(\\.\\d+)?\\s*([kK][bB]|[mM][bB])$' },
+  body: TEXT,
+  'call.state': oneOf(CALLS),
+  charging: FLAG,
+  closed: FLAG,
+  contains: TEXT,
+  count: whole(1),
+  data: { type: 'object' },
+  delay: about(TIME, `How long the answer waits, up to ${MAX_DELAY / 1000}s`),
+  direction: oneOf(DIRECTIONS),
+  ended: FLAG,
+  exact: about(FLAG, 'Only this very text, with the same capital letters'),
+  except: about(orList(WORDS), 'Pass over what holds this text, or one of a list'),
+  'compare.file': file('png'),
+  device: WORDS,
+  'camera.file': file('png|jpe?g|gif|webp'),
+  'microphone.file': file('wav|mp3|ogg|flac'),
+  'addMedia.file': file('png|jpe?g|gif|webp|heic|mp4|mov'),
+  'upload.file': orList(WORDS),
+  file: WORDS,
+  'fold.state': oneOf(Object.keys(FOLDS)),
+  forward: { type: 'string', pattern: '^\\d+(\\.\\d+)?\\s?[smhd]$' },
+  fresh: about(FLAG, 'Forget the data and permissions of the app first'),
+  from: about({ anyOf: [whole(100), { type: 'string', pattern: '^\\+?\\d{3,15}$' }] }, 'A phone number, such as "+15551234567"'),
+  grant: FLAG,
+  has: about(orList(PLACE), 'Only one with this in it'),
+  id: about(TEXT, 'The id of the element'),
+  idMatches: about({ type: 'string', format: 'regex' }, 'A regular expression for the whole id'),
+  in: about(ref('elementOrPoint'), 'The list to scroll'),
+  inside: about(PLACE, 'Only in this part of the screen'),
+  into: about(ref('elementOrPoint'), 'The field to type into'),
+  jumps: { type: 'number', minimum: 0 },
+  key: TEXT,
+  known: file('txt'),
+  language: { type: 'string', pattern: '^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$' },
+  latitude: { type: 'number', minimum: -90, maximum: 90 },
+  leftOf: about(PLACE, 'Only the closest one to the left of this'),
+  level: { anyOf: [whole(0, 100), { type: 'string', pattern: '^\\d{1,3}%?$' }] },
+  longitude: { type: 'number', minimum: -180, maximum: 180 },
+  matches: about({ type: 'string', format: 'regex' }, 'A regular expression for the whole text'),
+  method: { type: 'string', pattern: '^[A-Za-z]+$' },
+  min: { type: 'number', minimum: 1, maximum: MAX_TAP_SIZE },
+  mode: oneOf(MODES),
+  ms: TIME,
+  name: TEXT,
+  near: about(ref('mark'), 'Of several, the one beside or below this text'),
+  'network.state': oneOf(NETWORK),
+  nth: about({ type: 'integer', not: { const: 0 } }, 'Of several, 1 is the first from the top and -1 the last'),
+  off: FLAG,
+  on: FIELDS_OR_TEXT,
+  option: TEXT,
+  optional: about(FLAG, 'Go on if it does not show'),
+  orientation: oneOf(ORIENTATIONS),
+  path: TEXT,
+  permission: oneOf(PERMISSIONS),
+  permissions: { type: 'object', minProperties: 1, propertyNames: { enum: PERMISSION_NAMES }, additionalProperties: { enum: PERMISSION_ANSWERS } },
+  restart: FLAG,
+  reveal: about(FLAG, 'Show the text in the report'),
+  rightOf: about(PLACE, 'Only the closest one to the right of this'),
+  route: { type: 'array', minItems: 2, items: { type: 'string' }, description: 'Places, each as "latitude, longitude"' },
+  saver: FLAG,
+  screens: whole(1, MAX_SCREENS),
+  secret: about(NAME, 'The name of the environment variable that holds the value'),
+  sees: oneOf(VISIONS),
+  send: FLAG,
+  size: oneOf(TEXT_SIZES),
+  'biometrics.state': oneOf(BIOMETRICS),
+  'socket.send': orList(FIELDS_OR_TEXT),
+  speed: { type: 'string' },
+  state: oneOf(STATES),
+  status: whole(200, 599),
+  steps: { type: 'array', minItems: 1, items: ref('repeatable') },
+  text: TEXT,
+  time: TIME,
+  timeout: TIME,
+  times: whole(1),
+  'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
+  title: TEXT,
+  to: about(ref('elementOrPoint'), 'Where to drop it'),
+  update: FLAG,
+  url: TEXT,
+  user: TEXT,
+  value: TEXT,
+  'localStorage.value': { type: ['string', 'number', 'boolean', 'object', 'array'] },
+  'mock.body': {},
+  what: oneOf(PREFERENCES),
+  within: TIME,
+  x: POSITION,
+  y: POSITION,
+  zone: { type: 'string', pattern: '^[A-Za-z]' },
+  'zoom.direction': oneOf(ZOOMS),
+};
+
+/** Steps that always need fields, because their usual value alone says too little. */
+const NEEDS_FIELDS = { cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
+/** Steps that also work without a value, although they can have one. */
+const NEEDS_NOTHING = ['assertFast', 'assertLight', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
+/** Steps where another field can stand in the place of the usual one. */
+const HAS_CHOICE = ['clipboard', 'clock', 'type'];
+
+/** Where the kind of a field stands among the definitions, so that the file says each only once. */
+const keyOf = (action, name) => [`${action}.${name}`, name].find((key) => Object.hasOwn(KINDS, key));
+const kindOf = (action, name) => ref(keyOf(action, name));
+/** A position needs both of its numbers. */
+const both = (names) => names.includes('x') && { dependencies: { x: ['y'], y: ['x'] } };
+const fieldsOf = (action, names) => Object.fromEntries(names.map((name) => [name, kindOf(action, name)]));
+
+/** The steps without a line in ABOUT, and the fields without a kind. For the tests. */
+export const missing = () => [
+  ...Object.keys(ACTIONS).filter((action) => !ABOUT[action]),
+  ...Object.entries(FIELDS).flatMap(([action, names]) => names.filter((name) => !keyOf(action, name)).map((name) => `${action}.${name}`)),
+];
+
+function valueOf(action) {
+  const main = ACTIONS[action];
+  const names = FIELDS[action];
+  const isAboutElement = names.includes('id');
+  const alone = !main || NEEDS_NOTHING.includes(action);
+  const object = { type: 'object', properties: fieldsOf(action, names), additionalProperties: false, ...both(names) };
+  if (NEEDS_FIELDS[action]) object.required = NEEDS_FIELDS[action];
+  else if (!alone && !isAboutElement && !HAS_CHOICE.includes(action)) object.required = [main];
+  if (!alone) object.minProperties = 1;
+  if (NEEDS_FIELDS[action]) return object;
+  const others = [...(main ? [kindOf(action, main)] : []), ...(alone ? [{ type: 'null' }] : [])];
+  // With objectOr, VS Code's extension would no longer offer the values of a list, such as up and down.
+  if (main && KINDS[keyOf(action, main)].enum) return { anyOf: [...others, object] };
+  return objectOr(names.length ? object : { type: 'object', maxProperties: 0 }, others.length > 1 ? { anyOf: others } : others[0]);
+}
+
+const RUN = {
+  description: 'Run the steps of another file, or a list of steps, under a condition or tried again',
+  anyOf: [
+    file('ya?ml|json'),
+    {
+      type: 'object',
+      properties: { file: file('ya?ml|json'), steps: { type: 'array', minItems: 1, items: ref('step') }, when: ref('condition'), retry: whole(1, MAX_RETRIES) },
+      additionalProperties: false,
+      oneOf: [{ required: ['file'] }, { required: ['steps'] }],
+    },
+  ],
+};
+
+const page = (action) => `${ABOUT[action]}.\n\n[All about this step](${STEPS_PAGE})`;
+
+/** One step: a name alone, or an object with one name in it. */
+function stepOf(actions, more = {}) {
+  const bare = actions.filter((action) => !ACTIONS[action] || NEEDS_NOTHING.includes(action));
+  const properties = Object.fromEntries(actions.map((action) => [action, { description: ABOUT[action], markdownDescription: page(action), ...valueOf(action) }]));
+  return objectOr({ type: 'object', properties: { ...properties, ...more }, additionalProperties: false, minProperties: 1, maxProperties: 1 }, { enum: bare });
+}
+
+const element = (names) => objectOr({ type: 'object', properties: fieldsOf('tap', names), additionalProperties: false, minProperties: 1, ...both(names) }, TEXT);
+const FLOW_KINDS = {
+  name: about({ type: 'string' }, 'The name of the flow in reports'),
+  description: { type: 'string' },
+  target: about(oneOf(TARGETS), 'Where the flow runs'),
+  device: about(orList(WORDS), 'The device, such as iPhone 17 or Pixel 9, or a list of them'),
+  engine: about(oneOf(ENGINES), 'The browser'),
+  api: about({ type: ['number', 'string'] }, 'The version of Android, as API level'),
+  film: about(FLAG, 'Save the screen after each step as an animated picture'),
+  steps: { type: 'array', items: ref('step'), minItems: 1, maxItems: MAX_STEPS },
+};
+
+export function flowSchema() {
+  const flow = { type: 'object', properties: Object.fromEntries(FLOW_FIELDS.map((name) => [name, FLOW_KINDS[name]])), required: ['steps'], additionalProperties: false };
+  const parts = TARGET.filter((name) => name !== 'timeout');
+  return {
+    $schema: 'http://json-schema.org/draft-07/schema#',
+    $id: SCHEMA_URL,
+    title: 'open-simulator flow',
+    description: 'Steps that open-simulator runs on an iPhone, an Android phone or in a browser',
+    if: { type: 'array' },
+    then: FLOW_KINDS.steps,
+    else: { if: { required: ['steps'] }, then: flow, else: { anyOf: [flow, ref('step')] } },
+    definitions: {
+      step: stepOf(Object.keys(ACTIONS), { run: RUN }),
+      repeatable: stepOf(REPEATABLE),
+      mark: element(['text', 'id', 'exact', 'matches', 'idMatches']),
+      element: element(parts),
+      elementOrPoint: element([...parts, 'x', 'y']),
+      condition: {
+        anyOf: [TEXT, { type: 'object', properties: { visible: PLACE, notVisible: PLACE, target: oneOf(TARGETS) }, additionalProperties: false, minProperties: 1 }],
+        description: 'Run the steps only if this text shows',
+      },
+      ...KINDS,
+    },
+  };
+}

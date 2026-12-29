@@ -16,6 +16,16 @@ steps:
 
 `target` is `ios`, `android` or `browser`. `device`, `engine` and `api` can stand beside it, with the same values as the [options of the command line](command-line.md). `film: true` saves the screen after each step as `film.png`, an animated picture, for example to [show that a repair works](../how-to/prove-a-repair.md). Steps that run a file of steps, only under a condition or once more are in [Run several flows](../how-to/run-several-flows.md).
 
+## Let your editor check a flow
+
+Put this line at the top of a flow file, and editors that know [JSON Schema](https://json-schema.org), such as VS Code with its [YAML extension](https://marketplace.visualstudio.com/items?itemName=redhat.vscode-yaml), complete the steps while you type, say what each one does and mark mistakes:
+
+```yaml
+# yaml-language-server: $schema=https://raw.githubusercontent.com/delfrinandopranata/open-simulator/v1/flow.schema.json
+```
+
+A JSON flow cannot name it in a line of its own; choose the file for it in the settings of the editor. Other programs can read [the same file](../../flow.schema.json) to write or check flows, and `import { flowSchema } from 'open-simulator'` gives it in JavaScript. It cannot tell everything, such as two fields that exclude each other, so check a flow with `open-simulator validate flow.yaml` before you rely on it.
+
 ## All steps
 
 | Step | Example |
