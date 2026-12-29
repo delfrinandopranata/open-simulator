@@ -13,6 +13,7 @@ import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeLinks } from '../links.js';
 import { paleWords } from './contrast.js';
+import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
@@ -21,6 +22,7 @@ import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
 import { atStop, focusAgain, unreachable } from './keyboard.js';
 import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { written } from './written.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
 // because that frame gets a process of its own. Sharing one process, as phones with little memory do, avoids both.
@@ -1719,7 +1721,7 @@ export class BrowserDriver {
 
   /** Fill in what is empty in one of the forms from `settle`. Says what it wrote, or that the form is gone. */
   async fillIn(key) {
-    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, { fill: key }));
+    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, { fill: key, answers: ANSWERS, otherwise: OTHERWISE }));
   }
 
   /** How many tabs are open. */
@@ -1755,6 +1757,14 @@ export class BrowserDriver {
 
   heldBack() {
     return this.#held ?? [];
+  }
+
+  /** Every text anywhere on the page, also those that only a screen reader says, for `slipsOn`. */
+  async written() {
+    return this.#answerOf(async (page) => [
+      { text: await page.title(), place: 'the title of the page' },
+      ...inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(written) }))),
+    ]);
   }
 
   /** What does not fit on the screen: a page that scrolls sideways or shows small, and what an edge cuts off. */

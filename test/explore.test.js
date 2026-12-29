@@ -28,6 +28,8 @@ const pages = {
   '/fine/two': html('<p>Two</p><a href="/fine#top">Back</a>'),
   '/cookies': html(`<button onclick="document.body.append('Hello ')">Say hello</button><button onclick="null.y">Say more</button>
     <div id="veil" style="position:fixed;inset:0;background:#fff8"><button onclick="localStorage.ok = 1; veil.remove()">Accept</button></div><script>if (localStorage.ok) veil.remove()</script>`),
+  '/greet': html('<h1>Hello undefined</h1><a href="/greet/two">Two</a>'),
+  '/greet/two': html('<h1>Hello undefined</h1><p>Total: NaN</p>'),
   '/empty': html('<a href="/nothing">Next</a>'),
   '/nothing': html(''),
 };
@@ -92,6 +94,11 @@ test('only requests that read are let through', () => {
   assert.equal(changesServer(request('POST', JSON.stringify({ query: '#'.padEnd(5_000, ' #') }))), true);
   assert.ok(Date.now() - started < 1_000, 'a long line of signs takes no time');
   assert.equal(changesServer(request('POST')), true);
+});
+
+test('explore finds words that only a program should see', async () => {
+  const { step } = await explore('/greet');
+  assert.match(step.error, /^found 2 problems:\n1\. "Hello undefined" shows: a value is missing\n {3}at \/greet, and 1 more place\n2\. "Total: NaN" shows: a value is missing\n/);
 });
 
 test('explore finds what is broken, and says how to get there', async () => {

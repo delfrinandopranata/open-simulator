@@ -199,6 +199,9 @@ env: { NAME: Ada }
   ]);
   await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
   await passes('paste', [{ clipboard: 'CODE9 für Ann' }, { longPress: 'Copy code' }, see('Pasted CODE9 für Ann'), { clipboard: 'SAVE20 for Zoë' }]);
+  const slip = await flow('clean-text', ['assertCleanText', { clipboard: 'NaN' }, { longPress: 'Pasted CODE9 für Ann' }, see('Pasted NaN'), 'assertCleanText']);
+  assert.match(slip.steps.at(-1).error, /^1 text shows what only a program should see:\n"Pasted NaN" at \d+,\d+: a value is missing, "NaN"$/);
+  await passes('clean-text-except', [{ assertCleanText: { except: 'Pasted' } }, { clipboard: 'CODE9 für Ann' }, { longPress: 'Pasted NaN' }, see('Pasted CODE9 für Ann'), { clipboard: 'SAVE20 for Zoë' }]);
   const wrong = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);
   assert.equal(wrong.steps[0].error, '"SAVE30" was not copied after 0s: another text, 14 characters long, was');
   const nameless = await flow('labels', ['assertLabels']);
@@ -276,12 +279,13 @@ env: { NAME: Ada }
     { biometrics: 'match' },
     see('Unlocked'),
   ]);
-  const explored = await flow('explore', [{ launch: APP }, { explore: { time: '4m' } }]);
+  const explored = await flow('explore', [{ launch: APP }, { explore: { time: '4m', send: true } }]);
   const found = explored.steps[1].error ?? explored.steps[1].output;
   console.log(found);
   assert.match(found, /dev\.opensimulator\.sample crashed: java\.lang\.IllegalStateException: the cart is empty\n {3}at the first screen > tap "Crash"/);
   assert.match(found, /no name for screen readers: ImageButton "android:id\/icon" at \d+,\d+\n {3}at the first screen/);
   assert.match(found, /Explored \d+ screens? with \d+ taps/);
+  assert.match(found, /filled in \d+ forms?/);
   // Each problem has a flow that shows it again.
   const again = [/the cart is empty/, /android:id\/icon/];
   for (const [i, { file, flow: text }] of explored.steps[1].flows.entries()) {

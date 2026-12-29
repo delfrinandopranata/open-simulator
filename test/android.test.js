@@ -201,6 +201,9 @@ test('launch opens the screen that an app has for a TV there, and the usual one 
 });
 
 test('an app is opened again when a second home screen covers it, as in a car', async () => {
+  for (const home of ['car.launcher/.CarLauncher', 'com.android.car.mapsplaceholder/.Maps']) await coveredBy(home);
+});
+async function coveredBy(home) {
   const driver = new AndroidDriver();
   driver.homeApp = 'com.android.settings';
   let starts = 0;
@@ -208,12 +211,12 @@ test('an app is opened again when a second home screen covers it, as in a car', 
     if (command.includes('query-activities')) return { stdout: '2 activities found:\n  Activity #0:\n    priority=0 preferredOrder=0\n    car.launcher/.CarLauncher\n  Activity #1:\n    com.android.settings/.FallbackHome\n' };
     if (command.includes('resolve-activity')) return { stdout: 'priority=0\ntea/.Main\n' };
     if (command.startsWith('am start')) starts += 1;
-    if (command.startsWith('dumpsys activity')) return { stdout: `topResumedActivity=ActivityRecord{1 u10 ${starts > 1 ? 'tea/.Main' : 'car.launcher/.CarLauncher'} t1}` };
+    if (command.startsWith('dumpsys activity')) return { stdout: `topResumedActivity=ActivityRecord{1 u10 ${starts > 1 ? 'tea/.Main' : home} t1}` };
     return { code: 0, stdout: '', stderr: '' };
   };
   await driver.launch('tea');
   assert.equal(starts, 2);
-});
+}
 
 test('assertNoSecrets looks into every archive of the app that the flow opened', async () => {
   const archives = {};

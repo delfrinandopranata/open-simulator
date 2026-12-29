@@ -61,7 +61,7 @@ jobs:
         run: |
           # It has a button that crashes, so the run has to fail with that.
           node bin/open-simulator.js run test/ios/explore.yaml --out "$RUNNER_TEMP/explore" && exit 1
-          jq -e '.film == "film.png" and (.steps[-1] | .action == "explore" and (.error | test("com.example.demo crashed: .*on purpose[^\n]*\n   at the first screen > tap \"Crash\"") and test("Explored [2-9] screens")))' "$RUNNER_TEMP/explore/report.json"
+          jq -e '.film == "film.png" and (.steps[-1] | .action == "explore" and (.error | test("com.example.demo crashed: .*on purpose[^\n]*\n   at the first screen > tap \"Crash\"") and test("Explored [2-9] screens .*filled in [0-9]+ form")))' "$RUNNER_TEMP/explore/report.json"
       - name: Show where the time went
         if: always()
         run: |

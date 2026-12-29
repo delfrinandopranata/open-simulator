@@ -3,4 +3,4 @@ target: ios
 film: true
 steps:
   - install: { path: Demo.app, grant: true }
-  - explore: { screens: 8, time: 9m }
+  - explore: { screens: 8, time: 9m, send: true }

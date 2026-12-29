@@ -462,6 +462,10 @@ const pages = (port) => ({
     <button hidden></button><button title="Help"></button><label>Age <input></label><input placeholder="Name"><a href="/dots"><img alt="" src="b.png"></a>
     <button id="cart" class="icon" value="t0ken" style="width:40px;height:40px"><svg width="20" height="20"></svg></button><p style="height:2000px"></p>
     <input name="mail"><p></p><iframe srcdoc="<div role=button tabindex=0 class=chat style='width:20px;height:20px'></div>"></iframe>`),
+  '/slips': html(`<title>Shop | undefined</title><h1>Hello <!-- -->undefined</h1><p>Price: <b id="late">NaN</b></p><button>[object Object]</button><button>[object Object]</button>
+    <img alt="{{photo}}" id="photo" src="a.png" width="20" height="20"><input value="null"><input placeholder="cart.search.placeholder" id="find"><p style="height:2000px"></p><div id="card"></div><iframe srcdoc="<p>Café in a frame</p>"></iframe>
+    <script>card.attachShadow({ mode: 'open' }).innerHTML = '<p>Hi {name}</p>'; setTimeout(() => { late.textContent = '$5' }, 500)</script>`),
+  '/clean': html(`<title>Shop</title><p>Use <code>{{name}}</code> here</p><pre>undefined</pre><p hidden>undefined</p><input value="Dear {{name}}"><input type="password" value="null"><p id="late">undefined</p><script>setTimeout(() => { late.textContent = 'Ann' }, 500)</script>`),
   '/named': html('<button>Save</button><label>Age <input value="7"></label><select aria-label="Country"><option>Peru</select>'),
   '/readable': html(`<style>body { background: #fff; color: #333 } .gone { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0, 0, 0, 0) }</style>
     <p>Dark words</p><p style="width:150px">Run <code style="background:#eee">npm run everything</code> or so</p><p style="color:#767676">Just enough</p><p style="color:#949494;font-size:24px">Large words</p><p style="background:#0f172a;color:oklch(0.98 0 0)">Night</p>
@@ -2004,6 +2008,28 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         });
         await assert.rejects(run({ assertLabels: { except: ['cart', 'mail'] } }), /^Error: 1 control has no name/);
         await run({ assertLabels: { except: ['cart', 'mail', 'chat'] } });
+      });
+      await t.test('texts that only a program should see', async () => {
+        await run({ open: `${base}/clean` });
+        assert.deepEqual(await run('assertCleanText'), {}); // waits for what loads
+        await run({ open: `${base}/slips` });
+        await assert.rejects(run('assertCleanText'), (err) => {
+          const lines = err.message.split('\n').map((line) => line.replace(/ at -?\d+,-?\d+/, ''));
+          assert.equal(lines[0], '8 texts show what only a program should see:', err.message);
+          for (const line of [
+            '"Shop | undefined" in the title of the page: a value is missing, "undefined"',
+            '"Hello undefined": a value is missing, "undefined"',
+            '"[object Object]": an object stands in the place of its words, and 1 more like it',
+            '"{{photo}}" in the alt text of <img id="photo">: a placeholder was not filled in',
+            '"null": a value is missing',
+            '"cart.search.placeholder" in the hint of <input id="find">: the key of a text stands in the place of the text',
+            '"Hi {name}": a placeholder was not filled in, "{name}"',
+          ]) assert.ok(lines.includes(line), `${line} is missing in\n${err.message}`);
+          // This page does not say that it is UTF-8.
+          assert.match(err.message, /"CafÃ© in a frame" at \d+,\d+: letters were read in the wrong encoding, which should be UTF-8, "CafÃ©"/);
+          return true;
+        });
+        assert.deepEqual(await run({ assertCleanText: { except: ['undefined', 'object', 'photo', 'null', 'cart.', 'Hi', 'Caf'] } }), {});
       });
       await t.test('words that are too pale', async () => {
         await run({ open: `${base}/readable` });

@@ -155,6 +155,7 @@ steps:
         <p class="on">Calm and strong</p><p class="off">As always</p>
   - open: https://shop.example/wishes
   - assertVisible: As always
+  - assertCleanText
   # The same page for people who need large text.
   - mock:
       address: shop.example/large
