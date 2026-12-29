@@ -80,9 +80,10 @@ function sizeOf(pieces, text) {
 
 /**
  * The color of words and of what lies behind them, read from a picture of the screen, or nothing where that cannot be
- * told, such as on a photo or beside an icon that looks like them. `box` is in pixels.
+ * told, such as on a photo or beside an icon that looks like them. `box` is in pixels. With `isRow`, the words can be of
+ * two colors, as in a line of settings with its value, and the paler one counts.
  */
-export function readInk({ width: full, height: tall, pixels }, box, text) {
+export function readInk({ width: full, height: tall, pixels }, box, text, { isRow = false } = {}) {
   const left = Math.max(0, Math.round(box.x));
   const top = Math.max(0, Math.round(box.y));
   const width = Math.min(full, Math.round(box.x + box.width)) - left;
@@ -122,33 +123,43 @@ export function readInk({ width: full, height: tall, pixels }, box, text) {
     if (group) group.push(piece);
     else groups.push([piece]);
   }
+  const inkOf = (words) => {
+    const colors = words.flatMap((piece) => piece.pixels.map(at)).filter((color) => isShade(color, words[0].color)).sort((a, b) => distance(b, ground) - distance(a, ground));
+    // Not the very strongest, which can be a single pixel that something else left there.
+    const ink = colors[Math.min(colors.length - 1, Math.max(3, Math.floor(colors.length * 0.02)))];
+    if (!ink) return undefined;
+    // A letter can begin and end within a pixel. That one belongs to it if it has half of the color or more.
+    const half = distance(ink, ground) / 2;
+    const solid = words.map((piece) => {
+      const rows = piece.pixels.filter((i) => distance(at(i), ground) >= half).map((i) => Math.floor(i / width));
+      return rows.length ? { top: rows.reduce((a, b) => Math.min(a, b)), bottom: rows.reduce((a, b) => Math.max(a, b)) + 1 } : piece;
+    });
+    return { ink, ground, size: sizeOf(solid, text) };
+  };
+
   // Words have many pieces and an icon few.
   groups.sort((a, b) => b.length - a.length);
-  const [words, other] = groups;
-  if (other && other.length === words.length) return undefined;
-
-  const colors = words.flatMap((piece) => piece.pixels.map(at)).filter((color) => isShade(color, words[0].color)).sort((a, b) => distance(b, ground) - distance(a, ground));
-  // Not the very strongest, which can be a single pixel that something else left there.
-  const ink = colors[Math.min(colors.length - 1, Math.max(3, Math.floor(colors.length * 0.02)))];
-  if (!ink) return undefined;
-  // A letter can begin and end within a pixel. That one belongs to it if it has half of the color or more.
-  const half = distance(ink, ground) / 2;
-  const solid = words.map((piece) => {
-    const rows = piece.pixels.filter((i) => distance(at(i), ground) >= half).map((i) => Math.floor(i / width));
-    return rows.length ? { top: rows.reduce((a, b) => Math.min(a, b)), bottom: rows.reduce((a, b) => Math.max(a, b)) + 1 } : piece;
-  });
-  return { ink, ground, size: sizeOf(solid, text) };
+  const [first, ...others] = groups;
+  if (!isRow && others[0]?.length === first.length) return undefined;
+  // An icon with a name for screen readers has fewer pieces than the name has letters. Some scripts join theirs.
+  const letters = /[^\p{Script=Latin}\p{Script=Cyrillic}\p{Script=Greek}\p{Script=Common}]/u.test(text) ? 1 : text.match(/[\p{L}\p{N}]/gu)?.length ?? 1;
+  if (first.length < Math.min(6, letters / 3)) return undefined;
+  const highest = (group) => Math.max(...group.map((piece) => piece.bottom - piece.top));
+  const values = isRow ? others.filter((group) => group.length >= 3 && highest(group) > highest(first) / 2) : [];
+  const inks = [first, ...values].map(inkOf).filter(Boolean);
+  if (!inks.length) return undefined;
+  return inks.reduce((a, b) => (ratioOf(b.ink, ground) < ratioOf(a.ink, ground) ? b : a));
 }
 
 /**
  * The words that are too pale for their background by WCAG 2.2 (1.4.3, level AA), and how many cannot be judged. Each of
- * `texts` is `{text, box}`, in pixels of the picture times `scale`, and `unit` is how many pixels make one unit.
+ * `texts` is `{text, box, isRow}`, in pixels of the picture times `scale`, and `unit` is how many pixels make one unit.
  */
 export function paleInk(picture, texts, { unit, scale = 1 }) {
   const found = [];
   let unclear = 0;
-  for (const { text, box } of texts) {
-    const seen = readInk(picture, { x: box.x * scale, y: box.y * scale, width: box.width * scale, height: box.height * scale }, text);
+  for (const { text, box, isRow } of texts) {
+    const seen = readInk(picture, { x: box.x * scale, y: box.y * scale, width: box.width * scale, height: box.height * scale }, text, { isRow });
     const ratio = seen && ratioOf(seen.ink, seen.ground);
     const needs = seen && seen.size / unit >= LARGE_BOLD ? 3 : 4.5;
     if (seen && ratio >= needs) continue;
