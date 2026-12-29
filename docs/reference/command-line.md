@@ -63,6 +63,7 @@ Options:
   --json                        demo, run, explore, check, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
   -h, --help                    Show help, also for one command
   --version                     Print the version
+  --watch                       run: run again each time a file in this folder changes, until Ctrl-C
 
 Exit codes: 0 passed, 1 the flow failed, 2 the request is wrong, 3 this machine cannot run it,
 4 GitHub or its report failed, 5 the cloud run has not finished, 130 cancelled.
