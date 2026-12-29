@@ -15,7 +15,7 @@ What does not work, or works differently from a real device in the hand.
 - On iOS, apps get text as the flow types it: the keyboard corrects no words, capital letters, quotes or dashes. For Safari and apps opened with `open`, this is a setting of the simulator that is put back at the end, and one that was running before keeps the iPhone's corrections until it starts again.
 - On iOS, web pages inside apps, the share sheet, the photo picker and the Face ID question come from other processes. They are read point by point, which takes some seconds on a free cloud Mac and can miss a short line of text that stands alone.
 - iOS tells no name of a field that only showed a hint while it was empty. A flow finds such a field by its hint also after it typed into it, until the app starts again. A field that the app filled itself needs a name, such as `accessibilityLabel` in React Native.
-- iOS does not tell which button or row is chosen, and lists some sliders that an app draws itself, as the one of `@react-native-community/slider`, without a name or a value. Then a flow cannot check or set them.
+- iOS does not tell which button or row is chosen, and lists some sliders that an app draws itself, as the one of `@react-native-community/slider`, without a name or a value. Then a flow cannot check or set them. The same goes for the tabs of Flutter apps: check for what the tab shows instead.
 - The camera and notifications cannot be set by `permissions` on iOS: a simulator has no camera, and Apple's tools leave out the notifications. The step says so for `allow`, and is refused for `deny` and `ask`. Tap the answer when the app asks.
 
 ## Android
