@@ -156,6 +156,20 @@ test('logs leaves out what the frameworks of Apple write', async () => {
   await driver.stop();
 });
 
+test('errors that an iPhone app only wrote to the log fail assertNoErrors, once', async () => {
+  const driver = newDriver();
+  const check = () => runStep(driver, normalizeStep('assertNoErrors'));
+  await assert.rejects(check(), /has not opened an app yet\. Put this step after launch/);
+  process.env.FAKE_LOG = 'Timestamp Ty Process';
+  await driver.launch('com.example.demo');
+  await check();
+  process.env.FAKE_LOG += '\n2026-12-29 16:50:36.000 E  Demo[1:2] (Demo) no tea left';
+  await assert.rejects(check(), { message: 'the app had an error:\nno tea left' });
+  await check();
+  assert.ok((await readFile(join(dir, 'calls.txt'), 'utf8')).includes(`(processIdentifier == ${app.pid}) AND (senderImagePath`));
+  await driver.stop();
+});
+
 test('an iOS app gets its permissions only when the flow asks for that', async () => {
   const calls = () => readFile(join(dir, 'calls.txt'), 'utf8');
   assert.equal(await newDriver().install('Demo.app'), 'com.example.demo');

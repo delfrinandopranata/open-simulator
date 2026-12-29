@@ -64,7 +64,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"assertCopied":"SAVE20"} (the copied text holds this, to check a "Copy" button), \
 {"clipboard":"SAVE20"} (puts this text on the clipboard, to test a "Paste" button; also takes "secret"), \
 {"assertShared":"https://shop.example/tea"} (browser on a phone: a "Share" button gave the phone this title, text, address or file name), \
-"assertNoErrors" (browser: no broken script, logged error or failed request so far; {"assertNoErrors":{"except":"analytics"}} passes over some), \
+"assertNoErrors" (no broken script, logged error or failed request so far in a browser, no error in the log of a phone app; {"assertNoErrors":{"except":"analytics"}} passes over some), \
 "assertNoSecrets" (the page, or the files of the phone app, hand out no key that only a server may know, such as one of Stripe or OpenAI; also takes "except"), \
 "assertPreview" (browser: a shared link shows a title, a description and a picture of the page in apps such as WhatsApp and Slack; also takes "except"), \
 "assertPrints" (browser: on paper or saved as a PDF the page is complete: nothing is lost in a part that scrolls, nothing such as a cookie banner lies on every sheet; also takes "except"), \

@@ -65,6 +65,7 @@ steps:
   - tap: Greet
   - waitFor: Hello
   - logs
+  - assertNoErrors: { except: no tea left }
   - assertNoSecrets: { except: a database password }
   - screenshot: greeting
   - tap: Copy
