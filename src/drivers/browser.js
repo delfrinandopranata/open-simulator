@@ -17,6 +17,7 @@ import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
+import { plainLinks } from './plain-links.js';
 import { speed } from './speed.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
@@ -1782,6 +1783,11 @@ export class BrowserDriver {
       });
       return { found: inOrder(lists), unclear: lists.reduce((sum, list) => sum + list.rest, 0) };
     });
+  }
+
+  /** Links anywhere on the page that only their color tells from the text around them. */
+  async plainLinks() {
+    return this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(plainLinks) }))));
   }
 
   /** Buttons, links and fields anywhere on the page that a finger hardly hits. */
