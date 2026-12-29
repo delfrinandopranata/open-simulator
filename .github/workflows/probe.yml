@@ -13,10 +13,12 @@ jobs:
       matrix:
         include:
           - { name: fold, image: 'android-35;google_apis', device: pixel_fold }
-          - { name: watch, image: 'android-34;android-wear;', device: wearos_large_round }
-          - { name: watch2, image: 'android-36;android-wear-signed;', device: wearos_small_round }
-          - { name: tv, image: '(google|android)-tv', device: tv_1080p }
-          - { name: car, image: 'automotive', device: automotive_1024p_landscape }
+          - { name: watch, image: 'android-34;android-wear;', device: wearos_small_round }
+          - { name: watch36, image: 'android-36;android-wear-signed;', device: wearos_large_round }
+          - { name: tv36, image: 'android-36;google-tv', device: tv_1080p }
+          - { name: tv34, image: 'android-34;(google|android)-tv', device: tv_1080p }
+          - { name: tv33, image: 'android-33;(google|android)-tv', device: tv_1080p }
+          - { name: car, image: 'android-3[45].*automotive', device: automotive_1024p_landscape }
           - { name: desktop, image: 'android-desktop', device: desktop_medium }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -31,18 +33,23 @@ jobs:
           sdkmanager --list 2>/dev/null | grep -oE "system-images;[^ ]+" | sort -u > all.txt
           grep -E "$IMAGE" all.txt || true
           avdmanager list device -c | tr '\n' ' '; echo
-          image=$(grep -E "$IMAGE" all.txt | grep -E ';x86(_64)?$' | grep -vE 'cn|playstore|ps16k|ext' | sort -V | tail -1)
+          image=$(grep -E "$IMAGE" all.txt | grep -E ';x86(_64)?$' | grep -vE 'cn;|playstore|ps16k|ext' | sort -V | tail -1)
           echo "== image $image"
           yes | sdkmanager --install emulator platform-tools "$image" > /dev/null 2>&1
           echo no | avdmanager create avd -n p -k "$image" -d "$DEVICE" || { avdmanager list device | grep -E "^id|Name" | paste - - ; exit 0; }
           emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emu.log 2>&1 &
           s=$SECONDS
-          timeout 420 adb wait-for-device shell 'while [ "$(getprop sys.boot_completed)" != 1 ]; do sleep 2; done' || { tail -30 emu.log; exit 0; }
+          until [ "$(timeout 10 adb shell getprop sys.boot_completed 2> why.txt | tr -d '\r')" = 1 ]; do
+            [ $((SECONDS - s)) -gt 420 ] && { adb devices -l; cat why.txt; tail -30 emu.log; exit 0; }
+            sleep 3
+          done
+          adb devices -l; adb shell "getprop ro.build.type; getprop ro.build.version.release; getprop ro.build.version.sdk"
           echo "== booted in $((SECONDS - s))s"
           sleep 20
-          see() { echo "--- $1"; adb shell "wm size; dumpsys activity activities | grep -m2 -i resumed; dumpsys display | grep -m3 -E 'mCurrentDisplayRect|DisplayDeviceInfo\{'" | cut -c1-260; timeout 60 adb exec-out uiautomator dump /dev/tty | grep -oE '(text|content-desc)="[^"]+"|bounds="[^"]+"' | grep -vE 'bounds' | head -20 | tr '\n' ' '; echo; adb exec-out screencap -p > "$1.png"; file "$1.png"; python3 -c "import PIL" 2>/dev/null || pip install -q pillow > /dev/null 2>&1; python3 -c "from PIL import Image; i=Image.open('$1.png').convert('RGB'); i.thumbnail((360,360)); i.save('s.jpg', quality=55)" && echo "PIC $1 $(base64 -w0 s.jpg)"; }
+          see() { echo "--- $1"; adb shell "wm size; dumpsys activity activities | grep -m2 -i resumed; dumpsys display | grep -m3 -E 'mCurrentDisplayRect|DisplayDeviceInfo\{'" | cut -c1-260; timeout 60 adb exec-out uiautomator dump /dev/tty | grep -oE '(text|content-desc)="[^"]+"|bounds="[^"]+"' | grep -vE 'bounds' | head -20 | tr '\n' ' '; echo; adb exec-out 'screencap -p 2>/dev/null' > "$1.png"; file "$1.png"; python3 -c "import PIL" 2>/dev/null || pip install -q pillow > /dev/null 2>&1; python3 -c "from PIL import Image; i=Image.open('$1.png').convert('RGB'); i.thumbnail((360,360)); i.save('s.jpg', quality=55)" && echo "PIC $1 $(base64 -w0 s.jpg)" || head -c 300 "$1.png"; }
           see start
           adb shell pm list features | grep -iE "watch|leanback|television|automotive|hinge|pc" || true
+          node -v; adb shell pm list packages | grep -iE 'launcher|settings|tv' | head -20
           bash test/android/build.sh sample.apk && adb install -g sample.apk
           adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER dev.opensimulator.sample
           adb shell monkey -p com.android.settings -c android.intent.category.LAUNCHER 1 | tail -1
@@ -53,6 +60,6 @@ jobs:
             for p in 1 3 2 3; do adb emu posture $p; sleep 6; adb shell "cmd device_state state; dumpsys power | grep -m1 mWakefulness"; see "posture$p"; done
             adb emu fold; sleep 5; see folded; adb emu unfold; sleep 5; see unfolded
           fi
-          if [ "$NAME" != "${NAME#watch}" ]; then adb emu help | head -60; adb shell input keyevent KEYCODE_STEM_PRIMARY; sleep 3; see stem; fi
-          if [ "$NAME" = tv ]; then for k in DOWN DOWN CENTER; do adb shell input keyevent KEYCODE_DPAD_$k; sleep 1; done; see dpad; timeout 60 adb exec-out uiautomator dump /dev/tty | grep -oE '<node[^>]*focused="true"[^>]*>'; fi
+          if [ "$NAME" != "${NAME#watch}" ]; then adb emu help | head -60; adb shell input keyevent KEYCODE_STEM_PRIMARY; sleep 3; see stem; adb shell am start -W -a android.settings.SETTINGS | tail -3; sleep 3; see settings; adb shell input swipe 200 300 200 100 300; sleep 2; see scrolled; adb shell input keyevent BACK; sleep 2; see back; fi
+          if [ "$NAME" != "${NAME#tv}" ]; then for k in DOWN DOWN CENTER; do adb shell input keyevent KEYCODE_DPAD_$k; sleep 1; done; see dpad; timeout 60 adb exec-out uiautomator dump /dev/tty | grep -oE '<node[^>]*focused="true"[^>]*>'; fi
           adb emu kill || true
