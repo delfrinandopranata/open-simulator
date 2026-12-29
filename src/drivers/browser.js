@@ -892,7 +892,12 @@ export class BrowserDriver {
     for (const started = Date.now(); this.#comingTabs.size && Date.now() - started < TAB_TIME; ) await sleep(20);
     this.#comingTabs.clear();
     // On a busy machine, the first scripts of the new tab would still run at full speed.
-    await Promise.race([this.#paceSet, sleep(TAB_TIME)]);
+    if (this.#paceSet) {
+      const stop = new AbortController();
+      await Promise.race([this.#paceSet, sleep(TAB_TIME, stop.signal).catch(() => {})]);
+      stop.abort();
+      this.#paceSet = undefined;
+    }
   }
 
   #forgetDate() {
