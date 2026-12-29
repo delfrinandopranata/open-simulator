@@ -3,6 +3,10 @@ package dev.opensimulator.sample;
 import android.Manifest;
 import android.app.Activity;
 import android.app.DatePickerDialog;
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
 import android.app.TimePickerDialog;
 import android.content.BroadcastReceiver;
 import android.content.ClipData;
@@ -370,6 +374,30 @@ public class Main extends Activity {
         protected void onDestroy() {
             clock.removeCallbacksAndMessages(null);
             super.onDestroy();
+        }
+    }
+
+    /** A button that brings a notification some seconds later, also when another app is open by then. A tap on it opens the first screen. */
+    public static class Reminders extends Activity {
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(0, 700, 0, 0);
+            Button remind = new Button(this);
+            remind.setAllCaps(false);
+            remind.setText("Remind me");
+            page.addView(remind);
+            setContentView(page);
+            NotificationManager notes = getSystemService(NotificationManager.class);
+            notes.createNotificationChannel(new NotificationChannel("reminders", "Reminders", NotificationManager.IMPORTANCE_HIGH));
+            remind.setOnClickListener((v) -> remind.postDelayed(() -> {
+                Intent open = new Intent(this, Main.class).setData(android.net.Uri.parse("sample://reminder/7"));
+                notes.notify(7, new Notification.Builder(this, "reminders").setSmallIcon(android.R.drawable.ic_dialog_info)
+                    .setContentTitle("Water the plants").setContentText("Ann (2): the \"big\" one = first").setAutoCancel(true)
+                    .setContentIntent(PendingIntent.getActivity(this, 0, open, PendingIntent.FLAG_IMMUTABLE)).build());
+            }, 2000));
         }
     }
 

@@ -9,6 +9,7 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.view.Display;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
@@ -20,7 +21,8 @@ import java.util.concurrent.TimeUnit;
 /**
  * Describes the screen in the way of `uiautomator dump`, with the hints that it leaves out. Flutter gives the labels of
  * its fields as hints. Android's own `app_process` runs this, as it does for `uiautomator`, so nothing is installed.
- * With `--compressed`, what the app hides from screen readers is left out.
+ * With `--compressed`, what the app hides from screen readers is left out. With `--focused`, it is the window that the
+ * keys go to, such as the notifications that were pulled down, which Android does not always count as the active one.
  */
 public final class Reader {
     private static final long QUIET = 1_000;
@@ -42,7 +44,7 @@ public final class Reader {
 
     /**
      * `--serve` answers one line of the standard input after the other, each with one line, until the input ends or nobody
-     * asks any more: `look`, with the milliseconds since something was done to the device and maybe `--compressed`, and
+     * asks any more: `look`, with the milliseconds since something was done to the device and maybe one of the options, and
      * `fill` with a text in Base64. Without it, there is one look.
      */
     public static void main(String[] args) throws Exception {
@@ -58,7 +60,7 @@ public final class Reader {
         PrintStream printer = new PrintStream(System.out, false, "UTF-8");
         try {
             if (args.length > 0 && args[0].equals("--serve")) serve(automation, printer);
-            else printer.println(look(automation, 0, args.length > 0));
+            else printer.println(look(automation, 0, args.length > 0 ? args[0] : ""));
             printer.flush();
         } finally {
             UiAutomation.class.getDeclaredMethod("disconnect").invoke(automation);
@@ -82,16 +84,16 @@ public final class Reader {
         for (String line = asked.poll(UNUSED, TimeUnit.MILLISECONDS); line != null && !line.isEmpty(); line = asked.poll(UNUSED, TimeUnit.MILLISECONDS)) {
             String[] words = line.split(" ");
             if (words[0].equals("fill")) printer.println(fill(automation, new String(Base64.getDecoder().decode(words[1]), "UTF-8")) ? "done" : "refused");
-            else printer.println(look(automation, Long.parseLong(words[1]), words.length > 2));
+            else printer.println(look(automation, Long.parseLong(words[1]), words.length > 2 ? words[2] : ""));
             printer.flush();
         }
     }
 
     /** The screen once it is at rest, or nothing when Android does not tell. `age` is how long ago something was done to it. */
-    private static String look(UiAutomation automation, long age, boolean isCompressed) throws Exception {
+    private static String look(UiAutomation automation, long age, String option) throws Exception {
         // This also makes Android forget the elements that it knew, which apps do not always tell the changes of.
         AccessibilityServiceInfo info = automation.getServiceInfo();
-        if (isCompressed) info.flags &= ~AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
+        if (option.equals("--compressed")) info.flags &= ~AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
         else info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
         automation.setServiceInfo(info);
         // What was done can show a moment later, so the time to rest begins there.
@@ -106,7 +108,8 @@ public final class Reader {
         // Something on screen may never rest. It can be read all the same.
         isRestless = SystemClock.uptimeMillis() < rest;
         // Right after connecting, the window can still be unknown.
-        AccessibilityNodeInfo root = automation.getRootInActiveWindow();
+        AccessibilityNodeInfo root = option.equals("--focused") ? focusedWindow(automation) : null;
+        if (root == null) root = automation.getRootInActiveWindow();
         for (int i = 0; root == null && i < 20; i++) {
             SystemClock.sleep(50);
             root = automation.getRootInActiveWindow();
@@ -115,6 +118,25 @@ public final class Reader {
         Reader reader = new Reader(screenSize());
         reader.add(root, 0);
         return reader.out.append("</hierarchy>").toString();
+    }
+
+    private static AccessibilityNodeInfo focusedWindow(UiAutomation automation) throws Exception {
+        AccessibilityServiceInfo info = automation.getServiceInfo();
+        info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        automation.setServiceInfo(info);
+        try {
+            // Android collects the windows only from now on.
+            for (int i = 0; i < 20; i++) {
+                for (AccessibilityWindowInfo window : automation.getWindows()) {
+                    if (window.isFocused() && window.getRoot() != null) return window.getRoot();
+                }
+                SystemClock.sleep(50);
+            }
+            return null;
+        } finally {
+            info.flags &= ~AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+            automation.setServiceInfo(info);
+        }
     }
 
     /** Hand a text to the field with the focus, which takes it as a whole, as from a program that fills in passwords. */
