@@ -304,6 +304,26 @@ export function parseForeground(dump) {
   return match ? { app: match[1], activity: match[2] } : null;
 }
 
+/** What `am start -W` measured, as `{app, kind, shown}` in milliseconds, or nothing if no screen was started. */
+export function parseStart(output) {
+  const field = (name) => output.match(new RegExp(`^${name}: (\\S+)`, 'm'))?.[1];
+  // After a while Android stops waiting for the first picture, and tells only how long it waited.
+  const shown = Number((field('Status') === 'timeout' && field('WaitTime')) || field('TotalTime'));
+  const kind = field('LaunchState')?.toLowerCase();
+  return shown > 0 ? { app: field('Activity')?.split('/')[0], kind: ['cold', 'warm', 'hot'].includes(kind) ? kind : undefined, shown } : undefined;
+}
+
+/** After how many milliseconds `app` called `reportFullyDrawn` in the start that adb asked for last. Most apps never do. */
+export function readyTime(log, app) {
+  const lines = log.split(/\r?\n/);
+  const from = lines.findLastIndex((line) => /: START u\d+ .* from uid (?:0|2000)\b/.test(line));
+  const drawn = from >= 0 && lines.slice(from).find((line) => line.includes(`: Fully drawn ${app}/`));
+  const time = drawn && drawn.match(/: \+(?:(\d+)m(?!s))?(?:(\d+)s)?(?:(\d+)ms)?/);
+  if (!time) return undefined;
+  const [minutes, seconds, ms] = time.slice(1).map((n) => Number(n ?? 0));
+  return (minutes * 60 + seconds) * 1000 + ms;
+}
+
 /**
  * The crashes in `logcat -b crash -v threadtime`, oldest first, as `{key, app, pid, text}`.
  * Java and Kotlin crashes come from AndroidRuntime, native ones from DEBUG.
@@ -812,6 +832,7 @@ export class AndroidDriver {
     let front;
     let relaunched = 0;
     await this.#start(intent);
+    const started = this.#started;
     while (Date.now() < deadline) {
       await sleep(1000);
       front = await this.#foreground();
@@ -825,6 +846,8 @@ export class AndroidDriver {
       if (relaunched < 2 && (await this.#isHome(front))) {
         relaunched += 1;
         await this.#start(intent);
+        // The app runs by now, so only the first time tells how long people wait.
+        this.#started = started;
       }
     }
     if (await this.#isHome(front)) throw new Error(`${app} closed right after it opened`);
@@ -844,6 +867,9 @@ export class AndroidDriver {
   get opened() {
     return this.#app ?? this.#installedApp;
   }
+
+  /** What the last start of a screen measured. */
+  #started;
 
   #watch(app) {
     this.#app = app;
@@ -1062,7 +1088,16 @@ export class AndroidDriver {
     const error = `${stdout}${stderr}`.match(/^Error.*$/m);
     if (error && /unable to resolve Intent/.test(error[0])) throw new Error('no app here opens this link. Check the address and the intent filter of the app');
     if (error || code !== 0) throw new Error(error?.[0] ?? `am start failed (exit ${code}): ${(stderr || stdout).trim()}`);
+    this.#started = parseStart(stdout);
     return stdout;
+  }
+
+  /** How long the app took that `launch`, `open` or `background` started last, as `{kind, shown, ready}`. Nothing if it was on the screen already. */
+  async startTime() {
+    if (!this.#started) return undefined;
+    const { app, ...start } = this.#started;
+    const { stdout } = await this.shell("logcat -d -v tag -s 'ActivityTaskManager:I' 'ActivityManager:I'", { check: false });
+    return { ...start, ready: readyTime(stdout, app) };
   }
 
   async tap(x, y) {

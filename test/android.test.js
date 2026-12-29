@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseUiAutomator, readNodes, smallOnScreen, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest } from '../src/flow.js';
 import { androidProfile, androidSystem } from '../src/targets.js';
@@ -210,6 +210,51 @@ test('an app is opened again when a second home screen covers it, as in a car', 
   };
   await driver.launch('tea');
   assert.equal(starts, 2);
+});
+
+test('assertFast tells how long an Android app took to start', async () => {
+  const asked = 'I/ActivityTaskManager: START u0 {act=android.intent.action.MAIN flg=0x10000000 cmp=tea/.Main} with LAUNCH_SINGLE_TOP from uid 2000 (BAL_ALLOW_PERMISSION) result code=0';
+  const drawn = (time, app = 'tea') => `I/ActivityTaskManager: Fully drawn ${app}/.Main: ${time}`;
+  let output;
+  let log = '';
+  const driver = new AndroidDriver();
+  driver.shell = async (command) => {
+    if (command.includes('resolve-activity')) return { stdout: 'priority=0\ntea/.Main\n' };
+    if (command.startsWith('am start')) return { code: 0, stdout: output, stderr: '' };
+    if (command.startsWith('logcat -d -v tag')) return { stdout: log };
+    return { code: 0, stdout: command.startsWith('dumpsys activity') ? 'topResumedActivity=ActivityRecord{1 u0 tea/.Main t1}' : '', stderr: '' };
+  };
+  const started = async (kind, ms, status = 'ok') => {
+    output = `Starting: Intent { cmp=tea/.Main }\nStatus: ${status}\nLaunchState: ${kind}\nActivity: tea/.Main\n${status === 'ok' ? `TotalTime: ${ms}\n` : ''}WaitTime: ${ms + 9}\nComplete\n`;
+    await driver.launch('tea');
+  };
+  const fast = async (params) => (await runStep(driver, { action: 'assertFast', ...params })).text;
+
+  await started('COLD', 812);
+  assert.equal(await fast(), 'a cold start: its first screen shows after 0.8s');
+  await assert.rejects(fast({ within: 500 }), /^Error: the app does not start fast enough: its first screen shows after 0\.8s, and 0\.5s are allowed for a cold start$/);
+  await started('WARM', 2400);
+  await assert.rejects(fast(), /after 2\.4s, and 2\.0s are allowed for a warm start/);
+  await fast({ within: 3000 });
+  await started('HOT', 1600);
+  await assert.rejects(fast(), /1\.5s are allowed for a hot start/);
+  await started('COLD', 12_000, 'timeout');
+  await assert.rejects(fast(), /after 12\.0s, and 5\.0s/);
+
+  // What the app said in an earlier start, or another app says, does not count.
+  await started('COLD', 812);
+  log = [asked, drawn('+9s1ms'), asked, drawn('+8s1ms', 'milk')].join('\n');
+  assert.equal(await fast(), 'a cold start: its first screen shows after 0.8s');
+  log += `\n${drawn('+6s54ms')}`;
+  await assert.rejects(fast(), /shows after 0\.8s and it says that it is ready after 6\.1s, and 5\.0s are allowed/);
+  assert.equal(readyTime(`${asked}\n${drawn('+354ms')}`, 'tea'), 354);
+  assert.equal(readyTime(`${asked}\n${drawn('+1m2s3ms')}`, 'tea'), 62_003);
+  assert.equal(readyTime(`${asked}\n${drawn('+2m5ms')}`, 'tea'), 120_005);
+
+  // Android 9 does not say which kind it was, and an app that is on the screen already does not start.
+  assert.deepEqual(parseStart('Status: ok\nActivity: tea/.Main\nThisTime: 700\nTotalTime: 900\n'), { app: 'tea', kind: undefined, shown: 900 });
+  await started('UNKNOWN (0)', 0);
+  await assert.rejects(fast(), /no start to measure.*restart: true/);
 });
 
 test('in a car, the app of the driver is meant, who is not the first user', async () => {

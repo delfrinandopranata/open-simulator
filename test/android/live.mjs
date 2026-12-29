@@ -220,6 +220,12 @@ env: { NAME: Ada }
   }
   const passed = await passes('contrast-except', [{ assertContrast: { except: ['Too pale', 'Buy now', 'Pale beside a box', 'Pale hint'] } }, 'back', see('Link: ')]);
   assert.match(passed.steps[0].output, /^not checked: 1 text whose colors/);
+  const cold = await passes('fast', [{ launch: { app: APP, restart: true } }, { assertFast: '60s' }]);
+  assert.match(cold.steps[1].output, /^a cold start: its first screen shows after \d+\.\ds$/);
+  const slow = await flow('slow', [{ open: 'sample-slow://now' }, 'assertFast']);
+  assert.match(slow.steps[1].error, /^the app does not start fast enough: its first screen shows after \d+\.\ds.*, and (2\.0s are allowed for a warm|1\.5s are allowed for a hot) start$/);
+  const ready = await passes('ready', [see('Everything is here'), { assertFast: '60s' }, 'back', see('Link: ')]);
+  assert.match(ready.steps[1].output, /^a (warm|hot) start: its first screen shows after \d+\.\ds and it says that it is ready after \d+\.\ds$/);
   const picture = join(out, 'saved.png');
   const none = await flow('compare-first', [{ launch: { app: APP, restart: true } }, see('Zoom: none'), { compare: picture }]);
   assert.match(none.steps[2].error, /there is no picture .*saved\.png yet/);
