@@ -5,6 +5,7 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
+import { errorsInLogcat, LOGCAT_TAGS } from '../app-errors.js';
 import { filesOfApk } from '../app-files.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
@@ -432,7 +433,9 @@ function tool(dir, name) {
 
 const IS_EMULATOR = 'getprop ro.boot.qemu; getprop ro.kernel.qemu';
 
-/** Every connected Android device, as `[{serial, state, model, version, isEmulator}]`. What is not ready says only its state. Nothing on them changes. */
+/**
+ * Every connected Android device, as `[{serial, state, name, model, version, api, isEmulator}]`. What is not ready says only its state. Nothing on them
+ * changes. `name` is the one in the phone's settings. People put their own names there, so it stays out of reports. */
 export async function connectedDevices() {
   const adb = tool('platform-tools', 'adb');
   const { stdout } = await exec(adb, ['devices'], { timeout: LIST_TIME });
@@ -441,8 +444,10 @@ export async function connectedDevices() {
       if (device.state !== 'device') return device;
       const ask = async (command) => (await exec(adb, ['-s', device.serial, 'shell', command], { timeout: LIST_TIME })).stdout.trim();
       try {
-        const [model, version, isEmulator, avd] = await Promise.all([ask('getprop ro.product.model'), ask('getprop ro.build.version.release'), ask(IS_EMULATOR), ask('getprop ro.boot.qemu.avd_name')]);
-        return { ...device, model, version, isEmulator: /^1$/m.test(isEmulator), ...(avd.startsWith(OWN_NAME) && { isOfRun: true }) };
+        const [name, model, version, api, isEmulator, avd] = await Promise.all(
+          ['settings get global device_name', 'getprop ro.product.model', 'getprop ro.build.version.release', 'getprop ro.build.version.sdk', IS_EMULATOR, 'getprop ro.boot.qemu.avd_name'].map(ask),
+        );
+        return { ...device, name: name && name !== 'null' ? name : model, model, version, api: Number(api), isEmulator: /^1$/m.test(isEmulator), ...(avd.startsWith(OWN_NAME) && { isOfRun: true }) };
       } catch {
         return { ...device, state: 'not answering' };
       }
@@ -450,19 +455,23 @@ export async function connectedDevices() {
   );
 }
 
-/** The connected devices that a run may use, and `leftOut`, a line for each that it may not. Throws when none is left. */
-export async function usableDevices(allowPhysical) {
+/** The connected devices that a run may use, with Android `api` if given, and `leftOut`, a line for each that it may not. Throws when none is left. */
+export async function usableDevices(allowPhysical, api) {
   const found = await connectedDevices().catch((err) => {
     throw err instanceof UnavailableError ? new UnavailableError('to use a connected device, adb from the Android SDK is needed. Install it and set ANDROID_HOME') : err;
   });
   // The emulator that another run started for itself goes away with that run.
   const ready = found.filter((d) => d.state === 'device' && !d.isOfRun);
-  const usable = ready.filter((d) => d.isEmulator || allowPhysical);
-  if (!usable.length && ready.length) throw new UsageError(`${ready.map((d) => d.serial).join(', ')}: ${ready.length > 1 ? 'these are real devices' : 'this is a real device'}. Flows can change what is on it, so pass --allow-physical to use it`);
-  if (!usable.length) throw new UnavailableError('no Android device is connected and ready. See them with: adb devices');
+  const allowed = ready.filter((d) => d.isEmulator || allowPhysical);
+  // 36.1 is a system image of its own, but phones say 36.
+  const usable = allowed.filter((d) => api === undefined || d.api === Math.floor(api));
+  if (!allowed.length && ready.length) throw new UsageError(`${ready.map((d) => d.serial).join(', ')}: ${ready.length > 1 ? 'these are real devices' : 'this is a real device'}. Flows can change what is on it, so pass --allow-physical to use it`);
+  if (!allowed.length) throw new UnavailableError('no Android device is connected and ready. See them with: adb devices');
+  if (!usable.length) throw new UnavailableError(`no connected device has API ${api}. Connected: ${allowed.map((d) => `${d.serial} (API ${d.api})`).join(', ')}`);
   const leftOut = [
     ...found.filter((d) => d.state !== 'device').map(({ serial, state }) => `${serial} is ${state}${state === 'unauthorized' ? '. Accept the debugging prompt on its screen' : ''}`),
-    ...ready.filter((d) => !usable.includes(d)).map(({ serial, model }) => `${serial} (${model}) is a real device, and needs --allow-physical`),
+    ...ready.filter((d) => !allowed.includes(d)).map(({ serial, model }) => `${serial} (${model}) is a real device, and needs --allow-physical`),
+    ...allowed.filter((d) => !usable.includes(d)).map((d) => `${d.serial} (${d.model}) has API ${d.api}`),
   ];
   return { usable, leftOut };
 }
@@ -548,6 +557,8 @@ export class AndroidDriver {
   /** The apps this flow opened, with the last process each was seen in. Only their crashes count. */
   #apps = new Map();
   #app;
+  /** Until when the log was read for errors, in seconds on the clock of the phone. */
+  #checkedUntil = 0;
   #installedApp;
   /** The versions `{from, to}` of the last installation, if it replaced an app. */
   updated;
@@ -580,7 +591,7 @@ export class AndroidDriver {
   #release;
 
   /**
-   * `serial` is a connected device, or "any" for one that no other run uses. The owner of a computer can choose it for all runs
+   * `serial` is a connected device, by its serial number, name or model, or "any" for one that no other run uses. The owner of a computer can choose it for all runs
    * that name no device, with OPEN_SIMULATOR_SERIAL and OPEN_SIMULATOR_ALLOW_PHYSICAL.
    */
   constructor({ device, api, serial, allowPhysical = false, onStatus = () => {} } = {}) {
@@ -599,6 +610,7 @@ export class AndroidDriver {
       throw new UsageError(err.message);
     }
     this.wanted = serial;
+    this.wantedApi = api;
     this.allowPhysical = allowPhysical;
     this.adbPath = tool('platform-tools', 'adb');
     this.emulatorPath = () => tool('emulator', 'emulator');
@@ -652,7 +664,7 @@ export class AndroidDriver {
     const model = this.wanted ? (await this.shell('getprop ro.product.model')).stdout.trim() : this.profile;
     const release = await this.shell('getprop ro.build.version.release');
     // Which of several phones it was matters when a flow fails on one of them only.
-    this.device = `${model}, Android ${release.stdout.trim()}${this.wanted === 'any' ? ` (${this.serial})` : ''}`;
+    this.device = `${model}, Android ${release.stdout.trim()}${this.wanted && this.wanted !== this.serial ? ` (${this.serial})` : ''}`;
     this.#user = (await this.shell('am get-current-user', { check: false })).stdout.match(/^\d+/)?.[0] ?? '0';
     // What was in front first in a car is not always its home screen.
     if (this.#user !== '0') this.homeApp = (await this.shell(this.#own('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'))).stdout.trim().split('\n').pop().split('/')[0];
@@ -660,14 +672,25 @@ export class AndroidDriver {
     // A new watch on its charger covers the first app with a screen that says so.
     if (this.system.kind === 'watch' && !this.#borrowed) await this.shell('dumpsys battery unplug');
     for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
+    // A phone that was running before has older errors in its log.
+    this.#checkedUntil = Number((await this.shell('date +%s', { check: false })).stdout.trim()) || 0;
     this.timings.bootMs = Date.now() - started;
+  }
+
+  /** The serial numbers of the devices that would do. Several phones can have the same name or model, and then any of them does. */
+  async #serialsFor(wanted) {
+    if (wanted === 'any') return (await usableDevices(this.allowPhysical, this.wantedApi)).usable.map((d) => d.serial);
+    if ((await this.#devices()).some((d) => d.serial === wanted)) return [wanted];
+    const is = (name) => name?.toLowerCase() === wanted.toLowerCase();
+    const named = (await connectedDevices()).filter((d) => !d.isOfRun && (is(d.name) || is(d.model)));
+    return named.length ? named.map((d) => d.serial) : [wanted];
   }
 
   /** Keep the device for this run, once no other one uses it. Two at the same time would tap into each other's app. */
   async #freeDevice(wanted) {
     const deadline = Date.now() + WAIT_FOR_PHONE;
     for (let isTold = false; ; await sleep(1_000, this.#booting.signal)) {
-      const serials = wanted === 'any' ? (await usableDevices(this.allowPhysical)).usable.map((d) => d.serial) : [wanted];
+      const serials = await this.#serialsFor(wanted);
       let holder;
       for (const serial of serials) {
         const mine = claim(`android ${serial}`);
@@ -1128,6 +1151,18 @@ export class AndroidDriver {
     for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
     this.#apps.set(crash.app.split(':')[0], crash.pid);
     return crash;
+  }
+
+  /** The errors that the apps of this flow wrote to the log since its start or the last call. */
+  async takeErrors() {
+    if (!this.#apps.size) throw new Error('this flow has not opened an app yet. Put this step after launch');
+    const pid = this.#app && (await this.#pid(this.#app));
+    const apps = new Map(this.#apps);
+    if (pid) apps.set(this.#app, pid);
+    const { stdout } = await this.shell(`logcat -d -v threadtime -v epoch ${LOGCAT_TAGS}`);
+    const { errors, last } = errorsInLogcat(stdout, { apps, after: this.#checkedUntil });
+    this.#checkedUntil = last;
+    return errors;
   }
 
   /** The last lines that the app logged, also after it closed. */

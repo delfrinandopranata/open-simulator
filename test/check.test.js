@@ -14,7 +14,7 @@ import { runStep } from '../src/runner.js';
 test('every check needs no settings, and an app gets those that it has', () => {
   for (const name of CHECK_NAMES) assert.equal(normalizeStep(name).action, name);
   assert.ok(CHECK_NAMES.every((name) => isFor('browser', name)));
-  assert.deepEqual(CHECK_NAMES.filter((name) => isFor('ios', name)), ['assertCleanText', 'assertLabels', 'assertContrast', 'assertTapSize', 'assertNoSecrets']);
+  assert.deepEqual(CHECK_NAMES.filter((name) => isFor('ios', name)), ['assertNoErrors', 'assertCleanText', 'assertLabels', 'assertContrast', 'assertTapSize', 'assertNoSecrets']);
 });
 
 test('what fails is listed by topic, and what cannot be checked is named', async () => {

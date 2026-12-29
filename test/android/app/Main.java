@@ -256,6 +256,8 @@ public class Main extends Activity {
     }
 
     private void show(Intent intent) {
+        // An error that the app catches, so that nothing on the screen tells of it.
+        if (intent.getData() != null && "broken".equals(intent.getData().getHost())) new IllegalStateException("no stock for " + intent.getData().getPath()).printStackTrace();
         link.setText("Link: " + (intent.getData() == null ? "none" : intent.getData()));
     }
 
