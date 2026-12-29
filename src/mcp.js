@@ -77,6 +77,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ), \
 "assertLabels" (no button, link or field without a name for screen readers; also takes "except"), \
 "assertCleanText" (no text shows what only a program should see, such as "undefined", "NaN", "[object Object]", "{{name}}", the key of a translation or "CafÃ©"; also takes "except"), \
+"assertCalm" (browser: nothing keeps moving for people who asked their device for less motion; watches for 11 seconds; also takes "except"), \
 "assertContrast" (no words too pale to read by WCAG AA; also takes "except"), \
 "assertScreenReader" (browser: no picture without a description, frame without a title, missing page language, or headings that skip a level; also takes "except"), \
 "assertLinksShow" (browser: no link inside a text that only its color tells from the words around, which people who do not see colors well miss; also takes "except"), \

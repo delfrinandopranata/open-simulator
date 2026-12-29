@@ -23,6 +23,7 @@ const ABOUT = {
   allow: 'Allow what the page will ask for',
   appearance: 'Turn dark mode on or off',
   assertAddress: 'Wait until the address of the page holds this text',
+  assertCalm: 'Fail if something moves by itself for people who asked for less motion',
   assertCleanText: 'Fail if the screen shows broken text, such as undefined or {{name}}',
   assertContrast: 'Fail if a text is hard to read on its background',
   assertCopied: 'Wait until the copied text holds this',

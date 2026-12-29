@@ -2810,6 +2810,25 @@
        "type": "null"
       }
      },
+     "assertCalm": {
+      "description": "Fail if something moves by itself for people who asked for less motion",
+      "markdownDescription": "Fail if something moves by itself for people who asked for less motion.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertContrast": {
       "description": "Fail if a text is hard to read on its background",
       "markdownDescription": "Fail if a text is hard to read on its background.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3215,6 +3234,7 @@
      "assertInstallable",
      "assertLabels",
      "assertCleanText",
+     "assertCalm",
      "assertContrast",
      "assertLinksShow",
      "assertScreenReader",
