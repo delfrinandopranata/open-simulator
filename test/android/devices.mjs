@@ -1,4 +1,4 @@
-// Tests an app of our own on a device that is no phone. Usage: node test/android/devices.mjs <watch|tv|foldable> <app.apk> [report folder]
+// Tests an app of our own on a device that is no phone. Usage: node test/android/devices.mjs <watch|tv|foldable|car|desktop> <app.apk> [report folder]
 import assert from 'node:assert/strict';
 import { createDriver } from '../../src/drivers/index.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
@@ -50,6 +50,27 @@ const FLOWS = {
     { rotate: 'landscape' },
     see('Screen: sideways'),
   ],
+  car: [
+    { install: apk },
+    { launch: { app, fresh: true, permissions: { camera: 'deny' } } },
+    see('Camera: not allowed'),
+    { tap: 'Newsletter' },
+    { assertVisible: { text: 'Newsletter', state: 'checked' } },
+    { type: { text: 'Ann', into: 'Your name', reveal: true } },
+    'screenshot',
+    'home',
+    { launch: { app, restart: false } },
+    see('Your name'),
+  ],
+  desktop: [
+    { install: apk },
+    { launch: app },
+    see('Zoom: none'),
+    { tap: 'Newsletter' },
+    { assertVisible: { text: 'Newsletter', state: 'checked' } },
+    { type: { text: 'Ann', into: 'Your name', reveal: true } },
+    'screenshot',
+  ],
   tv: [
     { install: apk },
     { launch: app },
@@ -67,6 +88,16 @@ const FLOWS = {
 const driver = await createDriver('android', { device });
 try {
   console.log(`Ready: ${driver.device}`);
+  // PROBE
+  const look = async (command) => { const { stdout, stderr } = await driver.shell(command, { check: false }); console.log(`PROBE ${command}\n${(stdout + stderr).slice(0, 1800)}`); };
+  if (device === 'car') {
+    for (const command of ['am get-current-user', 'pm list users', 'ls -d /storage/emulated/*', 'mkdir -p /storage/emulated/10/Pictures/x; echo $?; ls /storage/emulated/10', 'content query --user 10 --uri content://media/external/file --projection _id | head -3', 'content query --uri content://media/external/file --projection _id | head -3']) await look(command);
+  }
+  if (device === 'foldable') {
+    const size = 'dumpsys window displays | grep -oE "cur=[0-9x]+|mCurrentRotation=[A-Z_0-9]+|mUserRotationMode=[A-Z_]+|mUserRotation=[A-Z_0-9]+|mFixedToUserRotation=[a-z]+"';
+    for (const command of ['settings list secure | grep -i rotat; settings list system | grep -i rotat', size, 'settings put system accelerometer_rotation 0; settings put system user_rotation 1; sleep 4', size, 'settings list secure | grep -i rotat; settings list system | grep -i rotat', 'cmd window user-rotation lock 1; sleep 4', size, 'cmd window user-rotation lock 0; sleep 4; cmd window fixed-to-user-rotation enabled; cmd window user-rotation lock 1; sleep 4', size, 'cmd window user-rotation lock 0; cmd window fixed-to-user-rotation default; settings put system user_rotation 0']) await look(command);
+  }
+  // PROBE END
   const flow = parseFlow(FLOWS[device]);
   checkRequest({ target: 'android', device, steps: flow.steps });
   const report = await runFlow(driver, flow, { outDir: out, onStep: (e) => console.log(`${e.ok ? 'ok    ' : 'FAILED'} ${e.action} ${e.error ?? e.output ?? ''}`) });

@@ -89,6 +89,7 @@ if (args[0] === '-s') {
     else console.log('Status: ok\\nActivity: com.example/.Main');
     if (state.crashOnStart) state.crashes = state.crashOnStart;
   }
+  else if (command === 'am get-current-user') console.log(state.user ?? 0);
   else if (command.includes('resolve-activity')) console.log('priority=0\\ncom.example/.Main');
   else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
@@ -134,6 +135,10 @@ test('watches and TVs get the system that Google makes for them', () => {
   assert.equal(system('wearos-small-round', '34'), '34;android-wear;x86_64');
   assert.equal(system('TV'), '36;google-tv;x86_64');
   assert.equal(system('tv-4k', 34), '34;google-tv;x86');
+  assert.equal(system('car'), '36.1;android-automotive;x86_64');
+  assert.equal(system('automotive-portrait', '33'), '33;android-automotive;x86_64');
+  assert.equal(system('desktop'), '34;android-desktop;x86_64');
+  checkRequest({ target: 'android', device: 'car', api: 36.1 });
   assert.throws(() => checkRequest({ target: 'android', device: 'watch', api: 35 }), /a watch has no system for api 35\. Use 33, 34, 36/);
   assert.throws(() => new AndroidDriver({ device: 'tv', api: 35 }), /a TV has no system for api 35/);
 });
@@ -184,6 +189,21 @@ test('launch opens the screen that an app has for a TV there, and the usual one 
   assert.equal(await opened('feature:android.software.leanback', { LAUNCHER: 'tea/.Phone' }), 'tea/.Phone');
   assert.equal(await opened('', { LEANBACK_LAUNCHER: 'tea/.Tv' }), 'tea/.Tv');
   assert.equal(await opened('feature:android.hardware.type.watch', {}), undefined);
+});
+
+test('in a car, the app of the driver is meant, who is not the first user', async () => {
+  const used = async (user) => {
+    await writeFile(join(dir, 'calls'), '');
+    await setState({ devices: phones(), user });
+    const driver = await createDriver('android', { serial: 'emulator-5580' });
+    await driver.launch('com.example', { fresh: true }).catch(() => {});
+    await driver.stop();
+    return (await calls()).flat().filter((arg) => /^pm clear|resolve-activity/.test(arg));
+  };
+  assert.ok((await used('0')).every((command) => !command.includes('--user')));
+  const inCar = await used('10');
+  assert.ok(inCar.some((command) => command.startsWith('pm clear --user 10 ')));
+  assert.ok(inCar.every((command) => command.includes(' --user 10 ')));
 });
 
 test('device states are read', () => {

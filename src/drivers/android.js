@@ -40,7 +40,7 @@ const CLIPBOARD_TIME = 1_000;
 const DEMO = 'am broadcast -a com.android.systemui.demo -e command';
 const PINCH_MOVES = 12;
 const PINCH_PAUSE = 25;
-const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
+const mediaFolder = (user) => `/storage/emulated/${user}/Pictures/open-simulator`;
 const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
@@ -350,13 +350,15 @@ export class AndroidDriver {
   #slider;
   #lost = false;
   #isTv;
+  /** Whose apps are on the screen. In a car, it is not the first user. */
+  #user = '0';
   #reader = new ScreenReader((...args) => this.adb(...args));
   #oldCrashes = new Set();
   #booting = new AbortController();
 
   constructor({ device = 'pixel_7', api, serial, allowPhysical = false } = {}) {
     this.profile = androidProfile(device);
-    if (!Number.isInteger(Number(api ?? 35))) throw new UsageError('api must be a number, such as 35');
+    if (!/^\d{2}(\.\d)?$/.test(String(api ?? 35))) throw new UsageError('api must be a number, such as 35');
     try {
       this.system = androidSystem(this.profile, api, process.arch);
     } catch (err) {
@@ -417,6 +419,7 @@ export class AndroidDriver {
     const model = this.wanted ? (await this.shell('getprop ro.product.model')).stdout.trim() : this.profile;
     const release = await this.shell('getprop ro.build.version.release');
     this.device = `${model}, Android ${release.stdout.trim()}`;
+    this.#user = (await this.shell('am get-current-user', { check: false })).stdout.match(/^\d+/)?.[0] ?? '0';
     await this.#stopAnimations();
     // A new watch on its charger covers the first app with a screen that says so.
     if (this.system.kind === 'watch' && !this.#borrowed) await this.shell('dumpsys battery unplug');
@@ -662,15 +665,16 @@ export class AndroidDriver {
 
   async addMedia(file) {
     // A folder of its own, so that nobody's photo of the same name gets replaced.
-    const path = `${MEDIA_FOLDER}/${basename(file).replace(/[^\w.-]/g, '_')}`;
-    await this.shell(`mkdir -p ${MEDIA_FOLDER}`);
+    const folder = mediaFolder(this.#user);
+    const path = `${folder}/${basename(file).replace(/[^\w.-]/g, '_')}`;
+    await this.shell(`mkdir -p ${folder}`);
     await this.adb(['push', file, path], { timeout: 5 * 60_000 });
     // adb keeps the date of the file, and pickers show the newest first.
     await this.shell(`touch ${path}`);
-    const known = `content query --uri content://media/external/file --projection _id --where "_data='${path}'"`;
+    const known = this.#own(`content query --uri content://media/external/file --projection _id --where "_data='${path}'"`);
     for (const deadline = Date.now() + MEDIA_TIMEOUT; ; await sleep(500)) {
       // Android looks for new files by itself, but not at once.
-      await this.shell('content call --uri content://media --method scan_volume --arg external_primary', { check: false });
+      await this.shell(this.#own('content call --uri content://media --method scan_volume --arg external_primary'), { check: false });
       if (/_id=\d/.test((await this.shell(known, { check: false })).stdout)) return;
       if (Date.now() > deadline) throw new Error(`Android did not take ${basename(file)} into its gallery`);
     }
@@ -690,7 +694,7 @@ export class AndroidDriver {
     const activity = await this.#firstScreen(app);
     if (!activity) throw new Error(`${app} is not installed or has no launcher screen`);
     if (fresh) {
-      const { stdout, stderr } = await this.shell(`pm clear ${quote(app)}`, { check: false });
+      const { stdout, stderr } = await this.shell(this.#own(`pm clear ${quote(app)}`), { check: false });
       if (!/^Success/m.test(stdout)) throw new Error(`could not clear the data of ${app}: ${(stdout + stderr).trim()}`);
     }
     if (this.#language) await this.#translate(app);
@@ -702,12 +706,17 @@ export class AndroidDriver {
     return without;
   }
 
+  /** The same command for the user whose apps are on the screen. Android's package and content tools mean the first one otherwise. */
+  #own(command) {
+    return this.#user === '0' ? command : command.replace(/^(?:pm|content|cmd package) \S+/, `$& --user ${this.#user}`);
+  }
+
   /** What the home screen would open. An app can have a screen of its own for TVs, or only that one. */
   async #firstScreen(app) {
     this.#isTv ??= (await this.shell('pm list features')).stdout.includes('android.software.leanback');
     const kinds = this.#isTv ? ['LEANBACK_LAUNCHER', 'LAUNCHER'] : ['LAUNCHER', 'LEANBACK_LAUNCHER'];
     for (const kind of kinds) {
-      const { stdout } = await this.shell(`cmd package resolve-activity --brief -c android.intent.category.${kind} ${quote(app)}`);
+      const { stdout } = await this.shell(this.#own(`cmd package resolve-activity --brief -c android.intent.category.${kind} ${quote(app)}`));
       const activity = stdout.trim().split('\n').pop().trim();
       if (activity.includes('/')) return activity;
     }
@@ -719,7 +728,7 @@ export class AndroidDriver {
     const requested = requestedIn((await this.shell(`dumpsys package ${quote(app)}`)).stdout);
     const api = Number((await this.shell('getprop ro.build.version.sdk')).stdout);
     const { commands, without } = androidChanges(quote(app), permissions, requested, api);
-    if (commands.length) await this.shell(commands.join(' && '));
+    if (commands.length) await this.shell(commands.map((command) => this.#own(command)).join(' && '));
     return [...without, ...missingOn('android', permissions)];
   }
 
