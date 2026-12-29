@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
 import { once } from 'node:events';
-import { mkdtempSync, writeFileSync } from 'node:fs';
+import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs';
 import { createServer } from 'node:http';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -17,6 +17,8 @@ const DESKTOP = { type: 'setViewport', width: 1280, height: 900, deviceScaleFact
 const recording = (steps, more) => JSON.stringify({ title: 'Buy tea', ...more, steps });
 const read = (steps) => parseFlow(fromRecorder(recording(steps)));
 const on = (type, selectors, more) => ({ type, target: 'main', selectors: selectors.map((s) => [s].flat()), ...more });
+/** Made on the page beside it by the code with which Chrome's Recorder listens to a page (chrome-devtools-frontend 1.0.1780921). */
+const fixture = (name) => readFileSync(new URL(`fixtures/chrome-recording.${name}`, import.meta.url), 'utf8');
 /** What a recorded click becomes. */
 const tapOf = (...selectors) => {
   const [look, { action, ...rest }] = read([on('click', selectors, { offsetX: 5, offsetY: 5 })]).steps;
@@ -159,6 +161,26 @@ test('a recording runs on a computer and on a phone', async () => {
     const bin = fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url));
     const { stdout } = await promisify(execFile)(process.execPath, [bin, 'validate', join(dir, 'buy.json'), '--json']);
     assert.equal(JSON.parse(stdout).ok, true);
+  } finally {
+    http.close();
+  }
+});
+
+test('what Chrome wrote down on a page runs on it again, on a computer and on a phone', async () => {
+  const http = createServer((_, res) => res.setHeader('content-type', 'text/html').end(fixture('html'))).listen(0, '127.0.0.1');
+  await once(http, 'listening');
+  const flow = parseFlow(fromRecorder(fixture('json').replace('"URL"', `"http://127.0.0.1:${http.address().port}/"`)));
+  assert.deepEqual(flow.steps.filter(({ action }) => action === 'key').map(({ key }) => key), ['tab'], 'the keys that filled in the date are not pressed again');
+  try {
+    for (const device of ['Desktop Chrome', 'Pixel 9']) {
+      const driver = await createDriver('browser', { device });
+      try {
+        const report = await runFlow(driver, flow, { outDir: mkdtempSync(join(tmpdir(), 'os-recorder-')) });
+        assert.deepEqual(report.steps.filter((s) => !s.ok), [], device);
+      } finally {
+        await driver.stop();
+      }
+    }
   } finally {
     http.close();
   }

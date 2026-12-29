@@ -164,8 +164,20 @@ function inSight(step) {
   return [{ run: { retry: LOOKS, steps: [{ scrollTo: element }] } }, step];
 }
 
-function readRecording({ title, steps }) {
+/** Without the keys that filled in a field. Chrome keeps those that a date took before it was complete, and then tells the whole date. */
+function withoutTyping(steps) {
+  const isTyped = ({ type, key }) => /^key(Down|Up)$/.test(type) && key?.length === 1;
+  return steps.filter((step, i) => {
+    if (!isTyped(step)) return true;
+    const before = steps.slice(0, i).findLast((other) => !isTyped(other));
+    const after = steps.slice(i).find((other) => !isTyped(other));
+    return !(after?.type === 'change' && ['click', 'change'].includes(before?.type) && sameWay(before, after));
+  });
+}
+
+function readRecording({ title, steps: recorded }) {
   const at = { down: new Set() };
+  const steps = withoutTyping(recorded);
   const done = steps.flatMap((step, i) => {
     const next = steps[i + 1];
     // Typing taps its field itself, and a tap before it would open a list that is about to be set.
@@ -175,7 +187,7 @@ function readRecording({ title, steps }) {
       const ours = STEPS[step.type](step, at);
       return [...ours, ...(step.type === 'navigate' ? [] : arrivalOf(step))].flatMap((one) => inSight(withTimeout(one, step.timeout)));
     } catch (err) {
-      throw err instanceof UsageError ? new UsageError(`recorded step ${i + 1}, ${step.type}: ${err.message}`, { cause: err }) : err;
+      throw err instanceof UsageError ? new UsageError(`recorded step ${recorded.indexOf(step) + 1}, ${step.type}: ${err.message}`, { cause: err }) : err;
     }
   });
   if (!done.length) wrong('the recording holds no steps that do something');

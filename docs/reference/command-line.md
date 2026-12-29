@@ -14,6 +14,7 @@ Examples:
 Commands:
   open-simulator demo                    Try it out: run the example that comes with it on a simulated phone
   open-simulator run <flow>...           Run one or more flows on this machine
+  open-simulator merge <folder>...       Make one report from the parts that run --shard left on several machines
   open-simulator proof <before> <after>  Show that a repair works: a flow that failed before passes now
   open-simulator explore <flow>...       Go through a web app or a phone app by itself, and say what is broken
   open-simulator cloud <flow>            Run a flow on a free GitHub machine in your public repository
@@ -38,8 +39,9 @@ Options:
   --use <device>                Save the device for later runs, the same as the command use
   --engine <name>               chromium, webkit or firefox (browser only)
   --api <level>                 Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only)
-  --serial <id>                 run: use this connected Android device instead of a new emulator
-  --allow-physical              run: let --serial name a real phone. Flows can change what is on it
+  --serial <id>                 run, explore: use this connected Android device instead of a new emulator.
+                                "PHONE1, PHONE2" runs the flow on each, at the same time, and all on every one that is connected
+  --allow-physical              run, explore: let --serial name a real phone. Flows can change what is on it
   --film                        run: also save film.png, an animated picture with the screen after each step.
                                 In the cloud, put film: true into the flow
   --repeat <times>              run: run each flow this often, each time on a new simulator, and say whether it passes every time
@@ -57,7 +59,7 @@ Options:
                                 result: look once, do not wait
   --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
   --upgrade                     init: replace a workflow that an earlier version made and you did not change
-  --json                        demo, run, explore, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
+  --json                        demo, run, explore, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
   -h, --help                    Show help, also for one command
   --version                     Print the version
 

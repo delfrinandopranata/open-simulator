@@ -64,7 +64,7 @@ test('help shows examples, and every command has a page of its own', () => {
   assert.ok(short.stdout.length < full.stdout.length / 2);
   for (const text of ['Examples:', 'Exit codes:', '/issues', ...optionNames.map((name) => `--${name}`)]) assert.ok(full.stdout.includes(text), text);
   const names = [...full.stdout.matchAll(/^ {2}open-simulator ([\w-]+).* {2,}[A-Z]/gm)].map(([, name]) => name);
-  assert.equal(names.length, 13);
+  assert.equal(names.length, 14);
   for (const name of names) {
     const page = cli([name, '--help']);
     assert.match(page.stdout, new RegExp(`Usage: open-simulator ${name}\\b[^]*Examples:[^]*More: https://`), name);
@@ -408,6 +408,68 @@ test('--repeat says whether a flow passes every time, and why not', () => {
   }
 });
 
+/** A folder with a stand-in `adb` that knows two emulators, a real phone and one that waits for a yes. It logs when a phone gets something. */
+function fakePhones() {
+  const dir = newDir();
+  writeFileSync(
+    join(dir, 'adb'),
+    `#!${process.execPath}
+const [first, serial, , command = ''] = process.argv.slice(2);
+if (first === 'devices') console.log('List of devices attached\\nemulator-5554\\tdevice\\nemulator-5556\\tdevice\\nPHONE1\\tdevice\\nPHONE2\\tunauthorized');
+if (first !== '-s') process.exit(0);
+require('node:fs').appendFileSync(${JSON.stringify(join(dir, 'calls'))}, serial + ' ' + command + '\\n');
+if (command.includes('qemu')) console.log(serial.startsWith('emulator') ? '1' : '');
+else if (command.includes('ro.product.model')) console.log(serial === 'PHONE1' ? 'Galaxy S24' : 'Pixel');
+else if (command.includes('ro.build')) console.log('15');
+else if (command.startsWith('settings get')) console.log('1.0');
+else if (command.startsWith('uiautomator')) console.log('<hierarchy><node text="Hello" class="android.widget.TextView" bounds="[0,0][100,50]" /></hierarchy>');
+`,
+    { mode: 0o755 },
+  );
+  const env = { ...process.env, PATH: `${dir}:${process.env.PATH}` };
+  delete env.ANDROID_HOME;
+  delete env.ANDROID_SDK_ROOT;
+  return { env, calls: () => readFileSync(join(dir, 'calls'), 'utf8').split('\n').filter(Boolean) };
+}
+
+test('--serial runs a flow on several connected phones at the same time, and leaves real ones alone without a yes', { skip: process.platform === 'win32' }, () => {
+  const { env, calls } = fakePhones();
+  const out = newDir();
+  const run = (...args) => cli(['run', '[{"wait": 1500}, {"assertVisible": "Hello"}]', '--target', 'android', '--out', out, '--json', ...args], { env });
+  const all = run('--serial', 'all');
+  const { flows } = JSON.parse(all.stdout);
+  assert.deepEqual(flows.map((f) => [f.flow, f.ok]), [['emulator-5554', true], ['emulator-5556', true]], all.stderr);
+  assert.match(all.stderr, /Left out: PHONE2 is unauthorized\. Accept[^]*Left out: PHONE1 \(Galaxy S24\) is a real device, and needs --allow-physical/);
+  assert.ok(calls().filter((line) => line.startsWith('PHONE1')).every((line) => / getprop /.test(line)), 'a real phone was only asked what it is');
+  // Both start before either puts its settings back.
+  const marks = calls().filter((line) => /settings put global window_animation_scale/.test(line)).map((line) => line.replace(/^(\S+).* '?([\d.]+)'?$/, '$1 $2'));
+  assert.deepEqual(marks.slice(0, 2).sort(), ['emulator-5554 0', 'emulator-5556 0'], marks.join(', '));
+
+  const named = JSON.parse(run('--serial', 'PHONE1, emulator-5556', '--allow-physical', '--repeat', '2').stdout);
+  assert.deepEqual([named.ok, named.flows.map((f) => f.flow)], [true, ['PHONE1-run-1', 'PHONE1-run-2', 'emulator-5556-run-1', 'emulator-5556-run-2']]);
+  assert.deepEqual(named.repeats.map((r) => r.verdict), ['PHONE1 passed each of 2 runs', 'emulator-5556 passed each of 2 runs']);
+
+  const parts = newDir();
+  for (const name of ['one', 'two']) writeFileSync(join(parts, `${name}.yaml`), '- wait: 1');
+  const part = cli(['run', parts, '--target', 'android', '--serial', 'all', '--shard', '2/2', '--out', newDir(), '--json'], { env });
+  assert.deepEqual(JSON.parse(part.stdout).flows.map((f) => f.flow), ['two-emulator-5554', 'two-emulator-5556'], 'the parts share the flows, not the phones');
+
+  const refused = run('--serial', 'PHONE1,emulator-5554');
+  assert.equal(refused.status, 2);
+  assert.deepEqual(JSON.parse(refused.stdout).flows.map((f) => f.ok), [false, true]);
+  assert.match(refused.stderr, /PHONE1: PHONE1 is a real device.*--allow-physical/);
+  assert.match(run('--serial', 'all, PHONE1').stdout, /leave out the others/);
+  assert.match(cli(['run', '- open: example.com', '--serial', 'all'], { env }).stderr, /works with the android target only/);
+});
+
+test('list-devices shows the Android devices that are connected', { skip: process.platform === 'win32' }, () => {
+  const { env } = fakePhones();
+  assert.match(cli(['list-devices', '--target', 'android'], { env }).stdout, /emulator-5554 +Pixel, Android 15\n +emulator-5556 .*\n +PHONE1 +Galaxy S24, Android 15, a real device: add --allow-physical\n +PHONE2 +unauthorized\n/);
+  const { connected } = JSON.parse(cli(['list-devices', '--json'], { env }).stdout);
+  assert.deepEqual(connected.at(2), { serial: 'PHONE1', state: 'device', model: 'Galaxy S24', version: '15', isEmulator: false });
+  assert.deepEqual(JSON.parse(cli(['list-devices', '--json', '--target', 'ios'], { env }).stdout).connected, []);
+});
+
 test('--parallel runs flows at the same time, and keeps their order and their lines apart', () => {
   const dir = newDir();
   // Each waits longer than the next, so the last one ends first.
@@ -469,6 +531,49 @@ test('--shard runs one part of the flows, the same with --failed and --repeat', 
   const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
   assert.match(step.run, / --shard="\$SHARD" /);
   assert.equal(step.env.SHARD, '${{ inputs.shard }}');
+});
+
+test('merge makes one report from the parts of a run, and tells when one is missing', () => {
+  const dir = newDir();
+  mkdirSync(join(dir, 'flows'));
+  for (const name of 'abcd') writeFileSync(join(dir, 'flows', `${name}.yaml`), name === 'c' ? '- open: "data:text/html,Hi"\n- assertVisible: {text: Bye, timeout: 0}' : '- wait: 1');
+  const run = (...args) => cli([...args, '--json'], { cwd: dir });
+  const merge = (...args) => {
+    const { status, stdout, stderr } = run('merge', ...args);
+    const { ok, missing, planned, flows, repeats, error } = JSON.parse(stdout);
+    return { status, ok, missing, planned, flows: flows?.map((f) => `${f.flow} ${f.state}`), repeats, stderr, error: error?.message };
+  };
+  // The fifth part has no flow, and is there all the same.
+  for (const part of [1, 2, 3, 4, 5]) run('run', 'flows', '--shard', `${part}/5`, '--out', `parts/${part}`);
+  const all = merge('parts');
+  assert.deepEqual([all.status, all.ok, all.planned, all.missing, all.flows], [1, false, 4, undefined, ['a passed', 'b passed', 'c failed', 'd passed']]);
+  const page = readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8');
+  assert.match(page, /<h1>3 of 4 flows passed<\/h1>/);
+  assert.ok(page.includes('src="c/final.png"') && existsSync(join(dir, 'open-simulator-out/c/final.png')));
+  assert.match(readFileSync(join(dir, 'open-simulator-out/junit.xml'), 'utf8'), /tests="4" failures="1"/);
+
+  writeFileSync(join(dir, 'flows/c.yaml'), '- wait: 1');
+  run('run', 'flows', '--shard', '3/5', '--out', 'parts/3');
+  assert.equal(merge('parts').status, 0, 'the report of the failure before is gone');
+  const less = merge('parts/1', 'parts/3', 'parts/4', 'parts/5');
+  assert.deepEqual([less.status, less.missing, less.flows], [1, [2], ['a passed', 'c passed', 'd passed']]);
+  assert.match(less.stderr, /3 of 4 flows passed\..*\n❌ Part 2 of 5 is missing/);
+  assert.match(readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8'), /Part 2 of 5 is missing/);
+  rmSync(join(dir, 'parts/2/b'), { recursive: true });
+  const stopped = merge('parts');
+  assert.deepEqual([stopped.status, stopped.flows[1]], [1, 'b missing']);
+  assert.match(stopped.stderr, /Not passed: b \(never ran\)/);
+
+  for (const part of [1, 2]) run('run', 'flows', '--shard', `${part}/2`, '--repeat', '2', '--out', `twice/${part}`);
+  const twice = merge('twice');
+  assert.deepEqual([twice.status, twice.planned, twice.flows.slice(0, 3)], [0, 8, ['a-run-1 passed', 'a-run-2 passed', 'b-run-1 passed']]);
+  assert.equal(twice.repeats.length, 4);
+  for (const [args, reason] of [[[], /takes the report folders/], [['flows'], /holds no part/], [['nowhere'], /no such folder/], [['parts', 'parts/1'], /both part 1 of 5/], [['parts/1', 'twice/2'], /different runs/], [['parts', '--out', 'parts/1'], /is one of the parts/]]) {
+    const wrong = merge(...args);
+    assert.equal(wrong.status, 2);
+    assert.match(wrong.error, reason);
+  }
+  assert.ok(existsSync(join(dir, 'parts/1/part.json')) && existsSync(join(dir, 'parts/1/a/report.json')), 'a refused merge deletes nothing');
 });
 
 test('a flow that a stopped run never reached did not pass, whatever an earlier run said', { skip: process.platform === 'win32' }, async () => {
@@ -538,7 +643,7 @@ test('a flow runs on every device it is given, each with a report of its own', (
     [['validate', 'wait.yaml', '--device', ' , '], /at least one device/],
     [['validate', '{"device": [], "steps": ["home"]}'], /a name or a list of names/],
     [['cloud', 'narrow.yaml'], /a cloud run takes one device/],
-    [['run', 'wait.yaml', '--target', 'android', '--serial', 'emulator-5554', '--device', 'pixel_7, pixel_9'], /--serial is one device/],
+    [['run', 'wait.yaml', '--target', 'android', '--serial', 'emulator-5554', '--device', 'pixel_7, pixel_9'], /--serial says which devices to use/],
   ]) {
     const wrong = run(...args);
     assert.equal(wrong.status, 2, wrong.stdout);
