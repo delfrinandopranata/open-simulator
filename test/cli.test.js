@@ -444,6 +444,20 @@ test('--failed runs only what did not pass last time', () => {
   assert.match(none.stderr, /Nothing to run: every flow passed last time/);
 });
 
+test('a flow that a stopped run never reached did not pass, whatever an earlier run said', { skip: process.platform === 'win32' }, async () => {
+  const dir = newDir();
+  writeFileSync(join(dir, 'a.yaml'), '- wait: 1');
+  writeFileSync(join(dir, 'b.yaml'), '- wait: 1');
+  assert.equal(cli(['run', 'a.yaml', 'b.yaml'], { cwd: dir }).status, 0);
+  writeFileSync(join(dir, 'a.yaml'), '- wait: 60000');
+  const child = spawn(process.execPath, [bin, 'run', 'a.yaml', 'b.yaml'], { cwd: dir });
+  let said = '';
+  for await (const chunk of child.stdout) if ((said += chunk).includes('Ready') && !child.killed) child.kill('SIGINT');
+  writeFileSync(join(dir, 'a.yaml'), '- wait: 1');
+  const { stdout } = cli(['run', 'a.yaml', 'b.yaml', '--failed', '--json'], { cwd: dir });
+  assert.deepEqual(JSON.parse(stdout).flows.map((f) => f.flow), ['a', 'b']);
+});
+
 test('junit.xml has one test for each flow, in the form that CI servers read', { skip: process.platform === 'darwin' && 'a Mac can start iOS' }, () => {
   const dir = newDir();
   const write = (name, flow) => writeFileSync(join(dir, name), flow);

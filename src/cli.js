@@ -381,7 +381,7 @@ async function command(argv) {
       return reporting(async (signal) => {
         const results = [];
         // What an earlier run of one flow left here must not pass for the result of these.
-        if (several) await clearReport(outDir);
+        if (several) for (const dir of ['', ...checked.map((each) => each.name)]) await clearReport(join(outDir, dir));
         await clearJunit(outDir);
         const junit = () =>
           writeJunit(outDir, checked.map(({ name: label, flow, chosen }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: chosen.device ?? chosen.target, report: results[i]?.report })));
