@@ -60,10 +60,12 @@ export function exec(cmd, args, { input, timeout = 60_000, check = true, binary 
       if (signal?.aborted) return reject(new CancelledError('cancelled'));
       const stdout = binary ? Buffer.concat(out) : Buffer.concat(out).toString();
       const stderr = Buffer.concat(err).toString();
-      if (stuck) return reject(Object.assign(new Error(`${[cmd, ...args.slice(0, 2)].join(' ')} got stuck: no output for ${idle / 1000}s`), { code: 'stuck' }));
+      // The dots say that this is not the whole command.
+      const short = [cmd, ...args.slice(0, 2), ...(args.length > 2 ? ['...'] : [])].join(' ');
+      if (stuck) return reject(Object.assign(new Error(`${short} got stuck: no output for ${idle / 1000}s`), { code: 'stuck' }));
       if (timedOut) {
         const last = !sensitive && !binary && `${stderr}\n${stdout}`.trim().split(/[\r\n]+/).at(-1).slice(-300);
-        return reject(new Error(`${sensitive ? cmd : [cmd, ...args.slice(0, 2)].join(' ')} timed out after ${timeout / 1000}s${last ? `. The last it said: ${last}` : ''}`));
+        return reject(new Error(`${sensitive ? cmd : short} timed out after ${timeout / 1000}s${last ? `. The last it said: ${last}` : ''}`));
       }
       if (code !== 0 && !stdout.length && unsent?.test(stderr.trim())) return reject(Object.assign(new Error(`${cmd} failed (exit ${code}): ${stderr.trim()}`), { code: 'unsent' }));
       if (check && code !== 0 && sensitive) {

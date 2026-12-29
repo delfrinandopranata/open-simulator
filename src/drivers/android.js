@@ -150,6 +150,14 @@ export function readNodes(xml) {
   return nodes;
 }
 
+/** Whether Android says that a list or a page has more than what shows, at a point or in the middle of the screen. */
+export function canScrollAt(nodes, point) {
+  const [screen] = nodes.filter((node) => node.box);
+  if (!screen) return false;
+  const { x, y } = point ?? { x: screen.box.x + screen.box.width / 2, y: screen.box.y + screen.box.height / 2 };
+  return nodes.some(({ scrollable, box }) => scrollable && box && x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height);
+}
+
 const nearest = (node, fits) => {
   for (let at = node; at; at = at.parent) if (fits(at)) return at;
   return undefined;
@@ -216,6 +224,19 @@ export function wayClear(xml, element, height, floor = height) {
 export function keyboardTop(dump) {
   const top = dump.match(/InsetsSource id=\S+ type=ime frame=\[\d+,(\d+)\]\[\d+,\d+\][^\n]* visible=true/)?.[1];
   return top && Number(top);
+}
+
+/** What Android shows over the app for some seconds after a text was copied, from Android 13 on, with buttons to share it. */
+const COPY_NOTE = 'ClipboardOverlay';
+
+/** Whether a touch at this point goes to Android's note about a copied text, from `dumpsys window windows`. */
+export function isUnderCopyNote(dump, { x, y }) {
+  const note = dump.split(/^ *Window #\d+ /m).find((part) => part.split('\n', 1)[0].includes(COPY_NOTE));
+  const places = note?.match(/touchable region=SkRegion\((.*)\)/)?.[1] ?? '';
+  return [...places.matchAll(/\((-?\d+),(-?\d+),(-?\d+),(-?\d+)\)/g)].some(([, ...at]) => {
+    const [left, top, right, bottom] = at.map(Number);
+    return x >= left && x < right && y >= top && y < bottom;
+  });
 }
 
 /** What names a field that has something in it. Flutter keeps the label in sight above the field; elsewhere the hint is gone, and only names the field for a step. */
@@ -1306,6 +1327,11 @@ export class AndroidDriver {
     await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} ${slow ? 1_200 : 300}`);
   }
 
+  /** The same for the screen that was read last. */
+  canScroll(point) {
+    return canScrollAt(readNodes(this.#screen ?? ''), point);
+  }
+
   /** The text on the clipboard. */
   async copied() {
     const emulator = await openEmulator(this.serial);
@@ -1409,11 +1435,22 @@ export class AndroidDriver {
 
   /** What lies over an element and is not part of the app, as text. */
   async coverOf(element) {
-    return center(element).y >= (await this.#keyboardTop()) ? 'the keyboard' : undefined;
+    const [keyboard, isUnderNote] = await Promise.all([this.#keyboardTop(), this.#isUnderCopyNote(element)]);
+    if (center(element).y >= keyboard) return 'the keyboard';
+    return isUnderNote ? "Android's note about the copied text" : undefined;
   }
 
-  /** Scroll a row out from under a bar or the keyboard. Returns whether the screen moved. */
+  async #isUnderCopyNote(element) {
+    return isUnderCopyNote((await this.shell('dumpsys window windows', { check: false })).stdout, center(element));
+  }
+
+  /** Close Android's note about a copied text, or scroll a row out from under a bar or the keyboard. Returns whether something moved. */
   async uncover(element) {
+    if (await this.#isUnderCopyNote(element)) {
+      await this.shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS', { check: false });
+      for (let i = 0; i < 10 && (await this.#isUnderCopyNote(element)); i++) await sleep(200);
+      return true;
+    }
     const { height } = await this.screenSize();
     const way = this.#screen && wayClear(this.#screen, element, height, (await this.#keyboardTop()) ?? height);
     if (!way) return false;

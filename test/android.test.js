@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest } from '../src/flow.js';
 import { zip } from './helpers/zip.js';
@@ -92,6 +92,8 @@ if (args[0] === '-s') {
   else if (command === 'am get-current-user') console.log(state.user ?? 0);
   else if (command.includes('resolve-activity')) console.log('priority=0\\n' + (command.includes('HOME') ? 'car.home/.Home' : 'com.example/.Main'));
   else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
+  else if (command === 'dumpsys window windows') console.log(state.windows ?? '');
+  else if (command.includes('CLOSE_SYSTEM_DIALOGS')) delete state.windows;
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
   else if (args[2] === 'pull') fs.copyFileSync(state.archives[args[3]], args[4]);
   else if (command.startsWith('pm path')) console.log(Object.keys(state.archives ?? {}).map((p) => 'package:' + p).join('\\n'));
@@ -436,6 +438,15 @@ test('swipes stay on a screen that is turned sideways, and above the keyboard', 
   await setState({ devices: phones() });
   assert.deepEqual(await driver.screenSize(), { width: 1080, height: 2400 }, 'without that answer, the upright size is used');
   await driver.stop();
+});
+
+test('Android says whether a list can scroll', () => {
+  const screen = (list) => readNodes(`<hierarchy><node text="" bounds="[0,0][1080,2400]"><node text="" ${list} /></node></hierarchy>`);
+  const long = screen('scrollable="true" bounds="[0,600][1080,2400]"');
+  assert.equal(canScrollAt(long), true);
+  assert.equal(canScrollAt(long, { x: 500, y: 300 }), false, 'above the list');
+  assert.equal(canScrollAt(screen('scrollable="false" bounds="[0,600][1080,2400]"')), false);
+  assert.equal(canScrollAt([]), false, 'nothing was read yet');
 });
 
 test('what is missing while the keyboard is open says so', async () => {
@@ -796,6 +807,25 @@ test('a phone that keeps its clipboard from adb says so, without the text', asyn
   for (const use of [() => running.type('secret é'), () => running.copy('secret'), () => running.copied()]) {
     await assert.rejects(use(), { message: 'this Android does not let adb use its clipboard' });
   }
+});
+
+test("Android's note about a copied text is closed before it takes a tap", async () => {
+  // As Android 13 lists it, above the open keyboard.
+  const windows = `WINDOW MANAGER WINDOWS (dumpsys window windows)
+  Window #1 Window{a1 u0 InputMethod}:
+    touchable region=SkRegion((0,1517,1080,2400))
+  Window #2 Window{324653 u0 ClipboardOverlay}:
+    mViewVisibility=0x0 mHaveFrame=true mObscured=false
+    touchable region=SkRegion((42,1248,274,1348)(21,1348,579,1501))
+  Window #3 Window{b2 u0 com.example/.Main}:
+    touchable region=SkRegion((0,0,1080,2400))`;
+  await setState({ devices: phones(), windows });
+  running = await createDriver('android', { serial: 'emulator-5580' });
+  const under = { x: 0, y: 1295, width: 1080, height: 131 };
+  assert.equal(await running.coverOf({ x: 600, y: 1295, width: 400, height: 131 }), undefined);
+  assert.equal(await running.coverOf(under), "Android's note about the copied text");
+  assert.equal(await running.uncover(under), true);
+  assert.equal(await running.coverOf(under), undefined);
 });
 
 test('a photo goes into a folder of its own, is made the newest, and is waited for', async () => {

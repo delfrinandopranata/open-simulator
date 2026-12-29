@@ -15,6 +15,7 @@ import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
+import { leaksIn } from './drivers/memory.js';
 import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { summarize, writeReport } from './report.js';
 import { sentHolds, sentNames } from './sent.js';
@@ -277,6 +278,8 @@ async function isThere(driver, selector, options) {
 
 /** After how many swipes that change nothing a list has ended, although the page still waits for its server. */
 const MAX_STILL = 10;
+/** The same where nothing moved at all yet, although a list there says that it can: a busy phone loses swipes. */
+const MAX_LOST = 5;
 
 /** How long `select` waits for the option when the step has no timeout, in milliseconds. */
 const OPTION_TIMEOUT = 5_000;
@@ -427,6 +430,40 @@ async function checkLinks(driver, { except }, { privacy }) {
   return { text: [`followed ${followed} ${followed === 1 ? 'link' : 'links'}`, ...rest].filter(Boolean).join('; ') };
 }
 
+/** Repeats steps, and fails if the page keeps more in memory after each time. */
+async function checkMemory(driver, { steps, times }, { privacy, signal }) {
+  const round = async (name) => {
+    for (const step of steps) {
+      if (signal?.aborted) throw new CancelledError('cancelled');
+      try {
+        await runStep(driver, step, { signal });
+      } catch (err) {
+        err.message = `${name}, ${summarize(shownStep(step, privacy))}: ${err.message}`;
+        throw err;
+      }
+    }
+  };
+  // The first times fill what a page needs only once, such as its pictures and code that loads late.
+  for (let i = 1; i <= WARM_UPS; i++) await round(`warming up, time ${i}`);
+  const samples = [await driver.memory()];
+  for (let i = 1; i <= times; i++) {
+    await round(`time ${i} of ${times}`);
+    samples.push(await driver.memory());
+    if (samples.at(-1).since !== samples[0].since) throw new Error('these steps load another page, which empties the memory. Use steps that stay on the page, such as opening and closing a dialog');
+  }
+  const { nodes, parts, listeners, bytes, longer } = leaksIn(samples);
+  const names = (list, say) => `${list.slice(0, MAX_LEAKS).map(say).join(', ')}${list.length > MAX_LEAKS ? `, and ${list.length - MAX_LEAKS} more` : ''}`;
+  const lines = [
+    nodes && `${nodes} ${nodes === 1 ? 'node' : 'nodes'} that the page no longer shows${parts.length ? `: ${names(parts, ({ name, more }) => `${more} x ${privacy.clean(name)}`)}` : ''}`,
+    listeners.length && `listeners that nobody removes: ${names(listeners, ({ name, more }) => `${more} x ${privacy.clean(name)}`)}`,
+    bytes && `${Math.round(bytes / 1000)} kB of data`,
+  ].filter(Boolean);
+  if (lines.length) {
+    throw new Error(`the page keeps more in memory each time, in all of ${times} times:\n${lines.join('\n')}\nLet go of it at the end of these steps, for example with removeEventListener or clearInterval, and take it out of lists and caches`);
+  }
+  return { text: `nothing stays in memory after ${times} times${longer ? `. The page itself gets longer, by ${longer} ${longer === 1 ? 'node' : 'nodes'} each time` : ''}` };
+}
+
 /** Fails if an app takes too long to start, which is until it says that it is ready, or else until its first picture. */
 async function checkStart(driver, { within }) {
   const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -487,6 +524,9 @@ const STARTS_WITHIN = { cold: 5_000, warm: 2_000, hot: 1_500 };
 const SPEED_SETTLES = 3_000;
 const MAX_JUMPS = 10;
 const MAX_WORDS = 60;
+/** How often `assertNoLeak` does its steps before it measures, and how many names it shows. */
+const WARM_UPS = 2;
+const MAX_LEAKS = 8;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
 const ALLOWED = 0.01;
 const COMPARE_TIMEOUT = 10_000;
@@ -519,6 +559,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
   let before;
   let still = 0;
   let moved;
+  let everMoved = false;
   let rests = 0;
   let passed;
   for (let swipes = 0; ; swipes++) {
@@ -539,10 +580,12 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     const now = JSON.stringify(elements);
     // A long empty part or a picture looks the same all the way, so what the browser says about moving counts more.
     still = now === before && !moved ? still + 1 : 0;
+    everMoved ||= swipes > 0 && !still;
     before = now;
     const late = Date.now() - started >= timeout;
     // One swipe that changes nothing can mean that more is still loading. Two mean the end, unless a browser knows better.
-    if ((still >= 2 && !(still < MAX_STILL && driver.loading?.())) || late) {
+    const isLost = !everMoved && still < MAX_LOST && driver.canScroll?.(on && center(on));
+    if ((still >= 2 && !isLost && !(still < MAX_STILL && driver.loading?.())) || late) {
       // With no better one up to the end, "Order 12" can be meant for "Order 1234".
       const last = found ?? (late ? undefined : other);
       if (last) {
@@ -1326,6 +1369,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkFields(driver, step, { privacy, signal });
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
+    case 'assertNoLeak':
+      return checkMemory(driver, step, { privacy, signal });
     case 'assertFast':
       return driver.target === 'android' ? checkStart(driver, step) : checkSpeed(driver, step, { privacy, signal });
     case 'screenshot':
