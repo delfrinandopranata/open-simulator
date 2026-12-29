@@ -2,7 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { CHECK_NAMES } from './check.js';
-import { isNamed, PLACES, recall, wholeText } from './elements.js';
+import { isNamed, PLACES, recall, ROLES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
 import { fromOthers } from './others.js';
@@ -132,7 +132,7 @@ function isTime(text) {
 }
 
 /** Every field an action accepts. Anything else is a mistake worth reporting. */
-const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'idMatches', 'nth', ...PLACES];
+const SELECTOR = ['text', 'id', 'exact', 'timeout', 'matches', 'idMatches', 'role', 'nth', ...PLACES];
 /** For steps about one element, where several can look the same. */
 export const TARGET = [...SELECTOR, 'near'];
 export const FIELDS = {
@@ -514,6 +514,7 @@ export function normalizeStep(step, index = 0) {
   }
 
   if (params.screens !== undefined && !(Number.isInteger(params.screens) && params.screens >= 1 && params.screens <= MAX_SCREENS)) fail(`screens must be a whole number from 1 to ${MAX_SCREENS}`);
+  if (params.role !== undefined && FIELDS[action].includes('exact') && !ROLES.includes(params.role)) fail(`role must be ${ROLES.join(' or ')}`);
   if (params.nth !== undefined && !(Number.isInteger(params.nth) && params.nth !== 0)) fail('nth must be a whole number: 1 is the first from the top, and -1 the last');
   if (action === 'scrollTo' && params.direction !== undefined && !DIRECTIONS.includes(params.direction)) {
     fail(`direction must be ${DIRECTIONS.join(', ')}`);
@@ -617,6 +618,7 @@ export function normalizeStep(step, index = 0) {
         fail(`${action} takes either x and y, or text and id, not both`);
       }
     } else if (!isNamed(params)) {
+      if (params.role) fail(`role needs something beside it, such as { role: ${params.role}, inside: Milk }`);
       fail(`${action} needs text or id${FIELDS[action].includes('x') ? ', or x and y' : ''}`);
     }
   } else if (action === 'wait') {
@@ -982,7 +984,7 @@ function stepsOf({ file, steps }, values, files, fail) {
     if (file !== undefined || !Array.isArray(steps) || !steps.length) fail('run takes either a file or a list of steps');
     return withFiles(filled(steps, values), files);
   }
-  if (typeof file !== 'string' || !/\.(ya?ml|json)$/i.test(file)) fail('run needs a file with steps, such as login.yaml');
+  if (typeof file !== 'string' || !/\.(ya?ml|json|m?[jt]s)$/i.test(file)) fail('run needs a file with steps, such as login.yaml');
   const path = resolve(file);
   if (files.includes(path)) fail(`${file} runs itself`);
   if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);

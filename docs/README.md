@@ -26,6 +26,7 @@ The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.
 - [Run several flows, and reuse steps](how-to/run-several-flows.md)
 - [Test with several people](how-to/test-with-several-people.md)
 - [Run what you recorded in Chrome](how-to/run-a-chrome-recording.md)
+- [Run what Playwright recorded](how-to/run-a-playwright-recording.md)
 - [Test the mails of your app](how-to/test-mails.md)
 - [Run your Maestro tests](how-to/run-maestro-tests.md)
 - [Test every change in GitHub Actions](how-to/test-in-github-actions.md)

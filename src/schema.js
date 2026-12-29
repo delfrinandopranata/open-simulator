@@ -11,6 +11,7 @@ import {
   NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES } from './check.js';
+import { ROLES } from './elements.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
 import { CPU_SPEEDS, FORGETS } from './flow.js';
@@ -225,6 +226,7 @@ const KINDS = {
   restart: FLAG,
   reveal: about(FLAG, 'Show the text in the report'),
   rightOf: about(PLACE, 'Only the closest one to the right of this'),
+  role: about(oneOf(ROLES), 'Only a button, or only a link'),
   route: { type: 'array', minItems: 2, items: { type: 'string' }, description: 'Places, each as "latitude, longitude"' },
   saver: FLAG,
   screens: whole(1, MAX_SCREENS),
@@ -304,10 +306,10 @@ const VALUES = { type: 'object', minProperties: 1, propertyNames: NAME, addition
 const RUN = {
   description: 'Run the steps of another file, or a list of steps, under a condition or tried again',
   anyOf: [
-    file('ya?ml|json'),
+    file('ya?ml|json|ts|js|mts|mjs'),
     {
       type: 'object',
-      properties: { file: file('ya?ml|json'), steps: { type: 'array', minItems: 1, items: ref('step') }, with: about(orList(VALUES), 'Values for ${name} in the steps, or a list of them to run the steps for each'), when: ref('condition'), retry: whole(1, MAX_RETRIES) },
+      properties: { file: file('ya?ml|json|ts|js|mts|mjs'), steps: { type: 'array', minItems: 1, items: ref('step') }, with: about(orList(VALUES), 'Values for ${name} in the steps, or a list of them to run the steps for each'), when: ref('condition'), retry: whole(1, MAX_RETRIES) },
       additionalProperties: false,
       oneOf: [{ required: ['file'] }, { required: ['steps'] }],
     },

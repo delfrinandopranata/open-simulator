@@ -145,7 +145,7 @@ const STEPS = {
 };
 
 /** Steps that need their element on the screen. */
-const TOUCHES = ['tap', 'doubleTap', 'longPress', 'rightClick', 'hover', 'type', 'select', 'waitFor'];
+const TOUCHES = ['tap', 'doubleTap', 'longPress', 'rightClick', 'hover', 'type', 'select', 'waitFor', 'upload', 'download'];
 
 /** The step with the time that it may take, if it is one that waits for an element. */
 function withTimeout(step, timeout) {
@@ -157,10 +157,10 @@ function withTimeout(step, timeout) {
 const LOOKS = 10;
 
 /** The step, after one that scrolls to its element. */
-function inSight(step) {
+export function inSight(step) {
   const [[action, value]] = Object.entries(isObject(step) ? step : { [step]: undefined });
   if (!TOUCHES.includes(action)) return [step];
-  const { option, timeout, ...element } = value.into ?? value;
+  const { option, timeout, file, ...element } = value.into ?? value;
   return [{ run: { retry: LOOKS, steps: [{ scrollTo: element }] } }, step];
 }
 

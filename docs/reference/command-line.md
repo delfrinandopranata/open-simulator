@@ -23,7 +23,7 @@ Commands:
   open-simulator use <device>            Save the device for later runs
   open-simulator result <id>             Get the result of a cloud run that you did not wait for
   open-simulator validate <flow>...      Check one or more flows without starting anything
-  open-simulator convert <file>          Print a recording of Chrome or a Maestro file as a flow that you can edit
+  open-simulator convert <file>          Print a recording of Chrome or Playwright, or a Maestro file, as a flow to edit
   open-simulator init                    Add the cloud workflow to this repository
   open-simulator mcp                     Start the MCP server for an agent
   open-simulator setup [engine]          Install chromium, webkit or firefox, or the browser that a <flow> needs

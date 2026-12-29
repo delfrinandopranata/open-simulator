@@ -132,7 +132,7 @@ use alone shows the saved device, and use none forgets it.`,
   },
   convert: {
     usage: 'convert <file>',
-    what: 'Print a recording of Chrome or a Maestro file as a flow that you can edit',
+    what: 'Print a recording of Chrome or Playwright, or a Maestro file, as a flow to edit',
     more: 'Such files also run as they are. Convert one to add checks to it.',
     examples: ['convert recording.json > flow.yaml', 'convert .maestro/login.yaml > login.yaml'],
     options: [],

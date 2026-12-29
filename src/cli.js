@@ -410,7 +410,7 @@ async function command(argv) {
       if (!existsSync(arg) || isFolder(arg)) throw new UsageError(`no such file: ${arg}`);
       const text = await readFile(arg, 'utf8');
       const flow = fromOthers(text, dirname(arg));
-      if (flow === text) throw new UsageError(`${arg} is no recording of Chrome and no Maestro file. A flow of ${PROGRAM} needs no converting`);
+      if (flow === text) throw new UsageError(`${arg} is no recording of Chrome or Playwright and no Maestro file. A flow of ${PROGRAM} needs no converting`);
       parseFlow(flow); // What it prints has to run.
       console.log(toYaml(flow).trimEnd());
       return EXIT.ok;

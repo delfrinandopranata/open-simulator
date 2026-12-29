@@ -285,6 +285,20 @@ test('near picks the button in the row or on the card of a text', () => {
   assert.equal(pick(wide, { text: 'Bread' }), undefined);
 });
 
+test('role finds a button or a link by what stands around it', () => {
+  const at = (role, text, y, more) => ({ role, text, id: '', x: 200, y, width: 60, height: 20, ...more });
+  const row = (y, words) => ({ ...at('li', '', y), x: 0, width: 400, height: 40, part: [words] });
+  const all = [row(100, 'Milk Remove'), at('a', 'Milk', 110), at('button', 'Remove', 112), row(200, 'Tea Remove'), at('Button', '', 210), at('RadioButton', '', 212), at('input', 'Send', 300), at('input', 'Name', 330, { takes: 'text' })];
+  const pick = (selector) => findElement(all, selector);
+  assert.equal(pick({ role: 'button', inside: { text: 'Milk' } }), all[2]);
+  assert.equal(pick({ role: 'link', inside: { text: 'Milk' } }), all[1]);
+  assert.equal(pick({ role: 'button', inside: { text: 'Tea' } }), all[4]);
+  assert.equal(pick({ role: 'button', text: 'Send' }), all[6]);
+  assert.equal(pick({ role: 'button', text: 'Name' }), undefined);
+  assert.throws(() => parseFlow([{ tap: { role: 'button' } }]), /role needs something beside it, such as \{ role: button, inside: Milk \}/);
+  assert.throws(() => parseFlow([{ tap: { role: 'box', text: 'A' } }]), /role must be button or link/);
+});
+
 test('a place narrows the search to a part of the screen', () => {
   const box = (text, x, y, width = 60, height = 20, id = '') => ({ text, id, x, y, width, height });
   const [saved, cart] = [box('', 0, 100, 400, 100, 'saved'), box('', 0, 300, 400, 100, 'cart')];

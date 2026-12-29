@@ -295,6 +295,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -371,6 +374,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -443,6 +449,9 @@
         },
         "idMatches": {
          "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
         },
         "nth": {
          "$ref": "#/definitions/nth"
@@ -517,6 +526,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -590,6 +602,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -658,6 +673,9 @@
        },
        "idMatches": {
         "$ref": "#/definitions/idMatches"
+       },
+       "role": {
+        "$ref": "#/definitions/role"
        },
        "nth": {
         "$ref": "#/definitions/nth"
@@ -779,6 +797,9 @@
        "idMatches": {
         "$ref": "#/definitions/idMatches"
        },
+       "role": {
+        "$ref": "#/definitions/role"
+       },
        "nth": {
         "$ref": "#/definitions/nth"
        },
@@ -835,6 +856,9 @@
        },
        "idMatches": {
         "$ref": "#/definitions/idMatches"
+       },
+       "role": {
+        "$ref": "#/definitions/role"
        },
        "nth": {
         "$ref": "#/definitions/nth"
@@ -896,6 +920,9 @@
         },
         "idMatches": {
          "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
         },
         "nth": {
          "$ref": "#/definitions/nth"
@@ -1084,6 +1111,9 @@
          "idMatches": {
           "$ref": "#/definitions/idMatches"
          },
+         "role": {
+          "$ref": "#/definitions/role"
+         },
          "nth": {
           "$ref": "#/definitions/nth"
          },
@@ -1158,6 +1188,9 @@
          },
          "idMatches": {
           "$ref": "#/definitions/idMatches"
+         },
+         "role": {
+          "$ref": "#/definitions/role"
          },
          "nth": {
           "$ref": "#/definitions/nth"
@@ -1847,6 +1880,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -2078,6 +2114,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -2142,6 +2181,9 @@
         },
         "idMatches": {
          "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
         },
         "nth": {
          "$ref": "#/definitions/nth"
@@ -2208,6 +2250,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -2259,6 +2304,9 @@
        },
        "idMatches": {
         "$ref": "#/definitions/idMatches"
+       },
+       "role": {
+        "$ref": "#/definitions/role"
        },
        "nth": {
         "$ref": "#/definitions/nth"
@@ -3308,14 +3356,14 @@
       "anyOf": [
        {
         "type": "string",
-        "pattern": "\\.([yY][aA]?[mM][lL]|[jJ][sS][oO][nN])$"
+        "pattern": "\\.([yY][aA]?[mM][lL]|[jJ][sS][oO][nN]|[tT][sS]|[jJ][sS]|[mM][tT][sS]|[mM][jJ][sS])$"
        },
        {
         "type": "object",
         "properties": {
          "file": {
           "type": "string",
-          "pattern": "\\.([yY][aA]?[mM][lL]|[jJ][sS][oO][nN])$"
+          "pattern": "\\.([yY][aA]?[mM][lL]|[jJ][sS][oO][nN]|[tT][sS]|[jJ][sS]|[mM][tT][sS]|[mM][jJ][sS])$"
          },
          "steps": {
           "type": "array",
@@ -3466,6 +3514,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -3542,6 +3593,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -3614,6 +3668,9 @@
         },
         "idMatches": {
          "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
         },
         "nth": {
          "$ref": "#/definitions/nth"
@@ -3688,6 +3745,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -3761,6 +3821,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -3829,6 +3892,9 @@
        },
        "idMatches": {
         "$ref": "#/definitions/idMatches"
+       },
+       "role": {
+        "$ref": "#/definitions/role"
        },
        "nth": {
         "$ref": "#/definitions/nth"
@@ -3914,6 +3980,9 @@
        },
        "idMatches": {
         "$ref": "#/definitions/idMatches"
+       },
+       "role": {
+        "$ref": "#/definitions/role"
        },
        "nth": {
         "$ref": "#/definitions/nth"
@@ -4003,6 +4072,9 @@
          "idMatches": {
           "$ref": "#/definitions/idMatches"
          },
+         "role": {
+          "$ref": "#/definitions/role"
+         },
          "nth": {
           "$ref": "#/definitions/nth"
          },
@@ -4078,6 +4150,9 @@
          "idMatches": {
           "$ref": "#/definitions/idMatches"
          },
+         "role": {
+          "$ref": "#/definitions/role"
+         },
          "nth": {
           "$ref": "#/definitions/nth"
          },
@@ -4148,6 +4223,9 @@
         },
         "idMatches": {
          "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
         },
         "nth": {
          "$ref": "#/definitions/nth"
@@ -4248,6 +4326,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -4313,6 +4394,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -4377,6 +4461,9 @@
         },
         "idMatches": {
          "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
         },
         "nth": {
          "$ref": "#/definitions/nth"
@@ -4453,6 +4540,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -4529,6 +4619,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -4601,6 +4694,9 @@
         },
         "idMatches": {
          "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
         },
         "nth": {
          "$ref": "#/definitions/nth"
@@ -4675,6 +4771,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -4748,6 +4847,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -4816,6 +4918,9 @@
        },
        "idMatches": {
         "$ref": "#/definitions/idMatches"
+       },
+       "role": {
+        "$ref": "#/definitions/role"
        },
        "nth": {
         "$ref": "#/definitions/nth"
@@ -4901,6 +5006,9 @@
        },
        "idMatches": {
         "$ref": "#/definitions/idMatches"
+       },
+       "role": {
+        "$ref": "#/definitions/role"
        },
        "nth": {
         "$ref": "#/definitions/nth"
@@ -4990,6 +5098,9 @@
          "idMatches": {
           "$ref": "#/definitions/idMatches"
          },
+         "role": {
+          "$ref": "#/definitions/role"
+         },
          "nth": {
           "$ref": "#/definitions/nth"
          },
@@ -5065,6 +5176,9 @@
          "idMatches": {
           "$ref": "#/definitions/idMatches"
          },
+         "role": {
+          "$ref": "#/definitions/role"
+         },
          "nth": {
           "$ref": "#/definitions/nth"
          },
@@ -5135,6 +5249,9 @@
         },
         "idMatches": {
          "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
         },
         "nth": {
          "$ref": "#/definitions/nth"
@@ -5235,6 +5352,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -5300,6 +5420,9 @@
         "idMatches": {
          "$ref": "#/definitions/idMatches"
         },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
         "nth": {
          "$ref": "#/definitions/nth"
         },
@@ -5364,6 +5487,9 @@
         },
         "idMatches": {
          "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
         },
         "nth": {
          "$ref": "#/definitions/nth"
@@ -5587,6 +5713,9 @@
      "idMatches": {
       "$ref": "#/definitions/idMatches"
      },
+     "role": {
+      "$ref": "#/definitions/role"
+     },
      "nth": {
       "$ref": "#/definitions/nth"
      },
@@ -5644,6 +5773,9 @@
      },
      "idMatches": {
       "$ref": "#/definitions/idMatches"
+     },
+     "role": {
+      "$ref": "#/definitions/role"
      },
      "nth": {
       "$ref": "#/definitions/nth"
@@ -6284,6 +6416,13 @@
   "rightOf": {
    "$ref": "#/definitions/element",
    "description": "Only the closest one to the right of this"
+  },
+  "role": {
+   "enum": [
+    "button",
+    "link"
+   ],
+   "description": "Only a button, or only a link"
   },
   "route": {
    "type": "array",

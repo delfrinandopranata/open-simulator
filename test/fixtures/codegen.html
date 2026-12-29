@@ -1,0 +1,10 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Shop</title><h1>Shop</h1><form onsubmit="event.preventDefault();done.textContent='Thanks '+em.value+' '+land.value+' '+(ok.checked?'agreed':'no')+' '+when.value">
+<label>Email <input id=em></label><label for=land>Country</label><select id=land><option value=de>Germany<option value=id>Indonesia</select>
+<label>Date <input type=date id=when></label><input placeholder="Search the shop" onkeydown="if (event.key === 'Enter') { event.preventDefault(); found.textContent = 'Found ' + value }"><p id=found></p>
+<div style=height:1200px></div><label><input type=checkbox id=ok> Agree to terms</label>
+<ul><li>Milk <button type=button onclick="o2.textContent='Milk gone'">Remove</button><li>Tea <button type=button onclick="o2.textContent='Tea gone'">Remove</button></ul><p id=o2></p>
+<button type=button ondblclick="o3.textContent='Twice'">Big photo</button><p id=o3></p>
+<button type=button onclick="alert('Sorry');o4.textContent='Asked'">Ask</button><p id=o4></p>
+<a href="data:text/csv,Ada" download=list.csv>Export</a> <a href="?help" target=_blank>Help</a>
+<button>Order now</button></form><p id=done></p><iframe srcdoc="<button onclick=&quot;this.textContent='Paid'&quot;>Pay</button>"></iframe>
+<script>if (location.search) document.body.innerHTML = '<h1>Help page</h1><button onclick="this.textContent=`Called`">Call us</button>'</script>
