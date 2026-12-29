@@ -23,7 +23,7 @@ try {
         times.push(Date.now() - from);
       }
       const { objects, parts, ...rest } = leaksIn(samples.slice(1));
-      say(title, JSON.stringify({ times, bytes: samples.map((s) => s.bytes), onPage: samples.map((s) => s.onPage), offPage: samples.map((s) => s.offPage), screens: samples.map((s) => s.screens), pictures: samples.map((s) => s.pictures.all), rest, parts: parts.slice(0, 20), objects: objects.slice(0, 40) }, null, 1));
+      say(title, JSON.stringify({ times, bytes: samples.map((s) => s.bytes), onPage: samples.map((s) => s.onPage), offPage: samples.map((s) => s.offPage), screens: samples.map((s) => s.screens), pictures: samples.map((s) => s.pictures.all), rest, holders: samples.at(-1).holders, parts: parts.slice(0, 5), objects: objects.slice(0, 5) }));
     } catch (err) { say(`${title} failed`, err.stack); }
   }
 } finally { await driver.stop(); }

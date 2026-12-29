@@ -740,6 +740,7 @@ async function checkMemory(driver, { steps, times }, { privacy, signal }) {
   const names = (list, say) => `${list.slice(0, MAX_LEAKS).map(say).join(', ')}${list.length > MAX_LEAKS ? `, and ${list.length - MAX_LEAKS} more` : ''}`;
   const lines = [
     screens.length && `${plural(total(screens), 'screen')} that ${total(screens) === 1 ? 'is' : 'are'} closed: ${list(screens)}`,
+    ...screens.slice(0, MAX_HOLDERS).map(({ name }) => samples.at(-1).holders?.[name]).filter(Boolean).map((way) => `   kept by ${privacy.clean(way)}`),
     nodes && `${plural(nodes, inApp ? 'view' : 'node')} that ${inApp ? 'no screen shows' : 'the page no longer shows'}${parts.length ? `: ${list(parts)}` : ''}`,
     listeners.length && `listeners that nobody removes: ${list(listeners)}`,
     pictures && plural(pictures, 'picture'),
@@ -828,6 +829,7 @@ const MAX_WORDS = 60;
 /** How often `assertNoLeak` does its steps before it measures, and how many names it shows. */
 const WARM_UPS = 2;
 const MAX_LEAKS = 8;
+const MAX_HOLDERS = 3;
 /** Classes that every Android app has, which say nothing about where its own code keeps something. */
 const NOT_OF_THE_APP = /^(?:android|androidx|com\.android|dalvik|java|javax|jdk|kotlin|kotlinx|libcore|sun)\.|\[\]$|^a class without/;
 /** How many missing files `assertWorksOffline` names. */

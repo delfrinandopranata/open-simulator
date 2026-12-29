@@ -319,8 +319,8 @@ test('assertNoLeak names what an Android app keeps each time, and says why it ca
   assert.equal(await check(), 'nothing stays in memory after 3 times', 'what stays once is no leak');
   sample = (n) => ({ onPage: 5 + n, bytes: n * 90_000 });
   assert.equal(await check(), 'nothing stays in memory after 3 times. The screen itself gets longer, by 1 view each time');
-  sample = (n) => ({ screens: { 'com.example.Cart': n, 'com.example.Tea': 2 * n }, offPage: n, parts: { 'android.widget.TextView': n }, pictures: { all: n }, bytes: n * 90_000, objects: { 'com.example.News': n, 'java.lang.String': 9 * n } });
-  await assert.rejects(check(), { message: 'the app keeps more in memory each time, in all of 3 times:\n3 screens that are closed: 2 x com.example.Tea, 1 x com.example.Cart\n1 view that no screen shows: 1 x android.widget.TextView\n1 picture\n90 kB of data, with 1 x com.example.News\nLet go of it when the screen closes, for example in onDestroy, and take it out of static fields, lists, caches and listeners' });
+  sample = (n) => ({ screens: { 'com.example.Cart': n, 'com.example.Tea': 2 * n }, holders: { 'com.example.Tea': 'Shop.kept > Tea' }, offPage: n, parts: { 'android.widget.TextView': n }, pictures: { all: n }, bytes: n * 90_000, objects: { 'com.example.News': n, 'java.lang.String': 9 * n } });
+  await assert.rejects(check(), { message: 'the app keeps more in memory each time, in all of 3 times:\n3 screens that are closed: 2 x com.example.Tea, 1 x com.example.Cart\n   kept by Shop.kept > Tea\n1 view that no screen shows: 1 x android.widget.TextView\n1 picture\n90 kB of data, with 1 x com.example.News\nLet go of it when the screen closes, for example in onDestroy, and take it out of static fields, lists, caches and listeners' });
   sample = (n) => ({ since: String(n) });
   await assert.rejects(check(), /the app was started again during these steps/);
 });
