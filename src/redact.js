@@ -70,7 +70,10 @@ export function passwordsIn(address) {
   }
 }
 
+/** The secret that a step names, also the key for its one-time code. A key that the flow remembers is not known yet. */
+export const secretOf = ({ secret, codeFrom }) => secret ?? (codeFrom?.startsWith('$') ? undefined : codeFrom);
+
 /** Fail before anything boots when a flow names a secret that is not set. */
 export function checkSecrets(steps) {
-  for (const step of steps) if (step.secret) readSecret(step.secret);
+  for (const step of steps) if (secretOf(step)) readSecret(secretOf(step));
 }

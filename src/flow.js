@@ -134,7 +134,7 @@ export const FIELDS = {
   hover: [...TARGET, 'x', 'y'],
   rightClick: [...TARGET, 'x', 'y'],
   drag: [...TARGET, 'x', 'y', 'to'],
-  type: ['text', 'secret', 'reveal', 'into', 'timeout'],
+  type: ['text', 'secret', 'codeFrom', 'reveal', 'into', 'timeout'],
   clear: [],
   reload: ['timeout'],
   select: [...TARGET, 'option'],
@@ -628,6 +628,9 @@ export function normalizeStep(step, index = 0) {
     const within = (v, limit) => Number.isFinite(v) && Math.abs(v) <= limit;
     if (!within(params.latitude, 90)) fail('location needs latitude and longitude, and latitude is a number from -90 to 90');
     if (!within(params.longitude, 180)) fail('location needs latitude and longitude, and longitude is a number from -180 to 180');
+  } else if (action === 'type' && params.codeFrom !== undefined) {
+    if (params.text !== undefined || params.secret !== undefined) fail('type takes one of text, secret and codeFrom');
+    if (!/^([a-z]\w{0,63}|\$\{\w+\})$/i.test(params.codeFrom)) fail('codeFrom must be the name of a secret that holds the key of the authenticator app, such as two_step_key, or a remembered one, such as ${key}');
   } else if (['type', 'clipboard'].includes(action) && params.secret !== undefined) {
     if (params.text !== undefined) fail(`${action} takes either text or secret, not both`);
     if (params.as !== undefined) fail('as is for a text. A later step can name the same secret');

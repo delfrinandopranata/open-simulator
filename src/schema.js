@@ -148,6 +148,7 @@ const KINDS = {
   'call.state': oneOf(CALLS),
   charging: FLAG,
   closed: FLAG,
+  codeFrom: about({ type: 'string', pattern: '^([A-Za-z]\\w{0,63}|\\$\\{\\w+\\})$' }, 'The secret that holds the key of an authenticator app, to type its code'),
   contains: TEXT,
   count: whole(1),
   data: { type: 'object' },

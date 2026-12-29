@@ -722,6 +722,9 @@
         "secret": {
          "$ref": "#/definitions/secret"
         },
+        "codeFrom": {
+         "$ref": "#/definitions/codeFrom"
+        },
         "reveal": {
          "$ref": "#/definitions/reveal"
         },
@@ -4394,6 +4397,11 @@
   },
   "closed": {
    "type": "boolean"
+  },
+  "codeFrom": {
+   "type": "string",
+   "pattern": "^([A-Za-z]\\w{0,63}|\\$\\{\\w+\\})$",
+   "description": "The secret that holds the key of an authenticator app, to type its code"
   },
   "contains": {
    "type": [

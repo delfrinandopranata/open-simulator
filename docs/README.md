@@ -30,6 +30,7 @@ The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.
 - [Use a private repository](how-to/use-a-private-repository.md)
 - [Keep passwords out of reports](how-to/keep-passwords-out-of-reports.md)
 - [Sign in once for many flows](how-to/sign-in-once.md)
+- [Pass a two-step sign-in](how-to/pass-a-two-step-sign-in.md)
 - [Fix a problem](how-to/fix-a-problem.md)
 
 ## Look something up
