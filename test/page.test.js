@@ -1462,7 +1462,8 @@ before(async () => {
 });
 after(() => http.close());
 
-for (const device of ['Desktop Chrome', 'Pixel 9']) {
+// page-phone.test.js runs the same for a phone. Files are tested side by side, so nobody waits for both in a row.
+for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrome']) {
   test(`${device} shows and scrolls what a person can`, async (t) => {
     const driver = await createDriver('browser', { device });
     const run = (step) => runStep(driver, normalizeStep(step));
