@@ -94,9 +94,14 @@ const FLOWS = {
     see('Chosen: Row 25'),
     { launch: 'com.android.settings' },
     see('Network & internet'),
+    // At the right edge of the window, further than the picture has pixels.
+    { waitFor: { id: 'android:id/switch_widget', timeout: TIMEOUT } },
     // Settings has two lists beside each other here, and the middle is on the right one.
     { swipe: 'up' },
     { assertNotVisible: 'Add VPN profile' },
+    { tap: 'Notifications' },
+    { assertNotVisible: { text: 'Airplane mode', timeout: TIMEOUT } },
+    { scrollTo: { text: 'System', in: { id: 'com.android.settings:id/main_content_scrollable_container' } } },
     'screenshot',
   ],
   tv: [

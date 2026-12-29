@@ -39,7 +39,7 @@ test('a list with only a label has a name', () => {
 });
 
 /** A reader whose device answers with `answer`, which gets each line, and ends the program with undefined. */
-function readerWith(answer, theirs = '<hierarchy>theirs</hierarchy>') {
+function readerWith(answer, theirs = '<hierarchy>theirs</hierarchy>', options) {
   const calls = [];
   const reader = new ScreenReader(
     async (args) => {
@@ -48,7 +48,7 @@ function readerWith(answer, theirs = '<hierarchy>theirs</hierarchy>') {
     },
     (args) => {
       assert.match(args.join(' '), /^shell .*Reader --serve/);
-      calls.push('start');
+      calls.push(args.join(' ').includes('--serve --room') ? 'start in a room' : 'start');
       const child = Object.assign(new EventEmitter(), { stdin: new PassThrough(), stdout: new PassThrough(), kill: () => child.emit('close') });
       createInterface({ input: child.stdin }).on('line', (line) => {
         calls.push(line);
@@ -58,6 +58,7 @@ function readerWith(answer, theirs = '<hierarchy>theirs</hierarchy>') {
       });
       return child;
     },
+    options,
   );
   return { reader, calls };
 }
@@ -68,6 +69,18 @@ test('the reader is copied to the device once, and goes on between two looks', a
   await reader.read('--compressed', 5000);
   await reader.remove();
   assert.deepEqual(calls.splice(0), ['push', 'start', 'look 120', 'look 5000 --compressed', 'rm']);
+});
+
+test('on a headset, the reader counts by the window of the app', async () => {
+  const { reader, calls } = readerWith(() => FORM, undefined, { isInRoom: () => true });
+  await reader.read();
+  assert.deepEqual(calls, ['push', 'start in a room', 'look 0']);
+});
+
+test('two screens of an app beside each other are both found', () => {
+  const [left, right] = [[0, 0, 540, 2400], [540, 0, 1080, 2400]].map((place, i) => node('widget.FrameLayout', place, {}, node('widget.TextView', [place[0], 100, place[2], 200], { text: ['Inbox', 'Letter'][i] })));
+  const elements = parseUiAutomator(`<hierarchy>${left}${right}</hierarchy>`);
+  assert.deepEqual(['Inbox', 'Letter'].map((text) => findElement(elements, { text })?.x), [0, 540]);
 });
 
 test('a reader that ended while nobody asked is started again', async () => {

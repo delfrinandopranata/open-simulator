@@ -56,10 +56,12 @@ export class ScreenReader {
   #adb;
   #start;
   #running;
+  #isInRoom;
 
-  /** `adb` runs a command to its end. `start` starts one that goes on and returns its process. */
-  constructor(adb, start) {
+  /** `adb` runs a command to its end. `start` starts one that goes on and returns its process. `isInRoom` says that it is a headset. */
+  constructor(adb, start, { isInRoom = () => false } = {}) {
     this.#adb = adb;
+    this.#isInRoom = isInRoom;
     this.#start = start;
   }
 
@@ -112,7 +114,7 @@ export class ScreenReader {
     await this.#bring();
     for (let isNew = false; !isNew; ) {
       isNew = !this.#running || this.#running.isClosed;
-      if (isNew) this.#running = new Running(this.#start(['shell', `CLASSPATH=${PLACE} app_process /system/bin Reader --serve 2>/dev/null`]));
+      if (isNew) this.#running = new Running(this.#start(['shell', `CLASSPATH=${PLACE} app_process /system/bin Reader --serve${this.#isInRoom() ? ' --room' : ''} 2>/dev/null`]));
       const answer = await this.#running.ask(line);
       if (answer) return answer;
       // One that was there may have ended just now.
