@@ -569,6 +569,15 @@ export class AndroidDriver {
     return parseForeground((await this.shell('dumpsys activity activities', { check: false })).stdout);
   }
 
+  /** Whether a home screen is in front. A car can have more than one, and names another while it starts. */
+  async #isHome(front) {
+    if (!front) return false;
+    if (front.app === this.homeApp) return true;
+    const { stdout } = await this.shell(this.#own('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME'), { check: false });
+    // The placeholder belongs to the app Settings, which is no home screen itself.
+    return [...stdout.matchAll(/^\s*([\w.]+)\/([\w.$]+)\s*$/gm)].some(([, app, activity]) => app === front.app && !activity.endsWith('FallbackHome'));
+  }
+
   /** Android reports that it booted before its home screen opens, and that would cover an app launched too early. */
   async #waitForHome(deadline) {
     let steady = 0;
@@ -782,12 +791,12 @@ export class AndroidDriver {
       }
       if (await this.#newCrash()) break;
       // A slow machine can still bring its home screen back over the app.
-      if (front && front.app === this.homeApp && relaunched < 2) {
+      if (relaunched < 2 && (await this.#isHome(front))) {
         relaunched += 1;
         await this.#start(intent);
       }
     }
-    if (front && front.app === this.homeApp) throw new Error(`${app} closed right after it opened`);
+    if (await this.#isHome(front)) throw new Error(`${app} closed right after it opened`);
     throw new Error(`${app} did not come to the front; ${front ? `${front.app} is there` : 'no app is'} instead`);
   }
 
