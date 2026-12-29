@@ -63,7 +63,7 @@ export function readReport(files, { target, steps, requestId, run }) {
     if (!valid || !optionalText(step.error) || !optionalText(step.output) || !optionalText(step.screenshot)) refuse('one of its steps is incomplete');
     if (step.pictures !== undefined && !(Array.isArray(step.pictures) && step.pictures.every((p) => typeof p?.name === 'string' && typeof p.screenshot === 'string'))) refuse('one of its steps is incomplete');
   }
-  for (const image of [...report.steps.flatMap((s) => [s.screenshot, ...(s.pictures ?? []).map((p) => p.screenshot)]), report.finalScreenshot]) {
+  for (const image of [...report.steps.flatMap((s) => [s.screenshot, ...(s.pictures ?? []).map((p) => p.screenshot)]), report.finalScreenshot, report.film]) {
     if (image !== undefined && !files[image]) refuse(`the image ${JSON.stringify(image)} is missing`);
   }
   if (report.startError !== undefined && (report.ok || report.steps.length)) refuse('it says that the simulator did not start, and also that it ran');

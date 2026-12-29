@@ -1,5 +1,6 @@
 # Goes through our own app by itself. It has a button that crashes, and one that opens a page of its own.
 target: ios
+film: true
 steps:
   - install: { path: Demo.app, grant: true }
   - explore: { screens: 8, time: 9m }

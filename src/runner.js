@@ -5,13 +5,14 @@ import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElement
 import { CancelledError } from './errors.js';
 import { explore } from './explore.js';
 import { exploreApp } from './explore-app.js';
+import { filmOf } from './film.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
 import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
-import { writeReport } from './report.js';
+import { summarize, writeReport } from './report.js';
 import { sentHolds, sentNames } from './sent.js';
 import { VERSION } from './version.js';
 
@@ -1196,10 +1197,11 @@ async function crashOf(driver, privacy) {
 }
 
 /** A device as part of a file name: "iPad (gen 7)" is iPad-gen-7. */
-export const folderName = (device) => device.replace(/[^\w-]+/g, '-').replace(/^-+|-+$/g, '') || 'device';
+export const folderName = (device) => device.replace(/\W+/g, '-').replace(/^-|-$/g, '') || 'device';
 
 const slug = (s) => String(s).replace(/[^\w-]+/g, '-').slice(0, 60);
 const imageName = (i, { name, action }) => `${String(i + 1).padStart(2, '0')}-${slug(name ?? (action === 'compare' ? action : 'screen'))}.png`;
+const FILM = 'film.png';
 const OWN_IMAGE = /^(\d{2,4}-[\w-]*|final)\.png$/;
 
 /** Remove what an earlier run left in this folder, and only that. */
@@ -1213,6 +1215,7 @@ export async function clearReport(dir) {
   if (typeof old?.target !== 'string' || !Array.isArray(old.steps)) return;
   const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
+  if (old.film === FILM) own.push(FILM);
   for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
 }
 
@@ -1262,9 +1265,10 @@ function addNotes(entry, driver, privacy) {
  * Run every step, stopping at the first failure. A screenshot and the element
  * list are always saved at the end, so a failed run shows what was on screen.
  * `deviceName` is what the user calls the device. It stands in for {device} in the file of a `compare` step.
+ * With `film: true` in the flow, the report also gets a film with the screen after each step.
  * `tapScale` asks for a final picture whose pixels are tap positions, where the simulator can draw one.
  */
-export async function runFlow(driver, { steps }, { outDir, deviceName = driver.target, onStep = () => {}, signal, tapScale } = {}) {
+export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceName = driver.target, onStep = () => {}, signal, tapScale } = {}) {
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
   const own = (file) => file.replaceAll('{device}', folderName(deviceName));
@@ -1272,6 +1276,14 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
   const privacy = privacyOf(driver);
   // Typed text is known before the first step, so even an early step cannot show it.
   for (const s of flow.steps) if (s.action === 'type' && s.text && !s.reveal) privacy.add(s.text);
+  // The same for secrets, which a later step can spell out, such as one that looks for the text on the screen.
+  for (const { secret } of flow.steps) {
+    try {
+      if (secret) privacy.add(readSecret(secret));
+    } catch {
+      // The step itself says that its secret is missing.
+    }
+  }
   const started = Date.now();
   const report = {
     version: VERSION,
@@ -1295,6 +1307,8 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
   await saveProgress();
   // Before the first step, because an error page can show the address of a later one.
   for (const step of flow.steps) for (const password of passwordsIn(step.url ?? step.app ?? '')) privacy.add(password);
+  // All of the flow, also what does not run, so that two reports can be told to be of the same one.
+  report.flowSteps = flow.steps.map((step) => summarize(shownStep(step, privacy)));
 
   // Steps under one condition run together or not at all, so it is looked at once, before the first of them.
   const answers = new Map();
@@ -1304,6 +1318,21 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
       if (answers.get(condition)) return `skipped, because ${answers.get(condition)}`;
     }
     return undefined;
+  };
+
+  const film = filmed ? filmOf() : undefined;
+  /** The film has one picture for each step of the flow, so that two runs of a flow can be laid side by side. It changes nothing about the result. */
+  const shoot = async () => {
+    if (!film || report.filmError) return;
+    if (privacy.screenHidden) {
+      report.filmError = `The film ends here: the screen is ${SCREEN_HIDDEN}`;
+      return;
+    }
+    try {
+      film.add(readPicture(await driver.screenshot(), 'the screenshot'));
+    } catch (err) {
+      report.filmError = `The film ends early: ${privacy.clean(String(err?.message ?? err))}`;
+    }
   };
 
   const tried = new Map();
@@ -1355,11 +1384,17 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
     }
     addNotes(entry, driver, privacy);
     entry.ms = Date.now() - stepStarted;
+    // The next try replaces this one, also in the film.
+    if (next === undefined) await shoot();
+    else film?.cut(next);
     report.steps.push(entry);
     await saveProgress();
     onStep(entry, i);
     if (next !== undefined) i = next - 1;
-    else if (!entry.ok) break;
+    else if (!entry.ok) {
+      report.failedFlowStep = i + 1;
+      break;
+    }
   }
   const captureStarted = Date.now();
   const stepsMs = captureStarted - started;
@@ -1388,6 +1423,7 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
       report.captureError = failed.map(([name, message]) => `${name}: ${message}`).join('; ');
     }
   }
+  if (film?.length) report.film = await save(FILM, film.png());
   // A request that the last step started is often answered only now.
   addNotes(report.steps.at(-1), driver, privacy);
   // The last step has nothing after it that would notice a crash, and the capture above gave it time to show.
@@ -1396,6 +1432,7 @@ export async function runFlow(driver, { steps }, { outDir, deviceName = driver.t
   if (crash) {
     Object.assign(last, { ok: false, error: crash });
     report.failedStep = report.steps.length;
+    report.failedFlowStep = flow.steps.length;
     onStep(last, report.steps.length - 1);
   }
   report.ok = report.failedStep === undefined;

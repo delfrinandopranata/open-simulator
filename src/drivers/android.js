@@ -127,7 +127,7 @@ export function readNodes(xml) {
       continue;
     }
     // Android puts a value that holds a double quote between single ones.
-    const values = Object.fromEntries([...tag.matchAll(/([\w-]+)=(?:"([^"]*)"|'([^']*)')/g)].map(([, name, value, quoted]) => [name, decode(value ?? quoted)]));
+    const values = Object.fromEntries([...tag.matchAll(/\s([\w-]+)=(?:"([^"]*)"|'([^']*)')/g)].map(([, name, value, quoted]) => [name, decode(value ?? quoted)]));
     const attr = (name) => values[name] ?? '';
     const is = (name) => attr(name) === 'true';
     const node = { attr, parent, inside: [], checkable: is('checkable'), checked: is('checked'), clickable: is('clickable'), scrollable: is('scrollable'), selected: is('selected'), disabled: attr('enabled') === 'false' };
