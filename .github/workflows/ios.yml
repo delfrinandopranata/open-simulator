@@ -46,6 +46,15 @@ jobs:
           node bin/open-simulator.js run test/ios/tap-size.yaml --out "$RUNNER_TEMP/tap-size" && exit 1
           jq -r '.steps[-1].error' "$RUNNER_TEMP/tap-size/report.json"
           jq -e '.steps[-1] | .action == "assertTapSize" and (.error | test("Button \"Greet\" at [0-9]+,[0-9]+: [0-9]+ x [0-9]+ pt\n") and test("Make each at least 44 x 44 pt large"))' "$RUNNER_TEMP/tap-size/report.json"
+      - name: Find words that are too pale to read
+        if: ${{ !cancelled() }}
+        run: |
+          cp -R Demo.app Pale.app
+          plutil -replace CFBundleIdentifier -string com.example.pale Pale.app/Info.plist
+          codesign --force --sign - Pale.app
+          node bin/open-simulator.js run test/ios/contrast.yaml --out "$RUNNER_TEMP/contrast" && exit 1
+          jq -r '.steps[-1].error' "$RUNNER_TEMP/contrast/report.json"
+          jq -e '.steps[-1] | .action == "assertContrast" and (.error | startswith("3 texts are too pale to read well:") and test("\"Too pale\" at [0-9,]+: #999999 on #ffffff is 2.84:1, needs 4.5:1") and test("\"Buy now\" at [0-9,]+: #8ab4f8 on #1a73e8 is 2.13:1, needs 4.5:1") and test("\"Pale hint\" at [0-9,]+: #bbbbbb on #ffffff is 1.91:1, needs 4.5:1"))' "$RUNNER_TEMP/contrast/report.json"
       - name: Explore an app of our own
         if: ${{ !cancelled() }}
         run: |

@@ -1,0 +1,8 @@
+# A page of our app with known colors. The step has to find the three pale texts, and no other.
+target: ios
+steps:
+  - install: { path: Pale.app }
+  - appearance: light
+  - launch: com.example.pale
+  - waitFor: Too pale
+  - assertContrast
