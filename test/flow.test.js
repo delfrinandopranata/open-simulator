@@ -93,6 +93,8 @@ test('mistakes are refused before anything starts', () => {
     ['- check: { without: assertVisible }', /without must be one of the checks, or a list of them, not "assertVisible"\. They are assertFast/],
     ['- check: { without: [] }', /without must be one of the checks/],
     ['- explore: { except: [] }', /except must be a part of the problems/],
+    ['- assertFits: { widths: [] }', /widths must be all, or whole numbers of pixels from 200 to 4000/],
+    ['- assertFits: { widths: [320, 5000] }', /widths must be all/],
     ['- assertFits: { except: [] }', /except must be a part of the lines/],
     ['- assertTapSize: 0', /min must be a number of pixels from 1 to 200/],
     ['- mock: { address: /a, body: x, file: a.json }', /mock takes either body or file/],

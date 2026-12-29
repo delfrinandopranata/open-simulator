@@ -8,7 +8,7 @@
  */
 import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, WIDTHS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES } from './check.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
@@ -258,6 +258,7 @@ const KINDS = {
   'localStorage.value': { type: ['string', 'number', 'boolean', 'object', 'array'] },
   'mock.body': {},
   what: oneOf(PREFERENCES),
+  widths: about({ anyOf: [{ const: 'all' }, orList(whole(WIDTHS.least, WIDTHS.most))] }, `Try these widths instead of the one of the device. all is ${WIDTHS.all.join(', ')}`),
   within: TIME,
   x: POSITION,
   y: POSITION,

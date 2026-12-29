@@ -226,7 +226,7 @@ export const FIELDS = {
   assertContrast: ['except'],
   assertLinksShow: ['except'],
   assertScreenReader: ['except'],
-  assertFits: ['except'],
+  assertFits: ['widths', 'except'],
   check: ['without', 'except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
@@ -343,6 +343,8 @@ export const ROUNDS = { least: 3, usual: 5, most: 50 };
 export const MAX_SCREENS = 200;
 export const MAX_COORDINATE = 100_000;
 export const MAX_TAP_SIZE = 200;
+/** The widths that `assertFits` can try, in pixels, and what `all` stands for: the smallest phone, a usual one, a tablet both ways and a desktop. */
+export const WIDTHS = { least: 200, most: 4000, all: [320, 390, 768, 1024, 1440] };
 
 const isObject = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const isText = (v) => ['string', 'number', 'boolean'].includes(typeof v);
@@ -691,6 +693,12 @@ export function normalizeStep(step, index = 0) {
       if (!REPEATABLE.includes(inner.action)) fail(`assertNoLeak cannot repeat ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
       return inner;
     });
+  } else if (action === 'assertFits' && params.widths !== undefined) {
+    const widths = params.widths === 'all' ? WIDTHS.all : [params.widths].flat();
+    if (!widths.length || widths.some((width) => !(Number.isInteger(width) && width >= WIDTHS.least && width <= WIDTHS.most))) {
+      fail(`widths must be all, or whole numbers of pixels from ${WIDTHS.least} to ${WIDTHS.most}, such as [320, 768, 1280]`);
+    }
+    params.widths = [...new Set(widths)];
   } else if (action === 'assertBack') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertBack needs the steps that lead away, such as [{ tap: Shoes }]');
     params.steps = params.steps.map((step, i) => {

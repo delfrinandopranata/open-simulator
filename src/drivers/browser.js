@@ -267,6 +267,8 @@ const PACES = { normal: 1, slow: 4, slowest: 8 };
 const SHEET = { width: 718, height: 1047 };
 const PRINT_TIME = 300;
 
+/** How long a page has to follow another width, in milliseconds. */
+const RESIZE_TIME = 300;
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
 
@@ -1464,6 +1466,25 @@ export class BrowserDriver {
   async textSize(size) {
     this.#textScale = TEXT_SCALES[size];
     await this.#resize();
+  }
+
+  /** What `look` finds while the page is this wide, for each width. Then it is as before, also in how far it is scrolled. */
+  async atWidths(widths, look) {
+    const { page } = this;
+    const before = page.viewportSize();
+    const place = await this.#answerOf(() => page.evaluate(() => [scrollX, scrollY]));
+    const found = [];
+    try {
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: before.height });
+        await sleep(RESIZE_TIME); // scripts that listen for it build another menu then
+        found.push(await look(width));
+      }
+    } finally {
+      await page.setViewportSize(before).catch(() => {});
+      await page.evaluate(([left, top]) => scrollTo({ left, top, behavior: 'instant' }), place).catch(() => {});
+    }
+    return found;
   }
 
   async #resize() {

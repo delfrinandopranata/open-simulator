@@ -3026,6 +3026,9 @@
       "then": {
        "type": "object",
        "properties": {
+        "widths": {
+         "$ref": "#/definitions/widths"
+        },
         "except": {
          "$ref": "#/definitions/except"
         }
@@ -6535,6 +6538,32 @@
     "forced colors",
     "nothing"
    ]
+  },
+  "widths": {
+   "anyOf": [
+    {
+     "const": "all"
+    },
+    {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 200,
+       "maximum": 4000
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "integer",
+        "minimum": 200,
+        "maximum": 4000
+       },
+       "minItems": 1
+      }
+     ]
+    }
+   ],
+   "description": "Try these widths instead of the one of the device. all is 320, 390, 768, 1024, 1440"
   },
   "within": {
    "anyOf": [

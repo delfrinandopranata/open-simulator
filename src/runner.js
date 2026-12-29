@@ -227,7 +227,19 @@ async function checkLinkLooks(driver, step, { privacy, signal }) {
 }
 
 /** Fails if the page is wider than the screen, shows as a small desktop page on a phone, or cuts something off at an edge. */
-async function checkFit(driver, step, { privacy, signal }) {
+async function checkFit(driver, { widths, except }, { privacy, signal }) {
+  if (!widths) {
+    const problem = await misfitsNow(driver, { except }, { privacy, signal });
+    if (problem) throw new Error(problem);
+    return {};
+  }
+  const problems = await driver.atWidths(widths, () => misfitsNow(driver, { except }, { privacy, signal }));
+  if (problems.some(Boolean)) throw new Error(problems.filter(Boolean).join('\n'));
+  return { text: `fits at ${widths.join(', ')}` };
+}
+
+/** What does not fit the screen as it is now, in words. */
+async function misfitsNow(driver, { except }, { privacy, signal }) {
   const until = Date.now() + FADE_TIME;
   const place = (e) => ` at ${Math.round(e.at.x)},${Math.round(e.at.y)}`;
   const { width: screen } = await driver.screenSize();
@@ -242,14 +254,14 @@ async function checkFit(driver, step, { privacy, signal }) {
   };
   let wrong;
   for (;;) {
-    wrong = (await driver.misfits()).filter((e) => !step.except?.some((text) => line(e, e.text).includes(text)));
-    if (!wrong.length) return {};
+    wrong = (await driver.misfits()).filter((e) => !except?.some((text) => line(e, e.text).includes(text)));
+    if (!wrong.length) return undefined;
     if (Date.now() > until) break;
     await sleep(200, signal);
   }
   const lines = wrong.slice(0, MAX_MISFITS).map((e) => line(e, privacy.screenHidden ? '' : cutText(privacy.clean(e.text ?? ''))));
   const rest = wrong.length > MAX_MISFITS ? `\n... and ${wrong.length - MAX_MISFITS} more` : '';
-  throw new Error(`the page does not fit a screen ${screen} wide:\n${lines.join('\n')}${rest}`);
+  return `the page does not fit a screen ${screen} wide:\n${lines.join('\n')}${rest}`;
 }
 
 const cutText = (text) => (text.length > MAX_WORDS ? `${text.slice(0, MAX_WORDS)}...` : text);

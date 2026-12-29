@@ -271,6 +271,7 @@ steps:
         <!doctype html><title>Comments</title><input aria-label="Comment"><button onclick="list.textContent = document.querySelector('input').value">Send</button><p id="list"></p>
   - open: https://shop.example/comments
   - assertReloads
+  - assertFits: { widths: all }
   - assertEscapes: { into: Comment, steps: [{ tap: Send }] }
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
