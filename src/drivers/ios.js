@@ -11,7 +11,7 @@ import { isWhen, setPicker } from './android-dates.js';
 import { AxeServer, coverOf, holds, inSightNear, withOutside } from './ios-outside.js';
 import { readIosControls } from './ios-controls.js';
 import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js';
-import { androidNodes, flutterSliders, isForFlutter } from './ios-flutter.js';
+import { androidNodes, flutterSliders, flutterWheels, isForFlutter, turnFlutterWheel } from './ios-flutter.js';
 import { FieldHints, nameSwitches, statesInWords } from './ios-names.js';
 import { isWheel, turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
 import { paleInk } from './ink.js';
@@ -110,6 +110,8 @@ const DRAG_START = 10;
 const WEB_KNOB_WIDTH = 28;
 /** How long the slider of a page may take to show what a touch did, before the touch counts as lost. */
 const SLIDE_TIME = 5_000;
+/** Flutter takes a finger for a drag after 18 points, and leaves those out. */
+const FLUTTER_DRAG_START = 18;
 /** An app says how far along a slider is, from 0 to 1. A web page says its value as text, such as "50.00", and not between which ends. */
 const isWebSlider = (node) => typeof node.AXValue === 'string' && /^-?\d+(\.\d+)?$/.test(node.AXValue);
 
@@ -271,6 +273,7 @@ export function parseAxe(json, hints) {
   const out = [];
   const fields = hints ? fieldsIn(json) : [];
   const painted = new Map(flutterSliders(json).map((slider) => [slider.node, slider]));
+  const flutters = flutterWheels(json);
   const visit = (node, holder) => {
     const f = node.frame ?? {};
     // A switch with a name holds its words and a second switch without a name, the part that a person sees and taps.
@@ -280,7 +283,9 @@ export function parseAxe(json, hints) {
     const isLine = node.subrole === 'AXSwitch' && !node.children?.length && f.width > WIDEST_SWITCH;
     const aim = knob?.width > 0 ? center(knob) : isLine ? { x: Math.round(f.x + f.width - SWITCH_FROM_END), y: Math.round(f.y + f.height / 2) } : holder?.aim;
     const states = holder?.aim && node.type === 'CheckBox' ? [] : statesOf(node);
-    out.push({
+    // Flutter lists what is still below the screen without a place. A tap or a text for it would go elsewhere.
+    const isPlaced = f.width > 0 || f.height > 0 || !node.frame || !out.length;
+    if (isPlaced) out.push({
       text: textOf(node),
       id: String(node.AXUniqueId || ''),
       // Safari shows the words of a page's question in a text area, right above the field for the answer.
@@ -291,14 +296,14 @@ export function parseAxe(json, hints) {
       height: f.height ?? 0,
       ...(node.covered && { coveredBy: 'something that another app shows here' }),
       ...(states.length && { states }),
-      ...((wheelsIn(node).length || dateButton(node) || isCalendar(node) || slider) && { takes: 'text' }),
+      ...((wheelsIn(node).length || dateButton(node) || isCalendar(node) || slider || flutters.includes(node)) && { takes: 'text' }),
       ...(wheelsIn(node).length && { wheels: wheelsIn(node).length }),
       // An iPhone form shows a date at the end of the line, far from its words.
       ...(dateButton(node) && { atEnd: true }),
       ...(node.type === 'PopUpButton' && { takes: 'option' }),
       ...(aim && { aim }),
     });
-    const hint = fields.includes(node) && hints.of(fields, fields.indexOf(node));
+    const hint = isPlaced && fields.includes(node) && hints.of(fields, fields.indexOf(node));
     if (hint) out.push({ ...out.at(-1), text: hint, id: '', role: 'label', takes: 'text', reacts: true, unseen: true });
     (node.children ?? []).forEach((child) => visit(child, { aim, isWords: node.type === 'StaticText' }));
   };
@@ -709,12 +714,13 @@ export class IosDriver {
       this.#tapped = { x, y, wheels };
       return;
     }
+    const row = this.#seen && flutterWheels(this.#tree).find(({ frame }) => holds(frame, { x, y }));
     const button = this.#seen && dateButtonAt(this.#tree, { x, y });
     const calendar = this.#seen && !button && calendarAt(this.#tree, { x, y });
     await this.#touch(['tap', '-x', String(x), '-y', String(y), ...(onSwitch ? ['--hold', '0.1'] : [])]).catch((err) => {
       if (!slider || !CUT_SHORT.test(err.message)) throw err; // a tap does nothing to a slider, so nothing is lost
     });
-    this.#tapped = { x, y, own, slider, wheels, ...((button || calendar) && { date: { button } }) };
+    this.#tapped = { x, y, own, slider, wheels, row, ...((button || calendar) && { date: { button } }) };
     this.#replaces = false;
   }
 
@@ -742,6 +748,7 @@ export class IosDriver {
   async type(text) {
     if (this.#tapped?.slider) return this.#slide(text);
     if (this.#tapped?.wheels?.length) return this.#turnWheels(this.#tapped.wheels, text);
+    if (this.#tapped?.row) return this.#turnFlutterWheel(this.#tapped.row, text);
     if (this.#tapped?.date) return this.#setDate(this.#tapped, text);
     if (isWhen(text) && isForFlutter(await this.#describe(), text)) return this.#setFlutter(text);
     if (/^[\x20-\x7e]*$/.test(text)) {
@@ -764,6 +771,7 @@ export class IosDriver {
     const percent = Number(text.match(/^\s*(\d+(?:\.\d+)?)\s*%\s*$/)?.[1] ?? NaN);
     if (!(percent <= 100)) throw new Error('a slider on iOS takes how far along it is, from 0% to 100%');
     const { x, y, slider: tapped } = this.#tapped;
+    if (tapped.isDragged) return this.#dragOnTrack(tapped, percent);
     if (tapped.track) return this.#slideOnTrack(tapped, percent);
     if (isWebSlider(tapped)) return this.#slideOnPage(tapped, percent);
     for (let attempt = 1; ; attempt++) {
@@ -789,14 +797,43 @@ export class IosDriver {
     }
   }
 
+  /** Where the slider of a Flutter app stands now. */
+  async #flutterSlider({ track }) {
+    await this.elements();
+    const slider = flutterSliders(this.#tree).find((one) => one.track.x === track.x && one.track.y === track.y);
+    if (!slider) throw new Error('the slider went away while it was set');
+    return slider;
+  }
+
+  /** A Flutter slider in the look of iOS follows a finger on its knob, after a first part of the way that differs. */
+  async #dragOnTrack(tapped, percent) {
+    let lost = FLUTTER_DRAG_START;
+    let isMirrored = false;
+    let now = await this.#flutterSlider(tapped);
+    for (let attempt = 1; Math.round(now.at * 100) !== Math.round(percent); attempt++) {
+      if (attempt === 7) throw new Error(`the slider stops at ${Math.round(now.at * 100)}%, not at ${percent}%. One with steps stops at its steps only`);
+      const { width } = screenOf(this.#seen);
+      const [start, end] = isMirrored ? [now.end, now.start] : [now.start, now.end];
+      const from = start + now.at * (end - start);
+      const missing = (percent / 100 - now.at) * (end - start);
+      const to = Math.min(width - 1, Math.max(1, from + missing + Math.sign(missing) * lost));
+      const { at } = now;
+      await this.axe(['drag', '--hold', '0.2', '--start-x', from.toFixed(1), '--start-y', now.y.toFixed(1), '--end-x', to.toFixed(1), '--end-y', now.y.toFixed(1)]).catch((err) => {
+        if (!CUT_SHORT.test(err.message)) throw err; // the next look tells where it got to
+      });
+      for (const until = Date.now() + Math.min(SLIDE_TIME, this.patienceToMove); (now = await this.#flutterSlider(tapped)).at === at && Date.now() < until; ) await sleep(300);
+      // Where people read from right to left, the knob stands on the other side, and iOS does not tell.
+      if (now.at === at) {
+        if (isMirrored) lost += FLUTTER_DRAG_START / 2; // neither side moved it, so the way was too short
+        isMirrored = !isMirrored;
+      } else if (now.at > 0 && now.at < 1) lost = Math.max(0, Math.abs(to - from) - Math.abs((now.at - at) * (end - start)));
+    }
+  }
+
   /** The slider of a Flutter app jumps to the finger, and says where it got to. */
-  async #slideOnTrack({ track }, percent) {
-    const read = async () => {
-      await this.elements();
-      const slider = flutterSliders(this.#tree).find((one) => one.track.x === track.x && one.track.y === track.y);
-      if (!slider) throw new Error('the slider went away while it was set');
-      return slider;
-    };
+  async #slideOnTrack(tapped, percent) {
+    const { track } = tapped;
+    const read = () => this.#flutterSlider(tapped);
     let now = await read();
     let x = now.start + (percent / 100) * (now.end - now.start);
     for (let attempt = 1; Math.round(now.at * 100) !== Math.round(percent); attempt++) {
@@ -884,6 +921,31 @@ export class IosDriver {
       locale: async () => (this.#language?.[3] ?? (await this.simctl(['spawn', this.udid, 'defaults', 'read', '-g', 'AppleLocale'], { check: false })).stdout.trim()).replace(/[_@].*/, '') || 'en',
     };
     await setPicker(phone, text);
+  }
+
+  async #turnFlutterWheel(wheel, text) {
+    const { x, y } = wheel.frame;
+    const phone = {
+      height: screenOf(await this.elements()).height,
+      patience: Math.min(SLIDE_TIME, this.patienceToMove),
+      pause: Math.min(400, this.patienceToMove),
+      read: async () => {
+        await this.elements();
+        const now = flutterWheels(this.#tree).find(({ frame }) => frame.x === x && frame.y === y);
+        if (!now) throw new Error('the wheel went away while it was turned');
+        return now.AXValue;
+      },
+      tap: (point) => this.#cutShort(['tap', '-x', String(point.x), '-y', String(point.y)]),
+      drag: (from, to) => this.#cutShort(['drag', '--hold', '0.2', '--start-x', String(from.x), '--start-y', String(from.y), '--end-x', String(to.x), '--end-y', String(to.y)]),
+    };
+    await turnFlutterWheel(phone, wheel, text);
+  }
+
+  /** A touch after which the next look tells how far it got. */
+  async #cutShort(args) {
+    await this.axe(args).catch((err) => {
+      if (!CUT_SHORT.test(err.message)) throw err;
+    });
   }
 
   /** Turn the wheels of a date, a time or a few words. Where a wheel comes to rest is not sure, so each is looked at until it is right. */
@@ -1028,7 +1090,7 @@ export class IosDriver {
    * the text that comes next, this waits only a moment for a change, because `type` then sees whether something was left.
    */
   async clear({ toType = false, text } = {}) {
-    if (toType && (this.#tapped?.slider || this.#tapped?.wheels?.length || this.#tapped?.date)) return true;
+    if (toType && (this.#tapped?.slider || this.#tapped?.wheels?.length || this.#tapped?.row || this.#tapped?.date)) return true;
     const own = this.#tapped?.own;
     let before = await this.#look(own);
     if (toType) {
