@@ -38,7 +38,7 @@ const ABOUT = {
   assertLinks: 'Fail if a link of the page leads nowhere',
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertMailed: 'Wait until the app sent a mail with this text',
-  assertNoErrors: 'Fail if a script broke or a request failed',
+  assertNoErrors: 'Fail if a script broke, a request failed or a phone app logged an error',
   assertNoLeak: 'Repeat steps and fail if the page keeps more memory each time',
   assertNoTracking: 'Fail if the page tells services that follow visitors about them',
   assertNoSecrets: 'Fail if the page or the app holds a key that only a server may know',

@@ -2547,8 +2547,8 @@
       }
      },
      "assertNoErrors": {
-      "description": "Fail if a script broke or a request failed",
-      "markdownDescription": "Fail if a script broke or a request failed.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if a script broke, a request failed or a phone app logged an error",
+      "markdownDescription": "Fail if a script broke, a request failed or a phone app logged an error.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },

@@ -71,6 +71,8 @@ if (args[0] === '-s') {
   else if ((m = command.match(/^settings put system (\\S+) (.*)/))) device.settings[m[1]] = m[2].replace(/'/g, '');
   else if ((m = command.match(/^settings delete system (\\S+)/))) delete device.settings[m[1]];
   else if (command.startsWith('logcat -b crash')) console.log(state.crashes ?? '');
+  else if (command === 'date +%s') console.log(state.now ?? '');
+  else if (command.startsWith('logcat -d -v threadtime')) console.log(state.log ?? '');
   else if (command.startsWith('logcat')) console.log('--------- beginning of main\\nI/App     : ' + command);
   else if (command.startsWith('pidof')) console.log(state.pid ?? '');
   else if (command.startsWith('dumpsys package')) console.log(state.package ?? '');
@@ -585,6 +587,20 @@ test('logs come from the app, also after it closed', async () => {
   await change({ pid: '' });
   assert.match(await driver.logs(), /^I\/App +: logcat .*--pid=77 /);
   await assert.rejects(driver.logs('com.other'), /com\.other is not running/);
+});
+
+test('errors that the app only wrote to the log fail assertNoErrors, once', async () => {
+  const line = (time, pid, text) => `         ${time}.250  ${pid}  ${pid} E ReactNativeJS: ${text}`;
+  const driver = await onEmulator({ front: 'com.example/.Main', pid: '77', log: line(90, 77, 'from the flow before'), now: 100 });
+  const check = (step = 'assertNoErrors') => runStep(driver, normalizeStep(step));
+  await assert.rejects(check(), /has not opened an app yet\. Put this step after launch/);
+  await driver.launch('com.example');
+  await check();
+  await change({ log: [line(90, 77, 'from the flow before'), line(101, 77, 'no stock'), line(102, 12, 'of another app'), line(103, 77, 'no stock'), line(104, 77, 'analytics is off')].join('\n') });
+  await assert.rejects(check(), { message: 'the app had 2 errors:\nno stock\nanalytics is off' });
+  await check();
+  await change({ log: line(105, 77, 'analytics is off') });
+  await check({ assertNoErrors: { except: 'analytics' } });
 });
 
 test('an app is updated, and what a phone would refuse as an update is an error', async () => {

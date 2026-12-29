@@ -250,7 +250,6 @@ const BROWSER_ONLY = {
   assertAddress: [],
   assertSent: [],
   assertShared: [],
-  assertNoErrors: [],
   assertSecure: [],
   assertCalm: [],
   assertPreview: [],
