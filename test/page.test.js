@@ -1333,6 +1333,8 @@ const pages = (port) => ({
   '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
     const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
   </script>`),
+  '/roomy': html('<p style="width: 300px; background: #eee">Total 12,000</p><a href="/roomier" target="_blank">More</a>'),
+  '/roomier': html('<p>More of it</p>'),
   '/turn': html(`<p>Turn it</p><script src="/soon"></script><a href="/turn" target="_blank">Another</a><p id="out"></p><script>
     const wide = matchMedia('(orientation: landscape)'); const show = () => (out.textContent = wide.matches ? 'It is wide' : 'It is tall'); wide.onchange = show; show();
   </script><button style="position:fixed;right:0;bottom:0" onclick="this.textContent = 'Reached'">Corner</button>`),
@@ -3385,6 +3387,30 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         }
         await run({ rotate: 'portrait' });
         await see('It is tall');
+      });
+      await t.test('large text, also in a new tab and on a turned phone', async () => {
+        const width = () => driver.page.evaluate(() => document.documentElement.clientWidth); // a phone shows more of a page that is too wide
+        await run({ open: `${base}/roomy` });
+        const usual = await width();
+        await run('assertFits');
+        await run({ textSize: 'largest' });
+        assert.equal(await width(), Math.round(usual / 2));
+        if (device !== 'Desktop Chrome') await assert.rejects(run('assertFits'), /Total/);
+        await run({ tap: 'More' });
+        await see('More of it');
+        assert.equal(await width(), Math.round(usual / 2));
+        if (device !== 'Desktop Chrome') {
+          await run({ rotate: 'landscape' });
+          const turned = await width();
+          await run({ textSize: 'normal' });
+          assert.equal(Math.round((await width()) / 2), turned);
+          await run({ rotate: 'portrait' });
+        }
+        await run({ textSize: 'normal' });
+        assert.equal(await width(), usual);
+        await run('back');
+        assert.equal(await width(), usual);
+        await run('assertFits');
       });
       await t.test('offline and back', async () => {
         await run({ open: `${base}/reach` });

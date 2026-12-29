@@ -120,6 +120,19 @@ steps:
         <p class="on">Calm and strong</p><p class="off">As always</p>
   - open: https://shop.example/wishes
   - assertVisible: As always
+  # The same page for people who need large text.
+  - mock:
+      address: shop.example/large
+      body: |
+        <!doctype html><meta name="viewport" content="width=device-width"><style>.small { display: none } @media (max-width: 800px) and (min-width: 600px), (max-width: 250px) { .small { display: block } .usual { display: none } }</style>
+        <p class="usual">As usual</p><p class="small">Everything is large</p>
+  - open: https://shop.example/large
+  - assertVisible: As usual
+  - textSize: largest
+  - assertVisible: Everything is large
+  - textSize: normal
+  - assertVisible: As usual
+  - open: https://shop.example/wishes
   - prefers: reduced motion
   - prefers: more contrast
   - assertVisible: Calm and strong
