@@ -146,6 +146,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Other people's phones | `appearance: dark`, `prefers: reduced motion`, `vision: no green`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
 | Many cases at once | [`run` with a list of values](docs/how-to/run-several-flows.md#run-steps-for-each-of-several-values) goes through every mistake that a form should notice |
 | What belongs to the device | `biometrics`, `push`, `assertNotified`, `sms`, `camera`, `addMedia` |
+| One page, in every respect | [`check`](docs/how-to/check-a-page.md) runs more than 20 checks at once, from speed and contrast to links, keys and printing |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself, lists what is broken, saves a flow that repeats each problem, and can fail for new ones only |
 | That a repair works | [`proof`](docs/how-to/prove-a-repair.md) puts the run that failed and the run that passes side by side, for a pull request |
 | Whether links work | `assertLinks` for links that lead to a missing page, a site that is gone, `localhost`, or a part that the page does not have |

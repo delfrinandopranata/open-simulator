@@ -7,7 +7,7 @@ export const ISSUES = 'https://github.com/delfrinandopranata/open-simulator/issu
 /** Every option: how it is written, and what it does. */
 const OPTIONS = {
   target: ['--target ios|android|browser', "Default: the flow's target, then browser"],
-  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nAlso watch, tv, foldable, car, desktop and headset with the android target.\nrun, explore: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
+  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nAlso watch, tv, foldable, car, desktop and headset with the android target.\nrun, explore, check: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
   use: ['--use <device>', 'Save the device for later runs, the same as the command use'],
   engine: ['--engine <name>', 'chromium, webkit or firefox (browser only)'],
   api: ['--api <level>', 'Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only)'],
@@ -27,7 +27,7 @@ const OPTIONS = {
   'no-wait': ['--no-wait', 'cloud: only start the run and print its id\nresult: look once, do not wait'],
   'allow-paid': ['--allow-paid', 'cloud: allow a private repository or another machine, which GitHub charges for'],
   upgrade: ['--upgrade', 'init: replace a workflow that an earlier version made and you did not change'],
-  json: ['--json', 'demo, run, explore, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
+  json: ['--json', 'demo, run, explore, check, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
   help: ['-h, --help', 'Show help, also for one command'],
   version: ['--version', 'Print the version'],
 };
@@ -79,6 +79,15 @@ What could change something on the server is held back, and in a phone app butto
     examples: ['explore https://example.com', 'explore localhost:3000 --device "iPhone 17, Desktop Chrome"', 'explore build/app.apk', 'explore sign-in.yaml --json'],
     options: ['target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
     page: 'explore-a-web-app',
+  },
+  check: {
+    usage: 'check <flow>...',
+    what: 'Run every check of a page or an app at once, and list what fails',
+    more: `<flow> is an address, or a flow that runs first, for example to sign in. The checks look at the page that is open where the flow ends: speed, errors,
+layout, texts, contrast, screen readers, links, keys, search engines, printing and more. The step "check" in a flow can leave some out.`,
+    examples: ['check https://example.com', 'check localhost:3000 --device "iPhone 17, Desktop Chrome"', 'check sign-in.yaml --json'],
+    options: ['target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
+    page: 'check-a-page',
   },
   cloud: {
     usage: 'cloud <flow>',
@@ -176,7 +185,7 @@ export function help(name) {
     TITLE,
     examples(STARTERS),
     `Commands:\n${commandList()}`,
-    `${FLOW}\nrun, explore, validate and setup also take a folder of such files.`,
+    `${FLOW}\nrun, explore, check, validate and setup also take a folder of such files.`,
     `Options:\n${optionList(Object.keys(OPTIONS))}`,
     EXIT_CODES,
     `Documentation: ${SITE}/first-flow\nProblems and ideas: ${ISSUES}`,

@@ -1,6 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
+import { CHECK_NAMES } from './check.js';
 import { isNamed, PLACES, recall, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
@@ -98,6 +99,7 @@ export const ACTIONS = {
   assertScreenReader: null,
   assertFits: null,
   explore: null,
+  check: null,
   assertTapSize: 'min',
   assertTranslated: 'steps',
   assertFields: null,
@@ -215,6 +217,7 @@ export const FIELDS = {
   assertLinksShow: ['except'],
   assertScreenReader: ['except'],
   assertFits: ['except'],
+  check: ['without', 'except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
@@ -285,6 +288,8 @@ const MISSING = {
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
+/** Whether a target has this step. */
+export const isFor = (target, action) => !MISSING[target].some(([steps]) => steps[action] && !steps[action].length);
 export const ORIENTATIONS = ['portrait', 'landscape'];
 export const NETWORK = ['online', 'offline', 'slow'];
 export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
@@ -764,6 +769,11 @@ export function normalizeStep(step, index = 0) {
     if (params.file !== undefined && params.body !== undefined) fail('mock takes either body or file');
     if (params.times !== undefined && !(Number.isInteger(params.times) && params.times >= 1)) fail('times in mock must be a whole number from 1 up');
     if (!params.off && [params.status, params.body, params.file, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or file, or a delay for the answer of the server, or off: true for the real server');
+  }
+  if (action === 'check' && params.without !== undefined) {
+    params.without = [params.without].flat();
+    const unknown = params.without.find((name) => !CHECK_NAMES.includes(name));
+    if (!params.without.length || unknown !== undefined) fail(`without must be one of the checks, or a list of them${unknown === undefined ? '' : `, not ${JSON.stringify(unknown)}`}. They are ${CHECK_NAMES.join(', ')}`);
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();

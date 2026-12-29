@@ -2291,6 +2291,11 @@ export class BrowserDriver {
     });
   }
 
+  /** Whether the open page has a manifest, or a service worker. */
+  async has(what) {
+    return this.#answerOf((page) => page.evaluate(async (name) => (name === 'manifest' ? Boolean(document.querySelector('link[rel~="manifest" i][href]')) : Boolean(await navigator.serviceWorker?.getRegistration().catch(() => undefined))), what));
+  }
+
   /** What does not work when somebody opens this web app without a network, in a tab of its own. The page of the flow stays as it is. */
   async offline() {
     if (this.engine !== 'chromium') throw new UsageError(`${this.engine} cannot take the network from a service worker. Use Chromium for assertWorksOffline`);
