@@ -98,6 +98,7 @@ export const ACTIONS = {
   assertFits: null,
   explore: null,
   assertTapSize: 'min',
+  assertTranslated: 'steps',
   assertFields: null,
   assertKeyboard: null,
   assertFast: 'within',
@@ -213,6 +214,7 @@ export const FIELDS = {
   assertFits: ['except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
+  assertTranslated: ['steps', 'except'],
   assertFields: ['except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
@@ -303,6 +305,8 @@ export const MAX_RETRIES = 10;
 const MAX_NAME = 30;
 /** What `assertNoLeak` can repeat: what stays on the page, and needs no text that has to be kept secret. */
 export const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
+/** What `assertTranslated` can do to switch the language. */
+export const SWITCHING = [...REPEATABLE, 'open', 'reload', 'language', 'launch', 'home'];
 /** Fewer rounds could grow by chance. */
 export const ROUNDS = { least: 3, usual: 5, most: 50 };
 /** How many pages `explore` opens at most. Each has a picture in the report. */
@@ -464,7 +468,7 @@ export function normalizeStep(step, index = 0) {
     fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}, or run with a file of steps`);
   }
   const main = ACTIONS[action];
-  if (Array.isArray(value) && action !== 'assertNoLeak') fail(`${action} takes one value, not a list`);
+  if (Array.isArray(value) && !['assertNoLeak', 'assertTranslated'].includes(action)) fail(`${action} takes one value, not a list`);
   if (value != null && !isObject(value) && !main) fail(`${action} takes no value`);
   const params = isObject(value) ? { ...value } : value == null ? {} : { [main]: value };
   checkFields(where, params, FIELDS[action], action);
@@ -651,6 +655,15 @@ export function normalizeStep(step, index = 0) {
       if (isRun(step)) fail('assertNoLeak cannot repeat run. Write its steps in the list');
       const inner = normalizeStep(step, i);
       if (!REPEATABLE.includes(inner.action)) fail(`assertNoLeak cannot repeat ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
+  } else if (action === 'assertTranslated') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertTranslated needs the steps that switch the language, such as [{ tap: Deutsch }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertTranslated cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!SWITCHING.includes(inner.action)) fail(`assertTranslated cannot take ${inner.action}. It takes ${SWITCHING.join(', ')}`);
+      if (inner.secret) fail('assertTranslated cannot sign in. Put the open step with its secret before it');
       return inner;
     });
   } else if (action === 'assertLight') {
@@ -992,8 +1005,9 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     );
   }
   const keys = { android: ANDROID_KEYS, ios: IOS_KEYS }[target];
-  steps.forEach((step, i) => {
+  const check = (step, i) => {
     if (step.when?.some((condition) => condition.target && condition.target !== target)) return; // it does not run here
+    step.steps?.forEach((inner) => check(inner, i));
     if (step.action === 'install' && target === 'browser') {
       throw new UsageError(`step ${i + 1}: install works on ios and android only; use open for a browser`);
     }
@@ -1012,5 +1026,6 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     if (step.action === 'key' && keys && !Object.hasOwn(keys, step.key.toLowerCase())) {
       throw new UsageError(`step ${i + 1}: unknown key "${step.key}". Use ${Object.keys(keys).join(', ')}`);
     }
-  });
+  };
+  steps.forEach(check);
 }

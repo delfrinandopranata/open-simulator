@@ -1,6 +1,7 @@
 /**
  * Runs in the page: every text that people see or that a screen reader says, as `{text, at}`, also below the screen.
- * `place` names one that does not show as words, and `isField` stands on what a field holds. Code is left out, because
+ * `place` names one that does not show as words, `isField` stands on what a field holds, `isControl` on the
+ * words of a button or a label, and `isFixed` on what the page itself says is not to be translated. Code is left out, because
  * there `undefined` and `{{name}}` are meant.
  */
 export function written() {
@@ -9,10 +10,18 @@ export function written() {
   const SPLIT = '\u0001';
   const found = [];
   const shows = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
+  const CONTROL = 'button, label, legend, th, nav a, input, textarea, [role="button"], [role="tab"], [role="menuitem"], [role="switch"], [role="checkbox"], [role="radio"]';
+  /** A part in a language of its own, such as a quote or the name of a language in a list of them, stays as it is. */
+  const isFixed = (el) => {
+    const said = el.closest('[translate], .notranslate');
+    if (said && (said.matches('.notranslate') || said.getAttribute('translate') === 'no')) return true;
+    const part = el.closest('[lang]');
+    return Boolean(part && part !== document.documentElement && part !== document.body);
+  };
   const add = (el, text, more) => {
     if (!text?.trim()) return;
     const box = el.getBoundingClientRect();
-    found.push({ text, at: { x: box.left + box.width / 2, y: box.top + box.height / 2 }, ...more });
+    found.push({ text, at: { x: box.left + box.width / 2, y: box.top + box.height / 2 }, ...(el.closest(CONTROL) && { isControl: true }), ...(isFixed(el) && { isFixed: true }), ...more });
   };
   const visit = (root) => {
     for (const el of root.querySelectorAll('*')) {
