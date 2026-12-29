@@ -1540,6 +1540,52 @@
       ],
       "minProperties": 1
      },
+     "saveSession": {
+      "description": "Keep the sign-in of this flow for later flows",
+      "markdownDescription": "Keep the sign-in of this flow for later flows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "$ref": "#/definitions/saveSession.name"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/saveSession.name"
+      }
+     },
+     "useSession": {
+      "description": "Start signed in, with what saveSession kept",
+      "markdownDescription": "Start signed in, with what saveSession kept.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "name": {
+         "$ref": "#/definitions/useSession.name"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "name"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/useSession.name"
+      }
+     },
      "localStorage": {
       "description": "Leave a value in the storage of a site",
       "markdownDescription": "Leave a value in the storage of a site.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -2340,6 +2386,81 @@
        "required": [
         "text"
        ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
+     "mail": {
+      "description": "Take the mails that the app sends, instead of a mail server",
+      "markdownDescription": "Take the mails that the app sends, instead of a mail server.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "port": {
+         "$ref": "#/definitions/port"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "port"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/port"
+      }
+     },
+     "assertMailed": {
+      "description": "Wait until the app sent a mail with this text",
+      "markdownDescription": "Wait until the app sent a mail with this text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "to": {
+         "$ref": "#/definitions/assertMailed.to"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
+     "openMail": {
+      "description": "Wait for a mail with this text and show it in a tab",
+      "markdownDescription": "Wait for a mail with this text and show it in a tab.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "to": {
+         "$ref": "#/definitions/openMail.to"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        }
+       },
+       "additionalProperties": false,
        "minProperties": 1
       },
       "else": {
@@ -4552,6 +4673,20 @@
     "boolean"
    ]
   },
+  "saveSession.name": {
+   "type": [
+    "string",
+    "number"
+   ],
+   "pattern": "^[A-Za-z\\d][\\w-]{0,63}$"
+  },
+  "useSession.name": {
+   "type": [
+    "string",
+    "number"
+   ],
+   "pattern": "^[A-Za-z\\d][\\w-]{0,63}$"
+  },
   "near": {
    "$ref": "#/definitions/mark",
    "description": "Of several, the one beside or below this text"
@@ -4641,6 +4776,11 @@
      "ask"
     ]
    }
+  },
+  "port": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 65535
   },
   "restart": {
    "type": "boolean"
@@ -4809,6 +4949,16 @@
   "to": {
    "$ref": "#/definitions/elementOrPoint",
    "description": "Where to drop it"
+  },
+  "assertMailed.to": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "Who got the mail"
+  },
+  "openMail.to": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "Who got the mail"
   },
   "update": {
    "type": "boolean"
