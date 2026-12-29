@@ -80,6 +80,7 @@ test('mistakes are refused before anything starts', () => {
     ['- compare: home.jpg', /a png file/],
     ['- compare: { file: home.png, allow: 100 }', /percentage of the screen/],
     ['- assertLabels: { except: [] }', /except must be a part of the lines/],
+    ['- assertCleanText: { except: [] }', /except must be a part of the lines/],
     ['- assertContrast: { except: [] }', /except must be a part of the lines/],
     ['- explore: { screens: 0 }', /screens must be a whole number from 1 to 200/],
     ['- explore: { time: 20m }', /explore needs milliseconds from 0 to 600000 for time/],

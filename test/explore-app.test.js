@@ -119,6 +119,11 @@ test('explore goes through an app, and says what is broken and how to get there'
   assert.deepEqual([app.stack, app.front], [['home'], APP], 'the next step finds the app as it starts');
 });
 
+test('explore finds words in an app that only a program should see', async () => {
+  const { step } = await explore({ home: [{ text: 'Hello null' }, { text: 'Total: NaN', to: 'more' }], more: [{ text: 'Fine' }] });
+  assert.match(step.error, /^found 2 problems:\n1\. "Hello null" shows: a value is missing\n {3}at the first screen\n2\. "Total: NaN" shows/);
+});
+
 test('a problem of an app comes with a flow, unless the way there has no names', async () => {
   const { step } = await explore({
     home: [{ text: 'Tea shop' }, { text: 'Offers', to: 'offers' }, { text: 'Twice', to: 'twice' }, { text: 'Twice', to: 'twice' }],

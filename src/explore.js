@@ -1,6 +1,7 @@
 import { CancelledError } from './errors.js';
 import { sleep } from './exec.js';
 import { count, Findings, markAmbiguous, some, tapsAlong } from './findings.js';
+import { around, slipsOn } from './slips.js';
 
 export const DEFAULTS = { screens: 20, time: 120_000 };
 /** How deep to go into what taps open on one page: a menu, a dialog in it, and a question on top. */
@@ -147,6 +148,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
       else report(`${what} is cut off on the ${each.side}, ${Math.ceil(each.by)} of ${Math.round(each.width)}`, where, 'assertFits');
     }
     for (const line of await driver.unnamed()) report(`no name for screen readers: ${line}`, where, 'assertLabels');
+    for (const { text, part, why } of await slipsOn(driver)) report(privacy.screenHidden ? why : `"${around(text, part)}" shows: ${why}`, where, 'assertCleanText');
     const isDeep = (where.path?.length ?? 0) >= MAX_DEPTH;
     const form = where.path?.at(-1)?.kind === 'form' && where.path.at(-1).key;
     for (const each of state.forms) {
