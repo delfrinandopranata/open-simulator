@@ -8,7 +8,7 @@
  */
 import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
@@ -23,6 +23,7 @@ const ABOUT = {
   allow: 'Allow what the page will ask for',
   appearance: 'Turn dark mode on or off',
   assertAddress: 'Wait until the address of the page holds this text',
+  assertCalm: 'Fail if something moves by itself for people who asked for less motion',
   assertCleanText: 'Fail if the screen shows broken text, such as undefined or {{name}}',
   assertContrast: 'Fail if a text is hard to read on its background',
   assertCopied: 'Wait until the copied text holds this',
@@ -52,6 +53,7 @@ const ABOUT = {
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
+  assertTranslated: 'Do the steps that switch the language, and fail if texts stay in the old one',
   assertVisible: 'Wait until this shows',
   assertWorksOffline: 'Fail if the web app does not open without a network',
   back: 'Go back',
@@ -230,6 +232,7 @@ const KINDS = {
   time: TIME,
   timeout: TIME,
   times: whole(1),
+  'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,
   to: about(ref('elementOrPoint'), 'Where to drop it'),
@@ -334,6 +337,7 @@ export function flowSchema() {
     definitions: {
       step: stepOf(Object.keys(ACTIONS), { run: RUN }),
       repeatable: stepOf(REPEATABLE),
+      switching: stepOf(SWITCHING),
       mark: element(['text', 'id', 'exact', 'matches', 'idMatches']),
       element: element(parts),
       elementOrPoint: element([...parts, 'x', 'y']),

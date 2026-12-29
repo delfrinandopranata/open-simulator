@@ -118,9 +118,15 @@ test('mistakes are refused before anything starts', () => {
     ['- assertFast: { jumps: some }', /jumps must be a number/],
     ['- assertReacts: 50ms', /within must be 104ms or more/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
+    ['- assertTranslated', /assertTranslated needs the steps that switch the language/],
+    ['- assertTranslated: Deutsch', /assertTranslated needs the steps/],
+    ['- assertTranslated: [{ type: hello }]', /assertTranslated cannot take type\. It takes tap, /],
+    ['- assertTranslated: [{ run: a.yaml }]', /cannot take run/],
+    ['- assertTranslated: [{ open: { url: "https://a.example", user: ada, secret: pass } }]', /cannot sign in/],
     ['- assertLight: heavy', /max must be a size such as 500KB or 2MB/],
     ['- assertLinks: { except: [] }', /except must be a part of the lines/],
     ['- assertPrints: { except: [] }', /except must be a part of the lines/],
+    ['- assertCalm: { except: [] }', /except must be a part of the lines/],
     ['- assertPreview: { except: [] }', /except must be a part of the lines/],
     ['- assertNoSecrets: { except: [] }', /except must be a part of the lines/],
     ['- launch: { app: a, permissions: camera }', /names with their answer/],
@@ -243,6 +249,7 @@ test('the target, its options and the steps must fit together', () => {
   check({ target: 'browser', steps: parseFlow([{ network: 'slow' }]).steps })();
   assert.deepEqual(parseFlow([{ assertNoLeak: ['back'] }]).steps, [{ action: 'assertNoLeak', steps: [{ action: 'back' }], times: 5 }]);
   assert.throws(check({ target: 'ios', steps: parseFlow([{ assertNoLeak: ['back'] }]).steps }), /assertNoLeak works on browser only/);
+  assert.throws(check({ target: 'ios', steps: parseFlow([{ assertTranslated: [{ hover: 'Deutsch' }] }]).steps }), /hover works on browser only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ vision: 'no red' }]).steps }), /vision works on browser only/);
   for (const target of ['browser', 'android']) check({ target, steps: parseFlow(['assertFast', { assertFast: '4s' }]).steps })();
   assert.throws(check({ target: 'android', steps: parseFlow([{ assertFast: { jumps: 1 } }]).steps }), /jumps in assertFast works on browser only/);

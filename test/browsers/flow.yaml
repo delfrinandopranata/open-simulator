@@ -150,6 +150,7 @@ steps:
   - assertReacts: 10s
   - assertLight: 100KB
   - assertPrints
+  - assertCalm
   # What a page keeps stays when it loads again.
   - mock:
       address: shop.example/kept
@@ -249,6 +250,13 @@ steps:
   - open: https://shop.example/login
   - tap: Use a passkey
   - assertVisible: Signed in
+  - mock:
+      address: shop.example/words
+      body: |
+        <!doctype html><html lang="en"><title>Your cart</title><h1>Your cart is empty</h1><p>Ada Lovelace</p><button onclick="switchTo()">Deutsch</button>
+        <script>function switchTo() { document.documentElement.lang = 'de'; document.title = 'Dein Warenkorb'; document.querySelector('h1').textContent = 'Dein Warenkorb ist leer' }</script>
+  - open: https://shop.example/words
+  - assertTranslated: [{ tap: Deutsch }]
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me
