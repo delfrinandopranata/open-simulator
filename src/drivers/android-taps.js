@@ -27,7 +27,8 @@ const nameOf = (node) => {
 export function smallOnScreen(nodes, { min, density, isHidden = () => false }) {
   const dp = density / 160;
   const targets = nodes
-    .filter((node) => (node.clickable || node.checkable || FIELD.test(node.attr('class'))) && !node.disabled && node.box?.width > 0 && node.box.height > 0)
+    // A switch that is not clickable leaves the tap to its row.
+    .filter((node) => (node.clickable || FIELD.test(node.attr('class'))) && !node.disabled && node.box?.width > 0 && node.box.height > 0)
     // Web pages have a check of their own, in a browser. Here some of their boxes are missing.
     .filter((node) => !nearest(node, (at) => at.attr('class') === 'android.webkit.WebView') && !isHidden(node))
     // Half a unit is a matter of rounding.

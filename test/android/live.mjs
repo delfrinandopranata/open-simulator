@@ -191,9 +191,12 @@ env: { NAME: Ada }
   await passes('labels-except', [{ assertLabels: { except: 'id/icon' } }]);
   // These controls are 50 pixels high, which is less than 24 dp on this phone.
   const small = await flow('tap-size', ['assertTapSize']);
-  assert.match(small.steps[0].error, /^\d+ controls are hard to hit with a finger:\nImageButton "android:id\/icon" at \d+,\d+: \d\d x 19 dp, too close to CheckBox "Newsletter"\n/);
+  assert.match(small.steps[0].error, /^4 controls are hard to hit with a finger:\n/);
+  for (const name of ['TextView "Pasted CODE9 für Ann"', 'ImageButton "android:id/icon"', 'CheckBox "Newsletter"', 'LinearLayout "Alerts"']) {
+    const line = small.steps[0].error.split('\n').find((l) => l.startsWith(`${name} at `));
+    assert.match(line ?? `${name} is missing`, / at \d+,\d+: \d+ x 19 dp, too close to /);
+  }
   assert.match(small.steps[0].error, /\nMake each at least 24 x 24 dp large/);
-  assert.doesNotMatch(small.steps[0].error, /"Copy code"/);
   const picture = join(out, 'saved.png');
   const none = await flow('compare-first', [{ launch: { app: APP, restart: true } }, see('Zoom: none'), { compare: picture }]);
   assert.match(none.steps[2].error, /there is no picture .*saved\.png yet/);

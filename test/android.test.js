@@ -648,6 +648,8 @@ test('what a finger hardly hits in an app, in the units of Android', () => {
   // A row does something else than the button that removes it, but the same as its check box.
   assert.deepEqual(small(node('Row', [0, 0, 600, 100], 'clickable="true"', node('Remove', [560, 40, 590, 70]))), [['Remove', 15, 15, 'Row']]);
   assert.deepEqual(small(node('Row', [0, 0, 600, 100], 'clickable="true"', node('Done', [560, 40, 590, 70], 'checkable="true" clickable="true"'))), []);
+  // As in the settings of most apps, where the row takes the tap and the switch only shows the state.
+  assert.deepEqual(small(node('Alerts', [0, 0, 300, 30], 'clickable="true"', node('', [260, 0, 300, 30], 'checkable="true" clickable="false"')) + node('Next', [0, 32, 300, 130])), [['Alerts', 150, 15, 'Next']]);
   // The list cuts off what lies at its edge.
   assert.deepEqual(small(node('', [0, 0, 600, 400], 'scrollable="true"', node('Half', [0, 380, 600, 400]) + node('Whole', [10, 100, 590, 130])), { min: 24 }), [['Whole', 290, 15, undefined]]);
   assert.deepEqual(small(`<node class="android.webkit.WebView" bounds="[0,0][600,400]">${less}${more}</node>`), []);
