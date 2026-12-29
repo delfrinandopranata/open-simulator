@@ -131,7 +131,13 @@ export function readInk({ width: full, height: tall, pixels }, box, text) {
   // Not the very strongest, which can be a single pixel that something else left there.
   const ink = colors[Math.min(colors.length - 1, Math.max(3, Math.floor(colors.length * 0.02)))];
   if (!ink) return undefined;
-  return { ink, ground, size: sizeOf(words, text) };
+  // A letter can begin and end within a pixel. That one belongs to it if it has half of the color or more.
+  const half = distance(ink, ground) / 2;
+  const solid = words.map((piece) => {
+    const rows = piece.pixels.filter((i) => distance(at(i), ground) >= half).map((i) => Math.floor(i / width));
+    return rows.length ? { top: rows.reduce((a, b) => Math.min(a, b)), bottom: rows.reduce((a, b) => Math.max(a, b)) + 1 } : piece;
+  });
+  return { ink, ground, size: sizeOf(solid, text) };
 }
 
 /**

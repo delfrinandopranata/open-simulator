@@ -87,6 +87,7 @@ test('pale words are found by the rules of WCAG, and large ones need less', () =
   });
   // 18 units, as in a usual Android field, is not large yet.
   const field = draw();
+  field.words(20, 9, 6, 42, rgb('#e6e6e6')); // the letters begin and end within a pixel
   field.words(20, 10, 6, 40, GREY);
   assert.equal(paleInk(field.picture, [{ text: 'little', box: { x: 10, y: 5, width: 90, height: 50 } }], { unit: 3 }).found[0].needs, 4.5);
   assert.equal(paleInk(field.picture, [{ text: 'little', box: { x: 10, y: 5, width: 90, height: 50 } }], { unit: 2.8 }).found[0].needs, 3);
