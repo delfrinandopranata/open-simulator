@@ -1693,7 +1693,12 @@ export class BrowserDriver {
 
   /** Bring one of the controls from `settle` into sight. Says where to tap it, or why that is not possible. */
   async bring(key) {
-    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, key));
+    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, { tap: key }));
+  }
+
+  /** Fill in what is empty in one of the forms from `settle`. Says what it wrote, or that the form is gone. */
+  async fillIn(key) {
+    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, { fill: key }));
   }
 
   /** How many tabs are open. */
