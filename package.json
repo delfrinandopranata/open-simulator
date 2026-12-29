@@ -14,7 +14,6 @@
     "src",
     "templates",
     "examples",
-    "flow.schema.json",
     "action.yml"
   ],
   "engines": {
