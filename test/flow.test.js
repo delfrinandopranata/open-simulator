@@ -214,7 +214,7 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'ios', steps: parseFlow(['assertFast']).steps }), /assertFast works on browser and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow(['logs']).steps }), /logs works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
-  assert.throws(check({ target: 'browser', steps: parseFlow([{ textSize: 'large' }]).steps }), /textSize works on ios and android only/);
+  for (const target of ['browser', 'android', 'ios']) check({ target, steps: parseFlow([{ textSize: 'large' }]).steps })();
   assert.throws(check({ target: 'browser', steps: parseFlow([{ biometrics: 'match' }]).steps }), /biometrics works on ios and android only/);
   for (const target of ['browser', 'android', 'ios']) check({ target, steps: parseFlow(['assertContrast']).steps })();
   assert.throws(check({ target: 'browser', steps: parseFlow([{ addMedia: 'photo.png' }]).steps }), /addMedia works on ios and android only/);

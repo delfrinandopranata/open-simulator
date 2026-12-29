@@ -236,6 +236,8 @@ async function unnamedIn(frame, role) {
   return found.filter((e) => e?.box?.width > 0 && e.box.height > 0).map(({ box, ...e }) => ({ ...e, at: center(box) }));
 }
 
+/** How much `textSize` enlarges a page. Android has the same sizes. */
+const TEXT_SCALES = { normal: 1, large: 1.3, largest: 2 };
 /** The step `prefers` in the words of Playwright. */
 const PREFERS = {
   'reduced motion': { reducedMotion: 'reduce' },
@@ -296,7 +298,10 @@ export class BrowserDriver {
   #lastDownload;
   /** How pages look for people with other settings, as `emulateMedia` takes it. */
   #media = {};
-  #turned = false;
+  /** After `rotate` or `textSize`. New tabs do not get the size by themselves. */
+  #resized = false;
+  #screen;
+  #textScale = 1;
   /** Whether a step may have zoomed a page, so that a part of it can be off the screen. */
   #zoomed = false;
   #settings;
@@ -367,7 +372,7 @@ export class BrowserDriver {
     this.context.on('page', (page) => {
       this.#receive(page).catch(() => {}); // it can be closed already
       if (Object.keys(this.#media).length) page.emulateMedia(this.#media).catch(() => {}); // it can be closed already
-      if (this.#turned) this.#turnTab(page).catch(() => {});
+      if (this.#resized) this.#turnTab(page).catch(() => {});
       if (this.#slow) this.#slowDown(page).catch(() => {});
       if (this.#held && this.engine === 'chromium') this.#passWorkers(page).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
@@ -433,7 +438,7 @@ export class BrowserDriver {
     if (this.#pages.at(-1) === (early ? tab : front)) place(early);
   }
 
-  /** A new tab of a turned phone starts upright. Turned while it loads, it can stay as wide as before, and so zoomed in. */
+  /** A new tab of a turned phone, or after `textSize`, starts with the usual size. Changed while it loads, it can stay as wide as before, and so zoomed in. */
   async #turnTab(tab) {
     await tab.setViewportSize(this.#settings.viewport);
     if (!this.#hasFingers) return;
@@ -1179,10 +1184,22 @@ export class BrowserDriver {
   async rotate(orientation) {
     if (!this.profile.hasTouch) throw new UsageError(`rotate needs a phone or a tablet, such as the device "iPhone 17". ${this.name} does not turn`);
     const upright = this.name.replace(/ landscape$/, '');
-    this.#turned = true;
-    this.#settings.viewport = playwright.devices[orientation === 'landscape' ? `${upright} landscape` : upright].viewport;
-    await Promise.all(this.#pages.map((page) => page.setViewportSize(this.#settings.viewport)));
+    this.#screen = playwright.devices[orientation === 'landscape' ? `${upright} landscape` : upright].viewport;
+    await this.#resize();
     return true;
+  }
+
+  /** Larger text as in Chrome on Android, or after Ctrl and + on a desktop: all of the page grows, so less fits next to each other. */
+  async textSize(size) {
+    this.#textScale = TEXT_SCALES[size];
+    await this.#resize();
+  }
+
+  async #resize() {
+    const { width, height } = this.#screen ?? this.profile.viewport;
+    this.#resized = true;
+    this.#settings.viewport = { width: Math.round(width / this.#textScale), height: Math.round(height / this.#textScale) };
+    await Promise.all(this.#pages.map((page) => page.setViewportSize(this.#settings.viewport)));
   }
 
   async key(key) {

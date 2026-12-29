@@ -39,6 +39,7 @@ What does not work, or works differently from a real device in the hand.
 
 - On phones in Firefox and Safari's engine, `doubleTap` double-clicks with a mouse, which a page that listens to touches only does not notice.
 - After `zoom: in`, a page in a browser is larger than the screen, and `tree` lists only what still shows. Use `swipe` to move over it, or `zoom: out` first.
+- `textSize` in a browser gives the page a smaller screen, which is what a page notices when it is enlarged. Screenshots are smaller for that reason, by the same factor. Safari on an iPhone does not follow the text size of the phone by itself; people enlarge a page there in its page menu.
 - WebKit on Linux shares Safari's engine, but it is not iOS Safari. Use `--target ios` for that.
 
 - `network: slow` holds back the start of each request in every engine. Only Chromium also brings the data slowly, and there not in a frame from another site on a desktop.
