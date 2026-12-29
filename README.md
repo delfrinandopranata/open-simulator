@@ -137,6 +137,8 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | What shows, and what was sent | `assertVisible`, `assertAddress`, `assertSent`, `assertNoErrors`, `compare` with a saved picture |
 | Impatient people | `doubleTap` on "Pay", then `assertSent` with `count: 1`, to find orders that go out twice |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
+| Mails that the app sends | [`mail`](docs/how-to/test-mails.md) takes them without a mail service, `openMail` shows one, and the flow taps "Confirm" or reads the code |
+| One sign-in for many flows | [`saveSession`](docs/how-to/sign-in-once.md) keeps it on your computer, outside the project and the report, and `useSession` starts the next flows signed in |
 | Several people at once | [`person`](docs/how-to/test-with-several-people.md) lets Ada write and Ben read in one flow, each signed in on their own, for chats, shared lists, invitations and roles |
 | Other people's phones | `appearance: dark`, `prefers: reduced motion`, `vision: no green`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
 | What belongs to the device | `biometrics`, `push`, `assertNotified`, `sms`, `camera`, `addMedia` |
@@ -146,6 +148,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether Google finds a page | `assertFindable` for a forgotten `noindex`, a `robots.txt` that keeps Google away, a wrong main address or a title that is still "Vite App" |
 | Whether people can install a web app | `assertInstallable` for a manifest, a name, a start page and icons that phones accept |
 | How a shared link looks | `assertPreview` for the title, description and picture that WhatsApp, Slack and others show of a page |
+| How a page prints | `assertPrints` for invoices, tickets and recipes that lose half of their text on paper, or have the cookie banner on every sheet |
 | Whether it is safe | `assertNoSecrets` for keys of Stripe, OpenAI, Supabase and others that a page or a phone app gives to everybody by mistake |
 | Whether it respects a "No" | `assertNoTracking` for Google Analytics, Meta Pixel, Hotjar and others that start before a visitor agreed to cookies, or although they refused |
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |

@@ -25,10 +25,12 @@ The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.
 - [Run several flows, and reuse steps](how-to/run-several-flows.md)
 - [Test with several people](how-to/test-with-several-people.md)
 - [Run what you recorded in Chrome](how-to/run-a-chrome-recording.md)
+- [Test the mails of your app](how-to/test-mails.md)
 - [Run your Maestro tests](how-to/run-maestro-tests.md)
 - [Test every change in GitHub Actions](how-to/test-in-github-actions.md)
 - [Use a private repository](how-to/use-a-private-repository.md)
 - [Keep passwords out of reports](how-to/keep-passwords-out-of-reports.md)
+- [Sign in once for many flows](how-to/sign-in-once.md)
 - [Fix a problem](how-to/fix-a-problem.md)
 
 ## Look something up

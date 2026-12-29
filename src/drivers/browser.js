@@ -12,6 +12,7 @@ import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
+import { MailServer } from '../mail.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
@@ -22,6 +23,7 @@ import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
+import { paperLosses } from './paper.js';
 import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
@@ -251,6 +253,10 @@ const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 const LOADS_TIME = 5_000;
 const READ_TIME = 5_000;
 
+/** What a sheet of A4 has room for between margins of 1 cm, in pixels of a page, and how long the page gets to change for it. */
+const SHEET = { width: 718, height: 1047 };
+const PRINT_TIME = 300;
+
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
 
@@ -292,6 +298,8 @@ async function unnamedIn(frame, role) {
   return found.filter((e) => e?.box?.width > 0 && e.box.height > 0).map(({ box, ...e }) => ({ ...e, at: center(box) }));
 }
 
+/** Where a mail shows. No server has this name, and the page may load pictures from any. */
+const MAIL_ADDRESS = 'http://mail.localhost/';
 /** Each has a browser of their own, which takes memory. */
 const MAX_PEOPLE = 5;
 /** How much `textSize` enlarges a page. Android has the same sizes. */
@@ -316,11 +324,14 @@ export class BrowserDriver {
   front = this;
   #people = new Map();
   #stopped = false;
+  #mailbox;
+  #shownMails = 0;
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
   dialogAnswer = 'dismiss';
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
   answerPatience = 60_000;
   #pages = [];
+  #mailTabs = new WeakSet();
   #firstTab;
   #reloading = false;
   /** The field that got a date last, and what was typed. */
@@ -340,7 +351,7 @@ export class BrowserDriver {
   #clock;
   #hasClock = false;
   /** What `cookie` and `localStorage` gave before the first page opened. A new window needs it again. */
-  #given = { cookies: [], stored: [] };
+  #given = { cookies: [], stored: [], session: undefined };
   /** The last requests that pages made, and those that an `assertSent` counted already. */
   #sent = [];
   #counted = new WeakSet();
@@ -522,6 +533,7 @@ export class BrowserDriver {
     const stop = new AbortController();
     const unknown = sleep(1_000, stop.signal).then(() => Infinity);
     const started = await Promise.race([tab.evaluate(() => performance.timeOrigin), unknown]).finally(() => stop.abort());
+    if (this.#mailTabs.has(tab)) return; // the flow itself opened it
     const early = started < this.#openedAt;
     if (this.#pages.at(-1) === (early ? tab : front)) place(early);
   }
@@ -672,12 +684,39 @@ export class BrowserDriver {
 
   async stop() {
     this.#stopped = true;
+    await this.#mailbox?.stop();
     await Promise.all([this.browser, ...this.others().map((other) => other.browser)].map((browser) => browser?.close()));
   }
 
   /** Everybody whom `person` steps added. */
   others() {
     return [...this.#people.values()].filter((other) => other !== this);
+  }
+
+  /** The mails of everybody in the flow, once a `mail` step has begun to take them. */
+  get mailbox() {
+    return this.host ? this.host.mailbox : this.#mailbox;
+  }
+
+  /** Take the mails that an app sends to this port, beginning with none. */
+  async takeMail(port) {
+    if (this.host) return this.host.takeMail(port);
+    await this.#mailbox?.stop();
+    this.#mailbox = undefined;
+    const box = new MailServer();
+    await box.start(port);
+    this.#mailbox = box;
+  }
+
+  /** Show a mail in a tab of its own, as people read it beside the app. */
+  async openMail({ page: html }) {
+    const tab = this.hasOpened ? await this.context.newPage() : this.page;
+    this.#mailTabs.add(tab);
+    this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
+    const address = `${MAIL_ADDRESS}${++this.#shownMails}`;
+    await tab.route(address, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+    this.#openedAt = Date.now();
+    await tab.goto(address, { waitUntil: 'load' });
   }
 
   /** Whether the flow has begun to open a page here. */
@@ -1268,13 +1307,29 @@ export class BrowserDriver {
     } else throw new Error(`localStorage for ${origin} has to come before the first open, or after that site is open`);
   }
 
+  /** All that keeps somebody signed in, on every site of this flow. */
+  async session() {
+    // A page can keep a key in its database that no script may read. The rest is still worth having.
+    const state = await this.context.storageState({ indexedDB: true }).catch(() => this.context.storageState());
+    if (!state.cookies.length && !state.origins.length) throw new Error('there is nothing to keep: no page has left a cookie or stored anything. A sign-in in sessionStorage ends with its tab');
+    return state;
+  }
+
+  async useSession(state) {
+    if (this.#pages.some((page) => page.url() !== 'about:blank')) throw new Error('useSession has to come before the first open');
+    this.#given.session = state;
+    await this.#give();
+  }
+
   async #give() {
-    const { cookies, stored } = this.#given;
-    const origins = [...new Set(stored.map((e) => e.origin))].map((origin) => ({
-      origin,
-      localStorage: stored.filter((e) => e.origin === origin).map(({ name, value }) => ({ name, value })),
-    }));
-    if (origins.length) await this.context.setStorageState({ cookies: [], origins });
+    const { cookies, stored, session } = this.#given;
+    const origins = new Map(session?.origins.map((site) => [site.origin, { ...site, localStorage: [...(site.localStorage ?? [])] }]));
+    for (const { origin, name, value } of stored) {
+      const site = origins.get(origin) ?? { origin, localStorage: [] };
+      site.localStorage = [...site.localStorage.filter((e) => e.name !== name), { name, value }];
+      origins.set(origin, site);
+    }
+    if (session || origins.size) await this.context.setStorageState({ cookies: session?.cookies ?? [], origins: [...origins.values()] });
     if (cookies.length) await this.context.addCookies(cookies);
   }
 
@@ -1757,6 +1812,11 @@ export class BrowserDriver {
     // A step before can have changed the address a moment ago, or the next page is still on its way. Hear of that first,
     // or it would count as going back.
     await this.#answerOf(() => page.evaluate(() => 0)).catch(() => {});
+    // Before a mail, its tab was empty.
+    if (page.url().startsWith(MAIL_ADDRESS) && page !== this.#firstTab && this.#pages.length > 1) {
+      await page.close();
+      return 'closed the tab';
+    }
     let moved = false;
     const onMove = (frame) => (moved ||= frame === page.mainFrame());
     page.on('framenavigated', onMove);
@@ -2018,6 +2078,26 @@ export class BrowserDriver {
         .map((el) => ({ address: el.currentSrc, own: [el.naturalWidth, el.naturalHeight], shown: [el.offsetWidth, el.offsetHeight], dots: devicePixelRatio })),
     ));
     return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
+  }
+
+  /** What the open page loses on paper. It looks as on a sheet meanwhile, and as before afterwards. */
+  async paperLosses() {
+    const { page } = this;
+    const before = page.viewportSize();
+    const place = await this.#answerOf(() => page.evaluate(() => [scrollX, scrollY]));
+    const tell = (name) => page.evaluate((name) => window.dispatchEvent(new Event(name)), name);
+    try {
+      await page.emulateMedia({ media: 'print' });
+      await page.setViewportSize(SHEET);
+      await tell('beforeprint'); // many pages open there what is closed on the screen
+      await sleep(PRINT_TIME);
+      return await this.#answerOf(() => page.evaluate(paperLosses));
+    } finally {
+      await page.emulateMedia({ media: null }).catch(() => {});
+      await page.setViewportSize(before).catch(() => {});
+      await tell('afterprint').catch(() => {});
+      await page.evaluate(([x, y]) => scrollTo({ left: x, top: y, behavior: 'instant' }), place).catch(() => {});
+    }
   }
 
   /** What the page does that makes it easy to take over an account or to read along. It sends no request of its own. */
