@@ -80,7 +80,9 @@ test('a reader that ended while nobody asked is started again', async () => {
 test("where our reader does not work, Android's own reads the screen", async () => {
   const { reader, calls } = readerWith(() => undefined);
   for (let i = 0; i < 4; i++) assert.match((await reader.read()).stdout, /theirs/);
-  assert.deepEqual(calls, ['push', ...Array(3).fill(['start', 'look 0', 'uiautomator']).flat(), 'uiautomator']);
+  assert.deepEqual(calls.splice(0), ['push', ...Array(3).fill(['start', 'look 0', 'uiautomator']).flat(), 'uiautomator']);
+  await reader.read('--focused');
+  assert.deepEqual(calls, ['uiautomator'], 'which does not know this option and is asked without it');
 });
 
 test('a time in which nothing can read the screen does not switch off the reader that finds the labels of Flutter', async () => {
