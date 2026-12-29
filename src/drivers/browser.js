@@ -14,6 +14,7 @@ import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
+import { judgeSecure } from '../secure.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
@@ -1917,6 +1918,24 @@ export class BrowserDriver {
       if (text && answers[0]?.unread) answers.shift();
     }
     return [...texts, ...answers.filter((answer) => answer?.unread)];
+  }
+
+  /** What the page does that makes it easy to take over an account or to read along. It sends no request of its own. */
+  async insecure() {
+    const { page } = this;
+    const address = page.url();
+    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends can be checked. Start your app, and open its address');
+    await page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
+    const own = this.#sent.filter((request) => !request.message && pageOf(request) === page);
+    const answer = await soon(own.findLast(opensPage)?.response().catch(() => undefined), READ_TIME);
+    const headers = await soon(answer?.allHeaders().catch(() => undefined), READ_TIME);
+    const written = await this.#answerOf(() => page.evaluate(() => ({
+      parts: [...document.querySelectorAll('img[src], script[src], iframe[src], audio[src], video[src], source[src], link[rel~=stylesheet][href]')].map((el) => el.src || el.href),
+      forms: [...document.forms].flatMap((form) => [form.getAttribute('action'), ...[...form.querySelectorAll('[formaction]')].map((el) => el.getAttribute('formaction'))])
+        .filter(Boolean).filter((to) => URL.canParse(to, document.baseURI)).map((to) => new URL(to, document.baseURI).href),
+      hasPassword: Boolean(document.querySelector('input[type=password]')),
+    })));
+    return judgeSecure({ page: address, headers, cookies: await this.context.cookies(address), asked: own.map((request) => request.url()), ...written }, { isLocal });
   }
 
   /** Asks servers as somebody who was never there: without cookies, and without running scripts. */

@@ -68,6 +68,13 @@ const memoryOf = (driver) => {
   return memories.get(driver);
 };
 
+/** Fails if the page makes it easy to take over an account or to read along. */
+async function checkSecure(driver, { except }, { privacy }) {
+  const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the page is not as safe as it could be:\n${privacy.clean(problems).join('\n')}`);
+  return {};
+}
+
 /** Fails if words are too pale for their background. Those in the same two colors share a line, as one change mends them all. */
 async function checkContrast(driver, step, { privacy, signal }) {
   const line = (e) => `"${e.text}" ${e.words} on ${e.ground}`;
@@ -1448,6 +1455,8 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertCleanText':
       return checkText(driver, step, { privacy, signal });
+    case 'assertSecure':
+      return checkSecure(driver, step, { privacy });
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
     case 'assertScreenReader':

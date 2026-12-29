@@ -76,6 +76,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertFits" (browser: the page does not scroll sideways, and no edge cuts off words or buttons; also takes "except"), \
 "assertTapSize" (no button or link too small or too close to others for a finger, by WCAG AA; {"assertTapSize":44} asks for 44 pixels, in apps pt or dp; also takes "except"), \
 "assertFields" (browser: no field makes an iPhone zoom in, brings up the wrong keyboard, keeps password managers and codes from messages out, or refuses a paste; also takes "except"), \
+"assertSecure" (browser: no sign-in cookie that scripts can read or that travels without encryption, no password in an address, nothing loaded or sent over http://; also takes "except"), \
 "assertKeyboard" (browser: Tab reaches every control, leaves it again and shows where it is; also takes "except"), \
 "assertFast" (browser and Android; browser: the largest part of the page showed within 2.5 seconds, and nothing jumped while it loaded; {"assertFast":"4s"} allows more time; Android: the app started within 5 seconds, or 2 if it was still in memory; put it after launch), \
 {"assertNoLeak":[{"tap":"Open"},{"tap":"Close"}]} (browser, Chromium: repeats steps that end where they began, and names what the page keeps in memory each time), \

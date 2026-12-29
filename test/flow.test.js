@@ -85,6 +85,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertCleanText: { except: [] }', /except must be a part of the lines/],
     ['- assertContrast: { except: [] }', /except must be a part of the lines/],
     ['- assertInstallable: { except: [] }', /except must be a part of the lines/],
+    ['- assertSecure: { except: [] }', /except must be a part of the lines/],
     ['- assertScreenReader: { except: [] }', /except must be a part of the lines/],
     ['- assertLinksShow: { except: [] }', /except must be a part of the lines/],
     ['- explore: { screens: 0 }', /screens must be a whole number from 1 to 200/],
