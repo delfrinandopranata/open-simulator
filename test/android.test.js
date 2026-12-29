@@ -1004,7 +1004,7 @@ test('a back right after another one waits until the screen rests, or what close
   const phone = new AndroidDriver();
   const sent = [];
   const answer = async (command) => {
-    if (!command.startsWith('push')) sent.push(/app_process/.test(command) ? 'look' : command);
+    if (!command.startsWith('push')) sent.push(/uiautomator/.test(command) ? 'look' : command);
     return { stdout: '<hierarchy></hierarchy>' };
   };
   Object.assign(phone, { shell: answer, adb: (args) => answer(args.join(' ')) });

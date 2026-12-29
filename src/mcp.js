@@ -44,6 +44,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"zoom":"in"} (or "out": two fingers; {"zoom":{"direction":"in","text":"Map"}} over one element), \
 {"scrollTo":"Terms"}, \
 {"scrollTo":{"text":"Indonesia","in":{"id":"countries"}}} (inside one list), "back", \
+"reload" (browser: loads the page again, to see what stays; fails if the server does not know this address), \
 "home", \
 {"location":{"latitude":-6.2,"longitude":106.8}}, \
 {"location":{"route":["-6.2, 106.8","-6.21, 106.82"],"speed":"40 km/h"}} (moves along these places, and ends on arrival), \
