@@ -3,6 +3,7 @@ import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { isNamed, PLACES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
+import { bytesOf } from './light.js';
 import { fromMaestro } from './maestro.js';
 import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
@@ -76,6 +77,7 @@ export const ACTIONS = {
   assertSecure: null,
   assertPreview: null,
   assertReacts: 'within',
+  assertLight: 'max',
   assertLinks: null,
   assertFindable: null,
   assertNoTracking: null,
@@ -182,6 +184,7 @@ export const FIELDS = {
   assertSecure: ['except'],
   assertPreview: ['except'],
   assertReacts: ['within'],
+  assertLight: ['max', 'except'],
   assertLinks: ['except'],
   assertFindable: ['except'],
   assertNoTracking: ['except'],
@@ -228,6 +231,7 @@ const BROWSER_ONLY = {
   assertSecure: [],
   assertPreview: [],
   assertReacts: [],
+  assertLight: [],
   assertLinks: [],
   assertFindable: [],
   assertNoTracking: [],
@@ -622,6 +626,8 @@ export function normalizeStep(step, index = 0) {
       if (!REPEATABLE.includes(inner.action)) fail(`assertNoLeak cannot repeat ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
       return inner;
     });
+  } else if (action === 'assertLight') {
+    if (params.max !== undefined) params.max = bytesOf(params.max) ?? fail('max must be a size such as 500KB or 2MB');
   } else if (action === 'assertReacts') {
     // Browsers keep no time of what was quicker.
     if (params.within < 104) fail('within must be 104ms or more, because browsers do not keep shorter times');
