@@ -15,6 +15,7 @@ import { judgeLinks } from '../links.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
+import { awkwardFields } from './fields.js';
 import { misfits } from './fits.js';
 import { speed } from './speed.js';
 import { smallTargets } from './tap-size.js';
@@ -200,6 +201,8 @@ const proxy = () => (process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY
 
 /** How long the page and its picture may take for `assertPreview`, each, in milliseconds. */
 const PREVIEW_TIME = 15_000;
+/** The shorter side of the smallest tablets, in pixels. */
+const SMALLEST_TABLET = 600;
 /** How long each link may take to answer for `assertLinks`, in milliseconds. */
 const LINK_TIME = 15_000;
 
@@ -1786,6 +1789,21 @@ export class BrowserDriver {
   /** Buttons, links and fields anywhere on the page that a finger hardly hits. */
   async small(min) {
     return this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(smallTargets, min) }))));
+  }
+
+  /** Fields anywhere on the page that are harder to fill in than they need to be. */
+  async awkward() {
+    return this.#answerOf(async (page) => {
+      const { width, height } = page.viewportSize();
+      const isPhone = Boolean(this.profile.hasTouch) && Math.min(width, height) < SMALLEST_TABLET;
+      // Frames follow the viewport line of the page around them. A page that may not grow stays as it is.
+      const zooms = await page.evaluate(() => {
+        const line = [...document.querySelectorAll('meta[name=viewport]')].at(-1)?.content ?? '';
+        const most = /maximum-scale\s*=\s*([\d.]+)/i.exec(line)?.[1];
+        return !(Number(most) <= 1);
+      });
+      return inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(awkwardFields, { isPhone, zooms }) })));
+    });
   }
 
   /** How the page in front loaded: when its largest part showed, and what jumped. */

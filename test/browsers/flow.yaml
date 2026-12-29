@@ -116,6 +116,12 @@ steps:
         <p><button id="less" style="all: unset; width: 12px; height: 12px">-</button><button id="more" style="all: unset; width: 12px; height: 12px">+</button></p>
   - open: https://shop.example/small
   - assertTapSize: { except: ['#less', '#more'] }
+  # Each browser sends a paste in its own way.
+  - mock:
+      address: shop.example/fields
+      body: <!doctype html><meta name="viewport" content="width=device-width"><style>input { font-size:16px }</style><input type="tel" aria-label="Phone"><input type="email" aria-label="Email"><input type="password" aria-label="Password" autocomplete="new-password" id="closed" onpaste="return false">
+  - open: https://shop.example/fields
+  - assertFields: { except: ['"Email" <input>: password managers have to guess', '<input#closed>: it refuses what somebody pastes'] }
   # Tab stops at other controls in each browser, and each draws the focus in its own way.
   - mock:
       address: shop.example/keys

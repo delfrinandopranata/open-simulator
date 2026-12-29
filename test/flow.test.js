@@ -88,6 +88,7 @@ test('mistakes are refused before anything starts', () => {
     ['- explore: { except: [] }', /except must be a part of the problems/],
     ['- assertFits: { except: [] }', /except must be a part of the lines/],
     ['- assertTapSize: 0', /min must be a number of pixels from 1 to 200/],
+    ['- assertFields: { except: [] }', /except must be a part of the lines/],
     ['- assertTapSize: { except: [] }', /except must be a part of the lines/],
     ['- assertKeyboard: { except: [] }', /except must be a part of the lines/],
     ['- assertFast: soon', /assertFast needs milliseconds from 0 to 600000 for within/],

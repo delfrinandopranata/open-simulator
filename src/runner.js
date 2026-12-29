@@ -306,6 +306,26 @@ async function checkTapSize(driver, step, { privacy, signal }) {
   throw new Error(`${count} hard to hit with a finger:\n${lines.slice(0, MAX_SMALL).join('\n')}${rest}\n${advice}`);
 }
 
+/** Fails if fields are harder to fill in than they need to be. */
+async function checkFields(driver, { except }, { privacy, signal }) {
+  const lineOf = ({ text, tag, why }) => `field ${text ? `"${text}" ` : ''}${tag}: ${why}`;
+  const until = Date.now() + FADE_TIME;
+  let awkward;
+  for (;;) {
+    awkward = (await driver.awkward()).filter((e) => !except?.some((part) => lineOf(e).includes(part)));
+    if (!awkward.length || Date.now() > until) break;
+    await sleep(200, signal);
+  }
+  if (!awkward.length) return {};
+  // The same field can have several problems.
+  const lines = awkward.map((e) => {
+    const shown = privacy.screenHidden ? { tag: 'on this page', why: e.why } : { ...e, text: cutText(privacy.clean(e.text)), tag: privacy.clean(e.tag) };
+    return lineOf({ ...shown, tag: `${shown.tag} at ${Math.round(e.at.x)},${Math.round(e.at.y)}` });
+  });
+  const count = lines.length === 1 ? '1 thing makes' : `${lines.length} things make`;
+  throw new Error(`${count} fields hard to fill in:\n${lines.slice(0, MAX_AWKWARD).join('\n')}${lines.length > MAX_AWKWARD ? `\n... and ${lines.length - MAX_AWKWARD} more` : ''}`);
+}
+
 /** Fails if a text shows what only a program should see, such as "Hello undefined" or "{{name}}". */
 async function checkText(driver, step, { privacy, signal }) {
   const until = Date.now() + FADE_TIME;
@@ -450,11 +470,12 @@ const ERRORS_SETTLE = 500;
 const MAX_ERRORS = 10;
 const MAX_UNNAMED = 20;
 const MAX_SLIPS = 20;
-/** How long `assertCleanText`, `assertContrast`, `assertFits` and `assertTapSize` give what is just loading, fading or sliding in, in milliseconds, and how much they show. */
+/** How long `assertCleanText`, `assertContrast`, `assertFields`, `assertFits` and `assertTapSize` give what is just loading, fading or sliding in, in milliseconds, and how much they show. */
 const FADE_TIME = 2_000;
 const MAX_PALE = 20;
 const MAX_MISFITS = 20;
 const MAX_SMALL = 20;
+const MAX_AWKWARD = 20;
 const MAX_KEYLESS = 20;
 const MAX_SECRETS = 20;
 /** What Core Web Vitals call good: the time until the largest part of a page shows, in milliseconds, and how far it may jump. */
@@ -1301,6 +1322,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal });
+    case 'assertFields':
+      return checkFields(driver, step, { privacy, signal });
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
     case 'assertFast':
