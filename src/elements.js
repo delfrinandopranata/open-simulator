@@ -44,6 +44,22 @@ const hasName = (selector) => hasOwnName(selector) || Boolean(selector.has);
 /** Whether a selector names an element, rather than a position. A control without a name can be the closest one beside words. */
 export const isNamed = (selector) => hasName(selector) || Boolean(selector.leftOf || selector.rightOf);
 
+/** Whether a label holds a text only as a part of a longer number, such as "Row 2" in "Row 29". */
+export function cutsNumber(text, words) {
+  if (!text || !/^\d|\d$/.test(plain(text)) || !plain(words).includes(plain(text))) return false;
+  return !new RegExp(`${/^\d/.test(plain(text)) ? '(?<!\\d)' : ''}${literally(plain(text))}${/\d$/.test(plain(text)) ? '(?!\\d)' : ''}`).test(plain(words));
+}
+
+/** How much of a row has to show for a finger to hit it. */
+const LOWEST_ROW = 16;
+/** At which end of a list only the edge of this row shows, as in Flutter: "top", "bottom", or undefined. It touches a row like it that is far higher. */
+export function edgeOf(e, elements) {
+  if (!(e.height > 0 && e.height < LOWEST_ROW)) return undefined;
+  const alike = elements.filter((o) => o.role === e.role && o.x === e.x && o.width === e.width && o.height > 2 * e.height);
+  if (alike.some((o) => Math.abs(o.y - e.y - e.height) <= 1)) return 'top';
+  return alike.some((o) => Math.abs(e.y - o.y - o.height) <= 1) ? 'bottom' : undefined;
+}
+
 /** What people tap, also as iPhones and Android call it. */
 const TAPPED = /button$|^(a|input|textarea|select|link|checkbox|radio|switch|slider)$/i;
 

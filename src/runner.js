@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
-import { aimAt, bare, center, distinctMatches, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
+import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { explore } from './explore.js';
 import { exploreApp } from './explore-app.js';
@@ -395,14 +395,21 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
   const named = on?.inside && isNamed(selector.in);
   const anywhere = !on && !/^(up|down)$/.test(selector.direction) && !PLACES.some((place) => selector[place]);
   const canReveal = anywhere && !selector.matches && !selector.idMatches;
+  // Of the row that comes next only the edge can show, and a tap would miss it.
+  const incoming = { up: 'bottom', down: 'top' }[selector.direction ?? 'up'] ?? 'none';
   const started = Date.now();
   let before;
   let still = 0;
   let moved;
   let rests = 0;
+  let passed;
   for (let swipes = 0; ; swipes++) {
     const elements = await driver.elements();
-    const [found] = matchElements(elements, selector);
+    const matches = matchElements(elements, selector);
+    // "Row 29" shows up long before "Row 2" on the way back up.
+    const [other] = matches.filter((e) => cutsNumber(selector.text, e.text ?? ''));
+    const found = matches.find((e) => !cutsNumber(selector.text, e.text ?? ''));
+    passed ??= found ? undefined : other;
     // After a swipe a list goes on for a while, and can carry what was found out of sight.
     if (found && swipes && rests < 3 && (await driver.isAtRest?.(found)) === false) {
       rests++;
@@ -410,7 +417,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
       continue;
     }
     rests = 0;
-    if (found && !found.coveredBy && !(await driver.coverOf?.(found))) return swipes;
+    if (found && !found.coveredBy && edgeOf(found, elements) !== incoming && !(await driver.coverOf?.(found))) return swipes;
     const now = JSON.stringify(elements);
     // A long empty part or a picture looks the same all the way, so what the browser says about moving counts more.
     still = now === before && !moved ? still + 1 : 0;
@@ -418,9 +425,11 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     const late = Date.now() - started >= timeout;
     // One swipe that changes nothing can mean that more is still loading. Two mean the end, unless a browser knows better.
     if ((still >= 2 && !(still < MAX_STILL && driver.loading?.())) || late) {
-      if (found) {
+      // With no better one up to the end, "Order 12" can be meant for "Order 1234".
+      const last = found ?? (late ? undefined : other);
+      if (last) {
         // A low list, of which only a part is in sight.
-        await driver.uncover?.(found);
+        await driver.uncover?.(last);
         return swipes;
       }
       // It can be in a list beside the middle of the screen, or above. One that moves sideways is seldom in the middle.
@@ -429,7 +438,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
       // Long lists hold only the rows in sight, so the others show up only on the way.
       if (!late && anywhere && !selector.direction && (await driver.searchLists?.(shows, { until: started + timeout, signal }))) return swipes;
       const where = late ? `in ${timeout / 1000}s` : 'at the end';
-      throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}${on ? '' : '. To scroll a list that is not in the middle of the screen, name it with in'}${late ? '' : `. To look the other way, add direction: ${OTHER_WAY[selector.direction ?? 'up']}`}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
+      throw new Error(`${describe(selector)} not found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}, ${where}${on ? '' : '. To scroll a list that is not in the middle of the screen, name it with in'}${late ? '' : `. To look the other way, add direction: ${OTHER_WAY[selector.direction ?? 'up']}`}${passed ? `. It passed "${visibleTexts([passed], privacyOf(driver))}", which holds another number` : ''}. Visible: ${visibleTexts(elements, privacyOf(driver))}`);
     }
     if (still) await sleep(1_000, signal);
     if (signal?.aborted) throw new CancelledError('cancelled');
@@ -888,8 +897,7 @@ export async function runStep(driver, given, { signal } = {}) {
         const wheel = found.takes !== 'option' && matchElements(before, { ...list, field: 'text' })[0]?.wheels;
         if (wheel) throw new Error(`${describe(list)} is a wheel, and iOS does not tell its words. Turn it to a row by its number, such as type: { text: "3", into: … }`);
         await driver.tap(x, y);
-        await chooseOnPhone(driver, option, { list: found, before, timeout: Math.max(timeout, OPTION_TIMEOUT), signal });
-        return {};
+        return await chooseOnPhone(driver, option, { list: found, before, timeout: Math.max(timeout, OPTION_TIMEOUT), signal });
       }
       // A list that depends on another one gets its options a moment later.
       let covers = 0;
