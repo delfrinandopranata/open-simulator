@@ -109,6 +109,31 @@ test('a cut list is known until more is hidden in it', () => {
   assert.deepEqual(['assertFits: ... and 5 more', 'assertFits: ... and 4 more', 'assertFits: ... and 6 more', 'assertLabels: ... and 1 more'].map(isKnown), [true, true, false, false]);
 });
 
+test('the list of a site says each problem once, however often it is on a page', async () => {
+  const said = {
+    '/': '2 controls do not work with the keyboard alone:\na.menu at 1,2: Tab never reaches it, and 3 more like it\n... and 14 more\nGive :focus-visible an outline',
+    '/teas': '2 controls do not work with the keyboard alone:\na.menu at 1,99: Tab never reaches it, and 1 more like it\n... and 6 more\nUse a <button> or a link with an address. Give :focus-visible an outline',
+  };
+  let at = '/';
+  const check = (known) => checkAll({ pages: 5, known, without: CHECK_NAMES.filter((name) => name !== 'assertKeyboard') }, {
+    run: async () => { throw new Error(said[at]); },
+    canRun: () => true,
+    here: async () => `http://a.example${at}`,
+    links: async () => ['http://a.example/teas'],
+    mapped: async () => [],
+    open: async (address) => { at = new URL(address).pathname; },
+  });
+  const err = await check().then(() => assert.fail('it passed'), (e) => e);
+  assert.equal(err.message, `1 check of 1 failed on 2 pages:
+1. Keyboard (assertKeyboard):
+   a.menu: Tab never reaches it (every page)
+   ... and 20 more
+   Use a <button> or a link with an address. Give :focus-visible an outline
+checked 2 pages: /, /teas`);
+  assert.deepEqual(err.problems, ['assertKeyboard: a.menu: Tab never reaches it', 'assertKeyboard: ... and 14 more', 'assertKeyboard: ... and 6 more']);
+  assert.match((await check({ file: 'known.txt', lines: err.problems })).text, /Known from known\.txt: 3 problems/);
+});
+
 test('a whole site is checked, and each line says on which pages it is', async () => {
   const page = (body) => `<!doctype html><html lang="en"><head><title>Tea shop</title><meta name="viewport" content="width=device-width"></head><body><h1>Tea shop</h1>${body}<p style="color: #bbb">Since 1990</p></body></html>`;
   const FILES = {

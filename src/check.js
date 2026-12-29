@@ -36,7 +36,11 @@ const MAX_LINES = 8;
 export const MOST_PAGES = 100;
 const MAX_NAMED = 10;
 /** The last line of some checks, which says what to do. */
-const ADVICE = /^(Make|Give|Underline|Start) /;
+const ADVICE = /^(Make (the|each|a new)|Give (each|:focus-visible)|Underline the|Start them|Use a <button>|Let Tab) /;
+/** How many more of the same there are, which differs from page to page. */
+const COUNTED = /, and \d+ more (like it|in these colors)$/;
+/** The end of a list that was cut. */
+const CUT = /^\.\.\. and (\d+) more/;
 
 const shorten = (action, message) => {
   const lines = message.split('\n');
@@ -77,7 +81,7 @@ function linesOf(message) {
 }
 
 /** A problem as the list of known ones holds it. */
-const problemOf = (action, line) => `${action}: ${entryOf(line.trim())}`;
+const problemOf = (action, line) => `${action}: ${entryOf(line.trim().replace(COUNTED, ''))}`;
 
 /** Compare what was found, as [action, line], with the list of known problems. `ran` are the checks that looked, and `isWhole` says whether they saw all pages. */
 function sortOut(known, found, { ran, isWhole }) {
@@ -155,7 +159,7 @@ export async function checkAll({ pages = 1, known, ...step }, { here, links, map
       const { lines: found, advice } = linesOf(message);
       for (const line of [...found, ...advice]) {
         // The same button stands elsewhere on a page with a longer text.
-        const key = line.replace(/ at -?\d+,-?\d+/, '');
+        const key = line.replace(/ at -?\d+,-?\d+/, '').replace(COUNTED, '');
         lines.set(key, new Set([...(lines.get(key) ?? []), path]));
       }
     }
@@ -178,10 +182,13 @@ export async function checkAll({ pages = 1, known, ...step }, { here, links, map
   const topics = failing.map(([action, topic]) => {
     // What is on the most pages comes first: one change mends it everywhere. Advice is the same everywhere and goes last.
     const all = [...broken.get(action)];
-    const advice = all.filter(([line]) => ADVICE.test(line)).map(([line]) => line);
-    const lines = all.filter(([line]) => !ADVICE.test(line) && isNew(action, line)).sort(([, one], [, other]) => other.size - one.size);
-    const said = lines.slice(0, MAX_LINES).map(([line, on]) => `   ${line} (${on.size === seen.length && on.size > 1 ? 'every page' : on.size === 1 ? [...on][0] : `${on.size} pages, such as ${[...on][0]}`})`);
-    return [`${topic} (${action}):`, ...said, ...(lines.length > MAX_LINES ? [`   ... and ${lines.length - MAX_LINES} more`] : []), ...advice.map((line) => `   ${line}`)].join('\n');
+    const said = all.map(([line]) => line).filter((line) => ADVICE.test(line));
+    const advice = said.filter((line) => !said.some((other) => other !== line && other.includes(line)));
+    const fresh = all.filter(([line]) => !ADVICE.test(line) && isNew(action, line));
+    const lines = fresh.filter(([line]) => !CUT.test(line)).sort(([, one], [, other]) => other.size - one.size);
+    const shown = lines.slice(0, MAX_LINES).map(([line, on]) => `   ${line} (${on.size === seen.length && on.size > 1 ? 'every page' : on.size === 1 ? [...on][0] : `${on.size} pages, such as ${[...on][0]}`})`);
+    const hidden = fresh.reduce((sum, [line, on]) => sum + Number(CUT.exec(line)?.[1] ?? 0) * on.size, Math.max(lines.length - MAX_LINES, 0));
+    return [`${topic} (${action}):`, ...shown, ...(hidden ? [`   ... and ${hidden} more`] : []), ...advice.map((line) => `   ${line}`)].join('\n');
   });
   const failed = failing.length === 1 ? '1 check' : `${failing.length} checks`;
   const text = [`${failed} of ${broken.size + fine.length} failed on ${count}:`, listed([...topics, ...(lost.length ? [`Pages:\n${lost.map((line) => `   ${line}`).join('\n')}`] : [])]), ...rest].join('\n');

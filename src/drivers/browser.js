@@ -2430,10 +2430,10 @@ export class BrowserDriver {
         try {
           part = decodeURIComponent(part);
         } catch {} // it stays as it is written
-        // Some apps keep their page behind the #, as in #/shop. The top of a page needs no id.
+        // Some apps keep their page behind the #, as in #/shop. The top of a page needs no id, and #0 is a known way to go nowhere.
         // One that opens a menu or a panel, as in Bootstrap, goes nowhere. Its address can name anything.
         const isSwitch = el.matches('[data-bs-toggle], [data-toggle], [role=button], [role=tab], [role=menuitem], [aria-haspopup]:not([aria-haspopup=false]), [aria-expanded]');
-        const isPart = !isSwitch && place === here && /^[^/!:]/.test(part) && part.toLowerCase() !== 'top';
+        const isPart = !isSwitch && place === here && /^[^/!:]/.test(part) && !/^(top|0)$/i.test(part);
         const isThere = !isPart || el.getRootNode().getElementById?.(part) || document.getElementById(part) || document.getElementsByName(part).length;
         const words = (el.innerText || el.textContent || '').trim() || el.getAttribute('aria-label') || el.title || el.alt || el.querySelector('img')?.alt || el.getAttribute('href');
         return { address: el.href, name: words.replace(/\s+/g, ' ').slice(0, 60), ...(!isThere && { lost: part }) };
