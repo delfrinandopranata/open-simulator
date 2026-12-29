@@ -131,6 +131,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertPrints: { except: [] }', /except must be a part of the lines/],
     ['- assertEscapes: {}', /assertEscapes needs/],
     ['- assertEscapes: { into: Comment, steps: [{ type: hello }] }', /assertEscapes cannot take type\. Fill in the other fields before it/],
+    ['- assertSendsOnce', /assertSendsOnce needs/],
     ['- assertBack: []', /assertBack needs the steps that lead away/],
     ['- assertBack: [{ tap: Shoes }, back]', /assertBack cannot take back\. It goes back by itself/],
     ['- assertBack: [{ swipe: up }]', /needs a step that leads away/],

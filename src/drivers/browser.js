@@ -21,6 +21,7 @@ import { isRisky, judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
 import { echoes } from './echo.js';
+import { isSending, sameness } from '../twice.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -83,6 +84,10 @@ const CONTROLS = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'checkbo
 const STOP_TIMEOUT = 5_000;
 /** How long a tap waits at most for the new tab that it opened, in milliseconds. */
 const TAB_TIME = 10_000;
+/** For `assertSendsOnce`, in milliseconds: how long after the first tap the second one comes, how long the page has to send something, and how long to look for a second time. */
+const TWICE_GAP = 150;
+const SENDING_TIME = 3_000;
+const TWICE_TIME = 700;
 /** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
 const FOCUS_TIME = 1_500;
 /** How long a script that has just arrived may need to run. */
@@ -862,20 +867,86 @@ export class BrowserDriver {
     return true;
   }
 
+  /** Where a click or a touch at this place of the page goes. */
+  async #spotOf(page, x, y) {
+    if (!this.profile.hasTouch) return { x, y };
+    // Safari's engine shows a page made for desktops smaller on a phone. It counts a touch on the glass, but the mouse on the page.
+    const { scale, left, top } = this.engine === 'webkit' ? await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })) : { ...(await this.#glass(page)), scale: 1 };
+    return { x: (x - left) * scale, y: (y - top) * scale };
+  }
+
+  /** One click, or one touch on a phone. */
+  #press(page, spot) {
+    return this.profile.hasTouch ? page.touchscreen.tap(spot.x, spot.y) : page.mouse.click(spot.x, spot.y);
+  }
+
   async tap(x, y) {
     // Asked before, because a page can move when a field gets the focus. Then something else lies there.
     const page = this.#pages.at(-1);
     const onSlider = page && (await Promise.race([focusSlider(page.mainFrame(), { x, y }, { isQuestion: true }).catch(() => {}), sleep(REACTION_TIME)]));
-    await this.#input(async (page) => {
-      if (!this.profile.hasTouch) return page.mouse.click(x, y);
-      // Safari's engine shows a page made for desktops smaller on a phone. It counts a touch on the glass, but the mouse on the page.
-      const { scale, left, top } = this.engine === 'webkit' ? await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })) : { ...(await this.#glass(page)), scale: 1 };
-      await page.touchscreen.tap((x - left) * scale, (y - top) * scale);
-    });
+    await this.#input(async (page) => this.#press(page, await this.#spotOf(page, x, y)));
     await this.#react();
     this.#tapped = { x, y, onSlider: onSlider !== false };
     this.#listAt = { x, y };
     this.#keyWaits = this.#touchedAt + KEY_FOCUS_TIME;
+  }
+
+  /**
+   * Tap something twice, as impatient people do, before the server has answered. The answer to the first tap waits meanwhile, and
+   * what the second one sends again never reaches the server. Resolves to what was sent, and to what was sent `again`.
+   */
+  async tapTwice(x, y) {
+    const { page } = this;
+    const sent = [];
+    const again = [];
+    let isOver = false;
+    let isLeaving = false;
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const watch = async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      const one = { method: request.method(), address: request.url(), type: request.resourceType(), contentType: headers['content-type'], body: request.postDataBuffer()?.toString('latin1') ?? '' };
+      if (isOver || !isSending(one)) return route.fallback();
+      const what = { same: sameness(one), key: headers['idempotency-key'], short: `${one.method} ${readable(one.address)}` };
+      const first = sent.find(({ same }) => same === what.same);
+      // With the same key, the server knows that it is the same order.
+      if (first && !(what.key && what.key === first.key)) {
+        again.push(what.short);
+        return route.abort('aborted');
+      }
+      if (!first) sent.push(what);
+      if (request.isNavigationRequest()) isLeaving = true;
+      await gate;
+      return route.fallback();
+    };
+    // A page can give up a request that waits.
+    const handler = (route) => watch(route).catch(() => {});
+    await page.route('**/*', handler);
+    try {
+      const target = await page.evaluateHandle(([left, top]) => document.elementFromPoint(left, top), [x, y]);
+      const spot = await this.#spotOf(page, x, y);
+      await this.#input((tab) => this.#press(tab, spot));
+      await sleep(TWICE_GAP);
+      // Something else can lie there by now, such as the button of a question that opened.
+      // While a form is on its way, the page answers no questions, and still takes taps.
+      const isThere = isLeaving || await target.evaluate((el, [left, top]) => {
+        const now = document.elementFromPoint(left, top);
+        return Boolean(now && el && (el === now || el.contains(now) || now.contains(el) || (now.localName === el.localName && now.textContent === el.textContent)));
+      }, [x, y]).catch(() => false);
+      if (isThere) await this.#input((tab) => this.#press(tab, spot));
+      for (const started = Date.now(); !sent.length && Date.now() - started < SENDING_TIME; ) await sleep(50);
+      if (sent.length) await sleep(TWICE_TIME);
+      release();
+      // Some pages keep the second one until the first is answered.
+      if (sent.length && !again.length) await sleep(TWICE_TIME);
+      return { sent: sent.map(({ short }) => short), again, isThere };
+    } finally {
+      isOver = true;
+      release();
+      await this.#react();
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
   }
 
   /** The options of the list that the last tap opened. It is the browser's own, so no page shows them. */

@@ -112,6 +112,17 @@ async function checkEscapes(driver, { into, steps }, { privacy, signal }) {
   return { text: [missing, where].filter(Boolean).join('; ') || undefined };
 }
 
+/** Taps a button twice and fails if what it sends goes out twice. */
+async function checkSendsOnce(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { sent, again, isThere } = await driver.tapTwice(x, y);
+  const list = (all) => privacy.clean([...new Set(all)].join(', '));
+  if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
+  if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. Fill in what the page needs before this step`);
+  return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
+}
+
 /** Goes somewhere and back, and fails if people do not land where they were. */
 async function checkBack(driver, { steps }, { privacy, signal }) {
   // Somebody scrolls first and then taps, and comes back to where they tapped.
@@ -1774,6 +1785,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkEscapes(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
+    case 'assertSendsOnce':
+      return checkSendsOnce(driver, step, { privacy, signal });
     case 'assertBack':
       return checkBack(driver, step, { privacy, signal });
     case 'assertCalm':

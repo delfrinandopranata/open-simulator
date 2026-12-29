@@ -91,6 +91,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertHandlesErrors" (browser: opens the page again with each of its requests for data answered by 500, and fails if it stays empty, loads forever or silently leaves something out; also takes "except"), \
 "assertSecure" (browser: no sign-in cookie that scripts can read or that travels without encryption, no password in an address, nothing loaded or sent over http://; also takes "except"), \
 {"assertEscapes":{"into":"Comment","steps":[{"tap":"Send"}]}} (browser: types a harmless tag, quotes and an ampersand, does the steps, and fails if the page takes them for HTML or shows codes such as &amp;), \
+{"assertSendsOnce":"Place order"} (browser: taps the button twice before the server answers, and fails if the order goes out twice; the first one is really sent; use it in place of the tap), \
 "assertReacts" (browser: the open page showed something new within 200 ms after each tap and key so far; {"assertReacts":"500ms"} allows more; put it after the taps), \
 "assertKeyboard" (browser: Tab reaches every control, leaves it again and shows where it is; also takes "except"), \
 "assertFast" (browser and Android; browser: the largest part of the page showed within 2.5 seconds, and nothing jumped while it loaded; {"assertFast":"4s"} allows more time; Android: the app started within 5 seconds, or 2 if it was still in memory; put it after launch), \

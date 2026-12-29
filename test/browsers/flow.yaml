@@ -271,6 +271,14 @@ steps:
         <!doctype html><title>Comments</title><input aria-label="Comment"><button onclick="list.textContent = document.querySelector('input').value">Send</button><p id="list"></p>
   - open: https://shop.example/comments
   - assertEscapes: { into: Comment, steps: [{ tap: Send }] }
+  - mock: { address: shop.example/order, body: "Thank you" }
+  - mock:
+      address: shop.example/basket
+      body: |
+        <!doctype html><title>Basket</title><meta name="viewport" content="width=device-width"><form method="post" action="/order" onsubmit="setTimeout(() => { pay.disabled = true; })"><button id="pay">Pay</button></form>
+  - open: https://shop.example/basket
+  - assertSendsOnce: Pay
+  - assertVisible: Thank you
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me
