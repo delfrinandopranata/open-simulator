@@ -1406,6 +1406,10 @@ board.onpointermove = () => clearTimeout(held); board.onpointerup = (e) => { if 
   '/send': html(`<form action="/sent" method="post" accept-charset="utf-8"><label>Name <input name="who"></label><input type="hidden" name="n" value="2"><button>Send</button></form>
     <form action="/sent" method="post" enctype="multipart/form-data"><input type="hidden" name="note" value="two words"><input type="file" name="photo"><button>Attach</button></form>
     <button onclick="fetch('/api/cart?from=page', { method: 'POST', body: JSON.stringify({ items: [{ id: 7, qty: 2 }, { id: 8 }], ok: true }) }).catch(() => {})">Add</button>`),
+  // Put together here, so that nobody takes them for real keys.
+  '/leaky': html(`<p id="out">Shop</p><script src="/leaky.js?v=1"></script><script>fetch('/settings.json').then((r) => r.json()).then((s) => (out.textContent = s.db))</script>`),
+  '/leaky.js?v=1': `const env = { VITE_STRIPE_KEY: "sk_${'live'}_aB3dE5gH7jK9mN1pQ2rS4tU6" };`,
+  '/settings.json': JSON.stringify({ db: 'postgres://shop:V3ry-l0ng@db.shop.example/main' }),
   '/sent': html('<p>Got it</p>'),
   '/stuck': html('<p>Short page</p>'),
   '/far': html('<p>Start</p><div style="height: 20000px"></div><p>The far end</p>'),
@@ -2066,6 +2070,24 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/jumps` });
         await assert.rejects(run('assertFast'), /^Error: the page is not fast enough:\nit jumps while it loads, by \d\.\d\d, and 0\.1 is allowed\. .*:\nh1\.news "News of the day" moved 250 down after \d\.\ds$/);
         await run({ assertFast: { jumps: 2 } });
+      });
+      await t.test('keys that a page gives away', async () => {
+        await run({ open: `${base}/leaky` });
+        await see('postgres://');
+        await assert.rejects(run('assertNoSecrets'), (err) => {
+          assert.equal(err.message.split('\n').slice(0, 3).sort().join('\n'), [
+            `a Stripe secret key in VITE_STRIPE_KEY, sk_live_..., from ${base}/leaky.js`,
+            `a database password in db, postgres://..., from ${base}/settings.json`,
+            'the page gives 2 secret keys to everybody who opens it:',
+          ].join('\n'));
+          assert.ok(!/aB3dE5|V3ry/.test(err.message));
+          return true;
+        });
+        assert.ok(!/V3ry/.test((await run('tree')).text)); // it shows on the page too
+        assert.match((await run({ assertNoSecrets: { except: ['VITE_STRIPE_KEY', 'settings.json'] } })).text, /^looked at 3 files$/);
+        // Only the open page counts.
+        await run({ open: `${base}/sent` });
+        assert.equal((await run('assertNoSecrets')).text, 'looked at 1 file');
       });
       await t.test('sharing from a page', async () => {
         await run({ open: `${base}/share` });
