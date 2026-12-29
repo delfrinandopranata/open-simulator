@@ -83,6 +83,12 @@ export function asBuilt({ x, y }, { width, height }, turn) {
   return [{ x, y }, { x: height - 1 - y, y: x }, { x: width - 1 - x, y: height - 1 - y }, { x: y, y: width - 1 - x }][turn > 3 ? turn / 90 : turn];
 }
 
+/** The size of the largest screen of the device, from `dumpsys display`. A foldable has two, and the emulator counts touches on the inner one. */
+export function largestScreen(dump) {
+  const screens = [...dump.matchAll(/DisplayDeviceInfo\{"[^"]*": uniqueId="local:[^"]*", (\d+) x (\d+)/g)].map(([, width, height]) => ({ width: Number(width), height: Number(height) }));
+  return screens.sort((a, b) => b.width * b.height - a.width * a.height)[0];
+}
+
 /** The switches on the line of words that stand free, without a row around both, as in React Native. One with a name of its own does not count, nor one that other words are closer to. */
 function switchesBeside(node, nodes) {
   const isOnLine = (n) => n.box?.width > 0 && Math.abs(center(n.box).y - center(node.box).y) < Math.min(n.box.height, node.box.height) / 2;
@@ -1123,7 +1129,12 @@ export class AndroidDriver {
     const screen = await this.screenSize();
     const [from, to] = pinchPoints(screen, direction, on);
     const turn = Number((await this.shell('dumpsys window displays', { check: false })).stdout.match(/\bmCurrentRotation=(?:ROTATION_)?(\d+)/)?.[1] ?? 0);
-    const built = (points) => points.map((point) => asBuilt(point, screen, turn));
+    const upright = turn % 2 || turn === 90 || turn === 270 ? { width: screen.height, height: screen.width } : screen;
+    const inner = largestScreen((await this.shell('dumpsys display', { check: false })).stdout) ?? upright;
+    const built = (points) => points.map((point) => {
+      const { x, y } = asBuilt(point, screen, turn);
+      return { x: Math.round((x * inner.width) / upright.width), y: Math.round((y * inner.height) / upright.height) };
+    });
     let at = from;
     try {
       for (let i = 0; i <= PINCH_MOVES; i++) {

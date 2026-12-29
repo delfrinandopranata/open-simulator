@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, readNodes, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseUiAutomator, readNodes, wayClear } from '../src/drivers/android.js';
 import { smallOnScreen } from '../src/drivers/android-taps.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest } from '../src/flow.js';
@@ -645,6 +645,21 @@ test('two fingers go to the emulator itself, on the screen as it is built, and l
   assert.ok(touched.flat().every(({ x, y }) => x > 0 && x < width && y > 0 && y < height));
   assert.deepEqual(touched.at(-1).map((touch) => touch.pressure), [0, 0]);
   assert.ok(touched.slice(0, -1).flat().every((touch) => touch.pressure === 1));
+});
+
+test('two fingers on a folded phone are counted on its inner screen, as the emulator does', async (t) => {
+  await setState({ devices: phones() });
+  running = await createDriver('android', { serial: 'emulator-5580' });
+  const { touched } = await withClipboard(t, 'emulator-5580');
+  const screen = await running.screenSize();
+  const shell = running.shell.bind(running);
+  const info = (id, width, height) => `  DisplayDeviceInfo{"Screen ${id}": uniqueId="local:${id}", ${width} x ${height}, modeId 1}\n`;
+  running.shell = async (command, ...rest) => (command === 'dumpsys display' ? { stdout: info(1, screen.width, screen.height) + info(0, screen.width * 2, screen.height * 3) } : shell(command, ...rest));
+  await running.zoom('in');
+  const middle = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const { x, y } = middle(touched[0]);
+  assert.ok(Math.abs(x - screen.width) <= 2 && Math.abs(y - screen.height * 1.5) <= 3, `${x},${y}`);
+  assert.deepEqual(largestScreen(''), undefined);
 });
 
 test('a point on a turned screen is found on the screen as it is built', () => {
