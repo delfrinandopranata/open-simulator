@@ -1,3 +1,32 @@
+/** Runs in the page while it looks as in print: the sheet that its design asks for with `@page`, or A4, in pixels. Bootstrap 4 asks for A3. */
+export function sheetOf() {
+  const NAMED = { a5: [559, 794], a4: [794, 1123], a3: [1123, 1587], b5: [665, 945], b4: [945, 1334], letter: [816, 1056], legal: [816, 1344], ledger: [1056, 1632] };
+  const UNITS = { px: 1, in: 96, cm: 96 / 2.54, mm: 9.6 / 2.54, q: 2.4 / 2.54, pt: 4 / 3, pc: 16 };
+  let size = '';
+  const read = (rules) => {
+    for (const rule of rules) {
+      // A name or :first is for some sheets only.
+      if (rule instanceof CSSPageRule) size = (!rule.selectorText && rule.style.getPropertyValue('size')) || size;
+      else if (rule.cssRules && !(rule instanceof CSSStyleRule) && (!(rule instanceof CSSMediaRule) || matchMedia(rule.conditionText).matches)) read(rule.cssRules);
+      else if (rule.styleSheet) readSheet(rule.styleSheet);
+    }
+  };
+  const readSheet = (sheet) => {
+    try {
+      if (!sheet.disabled && (!sheet.media.mediaText || matchMedia(sheet.media.mediaText).matches)) read(sheet.cssRules);
+    } catch {} // a file of another site, which the page may not read
+  };
+  [...document.styleSheets].forEach(readSheet);
+  const words = size.toLowerCase().split(/\s+/);
+  const paper = words.find((word) => Object.hasOwn(NAMED, word));
+  const lengths = words.map((word) => /^([\d.]+)([a-z]+)$/.exec(word)).filter((found) => found && UNITS[found[2]]).map(([, count, unit]) => count * UNITS[unit]);
+  const [short, long] = NAMED[paper ?? 'a4'];
+  if (!paper && lengths.length) return { width: lengths[0], height: lengths[1] ?? lengths[0], name: 'its own size' };
+  const isWide = words.includes('landscape');
+  const name = (paper ?? 'a4').replace(/^./, (letter) => letter.toUpperCase());
+  return { width: isWide ? long : short, height: isWide ? short : long, name: isWide ? `${name}, laid across` : name };
+}
+
 /**
  * Runs in the page, which is as wide and high as a sheet and looks as its design says for print: what paper loses. A part
  * that scrolls prints only what shows in it, and what stays in its place on the screen is drawn on every sheet.

@@ -26,7 +26,7 @@ import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
-import { paperLosses } from './paper.js';
+import { paperLosses, sheetOf } from './paper.js';
 import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
@@ -256,8 +256,8 @@ const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 const LOADS_TIME = 5_000;
 const READ_TIME = 5_000;
 
-/** What a sheet of A4 has room for between margins of 1 cm, in pixels of a page, and how long the page gets to change for it. */
-const SHEET = { width: 718, height: 1047 };
+/** How much of a sheet the margins take, 1 cm on each side, in pixels of a page. The page then gets some time to change for it. */
+const MARGINS = 76;
 const PRINT_TIME = 300;
 
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
@@ -2118,10 +2118,11 @@ export class BrowserDriver {
     const tell = (name) => page.evaluate((name) => window.dispatchEvent(new Event(name)), name);
     try {
       await page.emulateMedia({ media: 'print' });
-      await page.setViewportSize(SHEET);
+      const { width, height, name } = await page.evaluate(sheetOf);
+      await page.setViewportSize({ width: Math.max(100, Math.round(width) - MARGINS), height: Math.max(100, Math.round(height) - MARGINS) });
       await tell('beforeprint'); // many pages open there what is closed on the screen
       await sleep(PRINT_TIME);
-      return await this.#answerOf(() => page.evaluate(paperLosses));
+      return { ...(await this.#answerOf(() => page.evaluate(paperLosses))), sheet: name };
     } finally {
       await page.emulateMedia({ media: null }).catch(() => {});
       await page.setViewportSize(before).catch(() => {});
