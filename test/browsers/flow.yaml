@@ -183,6 +183,22 @@ steps:
       body: <!doctype html><p>Leaky</p><script>const db = 'postgres://shop:V3ry-l0ng@db.shop.example/main'</script>
   - open: https://shop.example/leaky
   - assertNoSecrets: { except: a database password in db }
+  # A page that asks before it counts, and one that does not wait for the answer.
+  - mock: { address: google-analytics.com, body: '' }
+  - mock:
+      address: shop.example/asks
+      body: |
+        <!doctype html><p>May we count visits?</p><button onclick="document.cookie = 'shop_choice=no'; this.textContent = 'Fine'">Reject all</button>
+  - open: https://shop.example/asks
+  - assertNoTracking
+  - tap: Reject all
+  - assertNoTracking
+  - mock:
+      address: shop.example/counts
+      body: |
+        <!doctype html><p>We count</p><script>document.cookie = '_ga=GA1.1.7.7; max-age=7776000'; navigator.sendBeacon('https://www.google-analytics.com/g/collect?v=2&tid=G-TEA')</script>
+  - open: https://shop.example/counts
+  - assertNoTracking: { except: 'Google Analytics: asked www.google-analytics.com/g/collect; keeps the cookie _ga for 90 days' }
   # What people ask their device for.
   - mock:
       address: shop.example/wishes
@@ -228,4 +244,21 @@ steps:
   - assertVisible: 06/05/2030, 08:09
   - open: https://shop.example/login
   - tap: Use a passkey
+  - assertVisible: Signed in
+  # Another person, in a browser of their own that knows nothing of this one.
+  - mock:
+      address: shop.example/me
+      body: |
+        <!doctype html><p id="me"></p><button onclick="localStorage.me = 'yes'; show()">Sign in</button><script>const show = () => { me.textContent = localStorage.me ? 'Signed in' : 'A guest' }; show()</script>
+  - open: https://shop.example/me
+  - tap: Sign in
+  - assertVisible: Signed in
+  - person: Ben
+  - mock:
+      address: shop.example/me
+      body: |
+        <!doctype html><p id="me"></p><script>me.textContent = localStorage.me ? 'Signed in' : 'A guest'</script>
+  - open: https://shop.example/me
+  - assertVisible: A guest
+  - person: first
   - assertVisible: Signed in

@@ -137,6 +137,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | What shows, and what was sent | `assertVisible`, `assertAddress`, `assertSent`, `assertNoErrors`, `compare` with a saved picture |
 | Impatient people | `doubleTap` on "Pay", then `assertSent` with `count: 1`, to find orders that go out twice |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
+| Several people at once | [`person`](docs/how-to/test-with-several-people.md) lets Ada write and Ben read in one flow, each signed in on their own, for chats, shared lists, invitations and roles |
 | Other people's phones | `appearance: dark`, `prefers: reduced motion`, `vision: no green`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
 | What belongs to the device | `biometrics`, `push`, `assertNotified`, `sms`, `camera`, `addMedia` |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself, lists what is broken, saves a flow that repeats each problem, and can fail for new ones only |
@@ -146,6 +147,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether people can install a web app | `assertInstallable` for a manifest, a name, a start page and icons that phones accept |
 | How a shared link looks | `assertPreview` for the title, description and picture that WhatsApp, Slack and others show of a page |
 | Whether it is safe | `assertNoSecrets` for keys of Stripe, OpenAI, Supabase and others that a page or a phone app gives to everybody by mistake |
+| Whether it respects a "No" | `assertNoTracking` for Google Analytics, Meta Pixel, Hotjar and others that start before a visitor agreed to cookies, or although they refused |
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |
 | Whether it stays quick | `assertNoLeak` for web apps that keep more in memory each time a dialog or a screen opens |
 | Whether a program's mistakes show | `assertCleanText` for "Hello undefined", `NaN`, `{{name}}` and "CafÃ©" |

@@ -814,7 +814,7 @@ async function withClipboard(t, serial, content = '') {
       const message = Buffer.concat(parts);
       assert.equal(message.readUInt32BE(1), message.length - 5);
       const reply = [];
-      if (headers[':path'].endsWith('/sendTouch')) state.touched.push(readTouches(message.subarray(5)));
+      if (headers[':path'].endsWith('/sendTouch')) state.touched.push(Object.assign(readTouches(message.subarray(5)), { time: Date.now() }));
       else if (headers[':path'].endsWith('/setClipboard')) {
         const long = message.length > 5 + 2 + 127;
         if (message.length > 5) assert.equal(long ? (message[6] & 127) + (message[7] << 7) : message[6], message.length - (long ? 8 : 7));
@@ -1009,6 +1009,9 @@ test('two fingers go to the emulator itself, on the screen as it is built, and l
   assert.ok(touched.flat().every(({ x, y }) => x > 0 && x < width && y > 0 && y < height));
   assert.deepEqual(touched.at(-1).map((touch) => touch.pressure), [0, 0]);
   assert.ok(touched.slice(0, -1).flat().every((touch) => touch.pressure === 1));
+  // An app that was busy for half a second gets the moves of that time as one. It still has to see the fingers move apart.
+  const seen = touched.filter(({ time }, i) => !(touched[i + 1]?.time - time < 500));
+  assert.ok(seen.length > 1 && gap(seen.at(-1)) > 1.3 * gap(seen[0]), `${seen.map(gap)}`);
 });
 
 test('two fingers on a folded phone are counted on its inner screen, as the emulator does', async (t) => {

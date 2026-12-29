@@ -54,6 +54,7 @@ export const ACTIONS = {
   clipboard: 'text',
   scrollTo: 'text',
   dialog: 'answer',
+  person: 'name',
   location: 'latitude',
   back: null,
   reload: null,
@@ -76,6 +77,7 @@ export const ACTIONS = {
   assertPreview: null,
   assertLinks: null,
   assertFindable: null,
+  assertNoTracking: null,
   assertInstallable: null,
   assertLabels: null,
   assertCleanText: null,
@@ -180,6 +182,7 @@ const FIELDS = {
   assertPreview: ['except'],
   assertLinks: ['except'],
   assertFindable: ['except'],
+  assertNoTracking: ['except'],
   assertInstallable: ['except'],
   assertLabels: ['except'],
   assertCleanText: ['except'],
@@ -196,6 +199,7 @@ const FIELDS = {
   screenshot: ['name'],
   tree: [],
   logs: ['app'],
+  person: ['name', 'device'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [], assertNotified: [], openNotification: [] };
@@ -203,6 +207,7 @@ const IOS_ONLY = { push: [] };
 // A line for each, so that changes to different steps do not conflict.
 const BROWSER_ONLY = {
   reload: [],
+  person: [],
   hover: [],
   rightClick: [],
   camera: [],
@@ -222,6 +227,7 @@ const BROWSER_ONLY = {
   assertPreview: [],
   assertLinks: [],
   assertFindable: [],
+  assertNoTracking: [],
   assertInstallable: [],
   assertFits: [],
   assertFields: [],
@@ -264,6 +270,7 @@ const MAX_DELAY = 60_000;
 const MAX_STEPS = 500;
 const USUAL_SPEED = '50 km/h';
 const MAX_RETRIES = 10;
+const MAX_NAME = 30;
 /** What `assertNoLeak` can repeat: what stays on the page, and needs no text that has to be kept secret. */
 const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
 /** Fewer rounds could grow by chance. */
@@ -666,6 +673,11 @@ export function normalizeStep(step, index = 0) {
       if (!messages.length || !messages.every((message) => isText(message) || isObject(message))) fail('send must be a message, as a text or fields that the page gets as JSON, or a list of messages');
       params.send = messages.map((message) => (isObject(message) ? message : String(message)));
     }
+  }
+  if (action === 'person') {
+    if (!isText(params.name) || !String(params.name).trim() || String(params.name).length > MAX_NAME) fail(`person needs a name of up to ${MAX_NAME} letters, such as Ben`);
+    params.name = String(params.name).trim();
+    if (params.device !== undefined && (typeof params.device !== 'string' || !params.device.trim())) fail('device must be the name of a device, such as Pixel 9');
   }
   if (action === 'mock') {
     if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');
