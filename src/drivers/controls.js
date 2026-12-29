@@ -1,8 +1,9 @@
 /**
  * Runs in the page, for `explore`: what a person could tap, and enough about the page to notice that a tap changed it.
- * With `wanted`, the key of one control, it brings that one into sight and says where to tap it.
+ * With `tap`, the key of one control, it brings that one into sight and says where to tap it. With `fill`, the key of
+ * one form, it fills in what is still empty there, and says what it wrote.
  */
-export function lookAround(wanted) {
+export function lookAround({ tap: wanted, fill } = {}) {
   const CONTROLS =
     'a[href], button, summary, input:is([type=submit], [type=button], [type=image], [type=checkbox], [type=radio]), [onclick], ' +
     '[role=button], [role=link], [role=tab], [role=menuitem], [role=switch], [role=checkbox], [role=radio], [role=option], [aria-haspopup]';
@@ -12,9 +13,11 @@ export function lookAround(wanted) {
   const shows = (el) => el.checkVisibility({ opacityProperty: true, visibilityProperty: true, contentVisibilityAuto: true });
 
   const all = [];
+  const fields = [];
   const collect = (root) => {
     for (const el of root.querySelectorAll('*')) {
       if (el.matches(CONTROLS)) all.push(el);
+      if (el.matches('input, select, textarea')) fields.push(el);
       if (el.shadowRoot) collect(el.shadowRoot);
     }
   };
@@ -67,6 +70,88 @@ export function lookAround(wanted) {
     return true;
   };
 
+  // What a person fills in, and the box that holds it: the form, or the closest box that has a button as well.
+  const NOT_TYPED = /^(hidden|file|submit|button|image|reset|range|color|checkbox|radio)$/;
+  const isOpen = (el) => !isOff(el) && !el.readOnly && [el, ...(el.labels ?? [])].some(shows) && !/^cc-/.test(el.autocomplete);
+  const isButton = (el) => el.matches('button, input, [role=button]') && !/^(checkbox|radio)$/.test(el.type);
+  const buttons = all.filter(isButton);
+  const isIn = (el, box) => el.form === box || box.contains(el);
+  const boxOf = (el) => {
+    if (el.form) return el.form;
+    let box = above(el);
+    while (box && box !== document.body && !buttons.some((button) => box.contains(button))) box = above(box);
+    return box;
+  };
+  const boxes = new Map();
+  for (const el of fields) {
+    if (!isOpen(el) || (NOT_TYPED.test(el.type) && !(el.required && /checkbox|radio/.test(el.type)))) continue;
+    const box = boxOf(el);
+    if (box) boxes.set(box, [...(boxes.get(box) ?? []), el]);
+  }
+  const optionOf = (el) => [...el.options].find((option) => option.value && !option.disabled && option.text.trim());
+  const isEmptyField = (el) => {
+    if (el.type === 'radio') return !fields.some((each) => each.type === 'radio' && each.name === el.name && each.form === el.form && (each.checked || (each !== el && fields.indexOf(each) < fields.indexOf(el))));
+    if (el.type === 'checkbox') return !el.checked;
+    return !el.value && (el.localName !== 'select' || Boolean(optionOf(el)));
+  };
+  /** Its label without the options of a list that stands inside it. */
+  const fieldName = (el) => {
+    const label = el.labels?.[0]?.cloneNode(true);
+    label?.querySelectorAll('select, textarea, button, script, style').forEach((each) => each.remove());
+    return (el.hasAttribute('aria-label') || el.hasAttribute('aria-labelledby') ? labelOf(el) : words(label?.textContent)) || words(el.placeholder) || words(el.title);
+  };
+  const forms = [...boxes].map(([box, its], i) => {
+    const inside = buttons.filter((button) => isIn(button, box));
+    const sending = inside.filter((button) => button.form && /^(submit|image)$/.test(button.type));
+    return { box, key: `fill|${placeOf(box)}|${i}`, open: its.filter(isEmptyField), buttons: sending.length ? sending : inside };
+  });
+
+  /** Something that a field like this one takes. */
+  const answerFor = (el) => {
+    const today = new Date().toISOString().slice(0, 10);
+    const hint = `${el.autocomplete} ${el.name} ${el.id} ${fieldName(el)} ${el.placeholder ?? ''}`.toLowerCase();
+    const known = {
+      email: 'ada@example.com', url: 'https://example.com', tel: '2025550123', password: 'Correct-horse-7', time: el.min || '10:30', week: el.min || `${today.slice(0, 4)}-W10`,
+      date: el.min || el.max || today, month: el.min || el.max || today.slice(0, 7), 'datetime-local': el.min || el.max || `${today}T10:30`,
+      number: String(el.min !== '' ? el.min : el.max !== '' && Number(el.max) < 1 ? el.max : 1),
+    }[el.type];
+    if (known) return known;
+    const text = [
+      [/e-?mail/, 'ada@example.com'], [/phone|mobile|\btel/, '2025550123'], [/zip|postal|post-?code/, '12345'], [/user-?_?name|login/, 'ada'], [/first|given/, 'Ada'],
+      [/last-?_? ?name|family|surname/, 'Lovelace'], [/name/, 'Ada Lovelace'], [/city|town/, 'London'], [/quantity|\bqty|amount|price|\bage\b/, '2'],
+    ].find(([words]) => words.test(hint))?.[1] ?? (/numeric|decimal/.test(el.inputMode) ? '12' : el.localName === 'textarea' ? 'Hello from Ada' : 'tea');
+    const long = el.minLength > text.length ? text.repeat(Math.ceil(el.minLength / text.length)) : text;
+    return el.maxLength > 0 ? long.slice(0, el.maxLength) : long;
+  };
+  if (fill !== undefined) {
+    const form = forms.find((each) => each.key === fill);
+    if (!form) return { isGone: true };
+    const names = fields.filter(isOpen).map(fieldName);
+    const filled = [];
+    for (const el of form.open) {
+      // What was written before can have closed this one, or filled it in.
+      if (!el.isConnected || !isOpen(el) || !isEmptyField(el)) continue;
+      const name = fieldName(el);
+      const about = { name, isAmbiguous: names.filter((each) => each === name).length > 1 };
+      if (/^(checkbox|radio)$/.test(el.type)) {
+        el.click();
+        filled.push({ ...about, kind: 'tap' });
+        continue;
+      }
+      const isList = el.localName === 'select';
+      const answer = isList ? optionOf(el) : answerFor(el);
+      el.focus();
+      // Past the setters of frameworks such as React, which would take the value for their own.
+      const { set } = Object.getOwnPropertyDescriptor(Object.getPrototypeOf(el), 'value');
+      set.call(el, isList ? answer.value : answer);
+      el.dispatchEvent(new InputEvent('input', { bubbles: true, composed: true }));
+      el.dispatchEvent(new Event('change', { bubbles: true }));
+      filled.push({ ...about, kind: isList ? 'select' : 'type', value: isList ? words(answer.text) : answer });
+    }
+    document.activeElement?.blur();
+    return { filled };
+  }
+
   const counts = new Map();
   const controls = [];
   let target;
@@ -95,6 +180,7 @@ export function lookAround(wanted) {
       } else if (el.protocol === 'data:') control.isFile = true;
       else if (!/^(javascript|vbscript):$/.test(el.protocol)) control.isOutside = true; // such as mailto:
     }
+    control.form = forms.find((form) => form.buttons.includes(el))?.key;
     control.isOver = Boolean(veil && isPartOf(el, veil));
     controls.push(control);
   }
@@ -112,8 +198,9 @@ export function lookAround(wanted) {
 
   const text = document.body?.innerText ?? '';
   const states = all.map((el) => ['aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected', 'open'].map((name) => el.getAttribute(name) ?? '').join() + Boolean(el.checked)).join(';');
-  const fields = [...document.querySelectorAll('input, select, textarea')].map((el) => `${el.value}${el.validationMessage && el === document.activeElement ? '!' : ''}`).join(';');
+  const values = fields.map((el) => `${el.value}${el.validationMessage && el === document.activeElement ? '!' : ''}`).join(';');
   const looks = `${document.documentElement.className} ${document.documentElement.dataset.theme ?? ''} ${document.body?.className}`;
   const isEmpty = !text.trim() && !controls.length && ![...document.querySelectorAll('img, svg, canvas, video, iframe, input, textarea, select, object, embed')].some((el) => el.getBoundingClientRect().height > 1);
-  return { controls, isBlocked: controls.length > 0 && controls.every((control) => control.isCovered), address: location.href, scroll: Math.round(scrollY), isEmpty, look: `${location.href}\n${looks}\n${text}\n${states}\n${fields}\n${document.querySelectorAll('*').length}` };
+  const toFill = forms.filter((form) => form.open.length && form.buttons.length).map(({ key, open }) => ({ key, kind: 'form', names: open.map(fieldName), isCovered: open.every(isBehind) }));
+  return { controls, forms: toFill, isBlocked: controls.length > 0 && controls.every((control) => control.isCovered), address: location.href, scroll: Math.round(scrollY), isEmpty, look: `${location.href}\n${looks}\n${text}\n${states}\n${values}\n${document.querySelectorAll('*').length}` };
 }

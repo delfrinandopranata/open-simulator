@@ -6,12 +6,17 @@ export const count = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}
 export const some = (all, most = 10) => `${all.slice(0, most).join(', ')}${all.length > most ? ` and ${all.length - most} more` : ''}`;
 
 /**
- * The steps that tap their way along `path`, or undefined if a flow could not do it: a control has neither words nor an id
+ * The steps that tap their way along `path`, and fill in what was filled in there, or undefined if a flow could not do it: a control has neither words nor an id
  * of its own, or a tap on it would send something that was held back.
  */
 export function tapsAlong(path) {
   const steps = [];
-  for (const { says, id, isBelow, isAmbiguous, sends } of path) {
+  for (const { says, id, isBelow, isAmbiguous, sends, filled } of path) {
+    if (filled) {
+      if (filled.some((field) => field.isAmbiguous || !field.name)) return undefined;
+      for (const { kind, name, value } of filled) steps.push(kind === 'tap' ? { tap: { text: name } } : kind === 'select' ? { select: { text: name, option: value } } : { type: { text: value, into: name } });
+      continue;
+    }
     if (isAmbiguous || sends || !(says || id)) return undefined;
     const target = says ? { text: says } : { id };
     if (isBelow) steps.push({ scrollTo: target });
