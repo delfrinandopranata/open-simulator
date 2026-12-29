@@ -268,7 +268,7 @@ steps:
   - mock:
       address: shop.example/comments
       body: |
-        <!doctype html><title>Comments</title><input aria-label="Comment"><button onclick="list.textContent = document.querySelector('input').value">Send</button><p id="list"></p>
+        <!doctype html><title>Comments</title><meta name="viewport" content="width=device-width"><input aria-label="Comment"><button onclick="list.textContent = document.querySelector('input').value">Send</button><p id="list"></p>
   - open: https://shop.example/comments
   - assertReloads
   - assertFits: { widths: all }

@@ -233,7 +233,12 @@ async function checkFit(driver, { widths, except }, { privacy, signal }) {
     if (problem) throw new Error(problem);
     return {};
   }
-  const problems = await driver.atWidths(widths, () => misfitsNow(driver, { except }, { privacy, signal }));
+  let isSmall = false; // made for a desktop, it is so at every width
+  const problems = await driver.atWidths(widths, async () => {
+    const problem = isSmall ? undefined : await misfitsNow(driver, { except }, { privacy, signal });
+    isSmall ||= /shows small on this phone/.test(problem);
+    return problem;
+  });
   if (problems.some(Boolean)) throw new Error(problems.filter(Boolean).join('\n'));
   return { text: `fits at ${widths.join(', ')}` };
 }

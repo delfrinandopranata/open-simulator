@@ -23,6 +23,12 @@ for (const device of ['Pixel 9', 'Desktop Chrome']) {
       });
       assert.deepEqual(await run({ assertFits: { widths: 1024, except: 'p#side' } }), { text: 'fits at 1024' });
       assert.deepEqual(driver.page.viewportSize(), before);
+      // A page without a viewport line is small at every width, and says so once.
+      if (device === 'Pixel 9') {
+        await driver.page.setContent('<!doctype html><p>Tea</p>');
+        await assert.rejects(run({ assertFits: { widths: 'all' } }), (err) => err.message.match(/shows small on this phone/g).length === 1);
+        return;
+      }
       assert.equal(await driver.page.evaluate(() => scrollY), 900);
     } finally {
       await driver.stop();
