@@ -125,6 +125,8 @@ steps:
   # Each browser measures the speed in its own way, and Tab above has stopped that for the page before.
   - open: https://shop.example/keys
   - assertFast: 10s
+  # It has no links.
+  - assertLinks
   # A page that gives nothing away, and one that would, were it not allowed.
   - assertNoSecrets
   - mock:

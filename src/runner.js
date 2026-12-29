@@ -377,6 +377,15 @@ async function checkPreview(driver, { except }, { privacy }) {
   return { text: `shows ${[words, size && `a picture of ${size}`].filter(Boolean).join(', ')}` };
 }
 
+/** Fails if links of the page lead nowhere. */
+async function checkLinks(driver, { except }, { privacy }) {
+  const { problems: all, followed, risky, more } = await driver.deadLinks();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`${problems.length === 1 ? 'a link leads' : `${problems.length} links lead`} nowhere:\n${privacy.clean(problems).join('\n')}`);
+  const rest = [risky && `left out ${risky} that may sign out or change something`, more && `${more} more were not followed`];
+  return { text: [`followed ${followed} ${followed === 1 ? 'link' : 'links'}`, ...rest].filter(Boolean).join('; ') };
+}
+
 /** Fails if an app takes too long to start, which is until it says that it is ready, or else until its first picture. */
 async function checkStart(driver, { within }) {
   const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -1222,6 +1231,8 @@ export async function runStep(driver, given, { signal } = {}) {
       const lines = privacy.clean(errors).map((line) => line.slice(0, MAX_NOTE));
       throw new Error(`the page had ${count}:\n${lines.slice(0, MAX_ERRORS).join('\n')}${lines.length > MAX_ERRORS ? '\n...' : ''}`);
     }
+    case 'assertLinks':
+      return checkLinks(driver, step, { privacy });
     case 'assertPreview':
       return checkPreview(driver, step, { privacy });
     case 'assertNoSecrets':
