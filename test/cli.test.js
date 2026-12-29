@@ -940,16 +940,33 @@ test('system libraries whose download gets stuck are asked for again, and nothin
   script('sudo', 'shift; exec "$@"');
   // The first download stands still.
   script('apt-get', `echo "apt $*" >> ${log}; case "$*" in *download-only*) [ "$(grep -c download-only ${log})" -gt 1 ] || exec sleep 20;; esac`);
-  const { PATH, CI } = process.env;
-  t.after(() => Object.assign(process.env, { PATH }, CI === undefined ? {} : { CI }) && CI === undefined && delete process.env.CI);
-  Object.assign(process.env, { PATH: `${dir}:${PATH}`, CI: 'true' });
+  const before = { PATH: process.env.PATH, CI: process.env.CI, RUNNER_ENVIRONMENT: process.env.RUNNER_ENVIRONMENT };
+  t.after(() => {
+    for (const [name, value] of Object.entries(before)) if (value === undefined) delete process.env[name]; else process.env[name] = value;
+  });
+  Object.assign(process.env, { PATH: `${dir}:${before.PATH}`, CI: 'true', RUNNER_ENVIRONMENT: 'self-hosted' });
   const told = [];
-  const install = () => setupBrowser('webkit', { cli, libraryTimes: [1, 5, 5], onStatus: (s) => told.push(s) });
+  const mirrors = join(dir, 'mirrors');
+  const servers = ['http://azure.example/ubuntu/\tpriority:1\n', 'https://archive.example/ubuntu/\tpriority:2\n'];
+  writeFileSync(mirrors, servers.join(''));
+  const install = () => setupBrowser('webkit', { cli, mirrors, libraryTimes: [1, 5, 5], onStatus: (s) => told.push(s) });
 
   await install();
   const download = 'apt -o Acquire::http::Timeout=20 -o Acquire::Retries=3 install -y --no-install-recommends --download-only libone libtwo1.0-0';
   assert.deepEqual(readFileSync(log, 'utf8').trim().split('\n'), ['apt -o Acquire::http::Timeout=20 -o Acquire::Retries=3 update', download, download, 'install-deps', 'install']);
   assert.deepEqual(told, ['The download of system libraries for webkit got stuck. Trying again (2 of 3)']);
+
+  assert.equal(readFileSync(mirrors, 'utf8'), servers.join(''), "a user's own computer keeps its servers");
+
+  // GitHub's machines are thrown away, so there the server that stands still is left out.
+  writeFileSync(log, '');
+  process.env.RUNNER_ENVIRONMENT = 'github-hosted';
+  await install();
+  assert.equal(readFileSync(mirrors, 'utf8'), servers[1]);
+  assert.equal(told.at(-1), 'Leaving out http://azure.example/ubuntu/, asking https://archive.example/ubuntu/');
+  writeFileSync(log, '');
+  await install();
+  assert.equal(readFileSync(mirrors, 'utf8'), servers[1], 'the last server stays');
 
   writeFileSync(state, '');
   writeFileSync(log, '');

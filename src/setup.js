@@ -44,25 +44,39 @@ async function startProblem(engine) {
 /** How long each try to download system libraries may take, in seconds. What it got stays for the next one. */
 const LIBRARY_TIMES = [90, 180, 300];
 
+/** Where GitHub's machines list Ubuntu's servers, the one of Azure first. */
+const MIRRORS = '/etc/apt/apt-mirrors.txt';
+
 /**
  * Download the system libraries of a browser without installing them, which may be stopped at any time.
  * Ubuntu's servers sometimes stop sending in the middle, and a new connection mostly works.
  * Returns whether all of them are installed already.
  */
-async function fetchLibraries(engine, { signal, onStatus, cli, libraryTimes }) {
+async function fetchLibraries(engine, { signal, onStatus, cli, libraryTimes, mirrors }) {
   const missing = async () => {
     const { stdout } = await exec(process.execPath, [cli, 'install-deps', engine, '--dry-run'], { check: false, signal });
     if (/^All system dependencies are installed/m.test(stdout)) return [];
     return /^Missing system dependencies/m.test(stdout) ? [...stdout.matchAll(/^ {2}(\S+)$/gm)].map((m) => m[1]) : undefined;
   };
+  const root = process.getuid() === 0 ? [] : ['sudo', '-n'];
+  // apt asks the next server only when the first one refuses, not when it stands still. Only on GitHub's machines, which are thrown away.
+  const leaveOutFirstServer = async () => {
+    if (process.env.RUNNER_ENVIRONMENT !== 'github-hosted') return;
+    const servers = (await readFile(mirrors, 'utf8').catch(() => '')).split('\n').filter((line) => line.trim());
+    if (servers.length < 2) return;
+    const [cmd, ...args] = [...root, 'sed', '-i', '1d', mirrors];
+    const { code } = await exec(cmd, args, { check: false, signal });
+    if (code === 0) onStatus(`Leaving out ${servers[0].split(/\s/)[0]}, asking ${servers[1].split(/\s/)[0]}`);
+  };
   const apt = async (...args) => {
     // `timeout` runs as root too, so that it can stop what we cannot.
-    const root = process.getuid() === 0 ? [] : ['sudo', '-n'];
     for (const [i, seconds] of libraryTimes.entries()) {
       const [cmd, ...rest] = [...root, 'timeout', '-k', '5', String(seconds), 'apt-get', '-o', 'Acquire::http::Timeout=20', '-o', 'Acquire::Retries=3', ...args];
       const { code } = await exec(cmd, rest, { check: false, signal, timeout: (seconds + 30) * 1_000 });
       if (code === 0) return;
-      if (i + 1 < libraryTimes.length) onStatus(`The download of system libraries for ${engine} got stuck. Trying again (${i + 2} of ${libraryTimes.length})`);
+      if (i + 1 === libraryTimes.length) return;
+      onStatus(`The download of system libraries for ${engine} got stuck. Trying again (${i + 2} of ${libraryTimes.length})`);
+      await leaveOutFirstServer();
     }
   };
   if ((await missing())?.length === 0) return true;
@@ -73,13 +87,13 @@ async function fetchLibraries(engine, { signal, onStatus, cli, libraryTimes }) {
 }
 
 /** A download that stops moving is started again, because the next one mostly works. */
-async function installBrowser(engine, { signal, onStatus = () => {}, idle = 2 * 60_000, attempts = 3, cli = PLAYWRIGHT, libraryTimes = LIBRARY_TIMES } = {}) {
+async function installBrowser(engine, { signal, onStatus = () => {}, idle = 2 * 60_000, attempts = 3, cli = PLAYWRIGHT, libraryTimes = LIBRARY_TIMES, mirrors = MIRRORS } = {}) {
   if (!ENGINES.includes(engine)) throw new UsageError(`unknown engine "${engine}". Use ${ENGINES.join(', ')}`);
   // System libraries need root, which CI machines and most agent containers have.
   const withDeps = process.platform === 'linux' && (process.env.CI || process.getuid() === 0);
   // On its own, because stopping a package manager halfway can leave it locked.
   if (withDeps) {
-    const ready = await fetchLibraries(engine, { signal, onStatus, cli, libraryTimes }).catch((err) => {
+    const ready = await fetchLibraries(engine, { signal, onStatus, cli, libraryTimes, mirrors }).catch((err) => {
       // Such as a system without apt. The installation itself says what is wrong.
       if (signal?.aborted) throw err;
     });
