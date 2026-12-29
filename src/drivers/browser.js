@@ -211,6 +211,17 @@ const SMALLEST_TABLET = 600;
 /** How long each link may take to answer for `assertLinks`, in milliseconds. */
 const LINK_TIME = 15_000;
 
+/** A button looks pressed only from this long after the tap, in milliseconds. */
+const PRESS_STARTS = 50;
+/** How long a button can look pressed after a tap, in milliseconds. A page may hold it longer, and is not waited for. */
+const PRESSED_TIME = 500;
+/** Runs in the page: a browser draws a tapped button as pressed for a moment, also when the page has answered already. */
+async function untilReleased(most) {
+  const until = performance.now() + most;
+  // Without a doctype, ":active" alone finds links only.
+  while (document.querySelector(':active:not(none)') && performance.now() < until) await new Promise((resolve) => setTimeout(resolve, 20));
+}
+
 const placeIn = (address) => new URL(address).host + new URL(address).pathname.replace(/\/$/, '');
 const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 
@@ -1727,7 +1738,11 @@ export class BrowserDriver {
   /** `tapScale` draws one pixel per tap position, instead of the sharper picture of a phone's screen. */
   async screenshot({ tapScale = false } = {}) {
     // The limit is the one above, and not Playwright's own of 30 seconds.
-    return this.#answerOf((page) => page.screenshot({ scale: tapScale ? 'css' : 'device', timeout: 0 }));
+    return this.#answerOf(async (page) => {
+      await sleep(Math.max(0, this.#touchedAt + PRESS_STARTS - Date.now()));
+      await page.evaluate(untilReleased, PRESSED_TIME).catch(() => {}); // a page that is just changing has no such button
+      return page.screenshot({ scale: tapScale ? 'css' : 'device', timeout: 0 });
+    });
   }
 
   async elements() {
