@@ -89,6 +89,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
   let left = 0; // pages like others
   const outside = new Set(); // links to other sites or apps
   let tapped = 0;
+  let filled = 0; // forms
   let sessions = 0; // buttons to sign out
 
   const home = await driver.settle({ time: SETTLE_TIME, pause: SETTLE_PAUSE });
@@ -96,12 +97,22 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
   const origin = (address) => new URL(address).origin;
   const short = (address) => shortAddress(address, home.address);
   const nameOf = (control) => (control.label ? `"${cover(control.label)}"` : control.id ? `${control.kind} #${control.id}` : `a ${control.kind} without a name`);
-  const way = ({ address, path = [] }) => [short(address), ...path.map((control) => `tap ${nameOf(control)}`)].join(' > ');
+  const doing = (control) => {
+    if (control.kind !== 'form') return `tap ${nameOf(control)}`;
+    const names = control.names.filter(Boolean).map((name) => `"${cover(name)}"`);
+    return `fill in ${names.length ? some(names, 4) : 'the fields'}`;
+  };
+  const way = ({ address, path = [] }) => [short(address), ...path.map(doing)].join(' > ');
 
-  /** The steps that show a problem again. What follows ? in an address can be private, so then there are none. */
-  const repeat = ({ address, path = [] }, check) => {
+  /**
+   * The steps that show a problem again. What follows ? in an address can be private, so such a page is reached the way
+   * that led to it, `via`, or not at all.
+   */
+  const repeat = ({ address, path = [], via }, check) => {
     const taps = tapsAlong(path);
-    return taps && (!new URL(address).search || pageOf(address) === pageOf(home.address)) ? [{ open: address }, ...taps, ...(check ? [check] : [])] : null;
+    const isPrivate = new URL(address).search && pageOf(address) !== pageOf(home.address);
+    const start = isPrivate ? via && repeat(via) : [{ open: address }];
+    return taps && start ? [...start, ...taps, ...(check ? [check] : [])] : null;
   };
 
   /** `check` is the step that sees the problem, in the place `where`. */
@@ -138,8 +149,18 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     }
     for (const line of await driver.unnamed()) report(`no name for screen readers: ${line}`, where, 'assertLabels');
     for (const { text, part, why } of await slipsOn(driver)) report(privacy.screenHidden ? why : `"${around(text, part)}" shows: ${why}`, where, 'assertCleanText');
+    const isDeep = (where.path?.length ?? 0) >= MAX_DEPTH;
+    const form = where.path?.at(-1)?.kind === 'form' && where.path.at(-1).key;
+    for (const each of state.forms) {
+      const name = `${shapeOf(where.address)}|${each.key}|${each.names}`;
+      if (before.has(each.key) || each.isCovered || isDeep || seenControls.has(name)) continue;
+      seenControls.set(name, 1);
+      taps.push({ address: where.address, path: where.path ?? [], via: where.via, control: each });
+    }
     for (const control of state.controls) {
-      if (before.has(control.key)) continue;
+      // What belongs to a form that was just filled in now does something else.
+      const isReady = form && control.form === form;
+      if (before.has(control.key) && !isReady) continue;
       if (control.isCovered && !control.href) {
         covered.add(control.key); // its turn comes once a tap has closed what lies over it
         continue;
@@ -149,7 +170,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
       else if (control.isOutside) outside.add(control.href ?? control.key);
       else if (control.isPart || control.isFile) continue;
       else if (control.href) addPage(control.href, { ...where, control });
-      else if (!control.isChosen && (where.path?.length ?? 0) < MAX_DEPTH) {
+      else if (!control.isChosen && !isDeep) {
         const name = `${origin(where.address)}|${shapeOf(where.address)}|${where.path?.length ?? 0}|${control.key.replace(/\|\d+$/, '')}`;
         const same = seenControls.get(name) ?? 0;
         if (same >= MAX_SAME_CONTROL) continue;
@@ -157,7 +178,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
         const everywhere = control.key.replace(/\|\d+$/, '');
         const isNew = !seenControls.has(everywhere);
         seenControls.set(everywhere, 1);
-        (isNew ? taps : later).push({ address: where.address, path: where.path ?? [], control });
+        (isNew || isReady ? taps : later).push({ address: where.address, path: where.path ?? [], via: where.via, control });
       }
     }
   };
@@ -217,25 +238,35 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     return at;
   };
 
-  const press = async ({ address, path, control }) => {
+  /** Tap a control, or fill in a form. */
+  const act = async (control) => {
+    if (control.kind !== 'form') return tapOne(control.key);
+    const done = await driver.fillIn(control.key);
+    if (!done.filled?.length) return undefined;
+    control.filled = done.filled;
+    return done;
+  };
+
+  const press = async ({ address, path, via, control }) => {
     let before;
     if (here?.address === address && here.path === pathKey(path)) before = here.state;
     else {
       before = await goTo(address);
       for (const each of path) {
         // A question about cookies comes only once. Then it is not in the way any more.
-        if (await tapOne(each.key)) before = await settle();
+        if (await act(each)) before = await settle();
       }
       driver.takeErrors(); // known from the first time
     }
     here = undefined;
-    const where = { address, path: [...path, control] };
+    const where = { address, path: [...path, control], via };
     const sentBefore = driver.sent().length;
     const heldBefore = driver.heldBack().length;
-    const at = await tapOne(control.key);
-    if (!at) return void missed.add(control.key);
+    const at = await act(control);
+    if (!at) return void (control.kind !== 'form' && missed.add(control.key));
     missed.delete(control.key);
-    tapped++;
+    if (control.kind === 'form') filled++;
+    else tapped++;
     const after = await settle();
     const nowHeld = driver.heldBack().slice(heldBefore);
     // An app that hears nothing back from its server may well complain.
@@ -264,13 +295,13 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
       if (visited.size < screens) {
         known.add(end);
         visited.set(end, visited.size);
-        await study(after, { address: end });
+        await study(after, { address: end, via: where });
         await picture(end);
         return;
       }
       return void addPage(end, where);
     }
-    await study(after, where, new Set(before.controls.filter((each) => !each.isCovered).map((each) => each.key)));
+    await study(after, where, new Set([...before.controls, ...before.forms].filter((each) => !each.isCovered).map((each) => each.key)));
   };
 
   // What the page already showed belongs to the first screen.
@@ -299,7 +330,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
         } catch (err) {
           check();
           here = undefined;
-          report(`the page broke off: ${err.message.split('\n')[0]}`, { address: next.address, path: [...next.path, next.control] }, 'assertNoErrors');
+          report(`the page broke off: ${err.message.split('\n')[0]}`, { address: next.address, path: [...next.path, next.control], via: next.via }, 'assertNoErrors');
         }
       }
     }
@@ -319,7 +350,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
   const hidden = new Set([...[...covered].filter((key) => !reachable.has(key)), ...missed]).size;
   return findings.finish(
     [
-      `Explored ${count(visited.size, 'page')} with ${count(tapped, 'tap')} in ${Math.round((Date.now() - started) / 1000)}s: ${some([...visited.keys()].map(short), 20)}`,
+      `Explored ${count(visited.size, 'page')} with ${count(tapped, 'tap')}${filled ? `, filled in ${count(filled, 'form')}` : ''} in ${Math.round((Date.now() - started) / 1000)}s: ${some([...visited.keys()].map(short), 20)}`,
       held.size && `Held back, so that nothing changes on the server: ${some([...held.keys()])}. With send: true it goes out`,
       silent.length && `Nothing seemed to happen: ${some(silent)}`,
       (open || waiting) && `Not reached: ${[open && count(open, 'more page'), waiting && count(waiting, 'more button')].filter(Boolean).join(' and ')}. Raise ${[isCut && 'time', open && !isCut && 'screens'].filter(Boolean).join(' and ') || 'time'} to go on`,

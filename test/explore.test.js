@@ -19,6 +19,10 @@ const pages = {
   '/shop': html(`${nav}${[1, 2, 3, 4, 5, 6, 7, 8, 9].map(row).join('')}<a href="/missing">Gone</a> <a href="/items/delete/3">Remove</a> <a href="/list.csv">Export</a>`),
   '/about': html(`${nav}<table id="wide" style="width:3000px"><tr><td>Plan</table><button id="cart"><svg width="20" height="20"></svg></button>`),
   '/form': html('<label>Email <input></label>'),
+  '/checkout': html(`<form action="/found"><label>Name <input name="q" required></label><label>Plan <select required><option value="">Choose</option><option value="b">Big</option></select></label><label><input type="checkbox" required> I agree</label><button>Search</button></form>`),
+  '/found': html('<h1>Results</h1><button onclick="null.z">More</button>'),
+  '/join': html(`<div><input placeholder="Your email" oninput="go.disabled = !/@/.test(this.value)"><button id="go" disabled onclick="null.w">Continue</button></div>
+    <form onsubmit="fetch('/api/join', { method: 'POST', body: 1 }); return false"><label>City <input required></label><button>Send</button></form>`),
   '/hidden': html('<p>Found</p>'),
   '/fine': html('<h1>Fine</h1><a href="/fine/two">Two</a><button onclick="more.hidden = !more.hidden">More</button><p id="more" hidden>Here it is</p>'),
   '/fine/two': html('<p>Two</p><a href="/fine#top">Back</a>'),
@@ -143,6 +147,23 @@ test('each problem comes with a flow that repeats it', async () => {
   assert.equal(readReport({ 'report.json': Buffer.from(JSON.stringify(report)), ...Object.fromEntries([report.finalScreenshot, ...step.pictures.map((p) => p.screenshot)].map((name) => [name, 1])) }, { target: 'browser', steps: 2, run: {} }).ok, false);
   const evil = { ...report, steps: [{ ...step, flows: [{ file: '../x.yaml', flow: '' }] }] };
   assert.throws(() => readReport({ 'report.json': Buffer.from(JSON.stringify(evil)) }, { target: 'browser', steps: 2, run: {} }), /one of its flows is incomplete/);
+});
+
+test('forms are filled in, so that what lies behind them is seen as well', async () => {
+  const { outDir, step } = await explore('/checkout');
+  assert.match(step.error, /1\. error in the page: .*null.*\n {3}at \/found\?q=\.\.\. > tap "More"/);
+  assert.match(step.error, /, filled in 1 form in/);
+  const { steps } = parseFlow(step.flows[0].flow);
+  assert.deepEqual(steps.map(({ action }) => action), ['open', 'type', 'select', 'tap', 'tap', 'tap', 'assertNoErrors']);
+  const again = await runFlow(driver, parseFlow(readFileSync(join(outDir, 'problem-1.yaml'), 'utf8')), { outDir: mkdtempSync(join(tmpdir(), 'os-explore-')) });
+  assert.match(again.steps.at(-1).error, /null/);
+});
+
+test('a button that waits for an answer is tapped after it, and what a form sends is held back', async () => {
+  const { step } = await explore('/join');
+  assert.match(step.error, /^found 1 problem:\n1\. error in the page: .*\n {3}at \/join > fill in "Your email" > tap "Continue"/);
+  assert.match(step.error, /Held back, so that nothing changes on the server: POST \S+\/api\/join/);
+  assert.ok(!asked.some((line) => /join/.test(line) && /POST/.test(line)));
 });
 
 test('a flow that repeats a problem holds nothing that was typed, sent or secret', async () => {

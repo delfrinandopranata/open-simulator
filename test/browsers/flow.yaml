@@ -95,6 +95,19 @@ steps:
   - open: https://shop.example/explore
   - explore: { screens: 2, time: 60s }
   - assertVisible: Order
+  # Each browser has its own lists and check boxes to fill in. The page remembers whether that worked.
+  - mock:
+      address: shop.example/form
+      body: |
+        <!doctype html><meta name="viewport" content="width=device-width"><p id="state">Nothing yet</p>
+        <form onsubmit="localStorage.sent = [mail.value, day.value > '2', plan.value, agree.checked]; state.textContent = 'Thanks'; return false">
+        <label>Email <input id="mail" type="email" required></label><label>Day <input id="day" type="date" required></label>
+        <label>Plan <select id="plan" required><option value="">Choose</option><option value="b">Big</option></select></label>
+        <label><input id="agree" type="checkbox" required> I agree</label><button>Send</button></form>
+        <script>if (localStorage.sent) state.textContent = localStorage.sent</script>
+  - open: https://shop.example/form
+  - explore: { screens: 1, time: 60s }
+  - assertVisible: ada@example.com,true,b,true
   # Each browser draws its own small check boxes and lines of text.
   - mock:
       address: shop.example/small

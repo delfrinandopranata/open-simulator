@@ -46,13 +46,24 @@ npx -y github:delfrinandopranata/open-simulator#v1 explore sign-in.yaml
 
 It opens each page by its address, so the app has to remember the sign-in in a cookie or in `localStorage`. Buttons and links that sign out are left alone. After a typed password the report has no pictures and no words of the page, as after [every such step](keep-passwords-out-of-reports.md).
 
+## Behind a form
+
+It taps the buttons of a form twice: once with the fields as they are, and once after it filled in what is empty with made-up answers, such as `ada@example.com` for an e-mail address. So it also sees what a search finds, and a button that only works once every field has an answer. The way to a problem then says so:
+
+```
+1. error in the page: Cannot read properties of undefined (reading 'price')
+   at /booking > fill in "Name", "Date" > tap "Continue"
+```
+
+The fields for a payment card stay empty, and so do files. A field that wants something of its own, such as a customer number, gets a wrong answer. To go further there, fill it in with steps of your own before `explore`.
+
 ## What it sends to your server
 
 Nothing that could change something there. Requests such as `POST` and `DELETE` are held back in the browser, and so are links whose address says `delete`, `unsubscribe` and the like. The result lists them. Questions in GraphQL go through, changes do not.
 
 A server that changes something when a page is only opened, or over a WebSocket, does so here too. For an app with data that matters, use a copy for tests.
 
-On a copy where everything may happen, let it send:
+On a copy where everything may happen, let it send. It then also sends the forms with its made-up answers:
 
 ```yaml
 steps:
@@ -110,7 +121,7 @@ steps:
 
 It fails as long as the problem is there, and passes once it is repaired. Keep it with your other flows, so that the problem does not come back, or use it to [show that the repair works](prove-a-repair.md).
 
-If the exploring came after steps of your own, such as signing in, they stand at the start too. What they typed is in no report, so then the flow says where to put them. A problem has no flow if the way to it leads over a button without a name, over one of several with the same name, or over one that sends something.
+If the exploring came after steps of your own, such as signing in, they stand at the start too. What they typed is in no report, so then the flow says where to put them. A problem has no flow if the way to it leads over a button without a name, over one of several with the same name, into a field without a name, or over one that sends something.
 
 ## In the cloud, and for agents
 

@@ -91,7 +91,8 @@ public final class Clipboard {
         throw new NoSuchMethodException(name);
     }
 
-    private static String typed() throws Exception {
+    /** What comes through the standard input. */
+    static String typed() throws Exception {
         ByteArrayOutputStream all = new ByteArrayOutputStream();
         byte[] part = new byte[4096];
         InputStream in = System.in;
