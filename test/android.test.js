@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, windowSize, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readNotifications, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, windowSize, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readNotifications, readyTime, smallOnScreen, startWith, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest, normalizeStep } from '../src/flow.js';
 import { zip } from './helpers/zip.js';
@@ -230,6 +230,22 @@ async function coveredBy(home) {
   await driver.launch('tea');
   assert.equal(starts, 2);
 }
+
+test('an emulator that hangs while it starts is started again, on another port and empty', async () => {
+  const nextPort = async (taken) => 5554 + 2 * taken.size;
+  const tries = [];
+  const failing = (...errors) => async (port, until, isAgain) => {
+    tries.push([port, isAgain]);
+    if (errors.length) throw Object.assign(new Error('no'), errors.shift());
+    return port;
+  };
+  const deadline = Date.now() + 60_000;
+  assert.equal(await startWith(failing({ portTaken: true }, { isStuck: true }), { deadline, limit: 10, nextPort }), 5558);
+  assert.deepEqual(tries.splice(0), [[5554, false], [5556, false], [5558, true]]);
+  await assert.rejects(startWith(failing({ isStuck: true }), { deadline: Date.now() - 1, nextPort }), /no/);
+  await assert.rejects(startWith(failing({}), { deadline, nextPort }), /no/);
+  assert.equal(tries.length, 2, 'neither without time left, nor after another failure');
+});
 
 test('on a headset, the screen is the window of the app, and the system is its home', async () => {
   const windows = (...list) => list.map(([title, frame], i) => `  Window #${i} Window{5d97a${i} u0 ${title}}:\n    mDisplayId=0 rootTaskId=1\n    Frames: parent=[0,0][1280,1280] display=[0,0][1280,1280] frame=${frame} last=[0,0][9,9] insetsChanged=false`).join('\n');

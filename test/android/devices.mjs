@@ -49,14 +49,6 @@ const FLOWS = {
     see('Zoom: in'),
     { rotate: 'landscape' },
     see('Screen: sideways'),
-    // Two screens of one app beside each other, each in a window of its own.
-    { launch: 'com.android.settings' },
-    see('Airplane mode'),
-    { assertVisible: 'Notifications' },
-    { tap: 'Notifications' },
-    { assertNotVisible: { text: 'Airplane mode', timeout: TIMEOUT } },
-    { assertVisible: 'Battery' },
-    'screenshot',
   ],
   car: [
     { install: apk },

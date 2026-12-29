@@ -52,6 +52,8 @@ const PINCH_PAUSE = 25;
 const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
 const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
+/** A headset starts within two minutes on GitHub's machines, or, about once in 17 times, never. Then it is started again. */
+const HEADSET_BOOT_TIME = 4 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
 /** The same on a headset, whose emulator draws without a graphics card. A large app takes over 20 seconds to open there. */
 const SLOW_LAUNCH_TIMEOUT = 60_000;
@@ -459,6 +461,22 @@ function refusedUpdate(message) {
   return undefined;
 }
 
+/** Start an emulator with `run(port, deadline, isAgain)`, and again on another port if that one was taken or it hangs for `limit`. */
+export async function startWith(run, { deadline, limit = Infinity, taken = new Set(), nextPort = freePort }) {
+  let isAgain = false;
+  for (let attempt = 1; ; attempt++) {
+    const port = await nextPort(taken);
+    try {
+      return await run(port, Math.min(deadline, Date.now() + limit), isAgain);
+    } catch (err) {
+      // Another run can take the port between the check and the start.
+      if (attempt === 3 || !(err.portTaken || (err.isStuck && Date.now() < deadline))) throw err;
+      isAgain ||= Boolean(err.isStuck);
+      taken.add(port);
+    }
+  }
+}
+
 /**
  * By default this starts an emulator of its own and removes it at the end. It
  * never touches a device that is already connected, unless `serial` names it,
@@ -631,17 +649,8 @@ export class AndroidDriver {
 
     const deadline = Date.now() + BOOT_TIMEOUT;
     const taken = new Set((await this.#devices()).map((d) => Number(d.serial.match(/^emulator-(\d+)$/)?.[1])));
-    for (let attempt = 1; ; attempt++) {
-      const port = await freePort(taken);
-      try {
-        await this.#runEmulator(name, port, deadline);
-        break;
-      } catch (err) {
-        // Another run can take the port between the check and the start.
-        if (!err.portTaken || attempt === 3) throw err;
-        taken.add(port);
-      }
-    }
+    const limit = this.system.kind === 'headset' ? HEADSET_BOOT_TIME : undefined;
+    await startWith((port, until, isAgain) => this.#runEmulator(name, port, until, isAgain), { deadline, limit, taken });
     await this.shell('wm dismiss-keyguard', { check: false });
     await this.#waitForHome(deadline);
   }
@@ -654,10 +663,12 @@ export class AndroidDriver {
     return { gpu: 'lavapipe', env: existsSync(driver) ? { VK_DRIVER_FILES: driver, VK_ICD_FILENAMES: driver } : {} };
   }
 
-  async #runEmulator(name, port, deadline) {
+  async #runEmulator(name, port, deadline, isAgain) {
     const serial = `emulator-${port}`;
     const { gpu, env } = this.graphics();
     const flags = ['-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-gpu', gpu];
+    // What the first start left behind may be why it hung.
+    if (isAgain) flags.push('-wipe-data');
     // For the clipboard. With a token, only programs of this user can call, and only from this machine.
     flags.push('-grpc', String(callsPort(port)), '-grpc-use-token');
     const emulator = spawn(this.emulatorPath(), ['-avd', name, '-port', String(port), ...flags], {
@@ -693,7 +704,12 @@ export class AndroidDriver {
           return;
         }
       }
-      if (Date.now() > deadline) throw new UnavailableError(`the Android emulator did not start in time: ${log}`);
+      if (Date.now() > deadline) {
+        const state = (await this.#devices().catch(() => [])).find((d) => d.serial === serial)?.state ?? 'not there';
+        this.emulator = undefined;
+        await this.#end(emulator, serial);
+        throw Object.assign(new UnavailableError(`the Android emulator did not start in time. To adb it is: ${state}. ${log}`), { isStuck: true });
+      }
       await sleep(2000, this.#booting.signal);
     }
   }
@@ -731,6 +747,17 @@ export class AndroidDriver {
   /** Make a start that is still going give up. `stop` cleans up after it. */
   cancel() {
     this.#booting.abort();
+  }
+
+  async #end(emulator, serial) {
+    const isRunning = () => emulator.exitCode === null && emulator.signalCode === null;
+    const gone = new Promise((resolve) => emulator.once('exit', resolve));
+    const running = isRunning();
+    if (serial) await exec(this.adbPath, ['-s', serial, 'emu', 'kill'], { check: false }).catch(() => {});
+    if (!running) return;
+    // It writes its disk while closing, and its files cannot be removed before that.
+    await Promise.race([gone, sleep(10_000)]);
+    if (isRunning()) emulator.kill('SIGKILL');
   }
 
   async stop() {
@@ -777,16 +804,7 @@ export class AndroidDriver {
     }
     const emulator = this.emulator;
     this.emulator = undefined;
-    if (emulator) {
-      const gone = new Promise((resolve) => emulator.once('exit', resolve));
-      const running = emulator.exitCode === null && emulator.signalCode === null;
-      if (this.serial) await this.adb(['emu', 'kill'], { check: false }).catch(() => {});
-      if (running) {
-        // It writes its disk while closing, and its files cannot be removed before that.
-        await Promise.race([gone, sleep(10_000)]);
-        if (emulator.exitCode === null && emulator.signalCode === null) emulator.kill('SIGKILL');
-      }
-    }
+    if (emulator) await this.#end(emulator, this.serial);
     const avd = this.avd;
     this.avd = undefined;
     if (avd) await exec(this.avdmanager, ['delete', 'avd', '-n', avd], { check: false, env: AVD_ENV }).catch(() => {});
