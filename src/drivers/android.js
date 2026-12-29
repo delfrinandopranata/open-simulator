@@ -1,10 +1,11 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, mkdtemp, rm } from 'node:fs/promises';
 import { createServer } from 'node:net';
-import { homedir } from 'node:os';
+import { homedir, tmpdir } from 'node:os';
 import { basename, join } from 'node:path';
+import { filesOfApk } from '../app-files.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
@@ -866,6 +867,23 @@ export class AndroidDriver {
   /** The app that the flow opened last, or else the one that it installed. */
   get opened() {
     return this.#app ?? this.#installedApp;
+  }
+
+  /** The files of the app that is tested, as anybody who has the app can read them. */
+  async *received() {
+    const app = this.opened;
+    if (!app) throw new Error('this flow has not opened an app yet. Put a launch step first');
+    const { stdout } = await this.shell(`pm path ${quote(app)}`, { check: false });
+    const archives = [...stdout.matchAll(/^package:(.+?)\r?$/gm)].map(([, path]) => path);
+    if (!archives.length) throw new Error(`${app} is not installed`);
+    const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
+    try {
+      const paths = archives.map((_, i) => join(dir, `${i}.apk`));
+      for (const [i, archive] of archives.entries()) await this.adb(['pull', archive, paths[i]], { timeout: 5 * 60_000 });
+      yield* filesOfApk(paths);
+    } finally {
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   /** What the last start of a screen measured. */

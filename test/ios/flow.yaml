@@ -61,6 +61,7 @@ steps:
   - tap: Greet
   - waitFor: Hello
   - logs
+  - assertNoSecrets: { except: a database password }
   - screenshot: greeting
   - tap: Copy
   - assertCopied: SAVE20 for Zoë

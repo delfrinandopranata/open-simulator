@@ -1775,7 +1775,7 @@ export class BrowserDriver {
       if (text) texts.unshift({ address: placeOf(page.url()), text });
       if (text && answers[0]?.unread) answers.shift();
     }
-    return { texts, unread: answers.filter((answer) => answer?.unread).length };
+    return [...texts, ...answers.filter((answer) => answer?.unread)];
   }
 
   /** What other apps show of this page. They ask the server for it as strangers: without cookies, and without running scripts. */

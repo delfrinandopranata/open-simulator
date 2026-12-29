@@ -12,6 +12,8 @@ import WebKit
 struct Demo: App {
     init() {
         let saved = UserDefaults.standard
+        // For assertNoSecrets, which has to find it. There is no such database.
+        saved.set("postgres://shop:V3ry-l0ng@db.shop.example/main", forKey: "database")
         saved.set(saved.integer(forKey: "starts") + 1, forKey: "starts")
     }
 

@@ -330,27 +330,38 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
 }
 
-/** Fails if a page hands out a key that only a server may know. Reports can be public, so the key itself never shows. */
+/** Fails if a page or an app hands out a key that only a server may know. Reports can be public, so the key itself never shows. */
 async function checkLeaks(driver, { except }, { privacy }) {
-  const { texts, unread } = await driver.received();
-  const places = new Map();
-  for (const { address, text } of texts) {
-    for (const { what, head, key, name } of secretsIn(text)) {
-      const line = `${what}${name ? ` in ${name}` : ''}${head ? `, ${head}...,` : ''} from ${address}`;
-      if (except?.some((part) => line.includes(part))) continue;
-      places.set(`${key} ${address}`, line);
+  const isPage = driver.target === 'browser';
+  const found = new Map();
+  let [read, unread, passed] = [0, 0, 0];
+  for await (const file of await driver.received()) {
+    if (file.unread) {
+      unread++;
+      continue;
+    }
+    read++;
+    for (const { what, head, key, name } of secretsIn(file.text, file)) {
+      const line = `${what}${name ? ` in ${name}` : ''}${head ? `, ${head}...,` : ''} from ${file.address}`;
+      if (except?.some((part) => line.includes(part))) {
+        passed++;
+        continue;
+      }
+      // An app holds its program once for each kind of processor.
+      found.set(isPage ? `${key} ${file.address}` : key, line);
       privacy.add(key); // it can show on the screen as well
     }
   }
-  const missed = unread ? `${unread} ${unread === 1 ? 'file' : 'files'} could not be read` : '';
-  if (!places.size) {
-    if (!texts.length) throw new Error('nothing that this page loaded could be read. Put this step after open');
-    return { text: `looked at ${texts.length} ${texts.length === 1 ? 'file' : 'files'}${missed && `; ${missed}`}` };
+  const files = (count) => `${count} ${count === 1 ? 'file' : 'files'}`;
+  if (!found.size) {
+    if (!read) throw new Error(isPage ? 'nothing that this page loaded could be read. Put this step after open' : 'no file of this app could be read');
+    return { text: [`looked at ${files(read)}`, unread && `${files(unread)} could not be read`, passed && `passed over ${passed} for except`].filter(Boolean).join('; ') };
   }
-  const lines = [...places.values()].map((line) => privacy.clean(line));
+  const lines = [...found.values()].map((line) => privacy.clean(line));
   const count = lines.length === 1 ? 'a secret key' : `${lines.length} secret keys`;
   const rest = lines.length > MAX_SECRETS ? `\n... and ${lines.length - MAX_SECRETS} more` : '';
-  throw new Error(`the page gives ${count} to everybody who opens it:\n${lines.slice(0, MAX_SECRETS).join('\n')}${rest}\nMake a new key and switch this one off, because it may be known already. Keep the new one on your server, and let the page ask that server`);
+  const [who, whom] = isPage ? ['the page', 'opens it'] : ['the app', 'has it'];
+  throw new Error(`${who} gives ${count} to everybody who ${whom}:\n${lines.slice(0, MAX_SECRETS).join('\n')}${rest}\nMake a new key and switch this one off, because it may be known already. Keep the new one on your server, and let ${who} ask that server`);
 }
 
 /** Fails if apps such as WhatsApp would show little or nothing of the page to somebody who gets its address. */

@@ -63,6 +63,10 @@ try {
   ]);
   assert.match(denied.steps[0].output, /^nothing to set for contacts: /);
 
+  const leaky = await flow('secrets', ['assertNoSecrets']);
+  assert.match(leaky.steps[0].error, /^the app gives a secret key to everybody who has it:\na database password, postgres:\/\/\.\.\., from classes\.dex\n/);
+  await passes('secrets-allowed', [{ assertNoSecrets: { except: 'classes.dex' } }]);
+
   await passes('long-press', [{ tap: 'Hold me' }, { assertVisible: 'Hold me' }, { longPress: 'Hold me' }, see('Held')]);
 
   const is = (text, state) => ({ assertVisible: { text, state, timeout: SLOW } });
