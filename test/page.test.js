@@ -2131,7 +2131,7 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
           return true;
         });
         assert.ok(!/V3ry/.test((await run('tree')).text)); // it shows on the page too
-        assert.match((await run({ assertNoSecrets: { except: ['VITE_STRIPE_KEY', 'settings.json'] } })).text, /^looked at 3 files$/);
+        assert.match((await run({ assertNoSecrets: { except: ['VITE_STRIPE_KEY', 'settings.json'] } })).text, /^looked at 3 files; passed over 2 for except$/);
         // Only the open page counts.
         await run({ open: `${base}/sent` });
         assert.equal((await run('assertNoSecrets')).text, 'looked at 1 file');

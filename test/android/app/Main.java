@@ -74,6 +74,8 @@ public class Main extends Activity {
         setContentView(list);
 
         SharedPreferences saved = getPreferences(MODE_PRIVATE);
+        // For assertNoSecrets, which has to find it. There is no such database.
+        saved.edit().putString("database", "postgres://shop:V3ry-l0ng@db.shop.example/main").commit();
         int visits = saved.getInt("visits", 0) + (state == null ? 1 : 0);
         saved.edit().putInt("visits", visits).commit();
         text("Visits: " + visits);

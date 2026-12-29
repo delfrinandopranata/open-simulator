@@ -8,6 +8,8 @@ const MAX_TOTAL = 200 * 1024 * 1024;
 const REPORT_FILES = ['report.json', 'report.md', 'index.html'];
 /** What `explore` calls the flows that repeat its problems. */
 export const FLOW_FILE = /^problem-\d{1,4}\.yaml$/;
+/** What `explore` found, one problem in each line, to save for its `known`. */
+export const PROBLEMS_FILE = 'problems.txt';
 const isPng = (data) => data.length > 8 && Buffer.from(data.subarray(0, 8)).equals(Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));
 
 const refuse = (why) => {
@@ -67,6 +69,9 @@ export function readReport(files, { target, steps, requestId, run }) {
   }
   for (const flow of report.steps.flatMap((s) => (Array.isArray(s.flows) ? s.flows : s.flows === undefined ? [] : [undefined]))) {
     if (!FLOW_FILE.test(flow?.file) || typeof flow.flow !== 'string') refuse('one of its flows is incomplete');
+  }
+  for (const { problems } of report.steps) {
+    if (problems !== undefined && !(Array.isArray(problems) && problems.every((line) => typeof line === 'string'))) refuse('its list of problems is incomplete');
   }
   for (const image of [...report.steps.flatMap((s) => [s.screenshot, ...(s.pictures ?? []).map((p) => p.screenshot)]), report.finalScreenshot, report.film]) {
     if (image !== undefined && !files[image]) refuse(`the image ${JSON.stringify(image)} is missing`);

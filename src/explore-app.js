@@ -54,7 +54,7 @@ function reasonOf(text) {
  * Goes through an app by itself, from its first screen: it taps what can be tapped, scrolls to see the rest, goes back,
  * and starts the app again after a crash. Every problem says how to get there.
  */
-export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DEFAULTS.time, send = false, except = [] }, { privacy, signal }) {
+export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DEFAULTS.time, send = false, except = [], known: knownProblems }, { privacy, signal }) {
   const app = driver.opened;
   if (!app) throw new Error('explore needs an app. Put a launch step before it');
   const started = Date.now();
@@ -66,7 +66,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   const nameOf = ({ label, kind, id }) => (label ? `"${cover(label)}"` : `${kind}${id ? ` "${id}"` : ' without a name'}`);
   const way = (path) => ['the first screen', ...path.map((control) => `tap ${nameOf(control)}`)].join(' > ');
 
-  const findings = new Findings({ privacy, except });
+  const findings = new Findings({ privacy, except, known: knownProblems });
   /** The steps that show a problem again: from the first screen along `path`, and then `check`. */
   const repeat = (path, ...check) => {
     const taps = tapsAlong(path);
@@ -92,8 +92,8 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   /** A crash since the last look, or Android's box about one, goes into the list. Returns whether there was one. */
   const takeTrouble = async (state, path) => {
     const crash = await driver.takeCrash();
-    if (crash) findings.add(privacy.screenHidden ? 'the app crashed' : `${crash.app} crashed: ${reasonOf(crash.text)}`, way(path), repeat(path, { wait: 2_000 }));
-    else if (state?.stopped) findings.add(state.stopped, way(path), repeat(path, { wait: 2_000 }));
+    if (crash) findings.add(privacy.screenHidden ? 'the app crashed' : `${crash.app} crashed: ${reasonOf(crash.text)}`, way(path), { ...repeat(path, { wait: 2_000 }), isVague: privacy.screenHidden });
+    else if (state?.stopped) findings.add(state.stopped, way(path), { ...repeat(path, { wait: 2_000 }), isVague: privacy.screenHidden });
     return Boolean(crash || state?.stopped);
   };
 
@@ -170,7 +170,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
     known.push(screen);
     const isOverlay = from && shareOf(from, first) >= SAME_SCREEN; // a menu, or a button that changed its words
     if (!privacy.screenHidden) pictures.push({ name: way(path), png: await driver.screenshot() });
-    if (!first.controls.length && !first.texts.length) findings.add('nothing that a screen reader could read shows on the screen', way(path));
+    if (!first.controls.length && !first.texts.length) findings.add('nothing that a screen reader could read shows on the screen', way(path), { isVague: true });
     let state = first;
     for (let i = 0; ; i++) {
       markAmbiguous(state.controls);
@@ -341,5 +341,6 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       outside.size && `Not followed into other apps: ${some([...outside])}`,
     ],
     pictures,
+    { isWhole: !queue.length && !unseen && !lost.length },
   );
 }

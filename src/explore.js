@@ -64,7 +64,7 @@ export function shortAddress(address, home) {
  * Goes through a web app by itself, from the page that is open: it opens every page that a link leads to, taps what
  * can be tapped, and collects what is broken. Every problem says how to get there.
  */
-export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAULTS.time, send = false, except = [] }, { privacy, signal }) {
+export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAULTS.time, send = false, except = [], known: knownProblems }, { privacy, signal }) {
   const started = Date.now();
   const isOver = () => Date.now() - started >= time;
   const check = () => {
@@ -72,7 +72,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
   };
   const cover = (text) => (privacy.screenHidden ? 'hidden text' : shorten(text));
 
-  const findings = new Findings({ privacy, except });
+  const findings = new Findings({ privacy, except, known: knownProblems });
   const held = new Map();
   const silent = [];
   const pictures = [];
@@ -117,7 +117,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
 
   /** `check` is the step that sees the problem, in the place `where`. */
   const report = (text, where, check, steps = repeat(where, check)) =>
-    findings.add(text, way(where), { steps, keyOf: (line) => line.replace(REQUEST, (all, address) => (origin(address) === origin(home.address) ? all : origin(address))) });
+    findings.add(text, way(where), { steps, isVague: privacy.screenHidden, keyOf: (line) => line.replace(REQUEST, (all, address) => (origin(address) === origin(home.address) ? all : origin(address))) });
 
   const addPage = (address, from) => {
     const page = pageOf(address);
@@ -140,7 +140,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     for (const control of state.controls) control.says = control.label;
     markAmbiguous(state.controls);
     for (const text of errors) report(privacy.screenHidden ? 'the page had an error' : text, where, 'assertNoErrors');
-    if (state.isEmpty) findings.add('nothing shows on the page', way(where));
+    if (state.isEmpty) findings.add('nothing shows on the page', way(where), { isVague: true });
     for (const each of await driver.misfits()) {
       const what = `${each.name ?? 'the page'}${each.text ? ` "${cover(each.text)}"` : ''}`;
       if (each.kind === 'small') report('the page is made for a desktop and shows small on this phone', where, 'assertFits');
@@ -360,6 +360,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
       outside.size && `Not followed: ${count(outside.size, 'link')} to other sites or apps`,
     ],
     pictures,
+    { isWhole: !open && !waiting },
   );
 }
 
