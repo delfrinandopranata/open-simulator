@@ -4,7 +4,7 @@ import { parse } from 'yaml';
 import { isNamed, PLACES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
-import { fromMaestro } from './maestro.js';
+import { fromOthers } from './others.js';
 import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
 import { ANDROID_KEYS, androidProfile, androidSystem, ENGINES, FOLDS, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
@@ -820,7 +820,7 @@ function withFiles(steps, files = []) {
       if (files.includes(path)) fail(`${file} runs itself`);
       if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
       try {
-        inner = withFiles(readSource(fromMaestro(readFileSync(path, 'utf8'), dirname(path))).steps, [...files, path]);
+        inner = withFiles(readSource(fromOthers(readFileSync(path, 'utf8'), dirname(path))).steps, [...files, path]);
         flat(inner); // a mistake is easier to find by its number in this file
       } catch (err) {
         throw err instanceof UsageError ? new UsageError(`${file}: ${err.message}`, { cause: err }) : err;

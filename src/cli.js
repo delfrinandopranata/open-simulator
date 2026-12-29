@@ -12,7 +12,7 @@ import { checkOpens, checkRequest, normalizeStep, parseFlow } from './flow.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
 import { clearJunit, writeJunit } from './junit.js';
-import { fromMaestro } from './maestro.js';
+import { fromOthers } from './others.js';
 import { checkSecrets } from './redact.js';
 import { timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
@@ -79,11 +79,11 @@ async function readInput() {
 }
 
 async function readFlow(arg) {
-  if (arg === '-') return fromMaestro(await readInput(), '.');
+  if (arg === '-') return fromOthers(await readInput(), '.');
   if (!arg) throw new UsageError('pass a flow file or inline steps');
   if (isFolder(arg)) throw new UsageError(`${arg} is a folder. Pass one flow file`);
   if (!INLINE.test(arg) && PAGE.test(arg) && (existsSync(arg) || !/^[^:]*\.html?$/i.test(arg))) return JSON.stringify([{ open: arg }, 'tree']);
-  if (existsSync(arg)) return fromMaestro(await readFile(arg, 'utf8'), dirname(arg));
+  if (existsSync(arg)) return fromOthers(await readFile(arg, 'utf8'), dirname(arg));
   if (INLINE.test(arg)) return arg;
   throw new UsageError(`no such flow file: ${arg}. Put quotes around inline steps`);
 }
