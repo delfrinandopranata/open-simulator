@@ -1199,6 +1199,15 @@ export class IosDriver {
     await this.simctl(['location', this.udid, 'set', `${latitude},${longitude}`]);
   }
 
+  /** Leave the app for a while, and come back to it. */
+  async background(ms, { signal } = {}) {
+    const app = this.#app?.name;
+    if (!app || this.#app.behind) throw new Error('no app is in front that the flow launched. Put a launch step first');
+    await this.home();
+    await sleep(ms, signal);
+    await this.launch(app, { restart: false });
+  }
+
   async home() {
     await this.axe(['button', 'home']);
     if (this.#app) this.#app.behind = true;

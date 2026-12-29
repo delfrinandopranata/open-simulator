@@ -140,6 +140,8 @@ test('mistakes are refused before anything starts', () => {
     ['- call: hello', /call needs ring, answer, end/],
     ['- call: { state: end, from: "5551234" }', /from belongs to call: ring/],
     ['- call: { state: ring, from: Bank }', /from must be a phone number/],
+    ['- background: soon', /background needs milliseconds from 0/],
+    ['- background: { ended: maybe }', /ended must be true or false/],
     ['- battery: 101', /a level from 0 to 100/],
     ['- battery: low', /a level from 0 to 100/],
     ['- battery: { level: 5, saver: yes please }', /saver must be true or false/],
@@ -236,6 +238,9 @@ test('the target, its options and the steps must fit together', () => {
 test('a text message comes from a number, and goes to Android only', () => {
   assert.deepEqual(parseFlow('- battery: 5%\n- call: ring').steps, [{ action: 'battery', level: 5 }, { action: 'call', state: 'ring', from: '5551234' }]);
   assert.throws(() => checkRequest({ target: 'ios', steps: parseFlow([{ battery: 5 }]).steps }), /battery works on android only/);
+  assert.deepEqual(parseFlow('- background: 10s\n- background').steps.map((s) => s.time), [10000, 3000]);
+  assert.throws(() => checkRequest({ target: 'ios', steps: parseFlow([{ background: { ended: true } }]).steps }), /ended in background works on android only/);
+  assert.throws(() => checkRequest({ target: 'browser', steps: parseFlow(['background']).steps }), /background works on ios and android only/);
   const [step] = parseFlow([{ sms: 123456 }]).steps;
   assert.deepEqual(step, { action: 'sms', text: '123456', from: '5551234' });
   checkRequest({ target: 'android', steps: [step] });

@@ -73,6 +73,8 @@ steps:
   - assertNotVisible: Hello
   - launch: { app: com.example.demo, restart: false }
   - waitFor: Hello
+  - background: 2s
+  - waitFor: Hello
   - assertLabels
   - assertTapSize
   - swipe: { direction: left, text: Swipe me }

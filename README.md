@@ -135,7 +135,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 |---|---|
 | What a person does | `tap`, `type`, `select`, `swipe`, `drag`, `zoom`, `upload` |
 | What shows, and what was sent | `assertVisible`, `assertAddress`, `assertSent`, `assertNoErrors`, `compare` with a saved picture |
-| Bad days | `network: offline` or `slow`, `mock` an error of the server, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%` |
+| Bad days | `network: offline` or `slow`, `mock` an error of the server, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
 | Other people's phones | `appearance: dark`, `prefers: reduced motion`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
 | What belongs to the device | `biometrics`, `push`, `sms`, `camera`, `addMedia` |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself and lists what is broken |

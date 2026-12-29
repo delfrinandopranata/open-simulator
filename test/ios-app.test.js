@@ -94,6 +94,8 @@ test('an app that comes back is not ended, and its last words still count', asyn
   process.env.FAKE_ERRORS = '';
   await driver.launch('com.example.demo', { restart: false });
   assert.doesNotMatch((await launches())[1], /--terminate-running-process/);
+  await driver.background(1);
+  assert.doesNotMatch((await launches())[2], /--terminate-running-process/);
   await driver.tap(1, 1);
   await new Promise((resolve) => (app.signalCode ? resolve() : app.once('exit', resolve)));
   assert.equal((await driver.takeCrash()).text, 'Demo/App.swift:29: Fatal error: on purpose');
