@@ -101,7 +101,7 @@ export class Findings {
     const known = compareKnown(this.#known, problems);
     const found = all.filter((problem) => !entriesOf(problem).every((entry) => known.isKnown(this.#privacy.clean(entry))));
     const summary = this.#privacy.clean(
-      [...lines, ...known.notes({ passed: all.length - found.length, found: found.length, gone: isWhole ? known.gone : [] })].join('\n'),
+      [...lines, ...known.notes({ passed: all.length - found.length, found: found.length, gone: isWhole ? known.gone : [] })].filter(Boolean).join('\n'),
     );
     if (!found.length) return { text: summary, pictures };
     const shown = found.slice(0, MAX_SHOWN).map(({ line, places }, i) => {
