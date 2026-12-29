@@ -1155,6 +1155,7 @@ export class AndroidDriver {
         write: (value) => this.shell(`${EMPTY_FIELD}; input text ${quote(value)}`),
         // Ctrl+A. Android before 13 has no key combinations.
         replace: (value) => this.shell(`input keycombination 113 29 >/dev/null 2>&1; input text ${quote(value)}`),
+        fill: (value) => this.#reader.fill(value),
         locale: async () => (locale ??= await this.#locale()),
       },
       text,

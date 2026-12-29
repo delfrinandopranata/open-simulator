@@ -128,8 +128,8 @@ export function writtenDate(date, locale, shown = '') {
 
 /**
  * Set the picker that is on screen, and close it with its button. `phone` can `read` the nodes on screen, `tap` a
- * point, `drag` from one point to another, `clear` the field with the focus, `write` into it once it is empty, `replace` what is in it
- * and tell the `locale`.
+ * point, `drag` from one point to another, `clear` the field with the focus, `write` into it once it is empty, `replace` what is in it,
+ * `fill` it as a whole without keys, and tell the `locale`.
  */
 export async function setPicker(phone, text) {
   const { date, time } = whenOf(text);
@@ -396,7 +396,20 @@ export async function setPicker(phone, text) {
     await confirm('time', (nodes) => (isOver ? lastButton(nodes) : undefined), time);
   };
   const composeTyped = async () => {
-    throw new Error('this clock takes its numbers as keys only, and loses some of them on the emulator. Set the time on its dial, where the app has a button for it');
+    const boxOf = (nodes, i) => composeBoxes(nodes)?.[i];
+    const hasHalves = Boolean(composeHalves(await phone.read()));
+    for (const [i, value] of [halfDay(hasHalves), minute].entries()) {
+      const box = await waitFor((nodes) => boxOf(nodes, i), 'the clock is gone');
+      // Only one box is a field at a time. After an hour that can be nothing else, the clock goes on to the minutes itself.
+      if (!fieldIn({ inside: [box] })) await tap(box);
+      await focus((nodes) => fieldIn({ inside: [boxOf(nodes, i)].filter(Boolean) }));
+      // It loses some of the numbers that come as keys.
+      await phone.fill(two(value));
+      await waitFor((nodes) => numbersIn(boxOf(nodes, i)?.text ?? '')[0] === value, `the clock did not take the ${i ? 'minutes' : 'hour'} of ${time}`);
+    }
+    const halves = composeHalves(await phone.read());
+    if (halves) await chooseHalf(halves);
+    await confirm('time', lastButton, time);
   };
 
   const ways = { date: { plain: plainDate, material: materialDate, compose: composeDate, flutter: flutterDate }, time: { plain: plainTime, material: materialTime, compose: composeTime, composeKeys: composeTyped, flutter: flutterTime } };

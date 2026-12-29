@@ -59,3 +59,12 @@ test('a time in which nothing can read the screen does not switch off the reader
   own = FORM;
   assert.equal((await reader.read()).stdout, FORM);
 });
+
+test('a field gets a text as a whole through the standard input, and says whether it took it', async () => {
+  const calls = [];
+  const readerSaying = (stdout) => new ScreenReader(async (args, options) => (calls.push([args.join(' '), options?.input]), { stdout }));
+  assert.equal(await readerSaying('done\n').fill('14'), true);
+  assert.equal(await readerSaying('refused\n').fill('14'), false);
+  assert.match(calls[1][0], /^shell .*Reader --fill$/);
+  assert.equal(calls[1][1], '14');
+});

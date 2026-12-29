@@ -141,6 +141,26 @@ const composeTime = (hours, { digits = String } = {}) => (phone) => {
   ];
 };
 
+/** The clock of Compose with two boxes for typing, of which one is a field at a time. It loses keys, and takes a text as a whole. */
+const composeTyped = (hours) => (phone) => {
+  const [open, other] = phone.dial === 'minutes' ? ['minute', 'hour'] : ['hour', 'minute'];
+  const at = { hour: [183, 643, 435, 832], minute: [498, 643, 750, 832] };
+  const shown = { hour: hours === 12 ? phone.hour % 12 || 12 : phone.hour, minute: phone.minute };
+  phone.fill = async (value) => {
+    assert.match(value, /^\d\d$/);
+    if (phone.deaf) return;
+    phone[open] = open === 'hour' && hours === 12 ? Number(value) % 12 : Number(value); // an hour resets the half of the day
+    if (open === 'hour' && hours === 12 && Number(value) > 1) phone.dial = 'minutes';
+  };
+  return [
+    part('android.widget.EditText', '', two(shown[open]), at[open], () => {}),
+    part('android.view.View', '', '', at[other], () => (phone.dial = other === 'minute' ? 'minutes' : undefined), {}, [node('android.widget.TextView', '', two(shown[other]), at[other])]),
+    ...(hours === 12 ? halves(phone) : []),
+    part('android.view.View', '', 'No', [600, 1726, 740, 1852], () => assert.fail('the wrong button')),
+    part('android.view.View', '', 'Fine', [745, 1726, 897, 1852], close(phone)),
+  ];
+};
+
 const set = async (draw, text, options) => {
   const phone = phoneWith(draw, options);
   const error = await setPicker(phone, text).then(() => undefined, (err) => err.message);
@@ -181,9 +201,13 @@ test('a time is set in the clocks of Compose, on the dial also the minutes betwe
     }
   assert.equal(await set(composeTime(12), '14:31', { slips: 2 }), '2026-05-28 14:31', 'the finger slipped at first');
   assert.match(await set(composeTime(12), '14:31', { slips: 9 }), /did not take the minutes of 14:31/);
-  const typed = () => [part('android.widget.EditText', '', '05', [183, 643, 435, 832], () => assert.fail('nothing is typed')), part('android.view.View', '', '', [498, 643, 750, 832], () => {}, {}, [node('android.widget.TextView', '', '00', [558, 668, 690, 807])])];
-  assert.match(await set(typed, '14:31'), /takes its numbers as keys only/);
   assert.match(await set(composeTime(12), '2025-12-03'), /the app asks for a time, not for a date/);
+});
+
+test('a time is set in the clock of Compose that has fields in place of a dial', async () => {
+  for (const time of ['00:05', '01:08', '14:30', '12:59', '09:47', '23:01'])
+    for (const hours of [12, 24]) for (const dial of [undefined, 'minutes']) assert.equal(await set(composeTyped(hours), time, { dial }), `2026-05-28 ${time}`, `${hours} hours`);
+  assert.equal(await set(composeTyped(24), '14:31', { deaf: true }), 'the clock did not take the hour of 14:31');
 });
 
 test('a picker that asks for something else is an error', async () => {
