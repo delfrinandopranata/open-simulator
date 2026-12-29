@@ -91,6 +91,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertFast: soon', /assertFast needs milliseconds from 0 to 600000 for within/],
     ['- assertFast: { jumps: some }', /jumps must be a number/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
+    ['- assertNoSecrets: { except: [] }', /except must be a part of the lines/],
     ['- launch: { app: a, permissions: camera }', /names with their answer/],
     ['- launch: { app: a, permissions: { kamera: allow } }', /no permission "kamera"\. Use all, camera/],
     ['- launch: { app: a, permissions: { camera: never } }', /camera in permissions must be allow, deny, ask/],
@@ -208,6 +209,9 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'ios', steps: parseFlow([{ network: 'offline' }]).steps }), /network works on browser and android only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ network: 'slow' }]).steps }), /step 1: network: slow works in browsers only/);
   check({ target: 'browser', steps: parseFlow([{ network: 'slow' }]).steps })();
+  for (const target of ['browser', 'android']) check({ target, steps: parseFlow(['assertFast', { assertFast: '4s' }]).steps })();
+  assert.throws(check({ target: 'android', steps: parseFlow([{ assertFast: { jumps: 1 } }]).steps }), /jumps in assertFast works on browser only/);
+  assert.throws(check({ target: 'ios', steps: parseFlow(['assertFast']).steps }), /assertFast works on browser and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow(['logs']).steps }), /logs works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ install: { path: 'a', grant: true } }]).steps }), /works on ios and android only/);
   assert.throws(check({ target: 'browser', steps: parseFlow([{ textSize: 'large' }]).steps }), /textSize works on ios and android only/);

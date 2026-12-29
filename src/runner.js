@@ -13,6 +13,7 @@ import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
 import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
+import { secretsIn } from './leaks.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { FLOW_FILE } from './evidence.js';
 import { summarize, writeReport } from './report.js';
@@ -332,6 +333,42 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
 }
 
+/** Fails if a page hands out a key that only a server may know. Reports can be public, so the key itself never shows. */
+async function checkLeaks(driver, { except }, { privacy }) {
+  const { texts, unread } = await driver.received();
+  const places = new Map();
+  for (const { address, text } of texts) {
+    for (const { what, head, key, name } of secretsIn(text)) {
+      const line = `${what}${name ? ` in ${name}` : ''}${head ? `, ${head}...,` : ''} from ${address}`;
+      if (except?.some((part) => line.includes(part))) continue;
+      places.set(`${key} ${address}`, line);
+      privacy.add(key); // it can show on the screen as well
+    }
+  }
+  const missed = unread ? `${unread} ${unread === 1 ? 'file' : 'files'} could not be read` : '';
+  if (!places.size) {
+    if (!texts.length) throw new Error('nothing that this page loaded could be read. Put this step after open');
+    return { text: `looked at ${texts.length} ${texts.length === 1 ? 'file' : 'files'}${missed && `; ${missed}`}` };
+  }
+  const lines = [...places.values()].map((line) => privacy.clean(line));
+  const count = lines.length === 1 ? 'a secret key' : `${lines.length} secret keys`;
+  const rest = lines.length > MAX_SECRETS ? `\n... and ${lines.length - MAX_SECRETS} more` : '';
+  throw new Error(`the page gives ${count} to everybody who opens it:\n${lines.slice(0, MAX_SECRETS).join('\n')}${rest}\nMake a new key and switch this one off, because it may be known already. Keep the new one on your server, and let the page ask that server`);
+}
+
+/** Fails if an app takes too long to start, which is until it says that it is ready, or else until its first picture. */
+async function checkStart(driver, { within }) {
+  const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
+  const start = await driver.startTime();
+  if (!start) throw new Error('there is no start to measure, because the app was on the screen already. Put this step after launch, with restart: true if the app may already run');
+  const { kind, shown, ready } = start;
+  const allowed = within ?? STARTS_WITHIN[kind] ?? STARTS_WITHIN.cold;
+  const way = kind ? `a ${kind} start` : 'a start';
+  const parts = [`its first screen shows after ${seconds(shown)}`, ready !== undefined && `it says that it is ready after ${seconds(ready)}`].filter(Boolean).join(' and ');
+  if (Math.max(shown, ready ?? 0) > allowed) throw new Error(`the app does not start fast enough: ${parts}, and ${seconds(allowed)} are allowed for ${way}`);
+  return { text: `${way}: ${parts}` };
+}
+
 /** Fails if a page cannot be used with the keyboard alone. */
 async function checkKeyboard(driver, step, { privacy }) {
   const nameOf = ({ tag, text }, clean = (words) => words) => `${clean(tag)}${text ? ` "${clean(text)}"` : ''}`;
@@ -367,9 +404,12 @@ const MAX_PALE = 20;
 const MAX_MISFITS = 20;
 const MAX_SMALL = 20;
 const MAX_KEYLESS = 20;
+const MAX_SECRETS = 20;
 /** What Core Web Vitals call good: the time until the largest part of a page shows, in milliseconds, and how far it may jump. */
 const SHOWS_WITHIN = 2_500;
 const JUMPS = 0.1;
+/** From where Android calls a start excessive, in milliseconds: with nothing in memory, with the app there but not its screen, and with both. */
+const STARTS_WITHIN = { cold: 5_000, warm: 2_000, hot: 1_500 };
 /** How long `assertFast` waits for more to come, on top of the time that is allowed, in milliseconds, and how much it shows. */
 const SPEED_SETTLES = 3_000;
 const MAX_JUMPS = 10;
@@ -1161,6 +1201,8 @@ export async function runStep(driver, given, { signal } = {}) {
       const lines = privacy.clean(errors).map((line) => line.slice(0, MAX_NOTE));
       throw new Error(`the page had ${count}:\n${lines.slice(0, MAX_ERRORS).join('\n')}${lines.length > MAX_ERRORS ? '\n...' : ''}`);
     }
+    case 'assertNoSecrets':
+      return checkLeaks(driver, step, { privacy });
     case 'assertLabels': {
       const unnamed = (await driver.unnamed()).filter((line) => !step.except?.some((text) => line.includes(text)));
       if (!unnamed.length) return {};
@@ -1179,7 +1221,7 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
     case 'assertFast':
-      return checkSpeed(driver, step, { privacy, signal });
+      return driver.target === 'android' ? checkStart(driver, step) : checkSpeed(driver, step, { privacy, signal });
     case 'screenshot':
       return privacy.screenHidden ? { text: `screenshot ${SCREEN_HIDDEN}` } : { png: await driver.screenshot() };
     case 'tree':

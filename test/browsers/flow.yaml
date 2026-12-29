@@ -112,6 +112,13 @@ steps:
   # Each browser measures the speed in its own way, and Tab above has stopped that for the page before.
   - open: https://shop.example/keys
   - assertFast: 10s
+  # A page that gives nothing away, and one that would, were it not allowed.
+  - assertNoSecrets
+  - mock:
+      address: shop.example/leaky
+      body: <!doctype html><p>Leaky</p><script>const db = 'postgres://shop:V3ry-l0ng@db.shop.example/main'</script>
+  - open: https://shop.example/leaky
+  - assertNoSecrets: { except: a database password in db }
   # What people ask their device for.
   - mock:
       address: shop.example/wishes
