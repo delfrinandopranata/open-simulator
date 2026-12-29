@@ -56,16 +56,19 @@ const describe = ({ text, id, matches, idMatches, nth, ...rest }) =>
 const at = (e) => `${e.role || 'element'} at ${center(e).x},${center(e).y}`;
 
 const sessions = new WeakMap();
+// Several people in one flow share what is kept here.
 const privacyOf = (driver) => {
-  if (!sessions.has(driver)) sessions.set(driver, new Privacy());
-  return sessions.get(driver);
+  const key = driver.host ?? driver;
+  if (!sessions.has(key)) sessions.set(key, new Privacy());
+  return sessions.get(key);
 };
 
 /** What `remember` steps read, for as long as the simulator runs. */
 const memories = new WeakMap();
 const memoryOf = (driver) => {
-  if (!memories.has(driver)) memories.set(driver, new Map());
-  return memories.get(driver);
+  const key = driver.host ?? driver;
+  if (!memories.has(key)) memories.set(key, new Map());
+  return memories.get(key);
 };
 
 /** Fails if words are too pale for their background. Those in the same two colors share a line, as one change mends them all. */
@@ -1090,6 +1093,7 @@ async function measure(driver, png) {
 export async function runStep(driver, given, { signal } = {}) {
   const step = await placed(driver, recall(given, memoryOf(driver)));
   const privacy = privacyOf(driver);
+  if (driver.person && !driver.hasOpened && !BEFORE_OPEN.includes(step.action)) throw new Error(`${driver.person} has not opened a page yet. Put an open step after the person step`);
   switch (step.action) {
     case 'install': {
       const app = await driver.install(step.path, { grant: step.grant, update: step.update });
@@ -1368,6 +1372,10 @@ export async function runStep(driver, given, { signal } = {}) {
       if (found && (await driver.showWords(step.text, found))) return { text: 'found further on in a long text' };
       return { text: swipes ? `found after ${swipes} ${swipes === 1 ? 'swipe' : 'swipes'}` : 'already on screen' };
     }
+    case 'person': {
+      const isNew = await driver.become(step.name, { device: step.device });
+      return isNew ? { text: `${step.name} comes in, with a ${(driver.host ?? driver).front.device}` } : {};
+    }
     case 'dialog':
       driver.dialogAnswer = step.answer;
       return {};
@@ -1506,6 +1514,12 @@ async function crashOf(driver, privacy) {
   return `${crash.app} crashed${privacy.screenHidden ? `. The details are ${SCREEN_HIDDEN}` : `:\n${cutLines(privacy.clean(crash.text))}`}`;
 }
 
+/** What works in a browser that has no page yet. */
+const BEFORE_OPEN = [
+  'open', 'launch', 'person', 'wait', 'mock', 'socket', 'cookie', 'localStorage', 'allow', 'network', 'appearance', 'vision', 'prefers', 'textSize', 'language', 'timezone', 'clock', 'location', 'rotate',
+  'camera', 'microphone', 'dialog',
+];
+
 /** A device as part of a file name: "iPad (gen 7)" is iPad-gen-7. */
 export const folderName = (device) => device.replace(/\W+/g, '-').replace(/^-|-$/g, '') || 'device';
 
@@ -1585,8 +1599,8 @@ export async function reportFailedStart(err, { target, device, flow, outDir }) {
 }
 
 /** Add to a step what the page did in the meantime. */
-function addNotes(entry, driver, privacy) {
-  const notes = driver.takeNotes?.() ?? [];
+function addNotes(entry, driver, privacy, who = '') {
+  const notes = (driver.takeNotes?.() ?? []).map((note) => who + note);
   if (!notes.length) return;
   const shown = privacy.screenHidden ? [`page messages are ${SCREEN_HIDDEN}`] : privacy.clean(notes).map((n) => n.slice(0, MAX_NOTE));
   entry.notes = [...new Set([...(entry.notes ?? []), ...shown])];
@@ -1599,9 +1613,11 @@ function addNotes(entry, driver, privacy) {
  * With `film: true` in the flow, the report also gets a film with the screen after each step.
  * `tapScale` asks for a final picture whose pixels are tap positions, where the simulator can draw one.
  */
-export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceName = driver.target, onStep = () => {}, signal, tapScale } = {}) {
+export async function runFlow(host, { steps, film: filmed }, { outDir, deviceName = host.target, onStep = () => {}, signal, tapScale } = {}) {
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
+  /** Whoever acts now. Only a `person` step changes that. */
+  let driver = host.front ?? host;
   const own = (file) => file.replaceAll('{device}', folderName(deviceName));
   const flow = { steps: steps.map((s) => (s.action === 'compare' ? { ...s, file: own(s.file) } : s.known ? { ...s, known: own(s.known) } : s)) };
   const privacy = privacyOf(driver);
@@ -1618,8 +1634,8 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
   const started = Date.now();
   const report = {
     version: VERSION,
-    target: driver.target,
-    device: driver.device,
+    target: host.target,
+    device: host.device,
     // Until the last step has passed, this is not a pass. A run that dies here leaves that answer behind.
     ok: false,
     state: 'running',
@@ -1683,11 +1699,14 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
     return first;
   };
 
+  /** Who acted before each step, for when it is tried again. */
+  const actors = [];
   for (let i = 0; i < flow.steps.length; i++) {
     const step = flow.steps[i];
+    actors[i] = driver;
     const place = report.steps.length;
     const stepStarted = Date.now();
-    const entry = { ...shownStep(step, privacy), ok: true };
+    const entry = { ...shownStep(step, privacy), ...(step.action !== 'person' && driver.person && { person: privacy.clean(driver.person) }), ok: true };
     try {
       if (signal?.aborted) throw new CancelledError('cancelled');
       const skip = await skipped(step.when);
@@ -1710,6 +1729,7 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
       }
       report.failedStep = place + 1;
     }
+    driver = host.front ?? host;
     const crash = await crashOf(driver, privacy);
     if (crash) {
       entry.error = entry.ok ? crash : `${crash}\n\n${entry.error}`;
@@ -1729,7 +1749,10 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
     report.steps.push(entry);
     await saveProgress();
     onStep(entry, i);
-    if (next !== undefined) i = next - 1;
+    if (next !== undefined) {
+      i = next - 1;
+      if (host.front) host.front = driver = actors[next];
+    }
     else if (!entry.ok) {
       report.failedFlowStep = i + 1;
       break;
@@ -1762,9 +1785,16 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
       report.captureError = failed.map(([name, message]) => `${name}: ${message}`).join('; ');
     }
   }
+  const others = [host, ...(host.others?.() ?? [])].filter((other) => other !== driver);
+  if (others.length && report.steps.length && !privacy.screenHidden) {
+    const screens = await Promise.all(others.map(async (other) => ({ name: `${other.person} at the end`, png: await other.screenshot().catch(() => undefined) })));
+    const last = report.steps.at(-1);
+    last.pictures = [...(last.pictures ?? []), ...(await saveAll(report.steps.length, screens.filter(({ png }) => png)))];
+  }
   if (film?.length) report.film = await save(FILM, film.png());
   // A request that the last step started is often answered only now.
   addNotes(report.steps.at(-1), driver, privacy);
+  for (const other of others) addNotes(report.steps.at(-1), other, privacy, `${other.person}: `);
   // The last step has nothing after it that would notice a crash, and the capture above gave it time to show.
   const last = report.steps.at(-1);
   const crash = last?.ok && (await crashOf(driver, privacy));

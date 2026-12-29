@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import playwright from 'playwright-core';
 import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
-import { UnavailableError, UsageError } from '../errors.js';
+import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
 import { differences, readPicture } from '../picture.js';
@@ -279,6 +279,8 @@ async function unnamedIn(frame, role) {
   return found.filter((e) => e?.box?.width > 0 && e.box.height > 0).map(({ box, ...e }) => ({ ...e, at: center(box) }));
 }
 
+/** Each has a browser of their own, which takes memory. */
+const MAX_PEOPLE = 5;
 /** How much `textSize` enlarges a page. Android has the same sizes. */
 const TEXT_SCALES = { normal: 1, large: 1.3, largest: 2 };
 /** The step `vision` in the words of Chrome. */
@@ -294,6 +296,13 @@ const PREFERS = {
 
 export class BrowserDriver {
   target = 'browser';
+  /** The name of the person who uses this browser, and the driver of the one who was there first, if that is somebody else. */
+  person;
+  host;
+  /** Who acts now, and everybody by name, in small letters. Only the driver that a flow began with keeps these. */
+  front = this;
+  #people = new Map();
+  #stopped = false;
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
   dialogAnswer = 'dismiss';
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
@@ -649,7 +658,48 @@ export class BrowserDriver {
   }
 
   async stop() {
-    await this.browser?.close();
+    this.#stopped = true;
+    await Promise.all([this.browser, ...this.others().map((other) => other.browser)].map((browser) => browser?.close()));
+  }
+
+  /** Everybody whom `person` steps added. */
+  others() {
+    return [...this.#people.values()].filter((other) => other !== this);
+  }
+
+  /** Whether the flow has begun to open a page here. */
+  get hasOpened() {
+    return this.#openedAt > 0;
+  }
+
+  /** Let this person act from here on. A new one gets a browser of their own. Returns whether they are new. */
+  async become(name, { device } = {}) {
+    if (this.host) return this.host.become(name, { device });
+    const key = name.toLowerCase();
+    // The browser that nobody has used yet belongs to the first name. Later, it belongs to "first".
+    if (!this.#people.size) {
+      this.person = this.hasOpened ? 'first' : name;
+      this.#people.set(this.person.toLowerCase(), this);
+    }
+    const known = this.#people.get(key);
+    const wanted = device && nameIn(Object.keys(playwright.devices), device);
+    if (known) {
+      if (device && wanted !== known.name) throw new UsageError(`${known.person} already has a ${known.name}. ${known === this ? 'Set the device of the first person for the whole flow' : 'Name the device where a person comes in, or give the new one another name'}`);
+      this.front = known;
+      return false;
+    }
+    if (this.#people.size === MAX_PEOPLE) throw new UsageError(`a flow has room for ${MAX_PEOPLE} people, and these are there already: ${[...this.#people.values()].map((p) => p.person).join(', ')}`);
+    const other = new BrowserDriver({ device: device ?? this.name, engine: this.engine });
+    other.person = name;
+    other.host = this;
+    await other.start();
+    if (this.#stopped) {
+      await other.stop();
+      throw new CancelledError('cancelled');
+    }
+    this.#people.set(key, other);
+    this.front = other;
+    return true;
   }
 
   async install() {

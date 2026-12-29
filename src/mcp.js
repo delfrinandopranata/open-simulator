@@ -64,6 +64,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertNoSecrets" (the page, or the files of the phone app, hand out no key that only a server may know, such as one of Stripe or OpenAI; also takes "except"), \
 "assertPreview" (browser: a shared link shows a title, a description and a picture of the page in apps such as WhatsApp and Slack; also takes "except"), \
 "assertFindable" (browser: nothing keeps the page out of Google, such as a noindex, robots.txt or a wrong canonical address; also takes "except"), \
+{"person":"Ben"} (browser: from here on another person acts, in a browser of their own that is signed in to nothing; {"person":"first"} goes back to the one before, unless a person step before the first open named them; to test chats, invitations and roles; also takes "device"), \
 "assertNoTracking" (browser: before the visitor agrees to cookies, or after a tap that refuses: no Google Analytics, Meta Pixel, Hotjar or the like followed them since the flow began; also takes "except"), \
 "assertInstallable" (browser: people can put the web app on their home screen: manifest, name, start page and icons are there and load; also takes "except"), \
 "assertLinks" (browser: no link of the page leads nowhere, also those to other sites; also takes "except"), \
@@ -144,7 +145,7 @@ function screenLine({ screen, finalScreenshot }) {
 
 /** The report as text, with the final screen as an image. */
 async function reply(report, dir) {
-  const lines = report.steps.map((s) => `${s.ok ? 'ok' : s.retried ? 'tried again after a failure:' : 'FAILED'} ${s.action}${s.error ? `: ${s.error}` : s.output ? `: ${s.output}` : s.screenshot ? `: ${s.screenshot}` : ''}${(s.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`);
+  const lines = report.steps.map((s) => `${s.ok ? 'ok' : s.retried ? 'tried again after a failure:' : 'FAILED'} ${s.person ? `${s.person}: ` : ''}${s.action}${s.error ? `: ${s.error}` : s.output ? `: ${s.output}` : s.screenshot ? `: ${s.screenshot}` : ''}${(s.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`);
   const text = [
     `${report.ok ? 'Passed' : 'Failed'} on ${report.device}`,
     ...lines,

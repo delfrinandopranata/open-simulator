@@ -245,3 +245,20 @@ steps:
   - open: https://shop.example/login
   - tap: Use a passkey
   - assertVisible: Signed in
+  # Another person, in a browser of their own that knows nothing of this one.
+  - mock:
+      address: shop.example/me
+      body: |
+        <!doctype html><p id="me"></p><button onclick="localStorage.me = 'yes'; show()">Sign in</button><script>const show = () => { me.textContent = localStorage.me ? 'Signed in' : 'A guest' }; show()</script>
+  - open: https://shop.example/me
+  - tap: Sign in
+  - assertVisible: Signed in
+  - person: Ben
+  - mock:
+      address: shop.example/me
+      body: |
+        <!doctype html><p id="me"></p><script>me.textContent = localStorage.me ? 'Signed in' : 'A guest'</script>
+  - open: https://shop.example/me
+  - assertVisible: A guest
+  - person: first
+  - assertVisible: Signed in
