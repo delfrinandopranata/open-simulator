@@ -146,6 +146,8 @@ steps:
   # Each browser measures the speed in its own way, and Tab above has stopped that for the page before.
   - open: https://shop.example/keys
   - assertFast: 10s
+  - tap: Buy
+  - assertReacts: 10s
   # What a page keeps stays when it loads again.
   - mock:
       address: shop.example/kept

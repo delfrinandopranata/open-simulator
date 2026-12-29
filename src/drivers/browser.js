@@ -25,6 +25,7 @@ import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
 import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
+import { reactions } from './reactions.js';
 import { speed } from './speed.js';
 import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
@@ -2001,6 +2002,16 @@ export class BrowserDriver {
     // What still loads can bring the largest part. A page that keeps asking its server never comes to rest.
     await this.page.waitForLoadState('networkidle', { timeout: Math.max(1, timeout) }).catch(() => {});
     return this.#answerOf((page) => page.evaluate(speed, atLeast));
+  }
+
+  /** How long the page took to react to each tap and key since it opened, those in frames too. */
+  async reactions() {
+    const own = await this.#answerOf((page) => page.evaluate(reactions));
+    if (!own) return undefined;
+    // A frame that leaves meanwhile has nothing left to tell.
+    const others = await Promise.all(this.page.frames().slice(1).map((frame) => soon(frame.evaluate(reactions).catch(() => undefined), READ_TIME)));
+    const all = [own, ...others.filter(Boolean)];
+    return { used: all.reduce((sum, { used }) => sum + used, 0), slow: all.flatMap(({ slow }) => slow).sort((a, b) => b.took - a.took) };
   }
 
   /** The text of what the open page loaded since it opened: its own, its scripts, its data and its frames. */
