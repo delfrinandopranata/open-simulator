@@ -1581,6 +1581,23 @@ export class BrowserDriver {
   }
 
   /** Returns whether there was a page to go back to, or 'closed the tab'. */
+  /** Load the page again. Many apps change the address by themselves, and their server does not know the new one. */
+  async reload({ timeout = 30_000 } = {}) {
+    const { page } = this;
+    // The page that a tap opened a moment ago comes first.
+    await this.#answerOf(() => page.evaluate(() => 0)).catch(() => {});
+    const address = page.url();
+    if (address === 'about:blank') throw new Error('there is no page to load again yet. Put this step after open');
+    this.#opening = true;
+    this.#openedAt = Date.now();
+    this.#used = false;
+    const answer = await page.reload({ waitUntil: 'load', timeout }).catch((err) => {
+      throw new Error(err.message.split('\nCall log:')[0].replace(/^page\.reload: /, ''), { cause: err });
+    }).finally(() => (this.#opening = false));
+    const status = answer?.status() ?? 200;
+    if (status >= 400) throw new Error(`the server answers ${status} for ${readable(address)}. Somebody who reloads the page or opens a link to it sees that instead of the app. An app that changes the address by itself needs a server that sends its first page for every address`);
+  }
+
   async back() {
     const { page } = this;
     // A step before can have changed the address a moment ago, or the next page is still on its way. Hear of that first,

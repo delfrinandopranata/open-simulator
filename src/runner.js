@@ -1175,6 +1175,9 @@ export async function runStep(driver, given, { signal } = {}) {
       if (step.route) return { text: await travel(driver, step, signal) };
       await driver.setLocation(step.latitude, step.longitude);
       return {};
+    case 'reload':
+      await driver.reload({ timeout: step.timeout });
+      return {};
     case 'back': {
       const went = await driver.back();
       if (went === false) return { text: 'there was no page to go back to' };
