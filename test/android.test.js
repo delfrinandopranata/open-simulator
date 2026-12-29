@@ -476,6 +476,14 @@ test('an app comes back as it was left, or starts again', async () => {
   assert.ok((await calls()).some((args) => args.at(-1).startsWith('am start') && args.at(-1).includes('--activity-clear-task')), 'a screen of another app would stay on top');
 });
 
+test('the note that an app keeps stopping is gone before the next app starts', async () => {
+  const driver = await onEmulator({ front: 'com.example/.Main' });
+  await driver.launch('com.example');
+  const commands = (await calls()).map((args) => args.at(-1));
+  const close = commands.findIndex((command) => command.includes('CLOSE_SYSTEM_DIALOGS'));
+  assert.ok(close >= 0 && close < commands.findIndex((command) => command.startsWith('am start')));
+});
+
 test('an app is left for a while, and Android can end it meanwhile', async () => {
   const driver = await onEmulator({ front: 'com.example/.Main', pid: 77 });
   await driver.launch('com.example');
