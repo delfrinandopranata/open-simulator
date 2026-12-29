@@ -135,6 +135,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 |---|---|
 | What a person does | `tap`, `type`, `select`, `swipe`, `drag`, `zoom`, `upload` |
 | What shows, and what was sent | `assertVisible`, `assertAddress`, `assertSent`, `assertNoErrors`, `compare` with a saved picture |
+| Impatient people | `doubleTap` on "Pay", then `assertSent` with `count: 1`, to find orders that go out twice |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
 | Other people's phones | `appearance: dark`, `prefers: reduced motion`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
 | What belongs to the device | `biometrics`, `push`, `sms`, `camera`, `addMedia` |

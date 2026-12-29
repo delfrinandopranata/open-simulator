@@ -578,15 +578,34 @@ const decoded = (url) => {
   }
 };
 
+const timesOf = (count) => (count === 1 ? 'once' : count === 2 ? 'twice' : `${count} times`);
+/** How long a request that is one too many has to come, after the last one that is right. */
+const ONE_TOO_MANY = 1_000;
+
 /** Wait until the page sent this to a server. Each request counts for one step, so two steps need two requests. */
-async function waitForSent(driver, { address, method, contains, timeout = driver.patience ?? DEFAULT_TIMEOUT }, signal) {
+async function waitForSent(driver, { address, method, contains, count, timeout = driver.patience ?? DEFAULT_TIMEOUT }, signal) {
   const privacy = privacyOf(driver);
   const deadline = Date.now() + timeout;
+  let isLast = false;
   for (;;) {
     const all = driver.sent();
     const there = all.filter((r) => (r.url.includes(address) || decoded(r.url).includes(address)) && (method ?? r.method) === r.method);
-    const found = there.find((r) => contains === undefined || sentHolds(r, contains));
-    if (found) {
+    const fitting = there.filter((r) => contains === undefined || sentHolds(r, contains));
+    const [found] = fitting;
+    // The question that a browser asks another site before a request is not one that the page sent.
+    const counted = count === undefined ? [] : fitting.filter((r) => method || r.method !== 'OPTIONS');
+    if (count !== undefined && (counted.length > count || isLast)) {
+      for (const r of fitting) r.count();
+      if (counted.length === count) return { text: `sent ${timesOf(count)}` };
+      const lines = privacy.screenHidden ? `What was sent is ${SCREEN_HIDDEN}` : counted.slice(0, 5).map((r) => privacy.clean(r.short).slice(0, MAX_NOTE)).join(' | ');
+      throw new Error(`the page sent this ${timesOf(counted.length)}${count === 0 ? ', and should not have' : ` instead of ${timesOf(count)}`}: ${lines}`);
+    }
+    if (count !== undefined && counted.length === count) {
+      isLast = true;
+      await sleep(ONE_TOO_MANY, signal);
+      continue;
+    }
+    if (found && count === undefined) {
       found.count();
       return privacy.screenHidden ? {} : { text: found.short };
     }
@@ -594,6 +613,7 @@ async function waitForSent(driver, { address, method, contains, timeout = driver
       const what = `"${address}"${method ? ` with ${method}` : ''}`;
       const last = there.at(-1);
       const line = (r) => privacy.clean(r.short).slice(0, MAX_NOTE);
+      if (counted.length) throw new Error(`the page sent this only ${timesOf(counted.length)} within ${timeout / 1000}s, instead of ${timesOf(count)}`);
       if (last) {
         const names = privacy.clean(sentNames(last)).slice(0, 20).map((name) => name.slice(0, 50)).join(', ');
         throw new Error(`what was sent to ${what} does not hold what contains asks for, after ${timeout / 1000}s. ${privacy.screenHidden ? `What was sent is ${SCREEN_HIDDEN}` : `${line(last)} sent ${names || 'no fields'}`}`);

@@ -56,7 +56,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"assertNotVisible":"Error"}, \
 {"remember":{"matches":"Order #(\\\\d+)","as":"order"}} (reads a text, or the part in brackets, for later steps: {"assertVisible":"Your order \${order}"}), \
 {"assertAddress":"/thanks"} (browser: the address of the page holds this), \
-{"assertSent":{"address":"/api/cart","method":"POST","contains":{"quantity":2}}} (browser: the page sent this to the server; "contains" can also be a text, or left out), \
+{"assertSent":{"address":"/api/cart","method":"POST","contains":{"quantity":2}}} (browser: the page sent this to the server; "contains" can also be a text, or left out; "count":1 fails if it was sent twice, to test an impatient double tap on "Pay", and "count":0 if it was sent at all), \
 {"assertCopied":"SAVE20"} (the copied text holds this, to check a "Copy" button), \
 {"clipboard":"SAVE20"} (puts this text on the clipboard, to test a "Paste" button; also takes "secret"), \
 {"assertShared":"https://shop.example/tea"} (browser on a phone: a "Share" button gave the phone this title, text, address or file name), \

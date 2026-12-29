@@ -1835,6 +1835,14 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(sent('/api/cart', { contains: { items: [{ id: 8, qty: 2 }] } }), /does not hold what contains asks for, after 0.1s. POST http:.*\/api\/cart sent from, items, ok$/);
         assert.match((await sent('/api/cart', { method: 'post', contains: { from: 'page', items: [{ id: 7 }], ok: true } })).text, /^POST http:.*\/api\/cart$/);
         await assert.rejects(sent('/api/cart'), /or an assertSent before this one counted it/);
+        await sent('/api/cart', { count: 0 });
+        await run({ doubleTap: 'Add' });
+        await assert.rejects(sent('/api/cart', { count: 1 }), /^Error: the page sent this twice instead of once: POST http:.*\/api\/cart \| POST http:.*\/api\/cart$/);
+        await run({ tap: 'Add' });
+        assert.equal((await sent('/api/cart', { method: 'POST', count: 1 })).text, 'sent once');
+        await run({ tap: 'Add' });
+        await assert.rejects(sent('/api/cart', { count: 2 }), /sent this only once within 0.1s, instead of twice$/);
+        await assert.rejects(sent('/api/cart', { count: 0 }), /sent this once, and should not have: POST/);
         await run({ type: 'Zoë & Ann', into: 'Name' });
         await run({ tap: 'Send' });
         await see('Got it');
