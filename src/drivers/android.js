@@ -59,6 +59,7 @@ const NIGHT = 'uimode night';
 const FONT_SCALES = { normal: '1.0', large: '1.3', largest: '2.0' };
 const AIRPLANE = 'airplane mode';
 const BATTERY = 'battery';
+const HELD = 'held screen';
 const ZONE = 'time zone';
 const LANGUAGE = 'language of ';
 const NETWORK_TIMEOUT = 60_000;
@@ -84,9 +85,6 @@ const decode = (s) =>
 export function asBuilt({ x, y }, { width, height }, turn) {
   return [{ x, y }, { x: height - 1 - y, y: x }, { x: width - 1 - x, y: height - 1 - y }, { x: y, y: width - 1 - x }][turn > 3 ? turn / 90 : turn];
 }
-
-/** Every state of a foldable in which the screen turns by itself (2) holds it (1) instead. Pairs of state and lock, such as "0:1:1:2:2:0". */
-const lockedStates = (locks) => locks.replace(/(\d+):(\d+)/g, (_, state, lock) => `${state}:${lock === '2' ? 1 : lock}`);
 
 /** The size of the largest screen of the device, from `dumpsys display`. A foldable has two, and the emulator counts touches on the inner one. */
 export function largestScreen(dump) {
@@ -359,10 +357,8 @@ export class AndroidDriver {
   #caller;
   /** Whose apps are on the screen. In a car, it is not the first user. */
   #user = '0';
-  /** Until Android has set its own rotation for the new state of a foldable. That took it up to 3 seconds. */
-  foldTime = 6_000;
-  /** When the device was folded last. */
-  #folded = 0;
+  /** Whether `fold` was used. */
+  #folded = false;
   #reader = new ScreenReader((...args) => this.adb(...args));
   #oldCrashes = new Set();
   #booting = new AbortController();
@@ -579,6 +575,10 @@ export class AndroidDriver {
     for (const [name, value] of Object.entries(borrowed ?? {})) {
       if (name === NIGHT) {
         await this.#night(value).catch((err) => problems.push(`dark mode (was ${value}): ${err.message}`));
+        continue;
+      }
+      if (name === HELD) {
+        await this.shell('cmd window fixed-to-user-rotation default').catch((err) => problems.push(`how the screen turns: ${err.message}`));
         continue;
       }
       if (name === BATTERY) {
@@ -832,26 +832,17 @@ export class AndroidDriver {
   async rotate(orientation) {
     const wide = orientation === 'landscape';
     const [, width, height] = (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/).map(Number);
+    await this.#change('system accelerometer_rotation', 0);
     // 0 is how the device is built: upright for a phone, sideways for most tablets.
     const turn = width > height === wide ? 0 : 1;
-    const LOCKS = 'secure device_state_rotation_lock';
-    const locks = this.#folded ? (await this.shell(`settings get ${LOCKS}`, { check: false })).stdout.trim() : '';
-    // First what Android keeps for each way a device is folded, or it goes back to that.
-    if (/^\d+:\d/.test(locks)) await this.#change(LOCKS, lockedStates(locks));
-    await this.#change('system accelerometer_rotation', 0);
     await this.#change('system user_rotation', turn);
-    const settled = this.#folded && this.#folded + this.foldTime;
-    const deadline = Math.max(Date.now(), settled) + TURN_TIMEOUT;
+    const deadline = Date.now() + TURN_TIMEOUT;
     for (;;) {
       const size = await this.screenSize();
-      if (Date.now() > settled && size.width > size.height === wide) return true;
+      if (size.width > size.height === wide) return true;
       if (Date.now() > deadline) return false;
-      // Some seconds after a device was folded, Android lets the screen turn by itself again, or holds it as it is then.
-      if (this.#folded) {
-        const [free, now, kept = ''] = (await this.shell(`settings get system accelerometer_rotation; settings get system user_rotation; settings get ${LOCKS}`)).stdout.trim().split(/\s+/);
-        if (lockedStates(kept) !== kept) await this.shell(`settings put ${LOCKS} ${lockedStates(kept)}`);
-        if (free !== '0' || now !== `${turn}`) await this.shell(`settings put system accelerometer_rotation 0; settings put system user_rotation ${turn}`);
-      }
+      // Some seconds after a device was folded, Android can note the screen as it is then.
+      if (this.#folded) await this.shell(`[ "$(settings get system user_rotation)" = ${turn} ] || settings put system user_rotation ${turn}`);
       await sleep(500);
     }
   }
@@ -862,6 +853,10 @@ export class AndroidDriver {
     if (!(await this.shell('cmd device_state print-states', { check: false })).stdout.includes("name='HALF_OPENED'")) {
       throw new UsageError('this device does not fold. Use the device "foldable"');
     }
+    // Android lets the screen of a device that was just folded turn by itself, which undoes `rotate`. This holds it.
+    if (this.#borrowed) this.#borrowed[HELD] = '';
+    await this.shell('cmd window fixed-to-user-rotation enabled');
+    this.#folded = true;
     const { code, stdout, stderr } = await this.adb(['emu', 'posture', String(posture)], { check: false });
     if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not fold the device: ${(stdout + stderr).trim()}. A real phone is folded by hand`);
     const deadline = Date.now() + TURN_TIMEOUT;
@@ -869,10 +864,7 @@ export class AndroidDriver {
       const now = (await this.shell('cmd device_state state')).stdout;
       const { width, height } = await this.screenSize();
       const size = now.includes(`name='${name}'`) && `${width}x${height}`;
-      if (size && size === before) {
-        this.#folded = Date.now();
-        return;
-      }
+      if (size && size === before) return;
       if (Date.now() > deadline) throw new Error(`the device did not fold in time: ${now.trim()}`);
       before = size;
     }
