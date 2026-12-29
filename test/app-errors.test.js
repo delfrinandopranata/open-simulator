@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { dartErrors, errorsInLogcat } from '../src/app-errors.js';
+import { dartErrors, errorsInIosLog, errorsInLogcat } from '../src/app-errors.js';
 
 const APP = 'com.example.sample';
 const apps = new Map([[APP, '3144']]);
@@ -45,4 +45,26 @@ test('only what the apps of the flow wrote since the last look counts, also in a
   const first = errorsInLogcat(log(...lines), { apps, after: 101.5 });
   assert.deepEqual(first, { errors: ['new'], last: 104.5 });
   assert.deepEqual(errorsInLogcat(log(...lines), { apps, after: first.last }), { errors: [], last: 104.5 });
+});
+
+test('the log of an iPhone tells the errors of React Native, Flutter and the app itself', () => {
+  // As real apps wrote them on iOS 26.5, but for the last two lines.
+  const lines = `Timestamp               Ty Process[PID:TID]
+2026-12-29 16:50:24.759 I  sample[25943:12b01] [com.facebook.react.log:javascript] P2 a warning
+2026-12-29 16:50:25.758 E  sample[25943:12b01] [com.facebook.react.log:javascript] 'P3 console error', [Error: inner]
+2026-12-29 16:50:32.820 Df Runner[23713:11354] (Flutter) flutter: P2 debugPrint
+2026-12-29 16:50:34.806 Df Runner[23713:11354] (Flutter) [ERROR:flutter/runtime/dart_vm_initializer.cc(40)] Unhandled Exception: Bad state: P4 thrown in a timer
+#0      _Home.initState.<anonymous closure> (package:sample/main.dart:12:17)
+#1      _Home.initState.at.<anonymous closure> (package:sample/main.dart:9:99)
+2026-12-29 16:50:35.813 Df Runner[23713:11354] (Flutter) [ERROR:flutter/runtime/dart_vm_initializer.cc(40)] Unhandled Exception: Exception: P5 lost future
+2026-12-29 16:50:36.000 E  My App[7:1f] (My App) [com.example.shop:cart] no tea left
+2026-12-29 16:50:37.000 I  sample[25943:12b01] [com.facebook.react.log:javascript] Possible unhandled promise rejection (id: 0): Error: no stock
+`;
+  const all = errorsInIosLog(lines);
+  assert.deepEqual(all, {
+    errors: ["'P3 console error', [Error: inner]", 'no tea left', 'Possible unhandled promise rejection (id: 0): Error: no stock', 'Bad state: P4 thrown in a timer, in package:sample/main.dart:12:17', 'Exception: P5 lost future'],
+    last: '2026-12-29 16:50:37.000',
+  });
+  assert.deepEqual(errorsInIosLog(lines, { after: '2026-12-29 16:50:34.806' }).errors, ['no tea left', 'Possible unhandled promise rejection (id: 0): Error: no stock', 'Exception: P5 lost future']);
+  assert.deepEqual(errorsInIosLog(lines, { after: all.last }), { errors: [], last: all.last });
 });

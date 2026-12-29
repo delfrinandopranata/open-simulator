@@ -1,4 +1,4 @@
-/** How the kits that apps are made with write an error to the log of a phone. */
+/** How apps, and the kits that they are made with, write an error to the log of a phone. */
 
 /** A line of a stack in JavaScript, Dart and Java, which says where and not what. */
 const STACK = /^\s+(?:at |in |\.\.\. \d+ more)|^#\d+\s|^\S*@\S*:\d+(?::\d+)?$|^(?:Caused by|Suppressed): /;
@@ -88,4 +88,39 @@ export function errorsInLogcat(log, { apps, after = 0 }) {
   }
   for (const lines of flutter.values()) errors.push(...dartErrors(lines));
   return { errors, last };
+}
+
+/** A line of `log show --style compact`: when, how bad, which process, and what, with the library or the kind of log before it. */
+const IOS_LINE = /^(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d\.\d{3}) (\S+) +.*?\[\d+:[\da-f]+\] (?:\(([^)]*)\) )?(?:\[([^\]]*)\] )?(.*)$/;
+/** Which lines of the log of an iPhone `errorsInIosLog` needs: Flutter's, React Native's, and what the app itself calls an error. */
+export const IOS_ERRORS =
+  'senderImagePath ENDSWITH "/Flutter" OR subsystem == "com.facebook.react.log" OR (senderImagePath CONTAINS ".app/" AND NOT subsystem BEGINSWITH "com.apple." AND (messageType == error OR messageType == fault))';
+
+/**
+ * The errors in these lines of an iPhone's log after a time, as `{errors, last}`. The time is written as in the log, and
+ * goes on where the last look ended.
+ */
+export function errorsInIosLog(log, { after = '' } = {}) {
+  const errors = [];
+  const flutter = [];
+  let last = after;
+  let inFlutter = false;
+  for (const line of log.split('\n')) {
+    const [, time, level, sender, kind, message] = IOS_LINE.exec(line) ?? [];
+    if (!time) {
+      // A message can have several lines, such as a stack.
+      if (inFlutter) flutter.push(line.trimEnd());
+      continue;
+    }
+    inFlutter = false;
+    if (time <= after) continue;
+    if (time > last) last = time;
+    if (sender === 'Flutter') {
+      inFlutter = true;
+      flutter.push(message.replace(/^flutter: /, '').trimEnd());
+    } else if (/^[EF]$/.test(level) || (kind?.startsWith('com.facebook.react.log') && LOST_PROMISE.test(message))) {
+      if (isWords(message)) errors.push(message.trim());
+    }
+  }
+  return { errors: [...errors, ...dartErrors(flutter)], last };
 }
