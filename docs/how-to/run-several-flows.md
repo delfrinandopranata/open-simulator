@@ -23,6 +23,48 @@ steps:
 
 `run` puts the steps of that file in its place, and counts from the folder where you start the command. Keep such files outside `flows`, or they run on their own as well.
 
+## Give shared steps their values
+
+With `with`, the same file signs in different people. In `shared/login.yaml`, write a name where a value belongs:
+
+```yaml
+target: browser
+steps:
+  - type: { text: '${email}', into: Email }
+  - type: { secret: login_password, into: Password }
+  - tap: Sign in
+```
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/login
+  - run: { file: shared/login.yaml, with: { email: ada@example.com } }
+```
+
+A part of a name works too, such as `secret: '${who}_password'` for people with a password each.
+
+## Run steps for each of several values
+
+A list in `with` runs the steps once for each entry, such as every mistake that a form should notice:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/join
+  - run:
+      with:
+        - { email: ada, message: This is no email address }
+        - { email: ada@example, message: The end of the address is missing }
+        - { email: ada@@example.com, message: One @ is enough }
+      steps:
+        - type: { text: '${email}', into: Email }
+        - tap: Join
+        - assertVisible: ${message}
+```
+
+The first entry that fails ends the flow, and the report shows its values. A flow has room for 500 steps, all entries together. A name that `with` does not give stays for `remember`.
+
 ## Run steps only if something is on screen
 
 With `when`, steps run only if something is on screen, or only on one simulator:

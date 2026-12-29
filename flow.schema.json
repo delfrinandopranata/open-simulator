@@ -3126,6 +3126,45 @@
            "$ref": "#/definitions/step"
           }
          },
+         "with": {
+          "anyOf": [
+           {
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+             "type": "string",
+             "pattern": "^[A-Za-z]\\w{0,63}$"
+            },
+            "additionalProperties": {
+             "type": [
+              "string",
+              "number",
+              "boolean"
+             ]
+            }
+           },
+           {
+            "type": "array",
+            "items": {
+             "type": "object",
+             "minProperties": 1,
+             "propertyNames": {
+              "type": "string",
+              "pattern": "^[A-Za-z]\\w{0,63}$"
+             },
+             "additionalProperties": {
+              "type": [
+               "string",
+               "number",
+               "boolean"
+              ]
+             }
+            },
+            "minItems": 1
+           }
+          ],
+          "description": "Values for ${name} in the steps, or a list of them to run the steps for each"
+         },
          "when": {
           "$ref": "#/definitions/condition"
          },
@@ -4874,7 +4913,7 @@
   },
   "secret": {
    "type": "string",
-   "pattern": "^[A-Za-z]\\w{0,63}$",
+   "pattern": "^([A-Za-z]|\\$\\{)[\\w${}]*$",
    "description": "The name of the environment variable that holds the value"
   },
   "sees": {

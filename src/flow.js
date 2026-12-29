@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { isNamed, PLACES, wholeText } from './elements.js';
+import { isNamed, PLACES, recall, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
 import { fromMaestro } from './maestro.js';
@@ -853,6 +853,34 @@ function conditionOf(when, fail) {
   return result;
 }
 
+/** The values of a `run` step, as a list with those of each time that it runs. */
+function valuesOf(given, fail) {
+  const rows = [given].flat();
+  if (!rows.length || !rows.every((row) => isObject(row) && Object.keys(row).length)) fail('with needs names and their values, such as { email: ada@example.com }, or a list of them to run the steps for each');
+  for (const [name, value] of rows.flatMap(Object.entries)) {
+    if (!/^[a-z]\w{0,63}$/i.test(name)) fail(`"${name}" in with must be a name made of letters, digits and _, such as email`);
+    if (!isText(value) && typeof value !== 'boolean') fail(`${name} in with must be a text or a number`);
+  }
+  return rows;
+}
+
+/** Steps as they are written, with these values in the place of `${name}`. A value that stands alone stays a number. */
+function filled(part, values, field) {
+  if (Array.isArray(part)) return part.map((one) => filled(one, values, field));
+  if (isRun(part) && isObject(part.run) && part.run.with !== undefined && Array.isArray(part.run.steps)) {
+    // The names that an inner step gives itself count there.
+    const { steps, ...rest } = part.run;
+    const own = new Set([rest.with].flat().filter(isObject).flatMap(Object.keys));
+    const outer = Object.fromEntries(Object.entries(values).filter(([name]) => !own.has(name)));
+    return { run: { ...filled(rest, values), steps: filled(steps, outer) } };
+  }
+  if (isObject(part)) return Object.fromEntries(Object.entries(part).map(([name, one]) => [name, filled(one, values, name)]));
+  if (typeof part !== 'string') return part;
+  const alone = /^\$\{(\w+)\}$/.exec(part)?.[1];
+  if (alone && Object.hasOwn(values, alone) && typeof values[alone] !== 'string') return values[alone];
+  return recall(part, new Map(Object.entries(values).map(([name, value]) => [name, String(value)])), field);
+}
+
 /** The steps with those of each `run` step in it, read from its file. Those under a condition or tried again together stay so, as `{run: {steps, when, retry}}`. */
 function withFiles(steps, files = []) {
   const all = [];
@@ -861,33 +889,39 @@ function withFiles(steps, files = []) {
     const fail = (message) => {
       throw new UsageError(`step ${i + 1}: ${message}`);
     };
-    const run = isObject(step.run) ? step.run : { file: step.run };
-    checkFields(`step ${i + 1}`, run, ['file', 'steps', 'when', 'retry'], 'run');
-    if (run.retry !== undefined && !(Number.isInteger(run.retry) && run.retry >= 1 && run.retry <= MAX_RETRIES)) fail(`retry must be a number from 1 to ${MAX_RETRIES}`);
-    if (run.when !== undefined) conditionOf(run.when, fail);
-    let inner;
-    if (run.steps !== undefined) {
-      if (run.file !== undefined || !Array.isArray(run.steps) || !run.steps.length) fail('run takes either a file or a list of steps');
-      inner = withFiles(run.steps, files);
-    } else {
-      const { file } = run;
-      if (typeof file !== 'string' || !/\.(ya?ml|json)$/i.test(file)) fail('run needs a file with steps, such as login.yaml');
-      const path = resolve(file);
-      if (files.includes(path)) fail(`${file} runs itself`);
-      if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
-      try {
-        inner = withFiles(readSource(fromMaestro(readFileSync(path, 'utf8'), dirname(path))).steps, [...files, path]);
-        flat(inner); // a mistake is easier to find by its number in this file
-      } catch (err) {
-        throw err instanceof UsageError ? new UsageError(`${file}: ${err.message}`, { cause: err }) : err;
-      }
+    const { with: given, ...run } = isObject(step.run) ? step.run : { file: step.run };
+    checkFields(`step ${i + 1}`, isObject(step.run) ? step.run : run, ['file', 'steps', 'with', 'when', 'retry'], 'run');
+    const { retry } = run;
+    if (retry !== undefined && !(Number.isInteger(retry) && retry >= 1 && retry <= MAX_RETRIES)) fail(`retry must be a number from 1 to ${MAX_RETRIES}`);
+    for (const values of given === undefined ? [{}] : valuesOf(given, fail)) {
+      const when = filled(run.when, values);
+      if (when !== undefined) conditionOf(when, fail);
+      const inner = stepsOf(run, values, files, fail);
+      if (when === undefined && retry === undefined) all.push(...inner);
+      else all.push({ run: { steps: inner, ...(when !== undefined && { when }), ...(retry && { retry }) } });
+      if (all.length > MAX_STEPS) throw tooLong();
     }
-    const { when, retry } = run;
-    if (when === undefined && retry === undefined) all.push(...inner);
-    else all.push({ run: { steps: inner, ...(when !== undefined && { when }), ...(retry && { retry }) } });
-    if (all.length > MAX_STEPS) throw tooLong();
   });
   return all;
+}
+
+/** The steps of one `run` step, with its values in them. */
+function stepsOf({ file, steps }, values, files, fail) {
+  if (steps !== undefined) {
+    if (file !== undefined || !Array.isArray(steps) || !steps.length) fail('run takes either a file or a list of steps');
+    return withFiles(filled(steps, values), files);
+  }
+  if (typeof file !== 'string' || !/\.(ya?ml|json)$/i.test(file)) fail('run needs a file with steps, such as login.yaml');
+  const path = resolve(file);
+  if (files.includes(path)) fail(`${file} runs itself`);
+  if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
+  try {
+    const inner = withFiles(filled(readSource(fromMaestro(readFileSync(path, 'utf8'), dirname(path))).steps, values), [...files, path]);
+    flat(inner); // a mistake is easier to find by its number in this file
+    return inner;
+  } catch (err) {
+    throw err instanceof UsageError ? new UsageError(`${file}: ${err.message}`, { cause: err }) : err;
+  }
 }
 
 /** Every step in its full form, in one list. `when` holds the conditions around a step, and `retry` the groups that are tried again, the outermost first. */

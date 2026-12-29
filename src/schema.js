@@ -214,7 +214,7 @@ const KINDS = {
   route: { type: 'array', minItems: 2, items: { type: 'string' }, description: 'Places, each as "latitude, longitude"' },
   saver: FLAG,
   screens: whole(1, MAX_SCREENS),
-  secret: about(NAME, 'The name of the environment variable that holds the value'),
+  secret: about({ type: 'string', pattern: '^([A-Za-z]|\\$\\{)[\\w${}]*$' }, 'The name of the environment variable that holds the value'),
   sees: oneOf(VISIONS),
   send: FLAG,
   size: oneOf(TEXT_SIZES),
@@ -283,13 +283,14 @@ function valueOf(action) {
   return objectOr(names.length ? object : { type: 'object', maxProperties: 0 }, others.length > 1 ? { anyOf: others } : others[0]);
 }
 
+const VALUES = { type: 'object', minProperties: 1, propertyNames: NAME, additionalProperties: TEXT };
 const RUN = {
   description: 'Run the steps of another file, or a list of steps, under a condition or tried again',
   anyOf: [
     file('ya?ml|json'),
     {
       type: 'object',
-      properties: { file: file('ya?ml|json'), steps: { type: 'array', minItems: 1, items: ref('step') }, when: ref('condition'), retry: whole(1, MAX_RETRIES) },
+      properties: { file: file('ya?ml|json'), steps: { type: 'array', minItems: 1, items: ref('step') }, with: about(orList(VALUES), 'Values for ${name} in the steps, or a list of them to run the steps for each'), when: ref('condition'), retry: whole(1, MAX_RETRIES) },
       additionalProperties: false,
       oneOf: [{ required: ['file'] }, { required: ['steps'] }],
     },

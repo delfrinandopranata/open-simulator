@@ -92,7 +92,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"screenshot":"name"}, \
 "tree", \
 {"run":"login.yaml"} (the steps of that file), \
-{"run":{"steps":["back"],"when":"Rate us"}} (only if this text shows; "when" also takes {"notVisible":"Home"} and {"target":"ios"}, and "file" can stand instead of "steps"; "retry":2 runs them again up to twice if one fails), \
+{"run":{"steps":["back"],"when":"Rate us"}} (only if this text shows; "when" also takes {"notVisible":"Home"} and {"target":"ios"}, and "file" can stand instead of "steps"; "retry":2 runs them again up to twice if one fails; "with":{"email":"ada@example.com"} puts values in the place of \${email} in them, and a list of such values runs them once for each), \
 {"appearance":"dark"} (or "light"), \
 {"vision":"no green"} (browser, Chromium: shows pages as people see them who do not see green, to look at in screenshots; or "no red", "no blue", "no colors", "blurred", and "normal" ends it), \
 {"prefers":"reduced motion"} (browser: what the person asks their device for; or "more contrast", "forced colors", and "nothing" ends them), \
