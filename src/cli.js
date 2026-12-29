@@ -7,7 +7,8 @@ import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
 import { forgetDevice, listDevices, savedDevice, savedFor, useDevice } from './devices.js';
 import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
-import { EXIT, UsageError } from './errors.js';
+import { connectedDevices } from './drivers/android.js';
+import { EXIT, UnavailableError, UsageError } from './errors.js';
 import { checkOpens, checkRequest, normalizeStep, parseFlow } from './flow.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
@@ -129,6 +130,27 @@ function devicesOf(option, flow) {
   return devices;
 }
 
+/** The connected devices that `--serial` names: one, several with commas, or all that may be used. */
+async function serialsOf(option, allowPhysical, log) {
+  const named = [...new Set(option.split(',').map((name) => name.trim()).filter(Boolean))];
+  if (!named.length) throw new UsageError('--serial must name a connected device, or all');
+  if (!named.includes('all')) return named;
+  if (named.length > 1) throw new UsageError('--serial all already means every connected device, so leave out the others');
+  const found = await connectedDevices().catch((err) => {
+    throw err instanceof UnavailableError ? new UnavailableError('--serial all needs adb from the Android SDK. Install it and set ANDROID_HOME') : err;
+  });
+  const [ready, others] = [found.filter((d) => d.state === 'device'), found.filter((d) => d.state !== 'device')];
+  const usable = ready.filter((d) => d.isEmulator || allowPhysical);
+  for (const { serial, state } of others) log(`Left out: ${serial} is ${state}${state === 'unauthorized' ? '. Accept the debugging prompt on its screen' : ''}`);
+  if (!usable.length && ready.length) throw new UsageError(`${ready.map((d) => d.serial).join(', ')}: ${ready.length > 1 ? 'these are real devices' : 'this is a real device'}. Flows can change what is on it, so pass --allow-physical to use it`);
+  if (!usable.length) throw new UnavailableError('no Android device is connected and ready. See them with: adb devices');
+  for (const { serial, model } of ready.filter((d) => !usable.includes(d))) log(`Left out: ${serial} (${model}) is a real device, and needs --allow-physical`);
+  log(`Connected: ${usable.map((d) => `${d.serial} (${nameOf(d)})`).join(', ')}`);
+  return usable.map((d) => d.serial);
+}
+
+const nameOf = ({ model, version }) => `${model}, Android ${version}`;
+
 const say = (entry) =>
   `${entry.ok ? '✅' : entry.retried ? '🔁' : '❌'} ${entry.person ? `${entry.person}: ` : ''}${entry.action}${entry.retried ? ', tried again' : ''}${entry.error ? `: ${entry.error}` : entry.output ? `\n${entry.output}` : ''}${(entry.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`;
 
@@ -243,7 +265,7 @@ async function command(argv) {
     const steps = opt.app ? [{ action: 'install', path: opt.app }, ...flow.steps] : flow.steps;
     if (opt.serial && target !== 'android') throw new UsageError('--serial works with the android target only');
     const devices = devicesOf(opt.device ?? usual, flow);
-    if (opt.serial && devices.length > 1) throw new UsageError('--serial is one device, so name only one');
+    if (opt.serial && devices.length > 1) throw new UsageError('--serial says which devices to use, so leave out the list in --device or in the flow');
     return devices.map((device) => {
       const chosen = { target, device, engine, api: opt.api ?? flow.api };
       checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
@@ -254,6 +276,7 @@ async function command(argv) {
 
   /** Every flow is checked before the first one starts, and a mistake names its file. */
   const requests = async () => {
+    let serials;
     const labels = foldersFor(flowArgs.map((from, i) => labelOf(String(from), i)));
     const checked = [];
     for (const [i, from] of flowArgs.entries()) {
@@ -264,9 +287,12 @@ async function command(argv) {
           checkSecrets(found[0].flow.steps);
           checkFiles(found[0].flow.steps);
         }
+        serials ??= isRun && opt.serial ? await serialsOf(opt.serial, opt['allow-physical'], log) : [opt.serial];
         for (const each of found) {
-          const onDevice = found.length > 1 && folderName(each.chosen.device);
-          checked.push({ ...each, name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
+          for (const serial of serials) {
+            const onDevice = (found.length > 1 && folderName(each.chosen.device)) || (serials.length > 1 && folderName(serial));
+            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
+          }
         }
       } catch (err) {
         if (manyFlows && err instanceof UsageError) throw new UsageError(`${existsSync(from) ? from : labels[i]}: ${err.message}`, { cause: err });
@@ -279,7 +305,9 @@ async function command(argv) {
     if (usual && isRun) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
     const all = checked.map((each, i) => ({ ...each, name: folders[i] }));
-    const share = shareOf(all, opt.shard);
+    // Parts share the flows, so every connected phone of a part runs all of its flows.
+    const phones = serials?.length || 1;
+    const share = shareOf(all.filter((_, i) => i % phones === 0), opt.shard).flatMap((first) => all.slice(all.indexOf(first), all.indexOf(first) + phones));
     if (opt.shard) log(`Part ${opt.shard}: ${share.length} of ${all.length} ${all.length === 1 ? 'flow' : 'flows'}${share.length ? `: ${share.map((each) => each.name).join(', ')}` : ''}`);
     // The parts of a run have the same layout, also one with a single flow.
     const several = manyFlows || all.length * times > 1 || Boolean(opt.shard);
@@ -385,9 +413,9 @@ async function command(argv) {
         return EXIT.ok;
       }
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
-      const runOne = async ({ flow, chosen, name: label }, signal, write) => {
+      const runOne = async ({ flow, chosen, serial, isOneOfSeveral, name: label }, signal, write) => {
         const dir = several ? join(outDir, label) : outDir;
-        const options = { ...chosen, serial: opt.serial, allowPhysical: opt['allow-physical'] };
+        const options = { ...chosen, serial, allowPhysical: opt['allow-physical'] };
         const summarize = async () => {
           if (process.env.GITHUB_STEP_SUMMARY) {
             await appendFile(process.env.GITHUB_STEP_SUMMARY, `${several ? `**${label}**\n\n` : ''}${await readFile(join(dir, 'report.md'), 'utf8')}`);
@@ -408,7 +436,7 @@ async function command(argv) {
         let report;
         try {
           write(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: chosen.device, onStep: (entry) => write(say(entry)) });
+          report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
           await summarize();
         } finally {
           await driver.stop();
@@ -423,11 +451,16 @@ async function command(argv) {
         await clearPart(outDir);
         if (part) await writePart(outDir, part);
         const junit = () =>
-          writeJunit(outDir, checked.map(({ name: label, flow, chosen }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: chosen.device ?? chosen.target, report: results[i]?.report })));
-        await together(checked, atOnce, signal, async (each, i) => {
+          writeJunit(outDir, checked.map(({ name: label, flow, chosen, serial }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: serial ?? chosen.device ?? chosen.target, report: results[i]?.report })));
+        // Each connected phone does its own runs one after the other, and all phones work at the same time.
+        const phones = [...new Set(checked.map((each) => each.serial).filter(Boolean))];
+        const queues = phones.length > 1 ? phones.map((serial) => checked.flatMap((each, i) => (each.serial === serial ? [i] : []))) : checked.map((_, i) => [i]);
+        const lanes = phones.length > 1 ? phones.length : atOnce;
+        const doOne = async (i) => {
+          const each = checked[i];
           // The lines of flows that run at the same time come when each has ended, so that they do not mix.
           const lines = [];
-          const write = atOnce > 1 ? (line) => lines.push(line) : log;
+          const write = lanes > 1 ? (line) => lines.push(line) : log;
           if (several) write(`\n▶ ${each.name}`);
           try {
             results[i] = { name: each.name, of: each.of, ...(await runOne(each, signal, write)) };
@@ -442,6 +475,9 @@ async function command(argv) {
           } finally {
             if (lines.length) log(lines.join('\n'));
           }
+        };
+        await together(queues, lanes, signal, async (queue) => {
+          for (const i of queue) if (!signal.aborted) await doOne(i);
         });
         const done = results.filter(Boolean);
         await junit();
@@ -499,11 +535,17 @@ async function command(argv) {
         const width = Math.max(...names.map((each) => idOf(each).length)) + 2;
         log(`${[about[target]].flat().at(here ? 0 : -1)}\n${names.map((each) => `  ${idOf(each).padEnd(width)}${each}${usual && idOf(each) === idOf(usual) ? '  ✅ in use' : ''}`).join('\n')}\n`);
       }
+      const connected = targets.some(([target]) => target === 'android') ? await connectedDevices().catch(() => []) : [];
+      if (connected.length) {
+        const width = Math.max(...connected.map((d) => d.serial.length)) + 2;
+        log(`Android devices connected to this computer, for run <flow> --serial <id>, or --serial all:\n${connected.map((d) => `  ${d.serial.padEnd(width)}${d.model ? `${nameOf(d)}${d.isEmulator ? '' : ', a real device: add --allow-physical'}` : d.state}`).join('\n')}\n`);
+      }
       log(`Choose one for later runs: ${PROGRAM} use iphone-17-pro\nFor one run: ${PROGRAM} run <flow> --device iphone-17-pro`);
       print({
         ok: true,
         version: VERSION,
         saved: saved.device ? saved : null,
+        connected,
         targets: Object.fromEntries(targets.map(([target, { here, names }]) => [target, { here, devices: names.map((each) => ({ id: idOf(each), name: each })) }])),
       });
       return EXIT.ok;

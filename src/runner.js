@@ -628,6 +628,29 @@ async function checkInstallable(driver, { except }, { privacy }) {
   return name ? { text: `installs as "${cutText(privacy.clean(name))}"` } : {};
 }
 
+/** Fails if the page stays empty, loads forever or says nothing when one of its requests for data fails. */
+async function checkFailures(driver, { except }, { privacy }) {
+  const { problems: all, tried, more } = await driver.failures();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the page does not cope with ${problems.length === 1 ? 'a request that fails' : `${problems.length} requests that fail`}:\n${privacy.clean(problems).join('\n')}`);
+  if (!tried) return { text: 'the page asks for no data while it loads' };
+  return { text: `let ${tried} ${tried === 1 ? 'request' : 'requests'} fail${more > 0 ? `; ${more} more were not tried` : ''}` };
+}
+
+/** Fails if the web app does not open, or misses something, without a network. */
+async function checkOffline(driver, { except }, { privacy }) {
+  const { problems: all, opened } = await driver.offline();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const more = problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : '';
+    throw new Error(`the web app does not work without a network:\n${privacy.clean(problems.slice(0, MAX_MISSING)).join('\n')}${more}`);
+  }
+  const names = opened.filter(({ name }) => name).map(({ address, name }) => `${address} opens as "${cutText(name)}"`);
+  const data = opened.reduce((sum, page) => sum + (page.data ?? 0), 0);
+  if (data) names.push(`${data} ${data === 1 ? 'request' : 'requests'} for data got no answer`);
+  return names.length ? { text: privacy.clean(names).join('; ') } : {};
+}
+
 /** Fails if links of the page lead nowhere. */
 async function checkLinks(driver, { except }, { privacy }) {
   const { problems: all, followed, risky, more } = await driver.deadLinks();
@@ -731,6 +754,8 @@ const MAX_WORDS = 60;
 /** How often `assertNoLeak` does its steps before it measures, and how many names it shows. */
 const WARM_UPS = 2;
 const MAX_LEAKS = 8;
+/** How many missing files `assertWorksOffline` names. */
+const MAX_MISSING = 20;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
 const ALLOWED = 0.01;
 const COMPARE_TIMEOUT = 10_000;
@@ -1656,6 +1681,10 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkTracking(driver, step, { privacy });
     case 'assertInstallable':
       return checkInstallable(driver, step, { privacy });
+    case 'assertHandlesErrors':
+      return checkFailures(driver, step, { privacy });
+    case 'assertWorksOffline':
+      return checkOffline(driver, step, { privacy });
     case 'assertFindable':
       return checkFindable(driver, step, { privacy });
     case 'assertPreview':
