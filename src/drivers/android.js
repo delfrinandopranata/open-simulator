@@ -150,6 +150,14 @@ export function readNodes(xml) {
   return nodes;
 }
 
+/** Whether Android says that a list or a page has more than what shows, at a point or in the middle of the screen. */
+export function canScrollAt(nodes, point) {
+  const [screen] = nodes.filter((node) => node.box);
+  if (!screen) return false;
+  const { x, y } = point ?? { x: screen.box.x + screen.box.width / 2, y: screen.box.y + screen.box.height / 2 };
+  return nodes.some(({ scrollable, box }) => scrollable && box && x > box.x && x < box.x + box.width && y > box.y && y < box.y + box.height);
+}
+
 const nearest = (node, fits) => {
   for (let at = node; at; at = at.parent) if (fits(at)) return at;
   return undefined;
@@ -1339,6 +1347,11 @@ export class AndroidDriver {
     this.#slider = undefined;
     const [from, to] = swipePoints({ ...(await this.screenSize()), floor: await this.#keyboardTop() }, direction, on);
     await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} ${slow ? 1_200 : 300}`);
+  }
+
+  /** The same for the screen that was read last. */
+  canScroll(point) {
+    return canScrollAt(readNodes(this.#screen ?? ''), point);
   }
 
   /** The text on the clipboard. */
