@@ -240,7 +240,7 @@ env: { NAME: Ada }
   const toured = await flow('explore-settings', [{ launch: 'com.android.settings' }, { explore: { screens: 4, time: '3m' } }]);
   const tour = toured.steps[1].error ?? toured.steps[1].output;
   assert.match(tour, /Explored 4 screens with \d+ taps/);
-  assert.doesNotMatch(tour, /broke off/);
+  assert.doesNotMatch(tour, /could not go on/);
   console.log('\nAll as expected');
 } finally {
   await driver.stop();

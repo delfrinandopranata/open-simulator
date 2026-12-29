@@ -71,6 +71,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   const held = new Set();
   const silent = [];
   const outside = new Set();
+  const lost = [];
   let tapped = 0;
   let missed = 0;
   let sessions = 0;
@@ -154,7 +155,8 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   /** Look at a new screen, all the way down. `from` is the one that it opened over. */
   const study = async (first, path, from) => {
     const screen = { path, marks: new Set(), rows: new Map(), kin: new Map(), taken: new Map() };
-    const title = first.texts.find(({ text }) => /\p{L}/u.test(text))?.text;
+    // What a menu or a sheet lies over does not name it.
+    const title = first.texts.find(({ id, text }) => /\p{L}/u.test(text) && !from?.marks.has(`text ${id || alike(text)}`))?.text;
     screen.name = path.length ? (title ? `"${cover(title)}"` : `screen ${known.length + 1}`) : 'the first screen';
     known.push(screen);
     const isOverlay = from && shareOf(from, first) >= SAME_SCREEN; // a menu, or a button that changed its words
@@ -188,6 +190,12 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       }
     }
     let at = isThere();
+    // iOS also lists what lies below the screen.
+    for (let i = 0; at && i < MAX_SCROLLS && (at.aim.y < 0 || (await driver.approach?.(at.aim.x, at.aim.y))); i++) {
+      if (at.aim.y < 0) await driver.swipe('down', undefined, { slow: true });
+      state = await settle();
+      at = isThere();
+    }
     if (at && (await driver.coverOf(at))) {
       await driver.back(); // closes the keyboard
       state = await settle();
@@ -211,10 +219,10 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       let common = 0;
       while (common < path.length && path[common] === goal[common]) common++;
       const steps = path.length - common;
-      if (steps <= MAX_BACK) {
+      if (steps <= MAX_BACK && (!steps || here.state.canGoBack)) {
         const base = pathKey(screen.path.slice(0, common));
         let state = here.state;
-        for (let i = 0; i < steps && state.isOwn; i++) {
+        for (let i = 0; i < steps && state.isOwn && state.canGoBack; i++) {
           await driver.back();
           state = await settle();
         }
@@ -240,8 +248,14 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
     const before = there.isOwn && (await tapOne(control, there));
     if (!before) return void missed++;
     tapped++;
-    const after = await settle();
-    if (await takeTrouble(after, path)) return;
+    let after = await settle();
+    let isBroken = await takeTrouble(after, path);
+    // A busy Mac shows late what a tap did.
+    for (const until = Date.now() + (driver.reactTime ?? 0); !isBroken && after.exact === before.exact && Date.now() < until; ) {
+      after = await settle();
+      isBroken = await takeTrouble(after, path);
+    }
+    if (isBroken) return;
     if (!after.isOwn) {
       if (!after.app || after.app === driver.homeApp) return;
       outside.add(after.app);
@@ -290,7 +304,11 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       here = undefined;
       failures++;
       const path = [...item.screen.path, item.control];
-      if (!(await takeTrouble(undefined, path))) findings.add(`the app broke off: ${err.message.split('\n')[0]}`, way(path));
+      if (await takeTrouble(undefined, path)) continue;
+      // Once can be the device. Three in a row, and nothing more is looked at, which must not pass for a good app.
+      const reason = err.message.split('\n')[0];
+      lost.push(`${way(path)} (${reason})`);
+      if (failures === 3) findings.add(`could not go on after 3 tries: ${reason}`, way(path));
     }
   }
   // The next step finds the app as it starts.
@@ -303,6 +321,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       silent.length && `Nothing seemed to happen: ${some(silent)}`,
       queue.length && `Not reached: ${count(queue.length, 'more button')}. Raise time to go on`,
       unseen && `Not looked at: ${count(unseen, 'more screen')}. Raise screens to go on`,
+      lost.length && `Could not see what happened: ${some(lost)}`,
       missed && `Not tapped, because something lay over it or it was gone: ${count(missed, 'button')}`,
       left && `Left out: ${count(left, 'button')} like others`,
       sessions && 'Left alone: what signs out',
