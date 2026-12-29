@@ -1,0 +1,46 @@
+name: Android devices
+
+# Watches, TVs, foldables, cars and desktops. Separate from CI, as each downloads a system of its own and few changes concern them.
+on:
+  schedule:
+    - cron: '17 4 * * 6'
+  workflow_dispatch:
+  pull_request:
+    paths: ['src/drivers/android*', src/targets.js, src/explore-app.js, 'test/android/**', .github/workflows/android-devices.yml]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-devices-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  device:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    name: ${{ matrix.device }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        device: [watch, tv, foldable, car, desktop]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: lts/* }
+      - run: npm ci
+      - name: Let the emulator use the hardware
+        run: sudo chmod 666 /dev/kvm
+      - name: Test an app of our own
+        env: { DEVICE: '${{ matrix.device }}' }
+        run: |
+          test/android/build.sh "$RUNNER_TEMP/sample.apk"
+          node test/android/devices.mjs "$DEVICE" "$RUNNER_TEMP/sample.apk" "$RUNNER_TEMP/report"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: ${{ !cancelled() }}
+        with:
+          name: android-${{ matrix.device }}
+          path: ${{ runner.temp }}/report*
+          retention-days: 7

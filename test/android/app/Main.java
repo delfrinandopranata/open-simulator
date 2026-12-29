@@ -306,6 +306,29 @@ public class Main extends Activity {
     }
 
     /** Lists that open over the screen, a short one and one that is longer than the screen, and a calendar with a clock after it. */
+    /** What a TV opens in place of the first screen: buttons for a remote control. */
+    public static class Television extends Activity {
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            LinearLayout page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            TextView playing = new TextView(this);
+            playing.setText("Playing: nothing");
+            page.addView(playing);
+            LinearLayout row = new LinearLayout(this);
+            for (String name : new String[] {"News", "Films", "Music"}) {
+                Button one = new Button(this);
+                one.setAllCaps(false);
+                one.setText(name);
+                one.setOnClickListener((v) -> playing.setText("Playing: " + name));
+                row.addView(one);
+            }
+            page.addView(row);
+            setContentView(page);
+        }
+    }
+
     public static class Choices extends Activity {
         @Override
         protected void onCreate(Bundle state) {

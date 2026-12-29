@@ -4,8 +4,10 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, readNodes, smallOnScreen, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseUiAutomator, readNodes, smallOnScreen, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
+import { checkRequest } from '../src/flow.js';
+import { androidProfile, androidSystem } from '../src/targets.js';
 import { runStep } from '../src/runner.js';
 import { createDriver } from '../src/drivers/index.js';
 
@@ -86,7 +88,8 @@ if (args[0] === '-s') {
     else console.log('Status: ok\\nActivity: com.example/.Main');
     if (state.crashOnStart) state.crashes = state.crashOnStart;
   }
-  else if (command.includes('resolve-activity')) console.log('priority=0\\ncom.example/.Main');
+  else if (command === 'am get-current-user') console.log(state.user ?? 0);
+  else if (command.includes('resolve-activity')) console.log('priority=0\\n' + (command.includes('HOME') ? 'car.home/.Home' : 'com.example/.Main'));
   else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
   else if (args[2] === 'push') state.pushed = args[4];
@@ -122,6 +125,107 @@ const phones = () => [
   { serial: 'PHONE2', state: 'unauthorized', settings: {} },
   { serial: 'PHONE3', state: 'offline', settings: {} },
 ];
+
+test('watches and TVs get the system that Google makes for them', () => {
+  const system = (device, api, arch) => androidSystem(androidProfile(device), api, arch).image.replace('system-images;android-', '');
+  assert.equal(system('pixel_7'), '35;google_apis;x86_64');
+  assert.equal(system('Pixel Tablet', 34, 'arm64'), '34;google_apis;arm64-v8a');
+  assert.equal(system('watch'), '36;android-wear-signed;x86_64');
+  assert.equal(system('wearos-small-round', '34'), '34;android-wear;x86_64');
+  assert.equal(system('TV'), '36;google-tv;x86_64');
+  assert.equal(system('tv-4k', 34), '34;google-tv;x86');
+  assert.equal(system('car'), '36.1;android-automotive;x86_64');
+  assert.equal(system('automotive-portrait', '33'), '33;android-automotive;x86_64');
+  assert.equal(system('desktop'), '34;android-desktop;x86_64');
+  checkRequest({ target: 'android', device: 'car', api: 36.1 });
+  assert.throws(() => checkRequest({ target: 'android', device: 'watch', api: 35 }), /a watch has no system for api 35\. Use 33, 34, 36/);
+  assert.throws(() => new AndroidDriver({ device: 'tv', api: 35 }), /a TV has no system for api 35/);
+});
+
+test('fold waits until the app is on the other screen, and says when a device does not fold', async () => {
+  const driver = new AndroidDriver({ device: 'foldable' });
+  assert.equal(driver.profile, 'pixel_9_pro_fold');
+  let looks = 0;
+  const calls = [];
+  const names = { 1: 'CLOSED', 2: 'HALF_OPENED', 3: 'OPENED' };
+  let posture = '3';
+  driver.adb = async (args) => {
+    calls.push(args.join(' '));
+    looks = 0;
+    posture = args[2];
+    return { code: 0, stdout: 'OK\n', stderr: '' };
+  };
+  driver.shell = async (command) => {
+    if (command.includes('print-states')) return { stdout: Object.values(names).map((name) => `DeviceState{name='${name}'}`).join('\n') };
+    if (command.includes('device_state state')) return { stdout: `Committed state: DeviceState{name='${++looks > 1 ? names[posture] : 'OPENED'}'}` };
+    return { stdout: posture === '1' && looks > 2 ? 'cur=1080x2424' : 'cur=2076x2152' };
+  };
+  await driver.fold('closed');
+  assert.deepEqual(calls, ['emu posture 1']);
+  assert.equal(looks, 4, 'the size came later, and stayed');
+  driver.shell = async () => ({ stdout: "DeviceState{identifier=0, name='DEFAULT'}" });
+  await assert.rejects(driver.fold('closed'), /this device does not fold\. Use the device "foldable"/);
+});
+
+test('launch opens the screen that an app has for a TV there, and the usual one on a phone', async () => {
+  const opened = async (features, screens) => {
+    const driver = new AndroidDriver();
+    let started;
+    driver.shell = async (command) => {
+      if (command === 'pm list features') return { stdout: `feature:android.hardware.faketouch\n${features}\n` };
+      const kind = command.includes('resolve-activity') && /category\.(\w+)/.exec(command)?.[1];
+      if (kind) return { stdout: screens[kind] ? `priority=0\n${screens[kind]}\n` : 'No activity found\n' };
+      if (!command.startsWith('am start')) return { stdout: '', stderr: '' };
+      started = command;
+      throw new Error('enough');
+    };
+    await assert.rejects(driver.launch('tea'), /enough|has no launcher screen/);
+    return /tea\/\.\w+/.exec(started)?.[0];
+  };
+  const both = { LAUNCHER: 'tea/.Phone', LEANBACK_LAUNCHER: 'tea/.Tv' };
+  assert.equal(await opened('', both), 'tea/.Phone');
+  assert.equal(await opened('feature:android.software.leanback', both), 'tea/.Tv');
+  assert.equal(await opened('feature:android.software.leanback', { LAUNCHER: 'tea/.Phone' }), 'tea/.Phone');
+  assert.equal(await opened('', { LEANBACK_LAUNCHER: 'tea/.Tv' }), 'tea/.Tv');
+  assert.equal(await opened('feature:android.hardware.type.watch', {}), undefined);
+});
+
+test('in a car, the app of the driver is meant, who is not the first user', async () => {
+  const used = async (user) => {
+    await writeFile(join(dir, 'calls'), '');
+    await setState({ devices: phones(), user, front: 'com.example/.Main' });
+    const driver = await createDriver('android', { serial: 'emulator-5580' });
+    await driver.launch('com.example', { fresh: true }).catch(() => {});
+    if (user !== '0') assert.equal(driver.homeApp, 'car.home');
+    if (user !== '0') await assert.rejects(driver.addMedia('a.png'), /photos cannot be added in a car/);
+    await driver.stop();
+    return (await calls()).flat().filter((arg) => /^pm clear|resolve-activity/.test(arg));
+  };
+  assert.ok((await used('0')).every((command) => !command.includes('--user')));
+  const inCar = await used('10');
+  assert.ok(inCar.some((command) => command.startsWith('pm clear --user 10 ')));
+  assert.ok(inCar.every((command) => command.includes(' --user 10 ')));
+});
+
+test('rotate waits out that Android turns a foldable back after it was folded', async () => {
+  const driver = new AndroidDriver({ device: 'foldable' });
+  driver.foldTime = 900;
+  let lock = '1';
+  let resetAt = Infinity;
+  driver.adb = async () => ({ code: 0, stdout: 'OK', stderr: '' });
+  driver.shell = async (command) => {
+    if (Date.now() >= resetAt) [lock, resetAt] = ['1', Infinity];
+    if (command.startsWith('settings put system accelerometer_rotation')) lock = command.at(-1);
+    if (command.includes('device_state')) return { stdout: "DeviceState{name='HALF_OPENED'} DeviceState{name='OPENED'}" };
+    if (command.startsWith('settings get')) return { stdout: lock };
+    return { stdout: command === 'wm size' ? 'Physical size: 2076x2152' : lock === '0' ? 'cur=2152x2076' : 'cur=2076x2152', stderr: '' };
+  };
+  await driver.fold('open');
+  resetAt = Date.now() + 300;
+  assert.equal(await driver.rotate('landscape'), true);
+  assert.equal(resetAt, Infinity, 'Android was done');
+  assert.equal(lock, '0', 'and the screen is held again');
+});
 
 test('device states are read', () => {
   const list = parseDevices('List of devices attached\nA\tdevice\nB\tunauthorized\nC       offline transport_id:1\n\n');
@@ -582,6 +686,21 @@ test('two fingers go to the emulator itself, on the screen as it is built, and l
   assert.ok(touched.flat().every(({ x, y }) => x > 0 && x < width && y > 0 && y < height));
   assert.deepEqual(touched.at(-1).map((touch) => touch.pressure), [0, 0]);
   assert.ok(touched.slice(0, -1).flat().every((touch) => touch.pressure === 1));
+});
+
+test('two fingers on a folded phone are counted on its inner screen, as the emulator does', async (t) => {
+  await setState({ devices: phones() });
+  running = await createDriver('android', { serial: 'emulator-5580' });
+  const { touched } = await withClipboard(t, 'emulator-5580');
+  const screen = await running.screenSize();
+  const shell = running.shell.bind(running);
+  const info = (id, width, height) => `  DisplayDeviceInfo{"Screen ${id}": uniqueId="local:${id}", ${width} x ${height}, modeId 1}\n`;
+  running.shell = async (command, ...rest) => (command === 'dumpsys display' ? { stdout: info(1, screen.width, screen.height) + info(0, screen.width * 2, screen.height * 3) } : shell(command, ...rest));
+  await running.zoom('in');
+  const middle = ([a, b]) => ({ x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 });
+  const { x, y } = middle(touched[0]);
+  assert.ok(Math.abs(x - screen.width) <= 2 && Math.abs(y - screen.height * 1.5) <= 3, `${x},${y}`);
+  assert.deepEqual(largestScreen(''), undefined);
 });
 
 test('a point on a turned screen is found on the screen as it is built', () => {
