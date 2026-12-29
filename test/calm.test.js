@@ -20,8 +20,8 @@ const RESTLESS = `${VIEW}<style>
 <div id="loading"></div><p id="late">Moves once</p>
 <video id="film" muted autoplay width="100" height="60"></video>
 <div style="height:3000px"></div><div id="below" style="animation:run 1s linear infinite">Far below</div>
-<canvas id="canvas" width="100" height="60" hidden></canvas>
-<script>
+<canvas id="canvas" width="100" height="60" hidden></canvas>`;
+const SCRIPT = `<script>
   let turned = 0;
   setInterval(() => { turned = (turned + 1) % 3; for (const slide of slides.children) slide.style.transform = 'translateX(' + turned * -200 + 'px)' }, 3000);
   setTimeout(() => { late.style.marginTop = '40px' }, 1500);
@@ -29,14 +29,14 @@ const RESTLESS = `${VIEW}<style>
   setInterval(() => { context.fillStyle = context.fillStyle === '#000000' ? '#ff0000' : '#000000'; context.fillRect(0, 0, 100, 60) }, 100);
   film.srcObject = canvas.captureStream();
 </script>`;
-const CALM = `${RESTLESS.replace(/<script>.*<\/script>/s, '')}<style>@media (prefers-reduced-motion: reduce) { * { animation:none !important } }</style>`;
+const CALM = `${RESTLESS}<style>@media (prefers-reduced-motion: reduce) { * { animation:none !important } }</style>`;
 
 test('what moves on although a person asked for less motion is found', async () => {
   const driver = await createDriver('browser', { device: 'Pixel 9' });
   const run = (step) => runStep(driver, normalizeStep(step));
   const wish = () => driver.page.evaluate(() => matchMedia('(prefers-reduced-motion: reduce)').matches);
   try {
-    await driver.page.setContent(RESTLESS);
+    await driver.page.setContent(RESTLESS + SCRIPT);
     await assert.rejects(run('assertCalm'), (err) => {
       const [, ...lines] = err.message.split('\n');
       assert.deepEqual(lines, ['div#ticker "Sale until Sunday" keeps moving', 'div#slides "Shoes Hats Coats" keeps moving', 'video#film plays by itself, without a button to stop it']);
