@@ -168,7 +168,7 @@ test('launch opens the screen that an app has for a TV there, and the usual one 
     let started;
     driver.shell = async (command) => {
       if (command.startsWith('getprop ro.build')) return { stdout: `${characteristics}\n` };
-      const kind = /resolve-activity .*category\.(\w+)/.exec(command)?.[1];
+      const kind = command.includes('resolve-activity') && /category\.(\w+)/.exec(command)?.[1];
       if (kind) return { stdout: screens[kind] ? `priority=0\n${screens[kind]}\n` : 'No activity found\n' };
       if (!command.startsWith('am start')) return { stdout: '', stderr: '' };
       started = command;
