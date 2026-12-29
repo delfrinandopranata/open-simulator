@@ -12,6 +12,7 @@ import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
+import { findTracking, trackerOf } from '../tracking.js';
 import { judgeLinks } from '../links.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
@@ -208,6 +209,9 @@ const NOBODY = { username: '', password: '' };
 /** The way to the web, on a computer that has only one. */
 const proxy = () => (process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined);
 
+/** `assertNoTracking` looks once the page asked for nothing this long, or after the longer time, in milliseconds. */
+const QUIET_TIME = 1000;
+const MAX_QUIET_WAIT = 8000;
 /** How long the page and what belongs to it may take for `assertPreview` and `assertFindable`, each, in milliseconds. */
 const STRANGER_TIME = 15_000;
 /** The shorter side of the smallest tablets, in pixels. */
@@ -317,6 +321,9 @@ export class BrowserDriver {
   /** The last requests that pages made, and those that an `assertSent` counted already. */
   #sent = [];
   #counted = new WeakSet();
+  /** The addresses that told a service about the visitor, and when the last request of any kind began. */
+  #trackers = new Set();
+  #requestAt = 0;
   /** Tabs that a tap opened and that are still on their way. */
   #comingTabs = new Set();
   #notes = [];
@@ -450,6 +457,11 @@ export class BrowserDriver {
     this.context.on('request', (request) => /^(fetch|xhr)$/.test(request.resourceType()) && this.#asked.add(request));
     this.#scripts.clear();
     this.context.on('request', (request) => this.#followScript(request));
+    this.#trackers.clear();
+    this.context.on('request', (request) => {
+      this.#requestAt = Date.now();
+      if (this.#trackers.size < MAX_SENT && trackerOf(request.url())) this.#trackers.add(request.url());
+    });
     this.context.on('request', (request) => {
       if (/^data:|^blob:/.test(request.url())) return;
       this.#sent.push(request);
@@ -1952,6 +1964,20 @@ export class BrowserDriver {
     } finally {
       await leave();
     }
+  }
+
+  /** Who followed the visitor since the flow began. Such scripts often load last, so this waits until the page asks for nothing more. */
+  async tracking() {
+    const started = Date.now();
+    while (Date.now() - Math.max(started, this.#requestAt) < QUIET_TIME && Date.now() - started < MAX_QUIET_WAIT) await sleep(100);
+    const stored = await this.#answerOf((page) => page.evaluate(() => {
+      try {
+        return Object.keys(localStorage);
+      } catch {
+        return []; // a page from a file, or one that may not keep anything
+      }
+    }));
+    return findTracking({ requests: [...this.#trackers], cookies: await this.context.cookies(), stored });
   }
 
   /** What keeps this page out of search engines, which come as strangers too. */

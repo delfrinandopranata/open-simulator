@@ -472,6 +472,17 @@ async function checkFindable(driver, { except }, { privacy }) {
   return title ? { text: `listed as "${cutText(privacy.clean(title))}"` } : {};
 }
 
+/** Fails if the page told others about its visitor, or marked them to know them again. */
+async function checkTracking(driver, { except }, { privacy }) {
+  const { lines, denied } = await driver.tracking();
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const who = problems.length === 1 ? 'a service follows' : `${problems.length} services follow`;
+    throw new Error(`${who} the visitor:\n${privacy.clean(problems).join('\n')}\nStart them only after the visitor agrees. This step belongs before that, or after a tap that refuses`);
+  }
+  return denied ? { text: `Google got ${denied} ${denied === 1 ? 'request' : 'requests'} marked as refused, without a cookie` } : {};
+}
+
 /** Fails if links of the page lead nowhere. */
 async function checkLinks(driver, { except }, { privacy }) {
   const { problems: all, followed, risky, more } = await driver.deadLinks();
@@ -1423,6 +1434,8 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertLinks':
       return checkLinks(driver, step, { privacy });
+    case 'assertNoTracking':
+      return checkTracking(driver, step, { privacy });
     case 'assertFindable':
       return checkFindable(driver, step, { privacy });
     case 'assertPreview':
