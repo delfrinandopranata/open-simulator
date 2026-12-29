@@ -38,8 +38,9 @@ Options:
   --use <device>                Save the device for later runs, the same as the command use
   --engine <name>               chromium, webkit or firefox (browser only)
   --api <level>                 Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only)
-  --serial <id>                 run: use this connected Android device instead of a new emulator
-  --allow-physical              run: let --serial name a real phone. Flows can change what is on it
+  --serial <id>                 run, explore: use this connected Android device instead of a new emulator.
+                                "PHONE1, PHONE2" runs the flow on each, at the same time, and all on every one that is connected
+  --allow-physical              run, explore: let --serial name a real phone. Flows can change what is on it
   --film                        run: also save film.png, an animated picture with the screen after each step.
                                 In the cloud, put film: true into the flow
   --repeat <times>              run: run each flow this often, each time on a new simulator, and say whether it passes every time
