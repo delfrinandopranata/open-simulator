@@ -1523,6 +1523,12 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'appearance':
       await driver.appearance(step.mode);
       return {};
+    case 'forget':
+      await driver.forget(step.what);
+      return {};
+    case 'cpu':
+      await driver.cpu(step.speed);
+      return {};
     case 'vision':
       await driver.vision(step.sees);
       return {};
@@ -1762,7 +1768,7 @@ async function crashOf(driver, privacy) {
 /** What works in a browser that has no page yet. */
 const BEFORE_OPEN = [
   'open', 'mail', 'assertMailed', 'openMail', 'launch', 'person', 'wait', 'mock', 'socket', 'cookie', 'localStorage', 'useSession', 'request', 'allow', 'network', 'appearance', 'vision', 'prefers', 'textSize', 'language', 'timezone', 'clock', 'location', 'rotate',
-  'camera', 'microphone', 'dialog',
+  'camera', 'microphone', 'dialog', 'cpu', 'forget',
 ];
 
 /** A device as part of a file name: "iPad (gen 7)" is iPad-gen-7. */

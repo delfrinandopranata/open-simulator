@@ -99,6 +99,8 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"run":"login.yaml"} (the steps of that file), \
 {"run":{"steps":["back"],"when":"Rate us"}} (only if this text shows; "when" also takes {"notVisible":"Home"} and {"target":"ios"}, and "file" can stand instead of "steps"; "retry":2 runs them again up to twice if one fails; "with":{"email":"ada@example.com"} puts values in the place of \${email} in them, and a list of such values runs them once for each), \
 {"appearance":"dark"} (or "light"), \
+{"forget":"cookies"} (browser: ends the sign-in while the page stays open, as when a session runs out; "everything" also empties localStorage, sessionStorage and databases), \
+{"cpu":"slow"} (browser, Chromium: pages run four times slower from here on, as on a usual phone; "slowest" is eight times, "normal" ends it; good before assertReacts and assertFast), \
 {"vision":"no green"} (browser, Chromium: shows pages as people see them who do not see green, to look at in screenshots; or "no red", "no blue", "no colors", "blurred", and "normal" ends it), \
 {"prefers":"reduced motion"} (browser: what the person asks their device for; or "more contrast", "forced colors", and "nothing" ends them), \
 {"rotate":"landscape"} (or "portrait"; not on a desktop), \

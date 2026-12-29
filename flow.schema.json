@@ -1426,6 +1426,28 @@
        "$ref": "#/definitions/at"
       }
      },
+     "cpu": {
+      "description": "Let pages run as slowly as on a cheap phone",
+      "markdownDescription": "Let pages run as slowly as on a cheap phone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "anyOf": [
+       {
+        "$ref": "#/definitions/cpu.speed"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "speed": {
+          "$ref": "#/definitions/cpu.speed"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "speed"
+        ],
+        "minProperties": 1
+       }
+      ]
+     },
      "network": {
       "description": "Set the network to online, offline or slow",
       "markdownDescription": "Set the network to online, offline or slow.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -1612,6 +1634,28 @@
        "name"
       ],
       "minProperties": 1
+     },
+     "forget": {
+      "description": "End the sign-in, or empty all that sites keep in the browser",
+      "markdownDescription": "End the sign-in, or empty all that sites keep in the browser.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "anyOf": [
+       {
+        "$ref": "#/definitions/forget.what"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "what": {
+          "$ref": "#/definitions/forget.what"
+         }
+        },
+        "additionalProperties": false,
+        "required": [
+         "what"
+        ],
+        "minProperties": 1
+       }
+      ]
      },
      "allow": {
       "description": "Allow what the page will ask for",
@@ -5723,6 +5767,19 @@
   "count": {
    "type": "integer",
    "minimum": 1
+  },
+  "forget.what": {
+   "enum": [
+    "cookies",
+    "everything"
+   ]
+  },
+  "cpu.speed": {
+   "enum": [
+    "normal",
+    "slow",
+    "slowest"
+   ]
   },
   "data": {
    "type": "object"
