@@ -277,6 +277,8 @@ async function isThere(driver, selector, options) {
 
 /** After how many swipes that change nothing a list has ended, although the page still waits for its server. */
 const MAX_STILL = 10;
+/** The same where nothing moved at all yet, although a list there says that it can: a busy phone loses swipes. */
+const MAX_LOST = 5;
 
 /** How long `select` waits for the option when the step has no timeout, in milliseconds. */
 const OPTION_TIMEOUT = 5_000;
@@ -514,6 +516,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
   let before;
   let still = 0;
   let moved;
+  let everMoved = false;
   let rests = 0;
   let passed;
   for (let swipes = 0; ; swipes++) {
@@ -534,10 +537,12 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
     const now = JSON.stringify(elements);
     // A long empty part or a picture looks the same all the way, so what the browser says about moving counts more.
     still = now === before && !moved ? still + 1 : 0;
+    everMoved ||= swipes > 0 && !still;
     before = now;
     const late = Date.now() - started >= timeout;
     // One swipe that changes nothing can mean that more is still loading. Two mean the end, unless a browser knows better.
-    if ((still >= 2 && !(still < MAX_STILL && driver.loading?.())) || late) {
+    const isLost = !everMoved && still < MAX_LOST && driver.canScroll?.(on && center(on));
+    if ((still >= 2 && !isLost && !(still < MAX_STILL && driver.loading?.())) || late) {
       // With no better one up to the end, "Order 12" can be meant for "Order 1234".
       const last = found ?? (late ? undefined : other);
       if (last) {

@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest } from '../src/flow.js';
 import { zip } from './helpers/zip.js';
@@ -433,6 +433,15 @@ test('swipes stay on a screen that is turned sideways, and above the keyboard', 
   await setState({ devices: phones() });
   assert.deepEqual(await driver.screenSize(), { width: 1080, height: 2400 }, 'without that answer, the upright size is used');
   await driver.stop();
+});
+
+test('Android says whether a list can scroll', () => {
+  const screen = (list) => readNodes(`<hierarchy><node text="" bounds="[0,0][1080,2400]"><node text="" ${list} /></node></hierarchy>`);
+  const long = screen('scrollable="true" bounds="[0,600][1080,2400]"');
+  assert.equal(canScrollAt(long), true);
+  assert.equal(canScrollAt(long, { x: 500, y: 300 }), false, 'above the list');
+  assert.equal(canScrollAt(screen('scrollable="false" bounds="[0,600][1080,2400]"')), false);
+  assert.equal(canScrollAt([]), false, 'nothing was read yet');
 });
 
 test('what is missing while the keyboard is open says so', async () => {
