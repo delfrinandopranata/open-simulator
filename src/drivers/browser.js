@@ -346,7 +346,7 @@ export class BrowserDriver {
   #clock;
   #hasClock = false;
   /** What `cookie` and `localStorage` gave before the first page opened. A new window needs it again. */
-  #given = { cookies: [], stored: [] };
+  #given = { cookies: [], stored: [], session: undefined };
   /** The last requests that pages made, and those that an `assertSent` counted already. */
   #sent = [];
   #counted = new WeakSet();
@@ -1302,13 +1302,29 @@ export class BrowserDriver {
     } else throw new Error(`localStorage for ${origin} has to come before the first open, or after that site is open`);
   }
 
+  /** All that keeps somebody signed in, on every site of this flow. */
+  async session() {
+    // A page can keep a key in its database that no script may read. The rest is still worth having.
+    const state = await this.context.storageState({ indexedDB: true }).catch(() => this.context.storageState());
+    if (!state.cookies.length && !state.origins.length) throw new Error('there is nothing to keep: no page has left a cookie or stored anything. A sign-in in sessionStorage ends with its tab');
+    return state;
+  }
+
+  async useSession(state) {
+    if (this.#pages.some((page) => page.url() !== 'about:blank')) throw new Error('useSession has to come before the first open');
+    this.#given.session = state;
+    await this.#give();
+  }
+
   async #give() {
-    const { cookies, stored } = this.#given;
-    const origins = [...new Set(stored.map((e) => e.origin))].map((origin) => ({
-      origin,
-      localStorage: stored.filter((e) => e.origin === origin).map(({ name, value }) => ({ name, value })),
-    }));
-    if (origins.length) await this.context.setStorageState({ cookies: [], origins });
+    const { cookies, stored, session } = this.#given;
+    const origins = new Map(session?.origins.map((site) => [site.origin, { ...site, localStorage: [...(site.localStorage ?? [])] }]));
+    for (const { origin, name, value } of stored) {
+      const site = origins.get(origin) ?? { origin, localStorage: [] };
+      site.localStorage = [...site.localStorage.filter((e) => e.name !== name), { name, value }];
+      origins.set(origin, site);
+    }
+    if (session || origins.size) await this.context.setStorageState({ cookies: session?.cookies ?? [], origins: [...origins.values()] });
     if (cookies.length) await this.context.addCookies(cookies);
   }
 

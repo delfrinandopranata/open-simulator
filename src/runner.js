@@ -16,6 +16,7 @@ import { millisecondsOf, STATES } from './flow.js';
 import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
+import { ageOf, keepSession, keysIn, readSession } from './sessions.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
 import { leaksIn } from './drivers/memory.js';
 import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
@@ -1381,6 +1382,20 @@ export async function runStep(driver, given, { signal } = {}) {
       await driver.store(step.action, { name: step.name, value, address: step.address });
       return {};
     }
+    case 'saveSession': {
+      const state = await driver.session();
+      for (const key of keysIn(state)) privacy.add(key);
+      await keepSession(step.name, state);
+      const { cookies: { length: cookies }, origins: { length: sites } } = state;
+      const parts = [cookies && `${cookies} ${cookies === 1 ? 'cookie' : 'cookies'}`, sites && `what ${sites} ${sites === 1 ? 'site' : 'sites'} stored`];
+      return { text: `kept as "${step.name}": ${parts.filter(Boolean).join(' and ')}` };
+    }
+    case 'useSession': {
+      const { at, state } = await readSession(step.name);
+      for (const key of keysIn(state)) privacy.add(key);
+      await driver.useSession(state);
+      return { text: `"${step.name}", kept ${ageOf(at)}` };
+    }
     case 'allow':
       await driver.allow(step.permission);
       return {};
@@ -1598,7 +1613,7 @@ async function crashOf(driver, privacy) {
 
 /** What works in a browser that has no page yet. */
 const BEFORE_OPEN = [
-  'open', 'mail', 'assertMailed', 'openMail', 'launch', 'person', 'wait', 'mock', 'socket', 'cookie', 'localStorage', 'allow', 'network', 'appearance', 'vision', 'prefers', 'textSize', 'language', 'timezone', 'clock', 'location', 'rotate',
+  'open', 'mail', 'assertMailed', 'openMail', 'launch', 'person', 'wait', 'mock', 'socket', 'cookie', 'localStorage', 'useSession', 'allow', 'network', 'appearance', 'vision', 'prefers', 'textSize', 'language', 'timezone', 'clock', 'location', 'rotate',
   'camera', 'microphone', 'dialog',
 ];
 

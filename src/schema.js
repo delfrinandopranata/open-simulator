@@ -92,6 +92,7 @@ const ABOUT = {
   remember: 'Read a text from the screen for later steps, which use it as ${name}',
   rightClick: 'Click something with the right mouse button',
   rotate: 'Turn the screen',
+  saveSession: 'Keep the sign-in of this flow for later flows',
   screenshot: 'Save a picture of the screen',
   scrollTo: 'Scroll until this shows',
   select: 'Choose an option from a list',
@@ -104,6 +105,7 @@ const ABOUT = {
   tree: 'List what is on the screen',
   type: 'Type a text',
   upload: 'Tap a button and pick a file',
+  useSession: 'Start signed in, with what saveSession kept',
   vision: 'Show pages as people see them who do not see all colors',
   wait: 'Wait for a time, such as 2s',
   waitFor: 'Wait until this shows',
@@ -114,6 +116,7 @@ const ABOUT = {
 const objectOr = (object, other) => ({ if: { type: 'object' }, then: object, else: other });
 const TEXT = { type: ['string', 'number', 'boolean'] };
 const WORDS = { type: 'string', pattern: '\\S' };
+const SESSION = { type: ['string', 'number'], pattern: '^[A-Za-z\\d][\\w-]{0,63}$' };
 const FLAG = { type: 'boolean' };
 const NAME = { type: 'string', pattern: '^[A-Za-z]\\w{0,63}$' };
 const TIME = { anyOf: [{ type: 'number', minimum: 0, maximum: MAX_TIMEOUT }, { type: 'string', pattern: '^\\d+(\\.\\d+)?\\s*(ms|s|m)$' }], description: 'Milliseconds, or a time such as 500ms, 30s or 2m' };
@@ -184,6 +187,8 @@ const KINDS = {
   mode: oneOf(MODES),
   ms: TIME,
   name: TEXT,
+  'saveSession.name': SESSION,
+  'useSession.name': SESSION,
   near: about(ref('mark'), 'Of several, the one beside or below this text'),
   'network.state': oneOf(NETWORK),
   nth: about({ type: 'integer', not: { const: 0 } }, 'Of several, 1 is the first from the top and -1 the last'),

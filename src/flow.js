@@ -46,6 +46,8 @@ export const ACTIONS = {
   mock: 'address',
   socket: 'address',
   cookie: 'name',
+  saveSession: 'name',
+  useSession: 'name',
   localStorage: 'name',
   allow: 'permission',
   push: 'body',
@@ -158,6 +160,8 @@ export const FIELDS = {
   mock: ['address', 'method', 'status', 'body', 'file', 'times', 'delay', 'off'],
   socket: ['address', 'on', 'send', 'closed', 'off'],
   cookie: ['name', 'value', 'secret', 'address'],
+  saveSession: ['name'],
+  useSession: ['name'],
   localStorage: ['name', 'value', 'secret', 'address'],
   allow: ['permission'],
   push: ['body', 'title', 'app', 'data'],
@@ -230,6 +234,8 @@ const BROWSER_ONLY = {
   socket: [],
   clock: [],
   cookie: [],
+  saveSession: [],
+  useSession: [],
   localStorage: [],
   allow: [],
   download: [],
@@ -393,6 +399,7 @@ const OTHER_NAMES = {
   asserttext: 'assertVisible',
   assertexists: 'assertVisible',
   waituntil: 'waitFor',
+  storagestate: 'saveSession after signing in, and useSession in the next flows',
   setcookie: 'cookie',
   addcookies: 'cookie',
   setlocalstorage: 'localStorage',
@@ -681,6 +688,11 @@ export function normalizeStep(step, index = 0) {
     if (params.value !== undefined) params.value = String(params.value);
     if (action === 'cookie' && (/[=;\s]/.test(params.name) || /[;\r\n]/.test(params.value ?? ''))) fail('a cookie cannot hold a ; or a line break, and its name no = or space');
     if (params.address !== undefined && !isText(params.address)) fail('address must be the site that gets it, such as https://example.com');
+  }
+  if (['saveSession', 'useSession'].includes(action)) {
+    params.name = String(params.name);
+    // It names a file.
+    if (!/^[a-z\d][\w-]{0,63}$/i.test(params.name)) fail(`${action} needs a name made of letters, digits, _ and -, such as ada`);
   }
   if (action === 'socket') {
     const { on, send, closed, off } = params;
