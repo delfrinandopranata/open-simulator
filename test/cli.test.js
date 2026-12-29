@@ -64,7 +64,7 @@ test('help shows examples, and every command has a page of its own', () => {
   assert.ok(short.stdout.length < full.stdout.length / 2);
   for (const text of ['Examples:', 'Exit codes:', '/issues', ...optionNames.map((name) => `--${name}`)]) assert.ok(full.stdout.includes(text), text);
   const names = [...full.stdout.matchAll(/^ {2}open-simulator ([\w-]+).* {2,}[A-Z]/gm)].map(([, name]) => name);
-  assert.equal(names.length, 13);
+  assert.equal(names.length, 14);
   for (const name of names) {
     const page = cli([name, '--help']);
     assert.match(page.stdout, new RegExp(`Usage: open-simulator ${name}\\b[^]*Examples:[^]*More: https://`), name);
@@ -469,6 +469,49 @@ test('--shard runs one part of the flows, the same with --failed and --repeat', 
   const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
   assert.match(step.run, / --shard="\$SHARD" /);
   assert.equal(step.env.SHARD, '${{ inputs.shard }}');
+});
+
+test('merge makes one report from the parts of a run, and tells when one is missing', () => {
+  const dir = newDir();
+  mkdirSync(join(dir, 'flows'));
+  for (const name of 'abcd') writeFileSync(join(dir, 'flows', `${name}.yaml`), name === 'c' ? '- open: "data:text/html,Hi"\n- assertVisible: {text: Bye, timeout: 0}' : '- wait: 1');
+  const run = (...args) => cli([...args, '--json'], { cwd: dir });
+  const merge = (...args) => {
+    const { status, stdout, stderr } = run('merge', ...args);
+    const { ok, missing, planned, flows, repeats, error } = JSON.parse(stdout);
+    return { status, ok, missing, planned, flows: flows?.map((f) => `${f.flow} ${f.state}`), repeats, stderr, error: error?.message };
+  };
+  // The fifth part has no flow, and is there all the same.
+  for (const part of [1, 2, 3, 4, 5]) run('run', 'flows', '--shard', `${part}/5`, '--out', `parts/${part}`);
+  const all = merge('parts');
+  assert.deepEqual([all.status, all.ok, all.planned, all.missing, all.flows], [1, false, 4, undefined, ['a passed', 'b passed', 'c failed', 'd passed']]);
+  const page = readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8');
+  assert.match(page, /<h1>3 of 4 flows passed<\/h1>/);
+  assert.ok(page.includes('src="c/final.png"') && existsSync(join(dir, 'open-simulator-out/c/final.png')));
+  assert.match(readFileSync(join(dir, 'open-simulator-out/junit.xml'), 'utf8'), /tests="4" failures="1"/);
+
+  writeFileSync(join(dir, 'flows/c.yaml'), '- wait: 1');
+  run('run', 'flows', '--shard', '3/5', '--out', 'parts/3');
+  assert.equal(merge('parts').status, 0, 'the report of the failure before is gone');
+  const less = merge('parts/1', 'parts/3', 'parts/4', 'parts/5');
+  assert.deepEqual([less.status, less.missing, less.flows], [1, [2], ['a passed', 'c passed', 'd passed']]);
+  assert.match(less.stderr, /3 of 4 flows passed\..*\n❌ Part 2 of 5 is missing/);
+  assert.match(readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8'), /Part 2 of 5 is missing/);
+  rmSync(join(dir, 'parts/2/b'), { recursive: true });
+  const stopped = merge('parts');
+  assert.deepEqual([stopped.status, stopped.flows[1]], [1, 'b missing']);
+  assert.match(stopped.stderr, /Not passed: b \(never ran\)/);
+
+  for (const part of [1, 2]) run('run', 'flows', '--shard', `${part}/2`, '--repeat', '2', '--out', `twice/${part}`);
+  const twice = merge('twice');
+  assert.deepEqual([twice.status, twice.planned, twice.flows.slice(0, 3)], [0, 8, ['a-run-1 passed', 'a-run-2 passed', 'b-run-1 passed']]);
+  assert.equal(twice.repeats.length, 4);
+  for (const [args, reason] of [[[], /takes the report folders/], [['flows'], /holds no part/], [['nowhere'], /no such folder/], [['parts', 'parts/1'], /both part 1 of 5/], [['parts/1', 'twice/2'], /different runs/], [['parts', '--out', 'parts/1'], /is one of the parts/]]) {
+    const wrong = merge(...args);
+    assert.equal(wrong.status, 2);
+    assert.match(wrong.error, reason);
+  }
+  assert.ok(existsSync(join(dir, 'parts/1/part.json')) && existsSync(join(dir, 'parts/1/a/report.json')), 'a refused merge deletes nothing');
 });
 
 test('a flow that a stopped run never reached did not pass, whatever an earlier run said', { skip: process.platform === 'win32' }, async () => {

@@ -14,6 +14,7 @@ Examples:
 Commands:
   open-simulator demo                    Try it out: run the example that comes with it on a simulated phone
   open-simulator run <flow>...           Run one or more flows on this machine
+  open-simulator merge <folder>...       Make one report from the parts that run --shard left on several machines
   open-simulator proof <before> <after>  Show that a repair works: a flow that failed before passes now
   open-simulator explore <flow>...       Go through a web app or a phone app by itself, and say what is broken
   open-simulator cloud <flow>            Run a flow on a free GitHub machine in your public repository
@@ -57,7 +58,7 @@ Options:
                                 result: look once, do not wait
   --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
   --upgrade                     init: replace a workflow that an earlier version made and you did not change
-  --json                        demo, run, explore, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
+  --json                        demo, run, explore, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
   -h, --help                    Show help, also for one command
   --version                     Print the version
 

@@ -27,7 +27,7 @@ const OPTIONS = {
   'no-wait': ['--no-wait', 'cloud: only start the run and print its id\nresult: look once, do not wait'],
   'allow-paid': ['--allow-paid', 'cloud: allow a private repository or another machine, which GitHub charges for'],
   upgrade: ['--upgrade', 'init: replace a workflow that an earlier version made and you did not change'],
-  json: ['--json', 'demo, run, explore, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
+  json: ['--json', 'demo, run, explore, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
   help: ['-h, --help', 'Show help, also for one command'],
   version: ['--version', 'Print the version'],
 };
@@ -53,6 +53,14 @@ const COMMANDS = {
     examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --failed', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
     options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'parallel', 'shard', 'failed', 'json', 'api', 'serial', 'allow-physical'],
     page: 'steps',
+  },
+  merge: {
+    usage: 'merge <folder>...',
+    what: 'Make one report from the parts that run --shard left on several machines',
+    more: '<folder> is the report folder of one part, or a folder that holds them. It answers 1 if a flow failed or a part is missing.',
+    examples: ['merge parts', 'merge part-1 part-2 part-3 --out whole --json'],
+    options: ['out', 'json'],
+    page: 'test-in-github-actions',
   },
   proof: {
     usage: 'proof <before> <after>',
