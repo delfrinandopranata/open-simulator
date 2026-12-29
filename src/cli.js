@@ -1,4 +1,4 @@
-import { existsSync, statSync } from 'node:fs';
+import { existsSync, readFileSync, statSync } from 'node:fs';
 import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, extname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -23,7 +23,7 @@ import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 
 const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'out', 'repo', 'ref', 'runner'];
-const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'upgrade', 'version'];
+const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
   ...Object.fromEntries(FLAGS.map((name) => [name, { type: 'boolean' }])),
@@ -109,6 +109,15 @@ function foldersFor(names) {
     taken.add(folder.toLowerCase());
     return folder;
   });
+}
+
+/** Whether the last run that left its report in this folder passed. */
+function passedBefore(dir) {
+  try {
+    return JSON.parse(readFileSync(join(dir, 'report.json'), 'utf8')).ok === true;
+  } catch {
+    return false; // It never ran, or was stopped.
+  }
 }
 
 /** The devices to run on, from the command line ("iPhone 17, Pixel 9") or else from the flow. */
@@ -200,7 +209,7 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore'].includes(name);
-  for (const only of ['repeat', 'parallel']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const only of ['repeat', 'parallel', 'failed']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   const times = countOf('repeat', opt.repeat, { most: 100, example: 10 });
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
@@ -267,8 +276,11 @@ async function command(argv) {
     const usual = checked.find((each) => each.usual)?.usual;
     if (usual && isRun) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
+    const all = checked.map((each, i) => ({ ...each, name: folders[i] }));
+    const chosen = opt.failed ? all.filter(({ name: folder }) => !passedBefore(manyFlows || all.length > 1 ? join(outDir, folder) : outDir)) : all;
+    if (opt.failed && chosen.length) log(`${chosen.length} of ${all.length} did not pass last time: ${chosen.map((each) => each.name).join(', ')}`);
     return {
-      checked: repeated(checked.map((each, i) => ({ ...each, name: folders[i] })), times),
+      checked: repeated(chosen, times),
       several: manyFlows || checked.length * times > 1,
       // What the runs are, to count them.
       noun: times > 1 ? 'runs' : checked.length === flowArgs.length ? 'flows' : manyFlows ? 'runs' : 'devices',
@@ -330,6 +342,11 @@ async function command(argv) {
     case 'explore':
     case 'run': {
       const { checked, several, noun } = await requests();
+      if (!checked.length) {
+        log(`✅ Nothing to run: every flow passed last time. To run them all again, leave out --failed`);
+        print({ ok: true, version: VERSION, planned: 0, flows: [] });
+        return EXIT.ok;
+      }
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
       const runOne = async ({ flow, chosen, name: label }, signal, write) => {
         const dir = several ? join(outDir, label) : outDir;

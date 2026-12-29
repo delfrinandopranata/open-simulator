@@ -89,4 +89,12 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows --parallel 4
 npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --repeat 30 --parallel 4
 ```
 
-What a flow says appears when it has ended, so that the lines do not mix. The flows share your server: two that change the same cart or account at the same time can disturb each other, so give each an account of its own. If flows fail only with `--parallel`, the computer may be too busy; take a lower number. Phones run one after the other, because one keeps a computer busy.
+After a repair, run only the flows that did not pass last time:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --failed
+```
+
+It goes by the reports in `open-simulator-out`, so name the same flows, devices and `--out` as before. Flows that never ran count as not passed. Run all of them once more at the end, because a repair can break another flow.
+
+With `--parallel`, what a flow says appears when it has ended, so that the lines do not mix. The flows share your server: two that change the same cart or account at the same time can disturb each other, so give each an account of its own. If flows fail only with `--parallel`, the computer may be too busy; take a lower number. Phones run one after the other, because one keeps a computer busy.
