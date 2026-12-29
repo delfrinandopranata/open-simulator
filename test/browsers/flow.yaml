@@ -24,7 +24,7 @@ steps:
   - mock: { address: shop.example/api, method: POST, status: 503, body: { error: Try later } }
   - tap: Order
   - assertVisible: 'Answer 503: Try later'
-  - assertSent: { address: shop.example/api, method: POST, contains: { items: [{ name: Café }] } }
+  - assertSent: { address: shop.example/api, method: POST, contains: { items: [{ name: Café }] }, count: 1 }
   - assertSent: { address: shop.example/count, contains: { event: order } }
   - assertNoErrors
   - allow: notifications

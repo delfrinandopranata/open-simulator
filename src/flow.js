@@ -155,7 +155,7 @@ const FIELDS = {
   assertNotVisible: SELECTOR,
   remember: [...TARGET, 'as'],
   assertAddress: ['address', 'timeout'],
-  assertSent: ['address', 'method', 'contains', 'timeout'],
+  assertSent: ['address', 'method', 'contains', 'count', 'timeout'],
   assertCopied: ['text', 'timeout'],
   assertShared: ['text', 'timeout'],
   assertNoErrors: ['except'],
@@ -562,6 +562,7 @@ export function normalizeStep(step, index = 0) {
     if (params.method !== undefined && !/^[a-z]+$/i.test(params.method)) fail('method must be one such as GET or POST');
     if (params.method) params.method = params.method.toUpperCase();
   }
+  if (action === 'assertSent' && params.count !== undefined && !(Number.isInteger(params.count) && params.count >= 0)) fail('count must be a whole number, such as 1, or 0 for nothing');
   if (action === 'assertSent' && params.contains !== undefined) {
     const { contains } = params;
     if (isText(contains) ? !String(contains).trim() : !isObject(contains) && !Array.isArray(contains)) fail('contains must be a text that was sent, or fields with their values, such as {quantity: 2}');

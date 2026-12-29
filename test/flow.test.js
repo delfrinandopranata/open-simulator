@@ -57,6 +57,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertSent: /', /a part of the address that the page sent something to/],
     ['- assertSent: { address: /api, contains: {} }', /contains is empty/],
     ['- assertSent: { address: /api, contains: " " }', /contains must be a text/],
+    ['- assertSent: { address: /api, count: -1 }', /count must be a whole number/],
     ['- assertSent: { address: /api, method: 5 }', /method must be one/],
     ['- cookie: { name: a }', /cookie needs either value or secret/],
     ['- localStorage: { name: a, value: b, secret: c }', /needs either value or secret/],
