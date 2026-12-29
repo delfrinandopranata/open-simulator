@@ -27,7 +27,14 @@ beforeEach(async () => {
     `#!${process.execPath}
 const fs = require('node:fs');
 const file = ${JSON.stringify(join(dir, 'state.json'))};
-const state = JSON.parse(fs.readFileSync(file));
+const before = fs.readFileSync(file, 'utf8');
+const state = JSON.parse(before);
+// The driver asks several things at once: none may read a file that is half written, or undo what another one changed.
+const save = () => {
+  if (JSON.stringify(state) === before) return;
+  fs.writeFileSync(file + process.pid, JSON.stringify(state));
+  fs.renameSync(file + process.pid, file);
+};
 const args = process.argv.slice(2);
 fs.appendFileSync(${JSON.stringify(join(dir, 'calls'))}, JSON.stringify(args) + '\\n');
 if (args[0] === 'devices') console.log('List of devices attached\\n' + state.devices.map((d) => d.serial + '\\t' + d.state).join('\\n'));
@@ -37,7 +44,7 @@ if (args[0] === '-s') {
   if (args[2] === 'wait-for-device') process.exit(state.gone ? 1 : 0);
   if (state.offline) {
     state.offline--;
-    fs.writeFileSync(file, JSON.stringify(state));
+    save();
     console.error('adb: device offline');
     process.exit(1);
   }
@@ -122,7 +129,7 @@ if (args[0] === '-s') {
   else if (command.startsWith('uiautomator')) console.log('<hierarchy><node text="' + (state.field ?? '') + '" class="android.widget.EditText" bounds="[0,0][100,50]" /></hierarchy>');
   else if (command.includes('input keycombination')) state.field = state.selected ? '' : state.field;
   else if (command.startsWith('input text')) { console.error('failed near ' + command); process.exit(1); }
-  fs.writeFileSync(file, JSON.stringify(state));
+  save();
 }
 `,
   );
