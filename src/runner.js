@@ -10,6 +10,8 @@ import { exploreApp } from './explore-app.js';
 import { filmOf } from './film.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { sleep } from './exec.js';
+import { isLocal } from './drivers/address.js';
+import { judgeLight, sizeOf } from './light.js';
 import { millisecondsOf, STATES } from './flow.js';
 import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
@@ -428,6 +430,15 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   }
   if (problems.length) throw new Error(`the page is not fast enough:\n${problems.join('\n')}`);
   return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
+}
+
+/** Fails if people have to load too much for the page, on a slow network or a paid one. */
+async function checkWeight(driver, { max, except }, { privacy }) {
+  const { files, unread, pictures } = await driver.weight();
+  if (!files.length) throw new Error('the page loaded nothing from a server, so there is nothing to weigh. Put this step after open');
+  const { total, count, problems } = judgeLight({ files, pictures }, { max, except, isLocal, clean: (text) => privacy.clean(text.split(/[?#]/)[0]) });
+  if (problems.length) throw new Error(`the page is heavier than it has to be:\n${problems.join('\n')}`);
+  return { text: `${sizeOf(total)} in ${count === 1 ? '1 file' : `${count} files`}${unread ? `, without ${unread} that did not come to an end` : ''}` };
 }
 
 /** Fails if the page kept people waiting after a tap or a key. What was typed is not said. */
@@ -1524,6 +1535,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkKeyboard(driver, step, { privacy });
     case 'assertReacts':
       return checkReactions(driver, step, { privacy });
+    case 'assertLight':
+      return checkWeight(driver, step, { privacy });
     case 'assertNoLeak':
       return checkMemory(driver, step, { privacy, signal });
     case 'assertFast':
