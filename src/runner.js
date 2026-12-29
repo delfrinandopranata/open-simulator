@@ -472,6 +472,14 @@ async function checkFindable(driver, { except }, { privacy }) {
   return title ? { text: `listed as "${cutText(privacy.clean(title))}"` } : {};
 }
 
+/** Fails if people cannot put the page on their home screen as an app. */
+async function checkInstallable(driver, { except }, { privacy }) {
+  const { problems: all, name } = await driver.installable();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`people cannot install this web app as they should:\n${privacy.clean(problems).join('\n')}`);
+  return name ? { text: `installs as "${cutText(privacy.clean(name))}"` } : {};
+}
+
 /** Fails if links of the page lead nowhere. */
 async function checkLinks(driver, { except }, { privacy }) {
   const { problems: all, followed, risky, more } = await driver.deadLinks();
@@ -1423,6 +1431,8 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertLinks':
       return checkLinks(driver, step, { privacy });
+    case 'assertInstallable':
+      return checkInstallable(driver, step, { privacy });
     case 'assertFindable':
       return checkFindable(driver, step, { privacy });
     case 'assertPreview':
