@@ -1328,13 +1328,18 @@ export async function runStep(driver, given, { signal } = {}) {
       if (step.secret && !step.reveal) privacy.screenHidden = true;
       if (step.into) {
         const tapped = await runStep(driver, { action: 'tap', field: 'text', ...step.into, ...(step.timeout !== undefined && { timeout: step.timeout }) }, { signal });
+        let isChosen = false;
         await driver.clear({ toType: true, text }).catch(async (err) => {
           const cover = tapped.text.match(/covered by .+(?=\)$)/)?.[0];
           if (!/^no text field is selected/.test(err.message)) throw err;
+          // In a list of the browser's own, the text can be one of its options.
+          const isList = (await driver.openOptions?.())?.length > 0;
+          if (isList && !cover && (isChosen = await driver.pick(text).then(() => true, () => false))) return;
           const isCalendar = async () => (await driver.elements()).filter((e) => e.role === 'gridcell' && /^\d{1,2}$/.test(e.text)).length >= 28;
-          const what = cover ?? ((await driver.openOptions?.())?.length ? 'a list of options. Pick one with a select step, which takes a text or id and an option' : (await isCalendar()) ? 'a field that takes its date from the calendar that is open now. Tap the day there' : 'no text field');
+          const what = cover ?? (isList ? 'a list of options. Pick one with a select step, which takes a text or id and an option' : (await isCalendar()) ? 'a field that takes its date from the calendar that is open now. Tap the day there' : 'no text field');
           throw new Error(`${describe(step.into)} is ${what}`, { cause: err });
         });
+        if (isChosen) return {};
       }
       if (key) {
         // Made last, because it is good for seconds only.

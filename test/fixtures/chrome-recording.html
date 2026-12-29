@@ -1,0 +1,7 @@
+<!doctype html><meta name=viewport content="width=device-width"><title>Shop</title><h1>Shop</h1><form action="#thanks" onsubmit="event.preventDefault();done.textContent='Thanks '+em.value+' '+land.value+' '+(ok.checked?'agreed':'no')+' '+size.value+' '+when.value">
+<label>Email <input id=em></label><label for=land>Country</label><select id=land><option value=de>Germany<option value=id>Indonesia</select>
+<p>Size <select aria-label=Size name=size id=size><option>S<option>M</select><label>Date <input type=date id=when></label>
+<div style=height:1200px></div><label><input type=checkbox id=ok> Agree to terms</label><label for=news>News</label><input type=radio id=news>
+<ul><li aria-label=Milk role=group>Milk <button type=button onclick="o2.textContent='Milk '+ ++window.n">Remove</button><li aria-label=Tea role=group>Tea <button type=button onclick="o2.textContent='Tea gone'">Remove</button></ul><p id=o2></p>
+<button type=button ondblclick="o3.textContent='Twice'"><svg width=20 height=20><circle r=9 cx=9 cy=9 /></svg><span>Big photo</span></button><p id=o3></p>
+<button><span>Order now</span></button></form><p id=done></p>
