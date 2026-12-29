@@ -558,6 +558,15 @@ async function checkInstallable(driver, { except }, { privacy }) {
   return name ? { text: `installs as "${cutText(privacy.clean(name))}"` } : {};
 }
 
+/** Fails if the page stays empty, loads forever or says nothing when one of its requests for data fails. */
+async function checkFailures(driver, { except }, { privacy }) {
+  const { problems: all, tried, more } = await driver.failures();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the page does not cope with ${problems.length === 1 ? 'a request that fails' : `${problems.length} requests that fail`}:\n${privacy.clean(problems).join('\n')}`);
+  if (!tried) return { text: 'the page asks for no data while it loads' };
+  return { text: `let ${tried} ${tried === 1 ? 'request' : 'requests'} fail${more > 0 ? `; ${more} more were not tried` : ''}` };
+}
+
 /** Fails if the web app does not open, or misses something, without a network. */
 async function checkOffline(driver, { except }, { privacy }) {
   const { problems: all, opened } = await driver.offline();
@@ -1601,6 +1610,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkTracking(driver, step, { privacy });
     case 'assertInstallable':
       return checkInstallable(driver, step, { privacy });
+    case 'assertHandlesErrors':
+      return checkFailures(driver, step, { privacy });
     case 'assertWorksOffline':
       return checkOffline(driver, step, { privacy });
     case 'assertFindable':

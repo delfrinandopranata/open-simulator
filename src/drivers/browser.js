@@ -13,6 +13,7 @@ import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
+import { AT_ONCE, MOST_TRIED, judgeFailure, watchLoad } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
@@ -333,7 +334,9 @@ export class BrowserDriver {
   answerPatience = 60_000;
   #pages = [];
   #mailTabs = new WeakSet();
-  /** Whether `assertWorksOffline` took the network away. What fails now is no fault of the page, and the tab that opens is not for the flow. */
+  /** Whether a step opens tabs of its own, for `#aside`. They are not for the flow, and what goes wrong now is no fault of its page. */
+  #isAside = false;
+  /** Whether `assertWorksOffline` took the network away. */
   #isCut = false;
   #firstTab;
   #reloading = false;
@@ -465,7 +468,7 @@ export class BrowserDriver {
     if (this.#devicesScript) this.#devicesScript = await this.context.addInitScript(playDevices, this.#devices);
     // Follow links that open a new tab, and go back to the tab before when one closes, as a person would.
     this.context.on('page', (page) => {
-      if (this.#isCut) return void this.#comingTabs.delete([...this.#comingTabs][0]);
+      if (this.#isAside) return void this.#comingTabs.delete([...this.#comingTabs][0]);
       this.#receive(page).catch(() => {}); // it can be closed already
       if (Object.keys(this.#media).length) page.emulateMedia(this.#media).catch(() => {}); // it can be closed already
       if (this.#vision !== 'none') this.#showAsSeen(page).catch(() => {});
@@ -497,12 +500,12 @@ export class BrowserDriver {
     this.context.on('request', (request) => this.#followScript(request));
     this.#trackers.clear();
     this.context.on('request', (request) => {
-      if (this.#isCut) return;
+      if (this.#isAside) return;
       this.#requestAt = Date.now();
       if (this.#trackers.size < MAX_SENT && trackerOf(request.url())) this.#trackers.add(request.url());
     });
     this.context.on('request', (request) => {
-      if (this.#isCut || /^data:|^blob:/.test(request.url())) return;
+      if (this.#isAside || /^data:|^blob:/.test(request.url())) return;
       this.#sent.push(request);
       if (this.#sent.length > MAX_SENT) this.#sent.shift();
     });
@@ -555,7 +558,7 @@ export class BrowserDriver {
   }
 
   #followScript(request) {
-    if (this.#isCut || request.serviceWorker()) return; // the second has no page
+    if (this.#isAside || request.serviceWorker()) return; // the second has no page
     const isPage = request.isNavigationRequest();
     if (!isPage && request.resourceType() !== 'script') return;
     try {
@@ -578,7 +581,7 @@ export class BrowserDriver {
 
   /** A note on something that went wrong in the page, which `assertNoErrors` looks for as well. */
   #wrong(text, limit) {
-    if (this.#isCut) return;
+    if (this.#isAside) return;
     this.#note(text, limit);
     if (this.#errors.length < MAX_ERRORS) this.#errors.push(text.replace(/\s+/g, ' '));
   }
@@ -595,7 +598,7 @@ export class BrowserDriver {
   }
 
   #logged(message) {
-    if (this.#isCut) return;
+    if (this.#isAside) return;
     if (message.text().startsWith(OTHER_APP)) {
       this.#note(`the page tried to open another app with a ${message.text().slice(OTHER_APP.length)} link, and no app is here`);
       return;
@@ -2212,6 +2215,63 @@ export class BrowserDriver {
     }
   }
 
+  /** Do something in tabs that the flow does not see. */
+  async #aside(work) {
+    this.#isAside = true;
+    try {
+      return await work(async (use) => {
+        const tab = await this.context.newPage();
+        try {
+          return await use(tab);
+        } finally {
+          await tab.close().catch(() => {});
+        }
+      });
+    } finally {
+      this.#isAside = false;
+    }
+  }
+
+  /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
+  async failures() {
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends asks for data. Start your app, and open its address');
+    // A sign-in in sessionStorage stays in its own tab.
+    const kept = await this.#answerOf((page) => page.evaluate(() => {
+      try {
+        return { origin: location.origin, entries: Object.entries(sessionStorage) };
+      } catch {
+        return { entries: [] }; // the page may not use it
+      }
+    }));
+    const load = (inTab, failing) => inTab(async (tab) => {
+      if (kept.entries.length) await tab.addInitScript(({ origin, entries }) => {
+        if (location.origin !== origin || sessionStorage.length) return;
+        for (const [name, value] of entries) sessionStorage.setItem(name, value);
+      }, kept);
+      // A service worker would answer in the place of the server.
+      if (this.engine === 'chromium') {
+        const session = await this.context.newCDPSession(tab);
+        await session.send('Network.enable');
+        await session.send('Network.setBypassServiceWorker', { bypass: true });
+      }
+      return watchLoad(tab, address, failing);
+    });
+    return this.#aside(async (inTab) => {
+      const usual = await load(inTab);
+      const names = usual.asked.slice(0, MOST_TRIED);
+      const problems = [];
+      const waiting = names.map((name, i) => ({ name, i }));
+      await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+        for (let next; (next = waiting.shift()); ) {
+          const problem = judgeFailure(usual, await load(inTab, next.name));
+          if (problem) problems[next.i] = `when ${readable(next.name)} fails, ${readable(problem)}`;
+        }
+      }));
+      return { problems: problems.filter(Boolean), tried: names.length, more: usual.asked.length - names.length };
+    });
+  }
+
   /** What does not work when somebody opens this web app without a network, in a tab of its own. The page of the flow stays as it is. */
   async offline() {
     if (this.engine !== 'chromium') throw new UsageError(`${this.engine} cannot take the network from a service worker. Use Chromium for assertWorksOffline`);
@@ -2224,17 +2284,14 @@ export class BrowserDriver {
     const problems = new Set();
     this.#isCut = true;
     try {
-      await this.context.setOffline(true);
-      for (const place of new Set([address, start ?? address])) {
-        const tab = await this.context.newPage();
-        try {
-          const found = await openCut(tab, place, readable);
+      await this.#aside(async (inTab) => {
+        await this.context.setOffline(true);
+        for (const place of new Set([address, start ?? address])) {
+          const found = await inTab((tab) => openCut(tab, place, readable));
           for (const problem of found.problems) problems.add(problem);
           opened.push({ address: readable(place), name: found.name, data: found.data });
-        } finally {
-          await tab.close().catch(() => {});
         }
-      }
+      });
     } finally {
       await this.context.setOffline(Boolean(this.#settings.offline));
       this.#isCut = false;

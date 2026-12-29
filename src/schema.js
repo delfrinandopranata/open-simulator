@@ -30,6 +30,7 @@ const ABOUT = {
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
   assertFindable: 'Fail if search engines cannot find or show the page',
   assertFits: 'Fail if something is cut off or wider than the screen',
+  assertHandlesErrors: 'Fail if the page does not cope when a request for data fails',
   assertInstallable: 'Fail if the page cannot be installed as an app',
   assertKeyboard: 'Fail if something cannot be reached or used with the keyboard alone',
   assertLabels: 'Fail if a button or a field has no name for screen readers',
