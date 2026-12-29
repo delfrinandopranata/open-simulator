@@ -40,6 +40,12 @@ jobs:
           sideways=$(find "$RUNNER_TEMP/demo" -name '*sideways*.png')
           test "$(sips -g pixelWidth "$sideways" | awk 'END { print $2 }')" -gt "$(sips -g pixelHeight "$sideways" | awk 'END { print $2 }')"
           jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
+      - name: Find buttons that are too small for a finger
+        if: ${{ !cancelled() }}
+        run: |
+          node bin/open-simulator.js run test/ios/tap-size.yaml --out "$RUNNER_TEMP/tap-size" && exit 1
+          jq -r '.steps[-1].error' "$RUNNER_TEMP/tap-size/report.json"
+          jq -e '.steps[-1] | .action == "assertTapSize" and (.error | test("Button \"Greet\" at [0-9]+,[0-9]+: [0-9]+ x [0-9]+ pt\n") and test("Make each at least 44 x 44 pt large"))' "$RUNNER_TEMP/tap-size/report.json"
       - name: Explore an app of our own
         if: ${{ !cancelled() }}
         run: |

@@ -12,6 +12,7 @@ import { readIosControls } from './ios-controls.js';
 import { calendarIn, dateButton, dateButtonAt, setDate } from './ios-calendar.js';
 import { FieldHints, nameSwitches, statesInWords } from './ios-names.js';
 import { isWheel, turnsFor, wheelsAt, wheelsIn } from './ios-wheels.js';
+import { hardToHit } from './taps.js';
 import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -1204,6 +1205,28 @@ export class IosDriver {
 
   async unnamed() {
     return findUnnamed(await this.#ownTree()).map(describeUnnamed);
+  }
+
+  /** What a finger hardly hits on this screen, without what iOS or a web page shows in the app. */
+  async small(min) {
+    const tree = await this.#describe();
+    const [root] = [tree].flat();
+    const own = (node) => ({ ...node, children: (node.children ?? []).filter((child) => child.pid === root.pid).map(own) });
+    let controls = root ? readIosControls([own(root)]).controls.filter((e) => !e.isDisabled && !e.coveredBy) : [];
+    controls = controls.map((e) => ({ element: e, box: { x: e.x, y: e.y, width: e.width, height: e.height }, name: { kind: e.kind, text: e.label, tag: e.id ? `"${e.id}"` : 'without a name' } }));
+    // iOS also lists what lies under a bar or outside the part that scrolls. To ask takes time, so only for what counts.
+    const inSight = new Set();
+    for (;;) {
+      const found = hardToHit(controls, { min });
+      const unsure = [...new Set(found.flatMap((e) => e.parts))].filter((part) => !inSight.has(part));
+      if (!unsure.length) return found;
+      const hidden = new Set();
+      for (const part of unsure) {
+        const cover = await coverOf(tree, part.element, (point) => this.#reader().at(point)).catch(() => undefined); // This axe is too old to be asked.
+        (cover ? hidden : inSight).add(part);
+      }
+      controls = controls.filter((part) => !hidden.has(part));
+    }
   }
 
   /** Only what the app in front draws itself, which is quicker to read. */

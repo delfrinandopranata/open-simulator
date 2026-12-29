@@ -14,8 +14,8 @@ import { readControls } from './android-controls.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
 import { ScreenReader } from './android-reader.js';
-import { smallOnScreen } from './android-taps.js';
 import { isRightToLeft, isWholeSlider, pictureOf, placeOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from './android-slider.js';
+import { hardToHit } from './taps.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
@@ -240,6 +240,33 @@ export function parseUiAutomator(xml) {
 export function findUnnamed(xml) {
   const marked = [...xml.matchAll(/<node\b[^>]*\sNAF="true"[^>]*>/g)].map(([node]) => node.replace(/\/?>$/, '/>')).join('');
   return parseUiAutomator(marked).filter((e) => e.role !== 'EditText' && !e.text && e.width > 0 && e.height > 0);
+}
+
+const FIELD = /EditText$/;
+/** Part of a row lies outside its list, and nobody knows how large it is. */
+const isCut = ({ box: { x, y, width, height }, parent }) => {
+  const list = nearest(parent, (at) => at.scrollable)?.box;
+  return Boolean(list) && (x <= list.x || y <= list.y || x + width >= list.x + list.width || y + height >= list.y + list.height);
+};
+const tapName = (node) => {
+  const id = node.attr('resource-id');
+  return { kind: node.attr('class').split('.').pop() || 'control', text: node.text || node.inside.find((part) => part.text)?.text || '', tag: id ? `"${id}"` : 'without a name' };
+};
+/** A box around another does the same for a switch or a field in it, but not for a button, such as the one that removes a row. */
+const doesSame = ({ node: one }, { node: other }) => {
+  if (one.inside.includes(other)) return true;
+  return other.inside.includes(one) && (one.checkable || FIELD.test(one.attr('class')) || (one.box.width === other.box.width && one.box.height === other.box.height));
+};
+
+/** The buttons, switches and fields that are hard to hit, from the nodes of the screen. `isHidden` says whether a bar lies over a node. */
+export function smallOnScreen(nodes, { min, density, isHidden = () => false }) {
+  const controls = nodes
+    // A switch that is not clickable leaves the tap to its row.
+    .filter((node) => (node.clickable || FIELD.test(node.attr('class'))) && !node.disabled && node.box?.width > 0 && node.box.height > 0)
+    // Web pages have a check of their own, in a browser. Here some of their boxes are missing.
+    .filter((node) => !nearest(node, isPage) && !isHidden(node))
+    .map((node) => ({ node, box: node.box, name: tapName(node), isCut: isCut(node) }));
+  return hardToHit(controls, { min, unit: density / 160, isSame: doesSame });
 }
 
 /** The app in front, from `dumpsys activity activities`, as `{app, activity}`. */
