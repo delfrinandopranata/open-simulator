@@ -508,6 +508,20 @@ const pages = (port) => ({
   '/quick': html('<h1>All there at once</h1><p>And it stays where it is.</p>'),
   '/late-title': html(`<p>Soon</p><script>setTimeout(() => document.body.insertAdjacentHTML('beforeend', '<h1 id="title" style="font-size:60px">The largest part of all</h1>'), 1200)</script>`),
   '/jumps': html(`<div id="ad"></div><h1 class="news" style="margin:0;height:300px">News of the day</h1><script>setTimeout(() => (ad.style.height = '250px'), 700)</script>`),
+  '/marked-links': html(`<style>body { color: #111827; background: #fff } a { color: #1d4ed8; text-decoration: none }</style>
+    <p>Before you buy, please read <a href="/a" style="text-decoration:underline">our terms</a> and the rest.</p><p>Before you buy, please read <a href="/a"><u>our terms</u></a> and the rest.</p>
+    <p>Before you buy, please read <a href="/a" style="font-weight:700">our terms</a> and the rest.</p><p>Before you buy, please read <a href="/a" style="border-bottom:1px solid">our terms</a> and the rest.</p>
+    <p>Before you buy, please read <a href="/a" style="color:#9333ea">our terms</a> and the rest.</p><p>Before you buy, please read <a href="/a" style="background:#dbeafe">our terms</a> and the rest.</p>
+    <p>Before you buy, please read <u><a href="/a">our terms</a></u> and the rest.</p><p>Before you buy, please read <a href="/a">our terms <svg width="9" height="9"><rect width="9" height="9"/></svg></a> and the rest.</p>
+    <nav><a href="/a">Home</a> | <a href="/b">Prices</a> or <a href="/c">Help</a></nav><p>Mail: <a href="mailto:ada@shop.example">ada@shop.example</a></p>
+    <p>This is a longer line before the link<br><a href="/a">Read on</a></p><p>Before you buy, please read <a href="/a" style="display:block">our terms</a> and the rest.</p>
+    <p style="display:none">Before you buy, please read <a href="/a">our terms</a> and the rest.</p><p>Before you buy, please read <a href="/a" id="late">our terms</a> and the rest.</p>
+    <script>setTimeout(() => (document.getElementById('late').style.textDecoration = 'underline'), 700)</script>`),
+  '/plain-links': html(`<style>body { color: #111827; background: #fff } a { color: #1d4ed8; text-decoration: none }</style>
+    <p>Before you buy, please read <a href="/a">our terms</a> and the rest.</p><p>Written by our friend <span><a href="/a"><span>Ada Lovelace</span></a></span> last week.</p>
+    <p>Before you buy, please read <a href="/a" style="color:inherit">the same</a> and the rest.</p><p>Before you buy, please read <a href="/a" style="color:inherit;text-decoration:underline transparent">faint line</a> and the rest.</p>
+    <p>Before you buy, please look for <a href="/a" style="color:rgba(29,78,216,.97)">see through</a> and the rest.</p><div id="host"></div>
+    <script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<style>a { color: #1d4ed8; text-decoration: none }</style><p>Words in a card with <a href="/a">more here</a> to read.</p>'</script>`),
   '/pale': html(`<p style="color:#999">Terms apply</p><p style="color:#999">Until May</p><p>Good</p><div style="opacity:.5"><p style="color:#000">Faded</p></div>
     <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
     <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
@@ -2060,6 +2074,22 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
           return true;
         });
         assert.deepEqual(await run({ assertContrast: { except: ['#999999 on #ffffff', 'Faded', 'Large', 'Blue', 'In a', 'Your'] } }), {});
+      });
+      await t.test('links that only their color tells from the text', async () => {
+        await run({ open: `${base}/marked-links` });
+        assert.deepEqual(await run('assertLinksShow'), {}); // waits for the style that comes late
+        await run({ open: `${base}/plain-links` });
+        await assert.rejects(run('assertLinksShow'), (err) => {
+          const [first, ...lines] = err.message.split('\n');
+          assert.equal(first, '6 links in texts are hard to tell from the words around:', err.message);
+          assert.match(lines[0], /^"our terms" at \d+,\d+: #1d4ed8 beside #111827 is 2\.64:1, needs 3:1, and 2 more in these colors$/);
+          assert.match(lines[1], /^"the same" at \d+,\d+: looks just like the words around it, #111827, and 1 more in these colors$/);
+          assert.match(lines[2], /^"see through" at \d+,\d+: #[0-9a-f]{6} beside #111827 is 2\.\d+:1, needs 3:1$/);
+          assert.match(lines[3], /^Underline the links/);
+          return true;
+        });
+        await assert.rejects(run({ assertLinksShow: { except: ['#1d4ed8 beside #111827', 'the same'] } }), /^Error: 2 links in texts/);
+        assert.deepEqual(await run({ assertLinksShow: { except: ['#1d4ed8', 'the same', 'faint line', 'see through'] } }), {});
       });
       await t.test('controls that are hard to hit', async () => {
         await run({ open: `${base}/roomy` });

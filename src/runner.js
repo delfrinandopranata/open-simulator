@@ -98,6 +98,32 @@ async function checkContrast(driver, step, { privacy, signal }) {
   throw new Error(`${count} too pale to read well:\n${lines.slice(0, MAX_PALE).join('\n')}${rest}\nMake the words darker or the background lighter, or the other way round in a dark design`);
 }
 
+/** Fails if links inside a text look like the words around them, but for their color. Those in the same two colors share a line. */
+async function checkLinkLooks(driver, step, { privacy, signal }) {
+  const line = (e) => `"${e.text}" ${e.link} beside ${e.words}`;
+  const until = Date.now() + FADE_TIME;
+  let plain;
+  for (;;) {
+    plain = (await driver.plainLinks()).filter((e) => !step.except?.some((text) => line(e).includes(text)));
+    if (!plain.length) return {};
+    if (Date.now() > until) break;
+    await sleep(200, signal);
+  }
+  const groups = new Map();
+  for (const e of plain) {
+    const key = `${e.link} beside ${e.words}`;
+    groups.set(key, [...(groups.get(key) ?? []), e]);
+  }
+  const lines = [...groups.values()].map(([e, ...others]) => {
+    const words = privacy.screenHidden ? 'a link' : `"${cutText(privacy.clean(e.text))}"`;
+    const look = e.link === e.words ? `looks just like the words around it, ${e.words}` : `${e.link} beside ${e.words} is ${e.ratio}:1, needs ${e.needs}:1`;
+    return `${words} at ${Math.round(e.at.x)},${Math.round(e.at.y)}: ${look}${others.length ? `, and ${others.length} more in these colors` : ''}`;
+  });
+  const count = plain.length === 1 ? '1 link in a text is' : `${plain.length} links in texts are`;
+  const rest = lines.length > MAX_PALE ? `\n... and ${lines.length - MAX_PALE} more pairs of colors` : '';
+  throw new Error(`${count} hard to tell from the words around:\n${lines.slice(0, MAX_PALE).join('\n')}${rest}\nUnderline the links. People who do not see the colors well cannot find them otherwise`);
+}
+
 /** Fails if the page is wider than the screen, shows as a small desktop page on a phone, or cuts something off at an edge. */
 async function checkFit(driver, step, { privacy, signal }) {
   const until = Date.now() + FADE_TIME;
@@ -1358,6 +1384,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkText(driver, step, { privacy, signal });
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
+    case 'assertLinksShow':
+      return checkLinkLooks(driver, step, { privacy, signal });
     case 'explore': {
       const known = step.known && { file: step.known, lines: existsSync(step.known) ? (await readFile(step.known, 'utf8')).split('\n') : undefined };
       return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known }, { privacy, signal });
