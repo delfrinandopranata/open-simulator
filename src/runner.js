@@ -14,6 +14,7 @@ import { sleep } from './exec.js';
 import { isLocal } from './drivers/address.js';
 import { judgeLight, sizeOf } from './light.js';
 import { isFor, millisecondsOf, normalizeStep, STATES } from './flow.js';
+import { hasMoved, placeDiffers } from './place.js';
 import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
@@ -85,6 +86,40 @@ async function checkSecure(driver, { except }, { privacy }) {
   const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`the page is not as safe as it could be:\n${privacy.clean(problems).join('\n')}`);
   return {};
+}
+
+/** Goes somewhere and back, and fails if people do not land where they were. */
+async function checkBack(driver, { steps }, { privacy, signal }) {
+  // Somebody scrolls first and then taps, and comes back to where they tapped.
+  const first = steps.findIndex(({ action }) => !['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action));
+  await doInner(driver, steps.slice(0, first), 'before', { privacy, signal });
+  const place = () => driver.place();
+  /** Looks until `isDone`, or until the time is over. */
+  const lookUntil = async (isDone) => {
+    const until = Date.now() + BACK_TIME;
+    for (;;) {
+      const now = await place();
+      if (isDone(now) || Date.now() > until) return now;
+      await sleep(200, signal);
+    }
+  };
+  let before = await place();
+  // A list can still be on its way to where a swipe sends it.
+  before = await lookUntil((now) => {
+    const isStill = JSON.stringify(now.scrolls) === JSON.stringify(before.scrolls);
+    before = now;
+    return isStill;
+  });
+  await doInner(driver, steps.slice(first), 'away', { privacy, signal });
+  const away = await lookUntil((now) => hasMoved(before, now));
+  if (!hasMoved(before, away)) throw new Error('these steps lead nowhere: the address is the same and no dialog opened, so there is nothing to come back from');
+  if ((await driver.back()) === false) throw new Error('there is no way back: the page before is gone from the history');
+  const problems = placeDiffers(before, await lookUntil((now) => !placeDiffers(before, now).length));
+  if (problems.length) {
+    const more = problems.length > MAX_JUMPS ? `\n... and ${problems.length - MAX_JUMPS} more` : '';
+    throw new Error(`Back does not lead to where the person was:\n${problems.slice(0, MAX_JUMPS).map((line) => (privacy.screenHidden ? 'something changed' : cutLines(privacy.clean(line)))).join('\n')}${more}`);
+  }
+  return before.scrolls.some(({ at }) => at > 0) ? {} : { text: 'the page was at its top. Scroll before this step to see whether the place in a list is kept' };
 }
 
 /** Fails if something moves on although a person asked for less motion. It makes some people dizzy or sick. */
@@ -744,6 +779,8 @@ const SHOWS_WITHIN = 2_500;
 const JUMPS = 0.1;
 /** What Core Web Vitals call good: the time from a tap or a key until the page shows something new, in milliseconds. */
 const REACTS_WITHIN = 200;
+/** How long `assertBack` gives a page to open, and to be as before, in milliseconds. */
+const BACK_TIME = 5_000;
 /** How long `assertCalm` watches, in milliseconds. Most carousels wait 3 to 5 seconds before they turn, and have to turn twice. */
 const WATCH_TIME = 11_000;
 /** From where Android calls a start excessive, in milliseconds: with nothing in memory, with the app there but not its screen, and with both. */
@@ -1703,6 +1740,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkText(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
+    case 'assertBack':
+      return checkBack(driver, step, { privacy, signal });
     case 'assertCalm':
       return checkCalm(driver, step, { privacy });
     case 'assertContrast':

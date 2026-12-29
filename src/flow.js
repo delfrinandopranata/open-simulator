@@ -95,6 +95,7 @@ export const ACTIONS = {
   assertWorksOffline: null,
   assertLabels: null,
   assertCleanText: null,
+  assertBack: 'steps',
   assertCalm: null,
   assertContrast: null,
   assertLinksShow: null,
@@ -216,6 +217,7 @@ export const FIELDS = {
   assertWorksOffline: ['except'],
   assertLabels: ['except'],
   assertCleanText: ['except'],
+  assertBack: ['steps'],
   assertCalm: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
@@ -264,6 +266,7 @@ const BROWSER_ONLY = {
   assertShared: [],
   assertNoErrors: [],
   assertSecure: [],
+  assertBack: [],
   assertCalm: [],
   assertPreview: [],
   assertPrints: [],
@@ -489,7 +492,7 @@ export function normalizeStep(step, index = 0) {
     fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}, or run with a file of steps`);
   }
   const main = ACTIONS[action];
-  if (Array.isArray(value) && !['assertNoLeak', 'assertTranslated'].includes(action)) fail(`${action} takes one value, not a list`);
+  if (Array.isArray(value) && main !== 'steps') fail(`${action} takes one value, not a list`);
   if (value != null && !isObject(value) && !main) fail(`${action} takes no value`);
   const params = isObject(value) ? { ...value } : value == null ? {} : { [main]: value };
   checkFields(where, params, FIELDS[action], action);
@@ -682,6 +685,15 @@ export function normalizeStep(step, index = 0) {
       if (!REPEATABLE.includes(inner.action)) fail(`assertNoLeak cannot repeat ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
       return inner;
     });
+  } else if (action === 'assertBack') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertBack needs the steps that lead away, such as [{ tap: Shoes }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertBack cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPEATABLE.includes(inner.action) || inner.action === 'back') fail(`assertBack cannot take ${inner.action}. It goes back by itself, after ${REPEATABLE.filter((name) => name !== 'back').join(', ')}`);
+      return inner;
+    });
+    if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
   } else if (action === 'assertTranslated') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertTranslated needs the steps that switch the language, such as [{ tap: Deutsch }]');
     params.steps = params.steps.map((step, i) => {

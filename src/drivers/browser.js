@@ -20,6 +20,7 @@ import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
+import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
@@ -2132,6 +2133,11 @@ export class BrowserDriver {
         .map((el) => ({ address: el.currentSrc, own: [el.naturalWidth, el.naturalHeight], shown: [el.offsetWidth, el.offsetHeight], dots: devicePixelRatio })),
     ));
     return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
+  }
+
+  /** Where the person is: the address, how far they scrolled, what they filled in and which dialogs are open. */
+  async place() {
+    return this.#answerOf((page) => page.evaluate(placeHere));
   }
 
   /** What moves by itself on the open page for somebody who asked their device for less motion. */

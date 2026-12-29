@@ -257,6 +257,14 @@ steps:
         <script>function switchTo() { document.documentElement.lang = 'de'; document.title = 'Dein Warenkorb'; document.querySelector('h1').textContent = 'Dein Warenkorb ist leer' }</script>
   - open: https://shop.example/words
   - assertTranslated: [{ tap: Deutsch }]
+  # Each browser brings people back to their place in its own way.
+  - mock:
+      address: shop.example/shelf
+      body: |
+        <!doctype html><title>Shelf</title><meta name="viewport" content="width=device-width"><h1>Shelf</h1><p style="height: 3000px">Many shoes</p><a href="/shoe">The last shoe</a><p style="height: 1500px">More</p>
+  - mock: { address: shop.example/shoe, body: "<!doctype html><title>Shoe</title><h1>One shoe</h1>" }
+  - open: https://shop.example/shelf
+  - assertBack: [{ scrollTo: The last shoe }, { tap: The last shoe }, { waitFor: One shoe }]
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me
