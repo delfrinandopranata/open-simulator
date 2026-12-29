@@ -1339,6 +1339,29 @@ const pages = (port) => ({
   '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
     const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
   </script>`),
+  // A dialog that is opened and closed again and again, and what is done with it each time.
+  ...Object.fromEntries(
+    Object.entries({
+      'lets-go': "const f = () => {}; addEventListener('resize', f); console.log(box, { box }); gone = () => removeEventListener('resize', f)",
+      'keeps-dialog': 'kept.push(box)',
+      'keeps-listener': "addEventListener('resize', () => {})",
+      'keeps-data': 'kept.push(Array.from({ length: 20_000 }, (_, i) => ({ i })))',
+      'gets-longer': "document.body.append(document.createElement('hr'))",
+    }).map(([name, work]) => [
+      `/${name}`,
+      html(`<button onclick="show()">Show</button><div id="place"></div><a href="/lets-go">Leave</a><script>
+        const kept = [];
+        function show() {
+          let gone = () => {};
+          const box = document.createElement('div');
+          box.className = 'dialog wide';
+          box.innerHTML = '<p>Hello</p><button>Close</button>';
+          place.append(box);
+          ${work};
+          box.lastChild.onclick = () => { box.remove(); gone(); };
+        }</script>`),
+    ]),
+  ),
   '/large-text': html('<p style="width: 300px; background: #eee">Total 12,000</p><a href="/roomier" target="_blank">More</a>'),
   '/roomier': html('<p>More of it</p>'),
   '/turn': html(`<p>Turn it</p><script src="/soon"></script><a href="/turn" target="_blank">Another</a><p id="out"></p><script>
@@ -3496,6 +3519,21 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         }
         await run({ rotate: 'portrait' });
         await see('It is tall');
+      });
+      await t.test('what a page keeps in memory each time', async () => {
+        const steps = [{ tap: 'Show' }, { tap: 'Close' }];
+        const check = async (page, params = { steps }) => {
+          await run({ open: `${base}/${page}` });
+          return run({ assertNoLeak: params });
+        };
+        assert.equal((await check('lets-go', steps)).text, 'nothing stays in memory after 5 times');
+        assert.equal((await check('gets-longer', { steps, times: 3 })).text, 'nothing stays in memory after 3 times. The page itself gets longer, by 1 node each time');
+        await assert.rejects(check('keeps-dialog'), /in all of 5 times:\n5 nodes that the page no longer shows: 1 x div\.dialog\.wide\nLet go/);
+        // What the listener could still use stays as well.
+        await assert.rejects(check('keeps-listener'), /: 1 x div\.dialog\.wide\nlisteners that nobody removes: 1 x window resize\nLet go/);
+        await assert.rejects(check('keeps-data'), /in all of 5 times:\n\d{3} kB of data\nLet go/);
+        await assert.rejects(check('lets-go', [{ tap: 'Leave' }]), /these steps load another page/);
+        await assert.rejects(check('lets-go', [{ tap: 'Show' }, { assertNotVisible: { text: 'Hello', timeout: 0 } }]), /warming up, time 1, assertNotVisible \{.*\}: "Hello" is still on screen/);
       });
       await t.test('large text, also in a new tab and on a turned phone', async () => {
         const width = () => driver.page.evaluate(() => document.documentElement.clientWidth); // a phone shows more of a page that is too wide

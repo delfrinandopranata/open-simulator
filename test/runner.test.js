@@ -439,6 +439,21 @@ test('scrollTo passes a longer number on the way to a row', async () => {
   assert.equal((await scroll(10, { text: 'Row 1' })).error, undefined, 'at the end, a longer number will do');
 });
 
+test('scrollTo goes on when a busy phone loses the first swipes', async () => {
+  const scroll = async (lost, canScroll) => {
+    let swipes = 0;
+    const driver = fakeDriver({
+      elements: async () => [{ ...box(swipes > lost ? 'System' : 'Battery'), y: 100 }],
+      swipe: async () => void swipes++,
+      canScroll: () => canScroll,
+    });
+    return (await runFlow(driver, parseFlow([{ scrollTo: 'System' }]), { outDir: await newDir() })).steps[0];
+  };
+  assert.equal((await scroll(2, true)).output, 'found after 3 swipes');
+  assert.match((await scroll(2, false)).error, /not found after 2 swipes, at the end/);
+  assert.match((await scroll(99, true)).error, /not found after 5 swipes, at the end/);
+});
+
 test('scrollTo follows a list that moves along with the page', async () => {
   let top = 700;
   let first = 1;
