@@ -17,7 +17,7 @@ import { AT_ONCE, MOST_TRIED, judgeFailure, watchLoad } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
-import { judgeLinks } from '../links.js';
+import { isRisky, judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
 import { echoes } from './echo.js';
@@ -253,6 +253,8 @@ async function untilReleased(most) {
 }
 
 const placeIn = (address) => new URL(address).host + new URL(address).pathname.replace(/\/$/, '');
+/** Files that a link can open and that are no pages. */
+const NO_PAGE = /\.(pdf|zip|gz|tgz|dmg|exe|apk|docx?|xlsx?|pptx?|csv|json|xml|rss|atom|txt|ics|png|jpe?g|gif|svg|webp|avif|ico|mp[34]|webm|js|css)$/i;
 const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 
 /** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
@@ -2348,6 +2350,13 @@ export class BrowserDriver {
       }));
       return { problems: problems.filter(Boolean), tried: names.length, more: usual.asked.length - names.length };
     });
+  }
+
+  /** The pages of this site that the links of the open page lead to, without those that could end a session or change something. */
+  async sitePages() {
+    const all = await this.#answerOf((page) => page.locator('a[href]:not([download])').evaluateAll((links) => links.filter((el) => typeof el.href === 'string' && el.origin === location.origin && /^https?:/.test(el.href))
+      .map((el) => ({ address: el.href.split('#')[0], name: (el.innerText || el.getAttribute('aria-label') || el.title || '').trim() }))));
+    return [...new Set(all.filter((link) => !NO_PAGE.test(new URL(link.address).pathname) && !isRisky(link)).map(({ address }) => address))];
   }
 
   /** Whether the open page has a manifest, or a service worker. */

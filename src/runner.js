@@ -82,6 +82,9 @@ const memoryOf = (driver) => {
   return memories.get(key);
 };
 
+/** The list of known problems of a step, and its lines if the file is there. */
+const knownOf = async ({ known }) => known && { file: known, lines: existsSync(known) ? (await readFile(known, 'utf8')).split('\n') : undefined };
+
 /** Fails if the page makes it easy to take over an account or to read along. */
 async function checkSecure(driver, { except }, { privacy }) {
   const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
@@ -1781,16 +1784,17 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertLinksShow':
       return checkLinkLooks(driver, step, { privacy, signal });
     case 'check':
-      return checkAll(step, {
+      return checkAll({ ...step, known: await knownOf(step) }, {
         run: (action, except) => runStep(driver, { ...normalizeStep(action), ...(except && { except }) }, { signal }),
         has: (what) => driver.has(what),
         canRun: (action) => isFor(driver.target, action),
+        here: async () => driver.page.url().split('#')[0],
+        links: () => driver.sitePages(),
+        open: (address) => driver.open(address),
         signal,
       });
-    case 'explore': {
-      const known = step.known && { file: step.known, lines: existsSync(step.known) ? (await readFile(step.known, 'utf8')).split('\n') : undefined };
-      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known }, { privacy, signal });
-    }
+    case 'explore':
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known: await knownOf(step) }, { privacy, signal });
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':

@@ -91,6 +91,7 @@ test('mistakes are refused before anything starts', () => {
     ['- explore: { screens: 0 }', /screens must be a whole number from 1 to 200/],
     ['- explore: { time: 20m }', /explore needs milliseconds from 0 to 600000 for time/],
     ['- check: { without: assertVisible }', /without must be one of the checks, or a list of them, not "assertVisible"\. They are assertFast/],
+    ['- check: { pages: 0 }', /pages must be a whole number from 1 to 100/],
     ['- check: { without: [] }', /without must be one of the checks/],
     ['- explore: { except: [] }', /except must be a part of the problems/],
     ['- assertFits: { except: [] }', /except must be a part of the lines/],

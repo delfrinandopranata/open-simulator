@@ -3057,11 +3057,17 @@
       "then": {
        "type": "object",
        "properties": {
+        "pages": {
+         "$ref": "#/definitions/pages"
+        },
         "without": {
          "$ref": "#/definitions/check.without"
         },
         "except": {
          "$ref": "#/definitions/except"
+        },
+        "known": {
+         "$ref": "#/definitions/known"
         }
        },
        "additionalProperties": false
@@ -5878,6 +5884,12 @@
     }
    ],
    "description": "Pass over what holds this text, or one of a list"
+  },
+  "pages": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 100,
+   "description": "How many pages of the site to check, from the open one on"
   },
   "check.without": {
    "anyOf": [
