@@ -27,6 +27,7 @@ import android.os.CancellationSignal;
 import android.os.Handler;
 import android.os.Looper;
 import android.os.PowerManager;
+import android.os.SystemClock;
 import android.provider.MediaStore;
 import android.provider.Telephony;
 import android.telephony.SmsMessage;
@@ -367,6 +368,23 @@ public class Main extends Activity {
         protected void onDestroy() {
             clock.removeCallbacksAndMessages(null);
             super.onDestroy();
+        }
+    }
+
+    /** A screen that takes long to show, and longer until it has what people came for. */
+    public static class Slow extends Activity {
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            SystemClock.sleep(2500);
+            TextView words = new TextView(this);
+            words.setPadding(0, 700, 0, 0);
+            words.setText("Loading");
+            setContentView(words);
+            words.postDelayed(() -> {
+                words.setText("Everything is here");
+                reportFullyDrawn();
+            }, 1500);
         }
     }
 
