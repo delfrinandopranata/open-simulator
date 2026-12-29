@@ -65,6 +65,7 @@ test('the schema and the program agree about mistakes', () => {
     [{ type: { secret: 'not a name' } }],
     [{ assertNoLeak: { steps: [{ type: 'secret' }] } }],
     [{ assertNoLeak: { steps: [{ tap: 'Open' }], times: 2 } }],
+    [{ assertTranslated: [{ type: 'secret' }] }],
     [{ run: { file: 'a.yaml', steps: ['back'] } }],
     [{ run: { steps: ['back'], retry: 11 } }],
     [],

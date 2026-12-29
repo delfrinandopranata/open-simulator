@@ -39,6 +39,12 @@ final class Inbox: NSObject, ObservableObject, UNUserNotificationCenterDelegate 
         DispatchQueue.main.async { self.text = shown }
         done([])
     }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive answer: UNNotificationResponse, withCompletionHandler done: @escaping () -> Void) {
+        let title = answer.notification.request.content.title
+        DispatchQueue.main.async { self.text = "Opened: \(title)" }
+        done()
+    }
 }
 
 /// Follows the location, and asks for the permission first.

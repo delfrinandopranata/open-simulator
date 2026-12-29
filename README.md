@@ -138,9 +138,12 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Impatient people | `doubleTap` on "Pay", then `assertSent` with `count: 1`, to find orders that go out twice |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
 | Mails that the app sends | [`mail`](docs/how-to/test-mails.md) takes them without a mail service, `openMail` shows one, and the flow taps "Confirm" or reads the code |
+| The same start every time | [`request`](docs/how-to/prepare-data.md) asks your server to reset its data or to make an order, and later steps use its number |
+| A two-step sign-in | [`codeFrom`](docs/how-to/pass-a-two-step-sign-in.md) types the code that an authenticator app would show, in a browser, on Android and on iOS |
 | One sign-in for many flows | [`saveSession`](docs/how-to/sign-in-once.md) keeps it on your computer, outside the project and the report, and `useSession` starts the next flows signed in |
 | Several people at once | [`person`](docs/how-to/test-with-several-people.md) lets Ada write and Ben read in one flow, each signed in on their own, for chats, shared lists, invitations and roles |
 | Other people's phones | `appearance: dark`, `prefers: reduced motion`, `vision: no green`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
+| Many cases at once | [`run` with a list of values](docs/how-to/run-several-flows.md#run-steps-for-each-of-several-values) goes through every mistake that a form should notice |
 | What belongs to the device | `biometrics`, `push`, `assertNotified`, `sms`, `camera`, `addMedia` |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself, lists what is broken, saves a flow that repeats each problem, and can fail for new ones only |
 | That a repair works | [`proof`](docs/how-to/prove-a-repair.md) puts the run that failed and the run that passes side by side, for a pull request |
@@ -157,7 +160,9 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether it stays quick | `assertNoLeak` for web apps that keep more in memory each time a dialog or a screen opens |
 | Whether a program's mistakes show | `assertCleanText` for "Hello undefined", `NaN`, `{{name}}` and "CafÃ©" |
 | Whether forms are easy to fill in | `assertFields` for fields that make an iPhone zoom in, bring up the wrong keyboard, keep password managers out or refuse a paste |
+| Whether it is translated | `assertTranslated` switches the language, and lists the buttons, hints and sentences that stayed in the first one |
 | Whether everybody can use it | `assertLabels` and `assertScreenReader` for people who hear a page, `assertContrast` for words that are too pale, `assertLinksShow` for links that only their color tells from the text, `assertFits` for pages that scroll sideways or cut words off, `assertTapSize` for buttons too small for a finger, `assertKeyboard` for people without a mouse |
+| Whether nobody gets dizzy | `assertCalm` for carousels, decorations and videos that move on although a person asked their device for less motion |
 | Whether an account is safe | `assertSecure` for sign-in cookies that scripts can read, passwords in addresses and what travels without encryption |
 
 [All steps](docs/reference/steps.md), and which simulator has them. Files written for [Maestro](docs/how-to/run-maestro-tests.md) and [recordings of Chrome](docs/how-to/run-a-chrome-recording.md) run as they are. Your editor can [complete and check the steps](docs/reference/steps.md#let-your-editor-check-a-flow) while you type.

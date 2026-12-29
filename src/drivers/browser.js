@@ -17,6 +17,7 @@ import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
+import { restless } from './calm.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
@@ -1982,6 +1983,11 @@ export class BrowserDriver {
     ]);
   }
 
+  /** The language that the page says it is in. */
+  async pageLanguage() {
+    return this.#answerOf((page) => page.evaluate(() => document.documentElement.lang.trim()));
+  }
+
   /** What does not fit on the screen: a page that scrolls sideways or shows small, and what an edge cuts off. */
   async misfits() {
     const isPhone = Boolean(this.profile.hasTouch);
@@ -2078,6 +2084,19 @@ export class BrowserDriver {
         .map((el) => ({ address: el.currentSrc, own: [el.naturalWidth, el.naturalHeight], shown: [el.offsetWidth, el.offsetHeight], dots: devicePixelRatio })),
     ));
     return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
+  }
+
+  /** What moves by itself on the open page for somebody who asked their device for less motion. */
+  async restless(time) {
+    const { page } = this;
+    await page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
+    const own = this.#media.reducedMotion;
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    try {
+      return await this.#answerOf(() => page.evaluate(restless, time));
+    } finally {
+      await page.emulateMedia({ reducedMotion: own ?? null }).catch(() => {});
+    }
   }
 
   /** What the open page loses on paper. It looks as on a sheet meanwhile, and as before afterwards. */

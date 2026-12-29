@@ -8,7 +8,7 @@
  */
 import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
@@ -23,6 +23,7 @@ const ABOUT = {
   allow: 'Allow what the page will ask for',
   appearance: 'Turn dark mode on or off',
   assertAddress: 'Wait until the address of the page holds this text',
+  assertCalm: 'Fail if something moves by itself for people who asked for less motion',
   assertCleanText: 'Fail if the screen shows broken text, such as undefined or {{name}}',
   assertContrast: 'Fail if a text is hard to read on its background',
   assertCopied: 'Wait until the copied text holds this',
@@ -51,6 +52,7 @@ const ABOUT = {
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
+  assertTranslated: 'Do the steps that switch the language, and fail if texts stay in the old one',
   assertVisible: 'Wait until this shows',
   back: 'Go back',
   background: 'Leave the app for a while and come back to it',
@@ -91,6 +93,7 @@ const ABOUT = {
   push: 'Send a push notification to the app',
   reload: 'Load the page again',
   remember: 'Read a text from the screen for later steps, which use it as ${name}',
+  request: 'Call a server, to prepare data or to read a value for later steps',
   rightClick: 'Click something with the right mouse button',
   rotate: 'Turn the screen',
   saveSession: 'Keep the sign-in of this flow for later flows',
@@ -148,6 +151,7 @@ const KINDS = {
   'call.state': oneOf(CALLS),
   charging: FLAG,
   closed: FLAG,
+  codeFrom: about({ type: 'string', pattern: '^([A-Za-z]\\w{0,63}|\\$\\{\\w+\\})$' }, 'The secret that holds the key of an authenticator app, to type its code'),
   contains: TEXT,
   count: whole(1),
   data: { type: 'object' },
@@ -169,6 +173,7 @@ const KINDS = {
   from: about({ anyOf: [whole(100), { type: 'string', pattern: '^\\+?\\d{3,15}$' }] }, 'A phone number, such as "+15551234567"'),
   grant: FLAG,
   has: about(orList(PLACE), 'Only one with this in it'),
+  headers: { type: 'object', additionalProperties: TEXT },
   id: about(TEXT, 'The id of the element'),
   idMatches: about({ type: 'string', format: 'regex' }, 'A regular expression for the whole id'),
   in: about(ref('elementOrPoint'), 'The list to scroll'),
@@ -202,13 +207,16 @@ const KINDS = {
   permission: oneOf(PERMISSIONS),
   permissions: { type: 'object', minProperties: 1, propertyNames: { enum: PERMISSION_NAMES }, additionalProperties: { enum: PERMISSION_ANSWERS } },
   port: whole(1, 65_535),
+  read: about(WORDS, 'The place of a value in the answer, such as items.0.id'),
+  'request.body': {},
+  'request.contains': { type: ['string', 'number', 'boolean', 'object', 'array'] },
   restart: FLAG,
   reveal: about(FLAG, 'Show the text in the report'),
   rightOf: about(PLACE, 'Only the closest one to the right of this'),
   route: { type: 'array', minItems: 2, items: { type: 'string' }, description: 'Places, each as "latitude, longitude"' },
   saver: FLAG,
   screens: whole(1, MAX_SCREENS),
-  secret: about(NAME, 'The name of the environment variable that holds the value'),
+  secret: about({ type: 'string', pattern: '^([A-Za-z]|\\$\\{)[\\w${}]*$' }, 'The name of the environment variable that holds the value'),
   sees: oneOf(VISIONS),
   send: FLAG,
   size: oneOf(TEXT_SIZES),
@@ -222,6 +230,7 @@ const KINDS = {
   time: TIME,
   timeout: TIME,
   times: whole(1),
+  'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,
   to: about(ref('elementOrPoint'), 'Where to drop it'),
@@ -277,13 +286,14 @@ function valueOf(action) {
   return objectOr(names.length ? object : { type: 'object', maxProperties: 0 }, others.length > 1 ? { anyOf: others } : others[0]);
 }
 
+const VALUES = { type: 'object', minProperties: 1, propertyNames: NAME, additionalProperties: TEXT };
 const RUN = {
   description: 'Run the steps of another file, or a list of steps, under a condition or tried again',
   anyOf: [
     file('ya?ml|json'),
     {
       type: 'object',
-      properties: { file: file('ya?ml|json'), steps: { type: 'array', minItems: 1, items: ref('step') }, when: ref('condition'), retry: whole(1, MAX_RETRIES) },
+      properties: { file: file('ya?ml|json'), steps: { type: 'array', minItems: 1, items: ref('step') }, with: about(orList(VALUES), 'Values for ${name} in the steps, or a list of them to run the steps for each'), when: ref('condition'), retry: whole(1, MAX_RETRIES) },
       additionalProperties: false,
       oneOf: [{ required: ['file'] }, { required: ['steps'] }],
     },
@@ -325,6 +335,7 @@ export function flowSchema() {
     definitions: {
       step: stepOf(Object.keys(ACTIONS), { run: RUN }),
       repeatable: stepOf(REPEATABLE),
+      switching: stepOf(SWITCHING),
       mark: element(['text', 'id', 'exact', 'matches', 'idMatches']),
       element: element(parts),
       elementOrPoint: element([...parts, 'x', 'y']),

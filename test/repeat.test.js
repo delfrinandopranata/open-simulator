@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reasonOf, repeated, steadiness, together, verdict } from '../src/repeat.js';
+import { reasonOf, repeated, shareOf, steadiness, together, verdict } from '../src/repeat.js';
 
 const passed = { ok: true, steps: [] };
 const failed = (step, error, action = 'tap') => ({ ok: false, failedStep: step, steps: [{ ok: false, retried: true, action, error: 'an earlier try' }, { ok: false, action, error }] });
@@ -20,6 +20,15 @@ test('runs that fail alike count together, the most frequent first', () => {
   ]);
   assert.equal(reasonOf({ times: 5, error: 'x', runs: names.slice(0, 5) }), '5 times: x (cart-run-01, cart-run-02, cart-run-03 and 2 more)');
   assert.equal(verdict(steadiness([{ name: 'a', of: 'a', report: { ok: false, state: 'cancelled' } }])[0]), 'a did not finish a single run');
+});
+
+test('the parts of a list are even, and hold each item once', () => {
+  const items = [...'abcdefgh'];
+  const parts = [1, 2, 3].map((part) => shareOf(items, `${part}/3`));
+  assert.deepEqual(parts.map((part) => part.join('')), ['adg', 'beh', 'cf']);
+  assert.deepEqual(shareOf(items), items);
+  assert.deepEqual(shareOf(['a'], '2/3'), []);
+  for (const wrong of ['0/3', '4/3', '1/0', '3', '1/3/5', '-1/3', 'a/b']) assert.throws(() => shareOf(items, wrong), /such as --shard 1\/3/, wrong);
 });
 
 test('no more than the wanted number is worked on at once, and nothing starts after a stop', async () => {

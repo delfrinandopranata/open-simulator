@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { isNamed, PLACES, wholeText } from './elements.js';
+import { isNamed, PLACES, recall, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
 import { fromOthers } from './others.js';
@@ -68,6 +68,7 @@ export const ACTIONS = {
   assertVisible: 'text',
   assertNotVisible: 'text',
   remember: 'as',
+  request: 'url',
   assertAddress: 'address',
   assertSent: 'address',
   assertCopied: 'text',
@@ -90,12 +91,14 @@ export const ACTIONS = {
   assertInstallable: null,
   assertLabels: null,
   assertCleanText: null,
+  assertCalm: null,
   assertContrast: null,
   assertLinksShow: null,
   assertScreenReader: null,
   assertFits: null,
   explore: null,
   assertTapSize: 'min',
+  assertTranslated: 'steps',
   assertFields: null,
   assertKeyboard: null,
   assertFast: 'within',
@@ -134,7 +137,7 @@ export const FIELDS = {
   hover: [...TARGET, 'x', 'y'],
   rightClick: [...TARGET, 'x', 'y'],
   drag: [...TARGET, 'x', 'y', 'to'],
-  type: ['text', 'secret', 'reveal', 'into', 'timeout'],
+  type: ['text', 'secret', 'codeFrom', 'reveal', 'into', 'timeout'],
   clear: [],
   reload: ['timeout'],
   select: [...TARGET, 'option'],
@@ -181,6 +184,7 @@ export const FIELDS = {
   assertVisible: [...TARGET, 'state', 'count'],
   assertNotVisible: SELECTOR,
   remember: [...TARGET, 'as'],
+  request: ['url', 'method', 'headers', 'body', 'secret', 'status', 'contains', 'read', 'as', 'timeout'],
   assertAddress: ['address', 'timeout'],
   assertSent: ['address', 'method', 'contains', 'count', 'timeout'],
   assertCopied: ['text', 'timeout'],
@@ -203,12 +207,14 @@ export const FIELDS = {
   assertInstallable: ['except'],
   assertLabels: ['except'],
   assertCleanText: ['except'],
+  assertCalm: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
   assertScreenReader: ['except'],
   assertFits: ['except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
+  assertTranslated: ['steps', 'except'],
   assertFields: ['except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
@@ -219,7 +225,7 @@ export const FIELDS = {
   person: ['name', 'device'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
-const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [], assertNotified: [], openNotification: [] };
+const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
 // A line for each, so that changes to different steps do not conflict.
 const BROWSER_ONLY = {
@@ -246,6 +252,7 @@ const BROWSER_ONLY = {
   assertShared: [],
   assertNoErrors: [],
   assertSecure: [],
+  assertCalm: [],
   assertPreview: [],
   assertPrints: [],
   assertReacts: [],
@@ -266,7 +273,7 @@ const BROWSER_ONLY = {
   open: ['user', 'secret'],
 };
 const NOT_ON_IOS = { network: [], assertFast: [] };
-const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
+const APPS_ONLY = { assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
@@ -298,6 +305,8 @@ export const MAX_RETRIES = 10;
 const MAX_NAME = 30;
 /** What `assertNoLeak` can repeat: what stays on the page, and needs no text that has to be kept secret. */
 export const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
+/** What `assertTranslated` can do to switch the language. */
+export const SWITCHING = [...REPEATABLE, 'open', 'reload', 'language', 'launch', 'home'];
 /** Fewer rounds could grow by chance. */
 export const ROUNDS = { least: 3, usual: 5, most: 50 };
 /** How many pages `explore` opens at most. Each has a picture in the report. */
@@ -459,7 +468,7 @@ export function normalizeStep(step, index = 0) {
     fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}, or run with a file of steps`);
   }
   const main = ACTIONS[action];
-  if (Array.isArray(value) && action !== 'assertNoLeak') fail(`${action} takes one value, not a list`);
+  if (Array.isArray(value) && !['assertNoLeak', 'assertTranslated'].includes(action)) fail(`${action} takes one value, not a list`);
   if (value != null && !isObject(value) && !main) fail(`${action} takes no value`);
   const params = isObject(value) ? { ...value } : value == null ? {} : { [main]: value };
   checkFields(where, params, FIELDS[action], action);
@@ -628,6 +637,9 @@ export function normalizeStep(step, index = 0) {
     const within = (v, limit) => Number.isFinite(v) && Math.abs(v) <= limit;
     if (!within(params.latitude, 90)) fail('location needs latitude and longitude, and latitude is a number from -90 to 90');
     if (!within(params.longitude, 180)) fail('location needs latitude and longitude, and longitude is a number from -180 to 180');
+  } else if (action === 'type' && params.codeFrom !== undefined) {
+    if (params.text !== undefined || params.secret !== undefined) fail('type takes one of text, secret and codeFrom');
+    if (!/^([a-z]\w{0,63}|\$\{\w+\})$/i.test(params.codeFrom)) fail('codeFrom must be the name of a secret that holds the key of the authenticator app, such as two_step_key, or a remembered one, such as ${key}');
   } else if (['type', 'clipboard'].includes(action) && params.secret !== undefined) {
     if (params.text !== undefined) fail(`${action} takes either text or secret, not both`);
     if (params.as !== undefined) fail('as is for a text. A later step can name the same secret');
@@ -643,6 +655,15 @@ export function normalizeStep(step, index = 0) {
       if (isRun(step)) fail('assertNoLeak cannot repeat run. Write its steps in the list');
       const inner = normalizeStep(step, i);
       if (!REPEATABLE.includes(inner.action)) fail(`assertNoLeak cannot repeat ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
+  } else if (action === 'assertTranslated') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertTranslated needs the steps that switch the language, such as [{ tap: Deutsch }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertTranslated cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!SWITCHING.includes(inner.action)) fail(`assertTranslated cannot take ${inner.action}. It takes ${SWITCHING.join(', ')}`);
+      if (inner.secret) fail('assertTranslated cannot sign in. Put the open step with its secret before it');
       return inner;
     });
   } else if (action === 'assertLight') {
@@ -714,6 +735,21 @@ export function normalizeStep(step, index = 0) {
     if (!isText(params.name) || !String(params.name).trim() || String(params.name).length > MAX_NAME) fail(`person needs a name of up to ${MAX_NAME} letters, such as Ben`);
     params.name = String(params.name).trim();
     if (params.device !== undefined && (typeof params.device !== 'string' || !params.device.trim())) fail('device must be the name of a device, such as Pixel 9');
+  }
+  if (action === 'request') {
+    const { method, headers, status, read, as } = params;
+    if (method !== undefined && !/^[a-z]+$/i.test(method)) fail('method must be one such as POST or DELETE');
+    if (method) params.method = method.toUpperCase();
+    if (params.body !== undefined && /^(GET|HEAD)$/.test(params.method)) fail(`a ${params.method} request has no body`);
+    if (headers !== undefined && !(isObject(headers) && Object.values(headers).every(isText))) fail('headers must be names with their value, such as { X-Tenant: demo }');
+    if (status !== undefined && !(Number.isInteger(status) && status >= 200 && status <= 599)) fail('status must be a number from 200 to 599');
+    const { contains } = params;
+    if (contains !== undefined && (isText(contains) ? !String(contains).trim() : !isObject(contains) && !Array.isArray(contains))) fail('contains must be a text of the answer, or fields with their values, such as {state: paid}');
+    if (isText(contains)) params.contains = String(contains);
+    if (read !== undefined && (!isText(read) || !/^[^.]+(\.[^.]+)*$/.test(read))) fail('read must be the place of a value in the answer, such as id or items.0.id');
+    if (read !== undefined) params.read = String(read);
+    if (read !== undefined && as === undefined) fail('read in request needs as, the name under which later steps use the value');
+    if (as !== undefined && !(typeof as === 'string' && /^[a-z]\w{0,63}$/i.test(as))) fail('as must be a name made of letters, digits and _, such as order');
   }
   if (action === 'mock') {
     if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');
@@ -833,6 +869,34 @@ function conditionOf(when, fail) {
   return result;
 }
 
+/** The values of a `run` step, as a list with those of each time that it runs. */
+function valuesOf(given, fail) {
+  const rows = [given].flat();
+  if (!rows.length || !rows.every((row) => isObject(row) && Object.keys(row).length)) fail('with needs names and their values, such as { email: ada@example.com }, or a list of them to run the steps for each');
+  for (const [name, value] of rows.flatMap(Object.entries)) {
+    if (!/^[a-z]\w{0,63}$/i.test(name)) fail(`"${name}" in with must be a name made of letters, digits and _, such as email`);
+    if (!isText(value) && typeof value !== 'boolean') fail(`${name} in with must be a text or a number`);
+  }
+  return rows;
+}
+
+/** Steps as they are written, with these values in the place of `${name}`. A value that stands alone stays a number. */
+function filled(part, values, field) {
+  if (Array.isArray(part)) return part.map((one) => filled(one, values, field));
+  if (isRun(part) && isObject(part.run) && part.run.with !== undefined && Array.isArray(part.run.steps)) {
+    // The names that an inner step gives itself count there.
+    const { steps, ...rest } = part.run;
+    const own = new Set([rest.with].flat().filter(isObject).flatMap(Object.keys));
+    const outer = Object.fromEntries(Object.entries(values).filter(([name]) => !own.has(name)));
+    return { run: { ...filled(rest, values), steps: filled(steps, outer) } };
+  }
+  if (isObject(part)) return Object.fromEntries(Object.entries(part).map(([name, one]) => [name, filled(one, values, name)]));
+  if (typeof part !== 'string') return part;
+  const alone = /^\$\{(\w+)\}$/.exec(part)?.[1];
+  if (alone && Object.hasOwn(values, alone) && typeof values[alone] !== 'string') return values[alone];
+  return recall(part, new Map(Object.entries(values).map(([name, value]) => [name, String(value)])), field);
+}
+
 /** The steps with those of each `run` step in it, read from its file. Those under a condition or tried again together stay so, as `{run: {steps, when, retry}}`. */
 function withFiles(steps, files = []) {
   const all = [];
@@ -841,33 +905,39 @@ function withFiles(steps, files = []) {
     const fail = (message) => {
       throw new UsageError(`step ${i + 1}: ${message}`);
     };
-    const run = isObject(step.run) ? step.run : { file: step.run };
-    checkFields(`step ${i + 1}`, run, ['file', 'steps', 'when', 'retry'], 'run');
-    if (run.retry !== undefined && !(Number.isInteger(run.retry) && run.retry >= 1 && run.retry <= MAX_RETRIES)) fail(`retry must be a number from 1 to ${MAX_RETRIES}`);
-    if (run.when !== undefined) conditionOf(run.when, fail);
-    let inner;
-    if (run.steps !== undefined) {
-      if (run.file !== undefined || !Array.isArray(run.steps) || !run.steps.length) fail('run takes either a file or a list of steps');
-      inner = withFiles(run.steps, files);
-    } else {
-      const { file } = run;
-      if (typeof file !== 'string' || !/\.(ya?ml|json)$/i.test(file)) fail('run needs a file with steps, such as login.yaml');
-      const path = resolve(file);
-      if (files.includes(path)) fail(`${file} runs itself`);
-      if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
-      try {
-        inner = withFiles(readSource(fromOthers(readFileSync(path, 'utf8'), dirname(path))).steps, [...files, path]);
-        flat(inner); // a mistake is easier to find by its number in this file
-      } catch (err) {
-        throw err instanceof UsageError ? new UsageError(`${file}: ${err.message}`, { cause: err }) : err;
-      }
+    const { with: given, ...run } = isObject(step.run) ? step.run : { file: step.run };
+    checkFields(`step ${i + 1}`, isObject(step.run) ? step.run : run, ['file', 'steps', 'with', 'when', 'retry'], 'run');
+    const { retry } = run;
+    if (retry !== undefined && !(Number.isInteger(retry) && retry >= 1 && retry <= MAX_RETRIES)) fail(`retry must be a number from 1 to ${MAX_RETRIES}`);
+    for (const values of given === undefined ? [{}] : valuesOf(given, fail)) {
+      const when = filled(run.when, values);
+      if (when !== undefined) conditionOf(when, fail);
+      const inner = stepsOf(run, values, files, fail);
+      if (when === undefined && retry === undefined) all.push(...inner);
+      else all.push({ run: { steps: inner, ...(when !== undefined && { when }), ...(retry && { retry }) } });
+      if (all.length > MAX_STEPS) throw tooLong();
     }
-    const { when, retry } = run;
-    if (when === undefined && retry === undefined) all.push(...inner);
-    else all.push({ run: { steps: inner, ...(when !== undefined && { when }), ...(retry && { retry }) } });
-    if (all.length > MAX_STEPS) throw tooLong();
   });
   return all;
+}
+
+/** The steps of one `run` step, with its values in them. */
+function stepsOf({ file, steps }, values, files, fail) {
+  if (steps !== undefined) {
+    if (file !== undefined || !Array.isArray(steps) || !steps.length) fail('run takes either a file or a list of steps');
+    return withFiles(filled(steps, values), files);
+  }
+  if (typeof file !== 'string' || !/\.(ya?ml|json)$/i.test(file)) fail('run needs a file with steps, such as login.yaml');
+  const path = resolve(file);
+  if (files.includes(path)) fail(`${file} runs itself`);
+  if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
+  try {
+    const inner = withFiles(filled(readSource(fromOthers(readFileSync(path, 'utf8'), dirname(path))).steps, values), [...files, path]);
+    flat(inner); // a mistake is easier to find by its number in this file
+    return inner;
+  } catch (err) {
+    throw err instanceof UsageError ? new UsageError(`${file}: ${err.message}`, { cause: err }) : err;
+  }
 }
 
 /** Every step in its full form, in one list. `when` holds the conditions around a step, and `retry` the groups that are tried again, the outermost first. */
@@ -935,8 +1005,9 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     );
   }
   const keys = { android: ANDROID_KEYS, ios: IOS_KEYS }[target];
-  steps.forEach((step, i) => {
+  const check = (step, i) => {
     if (step.when?.some((condition) => condition.target && condition.target !== target)) return; // it does not run here
+    step.steps?.forEach((inner) => check(inner, i));
     if (step.action === 'install' && target === 'browser') {
       throw new UsageError(`step ${i + 1}: install works on ios and android only; use open for a browser`);
     }
@@ -955,5 +1026,6 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
     if (step.action === 'key' && keys && !Object.hasOwn(keys, step.key.toLowerCase())) {
       throw new UsageError(`step ${i + 1}: unknown key "${step.key}". Use ${Object.keys(keys).join(', ')}`);
     }
-  });
+  };
+  steps.forEach(check);
 }
