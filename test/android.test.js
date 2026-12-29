@@ -164,11 +164,11 @@ test('fold waits until the app is on the other screen, and says when a device do
 });
 
 test('launch opens the screen that an app has for a TV there, and the usual one on a phone', async () => {
-  const opened = async (characteristics, screens) => {
+  const opened = async (features, screens) => {
     const driver = new AndroidDriver();
     let started;
     driver.shell = async (command) => {
-      if (command.startsWith('getprop ro.build')) return { stdout: `${characteristics}\n` };
+      if (command === 'pm list features') return { stdout: `feature:android.hardware.faketouch\n${features}\n` };
       const kind = command.includes('resolve-activity') && /category\.(\w+)/.exec(command)?.[1];
       if (kind) return { stdout: screens[kind] ? `priority=0\n${screens[kind]}\n` : 'No activity found\n' };
       if (!command.startsWith('am start')) return { stdout: '', stderr: '' };
@@ -179,11 +179,11 @@ test('launch opens the screen that an app has for a TV there, and the usual one 
     return /tea\/\.\w+/.exec(started)?.[0];
   };
   const both = { LAUNCHER: 'tea/.Phone', LEANBACK_LAUNCHER: 'tea/.Tv' };
-  assert.equal(await opened('emulator', both), 'tea/.Phone');
-  assert.equal(await opened('tv,emulator', both), 'tea/.Tv');
-  assert.equal(await opened('tv', { LAUNCHER: 'tea/.Phone' }), 'tea/.Phone');
-  assert.equal(await opened('emulator', { LEANBACK_LAUNCHER: 'tea/.Tv' }), 'tea/.Tv');
-  assert.equal(await opened('nosdcard,watch', {}), undefined);
+  assert.equal(await opened('', both), 'tea/.Phone');
+  assert.equal(await opened('feature:android.software.leanback', both), 'tea/.Tv');
+  assert.equal(await opened('feature:android.software.leanback', { LAUNCHER: 'tea/.Phone' }), 'tea/.Phone');
+  assert.equal(await opened('', { LEANBACK_LAUNCHER: 'tea/.Tv' }), 'tea/.Tv');
+  assert.equal(await opened('feature:android.hardware.type.watch', {}), undefined);
 });
 
 test('device states are read', () => {

@@ -698,7 +698,7 @@ export class AndroidDriver {
 
   /** What the home screen would open. An app can have a screen of its own for TVs, or only that one. */
   async #firstScreen(app) {
-    this.#isTv ??= /\btv\b/.test((await this.shell('getprop ro.build.characteristics')).stdout);
+    this.#isTv ??= (await this.shell('pm list features')).stdout.includes('android.software.leanback');
     const kinds = this.#isTv ? ['LEANBACK_LAUNCHER', 'LAUNCHER'] : ['LAUNCHER', 'LEANBACK_LAUNCHER'];
     for (const kind of kinds) {
       const { stdout } = await this.shell(`cmd package resolve-activity --brief -c android.intent.category.${kind} ${quote(app)}`);

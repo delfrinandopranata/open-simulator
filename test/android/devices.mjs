@@ -65,6 +65,26 @@ const FLOWS = {
 const driver = await createDriver('android', { device });
 try {
   console.log(`Ready: ${driver.device}`);
+  // PROBE
+  if (device === 'foldable') {
+    const short = (text) => ({ waitFor: { text, timeout: 8000 } });
+    const middle = { x: 1000, y: 1400 };
+    for (const steps of [
+      [{ install: apk }, { launch: app }, { zoom: 'out' }, short('Zoom: out')],
+      [{ launch: { app, restart: true } }, { zoom: { direction: 'out', ...middle } }, short('Zoom: out')],
+      [{ zoom: { direction: 'in', ...middle } }, short('Zoom: in')],
+      [{ fold: 'closed' }, { zoom: 'out' }, short('Zoom: out')],
+      [{ fold: 'open' }, { zoom: { direction: 'out', ...middle } }, short('Zoom: out')],
+      [{ zoom: 'in' }, short('Zoom: in')],
+      [{ fold: 'half' }, { zoom: { direction: 'out', ...middle } }, short('Zoom: out')],
+      [{ launch: { app, restart: true } }, { zoom: { direction: 'in', ...middle } }, short('Zoom: in')],
+    ]) {
+      const tried = await runFlow(driver, parseFlow(steps), { outDir: `${out}-probe` });
+      console.log(JSON.stringify(steps), tried.ok, tried.steps.at(-1).error ?? '');
+    }
+    console.log((await driver.shell('dumpsys input | grep -iE "Viewport|AssociatedDisplay|touch" | head -40')).stdout);
+  }
+  // PROBE END
   const flow = parseFlow(FLOWS[device]);
   checkRequest({ target: 'android', device, steps: flow.steps });
   const report = await runFlow(driver, flow, { outDir: out, onStep: (e) => console.log(`${e.ok ? 'ok    ' : 'FAILED'} ${e.action} ${e.error ?? e.output ?? ''}`) });
