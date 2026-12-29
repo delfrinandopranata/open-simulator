@@ -197,6 +197,7 @@ test('in a car, the app of the driver is meant, who is not the first user', asyn
     await setState({ devices: phones(), user });
     const driver = await createDriver('android', { serial: 'emulator-5580' });
     await driver.launch('com.example', { fresh: true }).catch(() => {});
+    if (user !== '0') await assert.rejects(driver.addMedia('a.png'), /photos cannot be added in a car/);
     await driver.stop();
     return (await calls()).flat().filter((arg) => /^pm clear|resolve-activity/.test(arg));
   };

@@ -40,7 +40,7 @@ const CLIPBOARD_TIME = 1_000;
 const DEMO = 'am broadcast -a com.android.systemui.demo -e command';
 const PINCH_MOVES = 12;
 const PINCH_PAUSE = 25;
-const mediaFolder = (user) => `/storage/emulated/${user}/Pictures/open-simulator`;
+const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
 const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
@@ -664,17 +664,17 @@ export class AndroidDriver {
   }
 
   async addMedia(file) {
+    if (this.#user !== '0') throw new UsageError('photos cannot be added in a car: Android lets no tool into the files of its driver');
     // A folder of its own, so that nobody's photo of the same name gets replaced.
-    const folder = mediaFolder(this.#user);
-    const path = `${folder}/${basename(file).replace(/[^\w.-]/g, '_')}`;
-    await this.shell(`mkdir -p ${folder}`);
+    const path = `${MEDIA_FOLDER}/${basename(file).replace(/[^\w.-]/g, '_')}`;
+    await this.shell(`mkdir -p ${MEDIA_FOLDER}`);
     await this.adb(['push', file, path], { timeout: 5 * 60_000 });
     // adb keeps the date of the file, and pickers show the newest first.
     await this.shell(`touch ${path}`);
-    const known = this.#own(`content query --uri content://media/external/file --projection _id --where "_data='${path}'"`);
+    const known = `content query --uri content://media/external/file --projection _id --where "_data='${path}'"`;
     for (const deadline = Date.now() + MEDIA_TIMEOUT; ; await sleep(500)) {
       // Android looks for new files by itself, but not at once.
-      await this.shell(this.#own('content call --uri content://media --method scan_volume --arg external_primary'), { check: false });
+      await this.shell('content call --uri content://media --method scan_volume --arg external_primary', { check: false });
       if (/_id=\d/.test((await this.shell(known, { check: false })).stdout)) return;
       if (Date.now() > deadline) throw new Error(`Android did not take ${basename(file)} into its gallery`);
     }
@@ -706,9 +706,9 @@ export class AndroidDriver {
     return without;
   }
 
-  /** The same command for the user whose apps are on the screen. Android's package and content tools mean the first one otherwise. */
+  /** The same command for the user whose apps are on the screen. Android's package tools mean the first one otherwise. */
   #own(command) {
-    return this.#user === '0' ? command : command.replace(/^(?:pm|content|cmd package) \S+/, `$& --user ${this.#user}`);
+    return this.#user === '0' ? command : command.replace(/^(?:pm|cmd package) \S+/, `$& --user ${this.#user}`);
   }
 
   /** What the home screen would open. An app can have a screen of its own for TVs, or only that one. */
