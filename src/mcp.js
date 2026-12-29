@@ -112,7 +112,7 @@ const asList = (given) => {
   return value && typeof value === 'object' && !Array.isArray(value) ? [value] : value;
 };
 const steps = z.preprocess(asList, z.array(z.union([z.string(), z.record(z.string(), z.any())])).min(1)).describe(STEPS_HELP);
-const device = z.string().optional().describe('Such as "iPhone 17", "Pixel 9" or "Desktop Chrome"; Android uses profiles such as pixel_7, and "watch", "tv", "foldable", "car" or "desktop"');
+const device = z.string().optional().describe('Such as "iPhone 17", "Pixel 9" or "Desktop Chrome"; Android uses profiles such as pixel_7, and "watch", "tv", "foldable", "car", "desktop" or "headset"');
 const engine = z.enum(ENGINES).optional().describe('Browser only');
 
 const IDLE_MINUTES = 30;

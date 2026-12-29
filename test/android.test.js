@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, windowSize, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readyTime, smallOnScreen, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest, normalizeStep } from '../src/flow.js';
 import { zip } from './helpers/zip.js';
@@ -154,6 +154,7 @@ test('watches and TVs get the system that Google makes for them', () => {
   assert.equal(system('car'), '36.1;android-automotive;x86_64');
   assert.equal(system('automotive-portrait', '33'), '33;android-automotive;x86_64');
   assert.equal(system('desktop'), '34;android-desktop;x86_64');
+  assert.equal(system('headset'), '34;google-xr;x86_64');
   checkRequest({ target: 'android', device: 'car', api: 36.1 });
   assert.throws(() => checkRequest({ target: 'android', device: 'watch', api: 35 }), /a watch has no system for api 35\. Use 33, 34, 36/);
   assert.throws(() => new AndroidDriver({ device: 'tv', api: 35 }), /a TV has no system for api 35/);
@@ -224,6 +225,31 @@ async function coveredBy(home) {
   await driver.launch('tea');
   assert.equal(starts, 2);
 }
+
+test('on a headset, the screen is the window of the app, and the system is its home', async () => {
+  const windows = (...list) => list.map(([title, frame], i) => `  Window #${i} Window{5d97a${i} u0 ${title}}:\n    mDisplayId=0 rootTaskId=1\n    Frames: parent=[0,0][1280,1280] display=[0,0][1280,1280] frame=${frame} last=[0,0][9,9] insetsChanged=false`).join('\n');
+  const room = 'com.android.systemui.xrhomeenv/com.android.systemui.xrhomeenv.MainActivity';
+  const dump = windows(['StatusBar', '[0,0][1280,48]'], ['tea/tea.Main', '[0,48][2048,1328]'], [room, '[0,48][1900,1300]']);
+  assert.deepEqual(windowSize(dump), { width: 2048, height: 1328 });
+  assert.equal(windowSize(windows([room, '[0,48][2048,1328]'])), undefined);
+
+  const driver = new AndroidDriver({ device: 'headset' });
+  let starts = 0;
+  driver.shell = async (command) => {
+    if (command === 'dumpsys window windows') return { stdout: dump };
+    if (command.includes('resolve-activity')) return { stdout: 'priority=0\ntea/.Main\n' };
+    if (command.startsWith('am start')) starts += 1;
+    if (command.startsWith('dumpsys activity')) return { stdout: `topResumedActivity=ActivityRecord{1 u0 ${starts > 1 ? 'tea/.Main' : 'com.android.systemui/.xr.wm.SysUiVisibilityBarrier'} t1}` };
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  assert.deepEqual(await driver.screenSize(), { width: 2048, height: 1328 });
+  await driver.launch('tea');
+  assert.equal(starts, 2);
+  await assert.rejects(driver.zoom('in'), /zoom does not work on a headset/);
+  await assert.rejects(driver.pale(), /colors cannot be measured on a headset/);
+  assert.equal(driver.graphics().gpu, process.platform === 'linux' ? 'lavapipe' : 'host');
+  assert.deepEqual(new AndroidDriver().graphics(), { gpu: 'swiftshader_indirect' });
+});
 
 test('assertNoSecrets looks into every archive of the app that the flow opened', async () => {
   const archives = {};

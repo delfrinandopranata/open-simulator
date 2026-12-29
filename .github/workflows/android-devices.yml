@@ -1,6 +1,6 @@
 name: Android devices
 
-# Watches, TVs, foldables, cars and desktops. Separate from CI, as each downloads a system of its own and few changes concern them.
+# Watches, TVs, foldables, cars, desktops and headsets. Separate from CI, as each downloads a system of its own and few changes concern them.
 on:
   schedule:
     - cron: '17 4 * * 6'
@@ -24,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        device: [watch, tv, foldable, car, desktop]
+        device: [watch, tv, foldable, car, desktop, headset]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }

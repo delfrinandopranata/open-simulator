@@ -1,10 +1,10 @@
 import { spawn } from 'node:child_process';
 import { randomBytes } from 'node:crypto';
 import { existsSync } from 'node:fs';
-import { mkdir, mkdtemp, rm } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:net';
 import { homedir, tmpdir } from 'node:os';
-import { basename, join } from 'node:path';
+import { basename, dirname, join } from 'node:path';
 import { filesOfApk } from '../app-files.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
@@ -22,6 +22,10 @@ import { hardToHit } from './taps.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
+/** The app that shows the room around the windows on a headset. It opens last, some seconds after the first home screen. */
+const ROOM = 'com.android.systemui.xrhomeenv';
+/** Half of a headset's real resolution. Without a graphics card, one picture of the full one takes up to a minute. */
+const HEADSET_PIXELS = 1280;
 const KEYCODE_MOVE_END = 123;
 /** What adb says when a device is there but does not answer. */
 const OFFLINE = /^(adb: |error: )*device offline$/;
@@ -328,6 +332,14 @@ export function parseForeground(dump) {
   return match ? { app: match[1], activity: match[2] } : null;
 }
 
+/** The size that the app's window on a headset takes, counted from the corner that taps count from, in `dumpsys window windows`. */
+export function windowSize(dump) {
+  for (const [, app, width, height] of dump.matchAll(/^\s*Window #\d+ Window\{\S+ u\d+ ([\w.]+)\/[^\n]*\n(?:(?!\s*Window #)[^\n]*\n)*?[^\n]*\bframe=\[-?\d+,-?\d+\]\[(\d+),(\d+)\]/gm)) {
+    if (!app.startsWith('com.android.systemui')) return { width: Number(width), height: Number(height) };
+  }
+  return undefined;
+}
+
 /** What `am start -W` measured, as `{app, kind, shown}` in milliseconds, or nothing if no screen was started. */
 export function parseStart(output) {
   const field = (name) => output.match(new RegExp(`^${name}: (\\S+)`, 'm'))?.[1];
@@ -460,6 +472,10 @@ export class AndroidDriver {
   #caller;
   /** Whose apps are on the screen. In a car, it is not the first user. */
   #user = '0';
+  /** On a headset, a picture shows the room, and the app somewhere in it. Positions on the screen are not places in the picture. */
+  get showsRoom() {
+    return this.system.kind === 'headset';
+  }
   /** Whether `fold` was used. */
   #folded = false;
   #reader = new ScreenReader((...args) => this.adb(...args), (args) => spawn(this.adbPath, ['-s', this.serial, ...args], { stdio: ['pipe', 'pipe', 'ignore'] }));
@@ -587,6 +603,12 @@ export class AndroidDriver {
     this.avd = name;
     await exec(this.avdmanager, ['create', 'avd', '-n', name, '-k', image, '-d', this.profile], { input: 'no\n', env: AVD_ENV, signal });
 
+    if (this.system.kind === 'headset') {
+      const file = join(AVD_ENV.ANDROID_AVD_HOME, `${name}.avd`, 'config.ini');
+      const config = (await readFile(file, 'utf8')).replace(/^hw\.lcd\.(width|height)\s*=.*\n?/gm, '').trimEnd();
+      await writeFile(file, `${config}\nhw.lcd.width=${HEADSET_PIXELS}\nhw.lcd.height=${HEADSET_PIXELS}\n`);
+    }
+
     const deadline = Date.now() + BOOT_TIMEOUT;
     const taken = new Set((await this.#devices()).map((d) => Number(d.serial.match(/^emulator-(\d+)$/)?.[1])));
     for (let attempt = 1; ; attempt++) {
@@ -604,14 +626,23 @@ export class AndroidDriver {
     await this.#waitForHome(deadline);
   }
 
+  /** How the emulator draws. A headset refuses to start without Vulkan, which the emulator's own software driver has for machines without a graphics card. */
+  graphics() {
+    if (this.system.kind !== 'headset') return { gpu: 'swiftshader_indirect' };
+    if (process.platform !== 'linux') return { gpu: 'host' };
+    const driver = join(dirname(this.emulatorPath()), 'lib64', 'vulkan', 'lvp_icd.json');
+    return { gpu: 'lavapipe', env: existsSync(driver) ? { VK_DRIVER_FILES: driver, VK_ICD_FILENAMES: driver } : {} };
+  }
+
   async #runEmulator(name, port, deadline) {
     const serial = `emulator-${port}`;
-    const flags = ['-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-gpu', 'swiftshader_indirect'];
+    const { gpu, env } = this.graphics();
+    const flags = ['-no-window', '-no-audio', '-no-boot-anim', '-no-snapshot', '-gpu', gpu];
     // For the clipboard. With a token, only programs of this user can call, and only from this machine.
     flags.push('-grpc', String(callsPort(port)), '-grpc-use-token');
     const emulator = spawn(this.emulatorPath(), ['-avd', name, '-port', String(port), ...flags], {
       stdio: ['ignore', 'pipe', 'pipe'],
-      env: { ...process.env, ...AVD_ENV },
+      env: { ...process.env, ...AVD_ENV, ...env },
     });
     this.emulator = emulator;
     let log = '';
@@ -655,6 +686,7 @@ export class AndroidDriver {
   async #isHome(front) {
     if (!front) return false;
     // The home screen of a car opens the maps inside itself, some time after it came up.
+    if (this.system.kind === 'headset' && front.app.startsWith('com.android.systemui')) return true;
     if (front.app === this.homeApp || front.app === 'com.android.car.mapsplaceholder') return true;
     const { stdout } = await this.shell(this.#own('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME'), { check: false });
     // The placeholder belongs to the app Settings, which is no home screen itself.
@@ -668,7 +700,7 @@ export class AndroidDriver {
       if (Date.now() > deadline) throw new Error('the Android home screen did not open in time');
       const front = await this.#foreground();
       // FallbackHome is the placeholder shown until the real home screen is ready.
-      if (front && !front.activity.endsWith('FallbackHome')) {
+      if (front && !front.activity.endsWith('FallbackHome') && (this.system.kind !== 'headset' || front.app === ROOM)) {
         steady += 1;
         this.homeApp = front.app;
       } else steady = 0;
@@ -1192,7 +1224,8 @@ export class AndroidDriver {
     if (isWhen(text) && (await this.#picker(isReady))) return this.#setPicker(text);
     // Not a mistake where the app itself listens to keys, as a game does.
     const lost = isReady ? undefined : 'no text field was selected, so only the app itself got the keys';
-    if (!/^[\x20-\x7e]*$/.test(text)) await this.#paste(text);
+    // A headset's emulator is so slow that a key counts as held down, which writes its letter twice.
+    if (!/^[\x20-\x7e]*$/.test(text) || this.showsRoom) await this.#paste(text);
     else {
       // `input` writes a space for every %s, also for one that is part of the text, so that one is sent in two halves.
       const parts = text.split(/(?<=%)(?=s)/).map((part) => `input text ${quote(part.replace(/ /g, '%s'))}`);
@@ -1266,6 +1299,7 @@ export class AndroidDriver {
 
   /** Put the knob of the slider that was tapped somewhere else. */
   async #slide(text) {
+    if (this.showsRoom) throw new UsageError('a slider cannot be set by typing on a headset, where a picture does not show where its knob is. Use swipe');
     const share = shareIn(text);
     const read = async () => {
       const slider = sliderAt(await this.#nodes(), this.#slider);
@@ -1370,6 +1404,7 @@ export class AndroidDriver {
 
   /** Two fingers, which Android's own `input` command does not have. */
   async zoom(direction, on) {
+    if (this.system.kind === 'headset') throw new UsageError('zoom does not work on a headset, where fingers do not touch the screen');
     const emulator = await openEmulator(this.serial);
     if (!emulator) throw new Error('zoom needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
     // After real touches, Android's keyboard can take the next typing for a pen, and covers the screen with "Try out your stylus".
@@ -1417,6 +1452,10 @@ export class AndroidDriver {
 
   /** The size as the screen is turned now. `wm size` alone always describes it upright. */
   async screenSize() {
+    if (this.system.kind === 'headset') {
+      const window = windowSize((await this.shell('dumpsys window windows', { check: false })).stdout);
+      if (window) return window;
+    }
     const turned = (await this.shell('dumpsys window displays', { check: false })).stdout.match(/\bcur=(\d+)x(\d+)/);
     const [, width, height] = (turned ?? (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/)).map(Number);
     return { width, height };
@@ -1447,6 +1486,8 @@ export class AndroidDriver {
   }
 
   async #keyboardTop() {
+    // On a headset, it floats below the window of the app and covers nothing.
+    if (this.system.kind === 'headset') return undefined;
     return keyboardTop((await this.shell('dumpsys window displays', { check: false })).stdout);
   }
 
@@ -1499,6 +1540,7 @@ export class AndroidDriver {
 
   /** The words that are too pale to read, by their colors in a picture of the screen, because Android does not tell them. */
   async pale() {
+    if (this.showsRoom) throw new UsageError('colors cannot be measured on a headset, where a picture shows the app from a distance');
     const nodes = readNodes(await this.#dump());
     const [keyboard, density, png] = await Promise.all([this.#keyboardTop(), this.#density(), this.screenshot()]);
     const isHidden = (node) => Boolean(coverOf(node, nodes)) || node.box.y + node.box.height > keyboard;
