@@ -39,7 +39,8 @@ runs:
     - name: Turn on hardware acceleration
       if: inputs.target == 'android' && runner.os == 'Linux'
       shell: bash
-      run: '[ -w /dev/kvm ] || sudo chmod 666 /dev/kvm'
+      # A small computer of your own that only has phones connected needs none.
+      run: '[ ! -e /dev/kvm ] || [ -w /dev/kvm ] || sudo chmod 666 /dev/kvm'
     - name: Install AXe
       if: inputs.target == 'ios'
       shell: bash
