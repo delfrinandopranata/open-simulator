@@ -91,6 +91,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertFast: soon', /assertFast needs milliseconds from 0 to 600000 for within/],
     ['- assertFast: { jumps: some }', /jumps must be a number/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
+    ['- assertPreview: { except: [] }', /except must be a part of the lines/],
     ['- assertNoSecrets: { except: [] }', /except must be a part of the lines/],
     ['- launch: { app: a, permissions: camera }', /names with their answer/],
     ['- launch: { app: a, permissions: { kamera: allow } }', /no permission "kamera"\. Use all, camera/],

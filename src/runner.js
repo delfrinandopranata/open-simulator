@@ -353,6 +353,16 @@ async function checkLeaks(driver, { except }, { privacy }) {
   throw new Error(`the page gives ${count} to everybody who opens it:\n${lines.slice(0, MAX_SECRETS).join('\n')}${rest}\nMake a new key and switch this one off, because it may be known already. Keep the new one on your server, and let the page ask that server`);
 }
 
+/** Fails if apps such as WhatsApp would show little or nothing of the page to somebody who gets its address. */
+async function checkPreview(driver, { except }, { privacy }) {
+  const { problems: all, tags, size } = await driver.preview();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`somebody who gets this address sees no good preview of the page:\n${privacy.clean(problems).join('\n')}`);
+  if (!tags) return {};
+  const words = [tags.title, tags.description].filter(Boolean).map((text) => `"${cutText(privacy.clean(text))}"`).join(', ');
+  return { text: `shows ${[words, size && `a picture of ${size}`].filter(Boolean).join(', ')}` };
+}
+
 /** Fails if an app takes too long to start, which is until it says that it is ready, or else until its first picture. */
 async function checkStart(driver, { within }) {
   const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -1198,6 +1208,8 @@ export async function runStep(driver, given, { signal } = {}) {
       const lines = privacy.clean(errors).map((line) => line.slice(0, MAX_NOTE));
       throw new Error(`the page had ${count}:\n${lines.slice(0, MAX_ERRORS).join('\n')}${lines.length > MAX_ERRORS ? '\n...' : ''}`);
     }
+    case 'assertPreview':
+      return checkPreview(driver, step, { privacy });
     case 'assertNoSecrets':
       return checkLeaks(driver, step, { privacy });
     case 'assertLabels': {

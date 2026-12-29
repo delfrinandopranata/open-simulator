@@ -7,6 +7,7 @@ import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
 import { differences, readPicture } from '../picture.js';
+import { judgePreview, pictureKind } from '../preview.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
@@ -191,6 +192,12 @@ const SLOW_START = 560;
 
 const NOBODY = { username: '', password: '' };
 
+/** The way to the web, on a computer that has only one. */
+const proxy = () => (process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined);
+
+/** How long the page and its picture may take for `assertPreview`, each, in milliseconds. */
+const PREVIEW_TIME = 15_000;
+
 /** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
 const LOADS_TIME = 5_000;
 const READ_TIME = 5_000;
@@ -341,7 +348,7 @@ export class BrowserDriver {
     this.browser = await playwright[this.engine].launch({
       executablePath,
       args: this.engine === 'chromium' && this.profile.isMobile ? ONE_PROCESS : undefined,
-      proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
+      proxy: proxy(),
     });
     const { defaultBrowserType, ...profile } = this.profile;
     this.#settings = profile;
@@ -1769,6 +1776,37 @@ export class BrowserDriver {
       if (text && answers[0]?.unread) answers.shift();
     }
     return { texts, unread: answers.filter((answer) => answer?.unread).length };
+  }
+
+  /** What other apps show of this page. They ask the server for it as strangers: without cookies, and without running scripts. */
+  async preview() {
+    const address = this.page.url().split('#')[0];
+    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends has a preview. Start your app, and open its address');
+    const written = await this.#answerOf((page) => page.content());
+    const stranger = await playwright.request.newContext({ ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: PREVIEW_TIME });
+    const ask = async (from) => {
+      try {
+        const answer = await stranger.get(from);
+        return { address: readable(from), url: answer.url(), status: answer.status(), data: await answer.body() };
+      } catch (err) {
+        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, '') };
+      }
+    };
+    const load = async (picture) => {
+      if (!isLocal(address)) return isLocal(picture) ? { address: readable(picture), error: 'nobody else can reach that computer' } : ask(picture);
+      // A page that is still being made names the picture where it will be. The server that runs here has it already.
+      const { pathname, search } = new URL(picture);
+      const here = await ask(new URL(pathname + search, address).href);
+      return here.status === 200 && pictureKind(here.data) ? here : ask(picture);
+    };
+    try {
+      const { status, url, data, error } = await ask(address);
+      if (error) throw new Error(`the page did not answer a second time: ${error}`);
+      const place = (from) => new URL(from).host + new URL(from).pathname.replace(/\/$/, '');
+      return await judgePreview({ status, leadsTo: place(url) === place(address) ? undefined : readable(url), html: data.toString(), written }, load);
+    } finally {
+      await stranger.dispose();
+    }
   }
 
   /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */
