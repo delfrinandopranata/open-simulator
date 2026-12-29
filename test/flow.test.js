@@ -166,6 +166,7 @@ test('mistakes are refused before anything starts', () => {
     ['- addMedia: notes.txt', /photo or video/],
     ['- addMedia', /./],
     ['- appearance: blue', /light or dark/],
+    ['- vision: green', /vision needs no red, no green, no blue, no colors, blurred, normal/],
     ['- prefers: dark', /prefers needs reduced motion, .*Dark mode has the appearance step/],
     ['- rotate: sideways', /portrait or landscape/],
     ['- fold: twice', /fold needs closed, half, open/],
@@ -222,6 +223,7 @@ test('the target, its options and the steps must fit together', () => {
   check({ target: 'browser', steps: parseFlow([{ network: 'slow' }]).steps })();
   assert.deepEqual(parseFlow([{ assertNoLeak: ['back'] }]).steps, [{ action: 'assertNoLeak', steps: [{ action: 'back' }], times: 5 }]);
   assert.throws(check({ target: 'ios', steps: parseFlow([{ assertNoLeak: ['back'] }]).steps }), /assertNoLeak works on browser only/);
+  assert.throws(check({ target: 'android', steps: parseFlow([{ vision: 'no red' }]).steps }), /vision works on browser only/);
   for (const target of ['browser', 'android']) check({ target, steps: parseFlow(['assertFast', { assertFast: '4s' }]).steps })();
   assert.throws(check({ target: 'android', steps: parseFlow([{ assertFast: { jumps: 1 } }]).steps }), /jumps in assertFast works on browser only/);
   assert.throws(check({ target: 'ios', steps: parseFlow(['assertFast']).steps }), /assertFast works on browser and android only/);

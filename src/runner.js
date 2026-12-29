@@ -1230,6 +1230,9 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'appearance':
       await driver.appearance(step.mode);
       return {};
+    case 'vision':
+      await driver.vision(step.sees);
+      return {};
     case 'prefers':
       await driver.prefers(step.what);
       return {};

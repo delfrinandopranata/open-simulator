@@ -7,6 +7,7 @@ import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createDriver } from '../src/drivers/index.js';
 import { normalizeStep, parseFlow } from '../src/flow.js';
+import { readPicture } from '../src/picture.js';
 import { runFlow, runStep } from '../src/runner.js';
 
 const html = (body) => `<!doctype html><meta name="viewport" content="width=device-width"><body style="margin:0">${body}`;
@@ -522,6 +523,7 @@ const pages = (port) => ({
     <p>Before you buy, please read <a href="/a" style="color:inherit">the same</a> and the rest.</p><p>Before you buy, please read <a href="/a" style="color:inherit;text-decoration:underline transparent">faint line</a> and the rest.</p>
     <p>Before you buy, please look for <a href="/a" style="color:rgba(29,78,216,.97)">see through</a> and the rest.</p><div id="host"></div>
     <script>document.getElementById('host').attachShadow({ mode: 'open' }).innerHTML = '<style>a { color: #1d4ed8; text-decoration: none }</style><p>Words in a card with <a href="/a">more here</a> to read.</p>'</script>`),
+  '/red': html('<style>html { background: #c00000 }</style><a href="/red" target="_blank" style="color:#fff">Another</a>'),
   '/pale': html(`<p style="color:#999">Terms apply</p><p style="color:#999">Until May</p><p>Good</p><div style="opacity:.5"><p style="color:#000">Faded</p></div>
     <p style="font-size:24px;color:#aaa">Large but pale</p><style>input::placeholder { color: #bbb; opacity: 1 }</style><input placeholder="Your name" style="background:#fff"><p style="height:2000px"></p>
     <div style="background:#1e3a8a"><p style="color:oklch(0.5 0.1 260)">Blue on blue</p></div><iframe srcdoc="<body style='background:#fff'><p style='color:#ccc'>In a frame"></iframe>
@@ -3349,6 +3351,29 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         await see('Wants calm and strong and forced');
         await run({ prefers: 'nothing' });
         await see('Wants nothing');
+      });
+      await t.test('how other people see a page, also in a new tab', async () => {
+        const color = async () => {
+          const { width, height, pixels } = readPicture(await driver.screenshot(), 'seen.png');
+          const at = pixels.length / (width * height) * (width * Math.floor(height / 2) + Math.floor(width / 2));
+          return [...pixels.subarray(at, at + 3)];
+        };
+        await run({ open: `${base}/red` });
+        const real = await color();
+        assert.ok(real[0] > 180 && real[1] < 20, `${real}`);
+        await run({ vision: 'no colors' });
+        const gray = await color();
+        assert.ok(Math.max(...gray) - Math.min(...gray) <= 2, `${gray}`);
+        await run({ tap: 'Another' });
+        await see('Another');
+        assert.deepEqual(await color(), gray);
+        await run({ open: `${base.replace('127.0.0.1', 'localhost')}/red` });
+        assert.deepEqual(await color(), gray);
+        await run({ vision: 'no red' });
+        const brown = await color();
+        assert.ok(brown[0] < real[0] - 50 && brown[0] - brown[2] > 20, `${brown}`);
+        await run({ vision: 'normal' });
+        assert.deepEqual(await color(), real);
       });
       await t.test('dark mode, also in a new tab', async () => {
         await run({ open: `${base}/theme` });
