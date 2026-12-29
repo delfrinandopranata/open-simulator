@@ -22,7 +22,7 @@ The words in brackets are the step that found it. Each also works alone in a flo
 
 ## Check a whole site
 
-`--pages` follows the links to other pages of the same site and checks them too:
+`--pages` follows the links to other pages of the same site and checks them too. Pages that only the `sitemap.xml` names come after them:
 
 ```bash
 npx -y github:delfrinandopranata/open-simulator#v1 check http://localhost:3000 --pages 20

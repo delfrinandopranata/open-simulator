@@ -115,6 +115,10 @@ test('a whole site is checked, and each line says on which pages it is', async (
     '/': page('<a href="/teas">Teas</a> <a href="/teas#best">Best</a> <a href="/old">Old</a> <a href="/list.pdf">List</a> <a href="/logout">Log out</a> <a href="https://other.example/">Partner</a>'),
     '/teas': page('<p>More to read than elsewhere</p><button></button><a href="/">Home</a> <a href="/teas/assam">Assam</a>'),
     '/teas/assam': page('<button></button>'),
+    '/robots.txt': 'Sitemap: https://tea.example/maps.xml',
+    '/maps.xml': '<sitemapindex><sitemap><loc>https://tea.example/pages.xml</loc></sitemap></sitemapindex>',
+    '/pages.xml': '<urlset><url><loc>https://tea.example/teas</loc></url><url><loc>https://tea.example/hidden?a=1&amp;b=2</loc></url><url><loc>https://tea.example/logout</loc></url></urlset>',
+    '/hidden?a=1&b=2': page(''),
   };
   const asked = new Set();
   const server = createServer((req, res) => {
@@ -130,20 +134,20 @@ test('a whole site is checked, and each line says on which pages it is', async (
   try {
     await run({ open: `${base}/` });
     await assert.rejects(run({ check: { pages: 10, without } }), (err) => {
-      assert.equal(err.message, `2 checks of 3 failed on 3 pages:
+      assert.equal(err.message, `2 checks of 3 failed on 4 pages:
 1. Names for screen readers (assertLabels):
    button <button> (2 pages, such as /teas)
    Give each a text, a label or an aria-label
 2. Contrast (assertContrast):
    "Since 1990": #bbbbbb on #ffffff is 1.91:1, needs 4.5:1 (every page)
    Make the words darker or the background lighter, or the other way round in a dark design
-checked 3 pages: /, /teas, /teas/assam
+checked 4 pages: /, /teas, /teas/assam, /hidden?a=1&b=2
 passed: assertFits`);
       return true;
     });
     assert.ok(!asked.has('/logout') && !asked.has('/list.pdf'), [...asked].join());
     await run({ assertVisible: 'Partner' }); // the flow goes on where it was
-    assert.deepEqual(await run({ check: { pages: 2, without, except: ['Since', '<button>'] } }), { text: 'checked 2 pages: /, /teas\n2 more pages were found and not checked\npassed: assertFits, assertLabels, assertContrast' });
+    assert.deepEqual(await run({ check: { pages: 2, without, except: ['Since', '<button>'] } }), { text: 'checked 2 pages: /, /teas\n3 more pages were found and not checked\npassed: assertFits, assertLabels, assertContrast' });
   } finally {
     await driver.stop();
     server.closeAllConnections();

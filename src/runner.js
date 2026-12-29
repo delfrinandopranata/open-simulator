@@ -1790,6 +1790,7 @@ export async function runStep(driver, given, { signal } = {}) {
         canRun: (action) => isFor(driver.target, action),
         here: async () => driver.page.url().split('#')[0],
         links: () => driver.sitePages(),
+        mapped: () => driver.mappedPages(),
         open: (address) => driver.open(address),
         signal,
       });

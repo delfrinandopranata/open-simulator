@@ -95,8 +95,8 @@ const inOrder = (actions) => CHECK_NAMES.filter((name) => actions.has(name));
 const listed = (lines) => lines.map((line, i) => `${i + 1}. ${line}`).join('\n');
 const endOf = (passed, left) => [passed.length && `passed: ${passed.join(', ')}`, left.length && `not for this page or device: ${left.join(', ')}`].filter(Boolean);
 
-/** Check the page that is open and, with `pages`, as many of its site as this says. `known` is the list of problems to pass over. `links` tells where a page leads, and `open` goes there. */
-export async function checkAll({ pages = 1, known, ...step }, { here, links, open, ...tools }) {
+/** Check the page that is open and, with `pages`, as many of its site as this says. `known` is the list of problems to pass over. `links` tells where a page leads, `mapped` what the map of the site names, and `open` goes to a page. */
+export async function checkAll({ pages = 1, known, ...step }, { here, links, mapped, open, ...tools }) {
   if (pages === 1) {
     const { failed, passed, left } = await checkPage(step, tools);
     const parts = failed.map((one) => ({ ...one, ...linesOf(one.message) }));
@@ -116,11 +116,18 @@ export async function checkAll({ pages = 1, known, ...step }, { here, links, ope
   const start = await here();
   const waiting = [start];
   const queued = new Set(waiting);
+  const others = await mapped(); // for pages that no link leads to, so they come last
   const seen = []; // the path of each page that was checked
   const broken = new Map(); // of each check, its lines with the pages that have them
   const [passed, left] = [new Set(), new Set()];
   const lost = [];
-  while (waiting.length && seen.length < pages) {
+  while (seen.length < pages) {
+    if (!waiting.length) {
+      const next = others.find((page) => !queued.has(page));
+      if (!next) break;
+      queued.add(next);
+      waiting.push(next);
+    }
     const address = waiting.shift();
     const { pathname, search } = new URL(address);
     const path = pathname + search;
@@ -154,6 +161,7 @@ export async function checkAll({ pages = 1, known, ...step }, { here, links, ope
     }
     for (const link of await links()) if (!queued.has(link)) waiting.push(link) && queued.add(link);
   }
+  waiting.push(...others.filter((page) => !queued.has(page)));
   if (await here() !== start) await open(start);
 
   const count = seen.length === 1 ? '1 page' : `${seen.length} pages`;

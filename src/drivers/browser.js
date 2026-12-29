@@ -30,6 +30,7 @@ import { awkwardFields } from './fields.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
 import { paperLosses, sheetOf } from './paper.js';
+import { mappedPages } from '../sitemap.js';
 import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
@@ -255,6 +256,8 @@ async function untilReleased(most) {
 const placeIn = (address) => new URL(address).host + new URL(address).pathname.replace(/\/$/, '');
 /** Files that a link can open and that are no pages. */
 const NO_PAGE = /\.(pdf|zip|gz|tgz|dmg|exe|apk|docx?|xlsx?|pptx?|csv|json|xml|rss|atom|txt|ics|png|jpe?g|gif|svg|webp|avif|ico|mp[34]|webm|js|css)$/i;
+/** Whether a link leads to a page that can be opened without ending a session or changing something. */
+const isPage = (link) => !NO_PAGE.test(new URL(link.address).pathname) && !isRisky(link);
 const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 
 /** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
@@ -2356,7 +2359,19 @@ export class BrowserDriver {
   async sitePages() {
     const all = await this.#answerOf((page) => page.locator('a[href]:not([download])').evaluateAll((links) => links.filter((el) => typeof el.href === 'string' && el.origin === location.origin && /^https?:/.test(el.href))
       .map((el) => ({ address: el.href.split('#')[0], name: (el.innerText || el.getAttribute('aria-label') || el.title || '').trim() }))));
-    return [...new Set(all.filter((link) => !NO_PAGE.test(new URL(link.address).pathname) && !isRisky(link)).map(({ address }) => address))];
+    return [...new Set(all.filter(isPage).map(({ address }) => address))];
+  }
+
+  /** The pages that the map of this site names, also those that no link leads to. */
+  async mappedPages() {
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) return [];
+    const { ask, leave } = await this.#stranger();
+    try {
+      return (await mappedPages(address, { ask, isLocal })).filter((page) => isPage({ address: page, name: '' }));
+    } finally {
+      await leave();
+    }
   }
 
   /** Whether the open page has a manifest, or a service worker. */
