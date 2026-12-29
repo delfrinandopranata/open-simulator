@@ -266,3 +266,13 @@ steps:
   - assertVisible: A guest
   - person: first
   - assertVisible: Signed in
+  # Each browser gives back in its own way what it kept.
+  - saveSession: browser-test
+  - person: Cleo
+  - useSession: browser-test
+  - mock:
+      address: shop.example/me
+      body: |
+        <!doctype html><p id="me"></p><script>me.textContent = localStorage.me && document.cookie.includes('session=abc') ? 'Signed in' : 'A guest'</script>
+  - open: https://shop.example/me
+  - assertVisible: Signed in
