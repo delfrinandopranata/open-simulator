@@ -40,7 +40,7 @@ jobs:
           see() { echo "--- $1"; adb shell "wm size; dumpsys activity activities | grep -m2 -i resumed; dumpsys display | grep -m3 -E 'mCurrentDisplayRect|DisplayDeviceInfo\{'" | cut -c1-260; timeout 60 adb exec-out uiautomator dump /dev/tty | grep -oE '(text|content-desc)="[^"]+"|bounds="[^"]+"' | grep -vE 'bounds' | head -20 | tr '\n' ' '; echo; adb exec-out screencap -p > "$1.png"; file "$1.png"; }
           see start
           adb shell pm list features | grep -iE "watch|leanback|television|automotive|hinge|pc" || true
-          sh test/android/build.sh sample.apk && adb install -g sample.apk
+          bash test/android/build.sh sample.apk && adb install -g sample.apk
           adb shell cmd package resolve-activity --brief -c android.intent.category.LAUNCHER dev.opensimulator.sample
           adb shell monkey -p com.android.settings -c android.intent.category.LAUNCHER 1 | tail -1
           adb shell am start -W -n dev.opensimulator.sample/.Main | tail -4; sleep 3
