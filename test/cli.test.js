@@ -408,6 +408,22 @@ test('--repeat says whether a flow passes every time, and why not', () => {
   }
 });
 
+test('--parallel runs flows at the same time, and keeps their order and their lines apart', () => {
+  const dir = newDir();
+  // Each waits longer than the next, so the last one ends first.
+  for (const [name, ms] of [['a', 1500], ['b', 800], ['c', 100]]) writeFileSync(join(dir, `${name}.yaml`), `- wait: ${ms}\n- open: "data:text/html,Hi ${name}"\n- assertVisible: Hi ${name}`);
+  const run = (...args) => cli(['run', ...args, '--json'], { cwd: dir });
+  const result = run('a.yaml', 'b.yaml', 'c.yaml', '--parallel', '3');
+  assert.equal(result.status, 0, result.stderr);
+  assert.deepEqual(JSON.parse(result.stdout).flows.map((f) => f.flow), ['a', 'b', 'c']);
+  assert.deepEqual([...result.stderr.matchAll(/^▶ (.*)\nReady: .*\n✅ wait\n✅ open.*\n✅ assertVisible/gm)].map((m) => m[1]).sort(), ['a', 'b', 'c'], result.stderr);
+  assert.ok(result.stderr.indexOf('▶ c') < result.stderr.indexOf('▶ a'), 'they ran at the same time');
+  writeFileSync(join(dir, 'phone.yaml'), 'target: android\nsteps: [home]');
+  const wrong = run('a.yaml', 'phone.yaml', '--parallel', '2');
+  assert.equal(wrong.status, 2);
+  assert.match(JSON.parse(wrong.stdout).error.message, /browsers only, and phone runs on android/);
+});
+
 test('junit.xml has one test for each flow, in the form that CI servers read', { skip: process.platform === 'darwin' && 'a Mac can start iOS' }, () => {
   const dir = newDir();
   const write = (name, flow) => writeFileSync(join(dir, name), flow);

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { reasonOf, repeated, steadiness, verdict } from '../src/repeat.js';
+import { reasonOf, repeated, steadiness, together, verdict } from '../src/repeat.js';
 
 const passed = { ok: true, steps: [] };
 const failed = (step, error, action = 'tap') => ({ ok: false, failedStep: step, steps: [{ ok: false, retried: true, action, error: 'an earlier try' }, { ok: false, action, error }] });
@@ -20,4 +20,21 @@ test('runs that fail alike count together, the most frequent first', () => {
   ]);
   assert.equal(reasonOf({ times: 5, error: 'x', runs: names.slice(0, 5) }), '5 times: x (cart-run-01, cart-run-02, cart-run-03 and 2 more)');
   assert.equal(verdict(steadiness([{ name: 'a', of: 'a', report: { ok: false, state: 'cancelled' } }])[0]), 'a did not finish a single run');
+});
+
+test('no more than the wanted number is worked on at once, and nothing starts after a stop', async () => {
+  const stop = new AbortController();
+  const started = [];
+  let now = 0;
+  let most = 0;
+  await together([...'abcdefgh'], 3, stop.signal, async (item, i) => {
+    started.push(item + i);
+    most = Math.max(most, ++now);
+    await new Promise((resolve) => setTimeout(resolve, 20));
+    now--;
+    if (item === 'd') stop.abort();
+  });
+  assert.equal(most, 3);
+  assert.deepEqual(started.slice(0, 4), ['a0', 'b1', 'c2', 'd3']);
+  assert.ok(started.length < 8);
 });

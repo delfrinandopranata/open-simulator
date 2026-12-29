@@ -43,6 +43,7 @@ Options:
   --film                        run: also save film.png, an animated picture with the screen after each step.
                                 In the cloud, put film: true into the flow
   --repeat <times>              run: run each flow this often, each time on a new simulator, and say whether it passes every time
+  --parallel <count>            run: run this many browser flows at the same time, such as 4
   --app <path>                  .apk, .app or zipped .app to install first
   -o, --out <dir>               Report folder, default open-simulator-out
   --repo <owner/name>           cloud, result: default is this repository
