@@ -1062,7 +1062,7 @@ async function checkOnScreen(driver, { x, y }) {
 /** The screen in the units of a tap, and how many pixels of the picture make one unit. */
 async function measure(driver, png) {
   const size = await driver.screenSize?.();
-  if (!size) return undefined;
+  if (!size || driver.showsRoom) return undefined;
   const pixels = png?.length >= 24 && png.toString('latin1', 12, 16) === 'IHDR' ? png.readUInt32BE(16) : undefined;
   return { ...size, ...(pixels && { scale: Math.round((pixels / size.width) * 100) / 100 }) };
 }

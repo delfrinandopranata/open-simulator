@@ -158,7 +158,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Simulator | In the agent's own container | On a free GitHub machine |
 |---|---|---|
 | Chrome, Firefox, WebKit (Safari's engine) | ✅ | ✅ |
-| Android emulator, also as a watch, a TV, a foldable, a car or a desktop | ✅ if it has `/dev/kvm` | ✅ |
+| Android emulator, also as a watch, a TV, a foldable, a car, a desktop or a headset | ✅ if it has `/dev/kvm` | ✅ |
 | iOS simulator | ❌ Apple ships it for macOS only | ✅ |
 
 GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository. In a private repository GitHub charges for its machines, so open-simulator stops there unless you [use your own computer](docs/how-to/use-a-private-repository.md), which is free, or allow the charge.

@@ -1,4 +1,4 @@
-// Tests an app of our own on a device that is no phone. Usage: node test/android/devices.mjs <watch|tv|foldable|car|desktop> <app.apk> [report folder]
+// Tests an app of our own on a device that is no phone. Usage: node test/android/devices.mjs <watch|tv|foldable|car|desktop|headset> <app.apk> [report folder]
 import assert from 'node:assert/strict';
 import { createDriver } from '../../src/drivers/index.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
@@ -71,6 +71,32 @@ const FLOWS = {
     { tap: 'Newsletter' },
     { assertVisible: { text: 'Newsletter', state: 'checked' } },
     { type: { text: 'Ann', into: 'Your name', reveal: true } },
+    'screenshot',
+  ],
+  headset: [
+    { install: apk },
+    { launch: app },
+    see('Zoom: none'),
+    { tap: 'Newsletter' },
+    { assertVisible: { text: 'Newsletter', state: 'checked' } },
+    { type: { text: 'Ann', into: 'Your name' } },
+    see('Ann'),
+    'screenshot',
+    // The window is wider than the picture has pixels.
+    { tap: { x: 1700, y: 1064 } },
+    { assertNotVisible: { text: 'Place: unknown', timeout: TIMEOUT } },
+    'home',
+    { launch: { app, restart: false } },
+    see('Ann'),
+    { open: 'sample-rows://list' },
+    { scrollTo: 'Row 25' },
+    { tap: 'Row 25' },
+    see('Chosen: Row 25'),
+    { launch: 'com.android.settings' },
+    see('Network & internet'),
+    // Settings has two lists beside each other here, and the middle is on the right one.
+    { swipe: 'up' },
+    { assertNotVisible: 'Add VPN profile' },
     'screenshot',
   ],
   tv: [
