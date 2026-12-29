@@ -24,6 +24,8 @@ const PREFERS = { 'reduced motion': "reducedMotion: 'reduce'", 'more contrast': 
 const OWN_FORM = /^(date|time|month|week|datetime-local|range|color)$/;
 
 const quote = (text) => `'${String(text).replace(/\\/g, '\\\\').replace(/'/g, "\\'").replace(/\n/g, '\\n').replace(/\r/g, '\\r').replace(/\u2028/g, '\\u2028').replace(/\u2029/g, '\\u2029')}'`;
+/** A value as JavaScript. These four can end a line or a script in the middle of a text. */
+const asCode = (value) => JSON.stringify(value).replace(/[<>\u2028\u2029]/g, (letter) => `\\u${letter.charCodeAt(0).toString(16).padStart(4, '0')}`);
 const pattern = (text, flags = '') => `/${text.replace(/[\\^$.*+?()[\]{}|/]/g, '\\$&').replace(/\n/g, '\\n')}/${flags}`;
 const secretIn = (name) => `process.env.${PREFIX}${name.toUpperCase()} ?? ''`;
 
@@ -313,7 +315,7 @@ export class PlaywrightTest {
       case 'mock': {
         const { action: _, when: __, retry: ___, address, status = 200, body, ...more } = step;
         if (Object.keys(more).length) return undefined;
-        const content = body === undefined ? '' : typeof body === 'string' ? `, body: ${quote(body)}` : `, json: ${JSON.stringify(body)}`;
+        const content = body === undefined ? '' : typeof body === 'string' ? `, body: ${quote(body)}` : `, json: ${asCode(body)}`;
         return one(`await context.route((url) => url.href.includes(${quote(address)}), (route) => route.fulfill({ status: ${status}${content} }));`);
       }
       default:

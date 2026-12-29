@@ -50,6 +50,7 @@ test('a flow that passed becomes a test that passes in Playwright, with ways a p
 device: Pixel 7
 steps:
   - language: id-ID
+  - mock: { address: /api/none, body: { note: "</script>\u2028" } }
   - open: ${site}
   - type: { text: ada@example.com, into: Email }
   - type: { secret: shop_pw, into: Password }
@@ -85,7 +86,8 @@ steps:
   for (const line of [
     '// Written by open-simulator from shop.yaml',
     "test.use({ ...devices['Pixel 7'], locale: 'id-ID' });",
-    "test('Ada\\'s shop', async ({ page }) => {",
+    "test('Ada\\'s shop', async ({ page, context }) => {",
+    String.raw`  await context.route((url) => url.href.includes('/api/none'), (route) => route.fulfill({ status: 200, json: {"note":"\u003c/script\u003e\u2028"} }));`,
     "  await page.getByRole('textbox', { name: 'Email' }).fill('ada@example.com');",
     "  await page.getByRole('textbox', { name: 'Password' }).fill(process.env.OPEN_SIMULATOR_SECRET_SHOP_PW ?? '');",
     "  await page.getByRole('button', { name: 'Sign in' }).click();",
