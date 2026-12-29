@@ -171,7 +171,7 @@ const FIELDS = {
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertNoSecrets: [], assertFits: [], assertKeyboard: [], assertFast: [], prefers: [], open: ['user', 'secret'] };
-const NOT_ON_IOS = { network: [], assertContrast: [] };
+const NOT_ON_IOS = { network: [] };
 const APPS_ONLY = { background: [], logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],

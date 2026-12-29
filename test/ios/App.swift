@@ -15,7 +15,8 @@ struct Demo: App {
         saved.set(saved.integer(forKey: "starts") + 1, forKey: "starts")
     }
 
-    var body: some Scene { WindowGroup { Greeting() } }
+    // The same program under another name shows only the page for contrast, so that it takes no button here.
+    var body: some Scene { WindowGroup { if Bundle.main.bundleIdentifier == "com.example.pale" { Pale() } else { Greeting() } } }
 }
 
 /// Shows the push notifications that arrive while the app is open.
@@ -102,6 +103,32 @@ struct Birthday: View {
                 Picker("Room", selection: $room) { ForEach(["Attic", "Garden", "Kitchen"], id: \.self) { Text($0) } }
             }
         }
+    }
+}
+
+/// Words in colors that are too pale, and in some that are just dark enough.
+struct Pale: View {
+    @State private var name = ""
+
+    private func grey(_ part: Double) -> Color { Color(.sRGB, red: part / 255, green: part / 255, blue: part / 255) }
+
+    var body: some View {
+        VStack(spacing: 24) {
+            Text("Dark enough").foregroundStyle(grey(0x76))
+            Text("Too pale").foregroundStyle(grey(0x99))
+            Text("Large and pale").font(.system(size: 30)).foregroundStyle(grey(0x94))
+            Button { } label: {
+                Text("Buy now").foregroundStyle(Color(.sRGB, red: 138 / 255, green: 180 / 255, blue: 248 / 255)).padding(16)
+                    .background(Color(.sRGB, red: 26 / 255, green: 115 / 255, blue: 232 / 255), in: Capsule())
+            }.buttonStyle(.plain)
+            Button("Sold out") { }.foregroundStyle(grey(0xcc)).disabled(true)
+            TextField("Pale hint", text: $name, prompt: Text("Pale hint").foregroundStyle(grey(0xbb)))
+            Text("On a gradient").foregroundStyle(grey(0xaa)).background(LinearGradient(colors: [.red, .blue], startPoint: .leading, endPoint: .trailing))
+            Spacer()
+        }
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
+        .background(Color.white)
     }
 }
 

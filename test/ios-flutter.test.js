@@ -216,3 +216,66 @@ test('a line with a switch in a Flutter app is tapped where the switch stands', 
   const [, wide, small] = parseAxe([node('Application', 'Fa', SCREEN, [line('Use Wi-Fi', [0, 528, 402, 44]), line('Sound', [300, 600, 64, 28])])]);
   assert.deepEqual([wide.aim, small.aim], [{ x: 354, y: 550 }, undefined]);
 });
+
+test('a slider in the look of iOS in a Flutter app is dragged by its knob', async () => {
+  const way = 402 - 44;
+  const set = async (text, { mirrored = false, steps } = {}) => {
+    const app = { at: 0.3 };
+    const knob = () => 22 + (mirrored ? 1 - app.at : app.at) * way;
+    // The words stand above the slider, and a field above them, as on the page where the text went into that field.
+    const tree = () => [node('Application', 'Fa', SCREEN, [node('TextField', 'City', [0, 482, 402, 46], [], { AXValue: 'old' }), node('StaticText', 'Volume', [0, 572, 402, 57]), whole(node('Group', null, [0, 629, 402, 44]), node('Slider', null, [0, 629, 402, 44], [], { AXValue: `${Math.round(app.at * 100)}%` }))])];
+    const driver = Object.assign(new IosDriver(), { udid: 'FAKE', patienceToMove: 30 });
+    driver.axe = async ([command, ...args]) => {
+      const arg = (name) => Number(args[args.indexOf(name) + 1]);
+      assert.notEqual(command, 'type', 'nothing is typed');
+      if (command === 'drag' && Math.abs(arg('--start-x') - knob()) < 22) {
+        const by = arg('--end-x') - arg('--start-x');
+        // The first 18 points only tell a drag from a tap, and what the finger was past them when that was noticed is lost too.
+        const moved = Math.abs(by) > 18 ? (by - Math.sign(by) * 23) / way : 0;
+        const to = Math.min(1, Math.max(0, app.at + (mirrored ? -moved : moved)));
+        app.at = steps ? Math.round(to * steps) / steps : to;
+      }
+      return { stdout: command === 'describe-ui' ? JSON.stringify(args.length ? [] : tree()) : '' };
+    };
+    await runStep(driver, { action: 'type', text, into: { text: 'Volume' }, timeout: 0 });
+    return Math.round(app.at * 100);
+  };
+  for (const percent of [80, 31, 0, 100]) assert.equal(await set(`${percent}%`), percent);
+  assert.equal(await set('80%', { mirrored: true }), 80);
+  await assert.rejects(set('50%', { steps: 5 }), /the slider stops at \d0%, not at 50%/);
+});
+
+test('a wheel in the look of iOS in a Flutter app is turned to a word or a number', async () => {
+  const set = async (rows, at, text) => {
+    const app = { at };
+    const tree = () => [node('Application', 'Fa', SCREEN, [node('StaticText', 'Now', [0, 106, 402, 40]), node('Slider', null, [0, 606, 402, 150], [], { AXValue: rows[app.at] })])];
+    const driver = Object.assign(new IosDriver(), { udid: 'FAKE', patienceToMove: 20 });
+    const turn = (by) => (app.at = Math.min(rows.length - 1, Math.max(0, app.at + by)));
+    let touches = 0;
+    driver.axe = async ([command, ...args]) => {
+      const arg = (name) => Number(args[args.indexOf(name) + 1]);
+      assert.notEqual(command, 'type', 'nothing is typed');
+      if (command === 'tap') turn(Math.round((arg('-y') - 681) / 32));
+      if (command === 'drag') assert.ok(Math.abs(arg('--start-y') - 681) < 75, 'the finger starts on the wheel');
+      if (command === 'drag') turn(Math.round((arg('--start-y') - arg('--end-y')) / 32));
+      if (command === 'tap' || command === 'drag') touches += 1;
+      return { stdout: command === 'describe-ui' ? JSON.stringify(args.length ? [] : tree()) : '' };
+    };
+    await runStep(driver, { action: 'type', text, into: { text: rows[at] }, timeout: 0 });
+    return [rows[app.at], touches];
+  };
+  const colors = ['Red', 'Green', 'Blue', 'Black'];
+  assert.deepEqual((await set(colors, 0, 'Black'))[0], 'Black');
+  assert.deepEqual((await set(colors, 2, 'red'))[0], 'Red', 'above, after the end below');
+  await assert.rejects(set(colors, 0, 'Pink'), /the wheel has no "Pink"/);
+  const years = Array.from({ length: 200 }, (_, i) => String(1900 + i));
+  const [year, touches] = await set(years, 126, '1961');
+  assert.equal(year, '1961');
+  assert.ok(touches < 20, `${touches} touches`);
+  await assert.rejects(set(years, 126, '2150'), /the wheel has no "2150"/);
+});
+
+test('what a Flutter app lists without a place is not on screen', () => {
+  const texts = parseAxe([node('Application', 'Fa', SCREEN, [node('TextField', 'City', [0, 482, 402, 46]), node('Slider', null, [0, 0, 0, 0], [], { AXValue: '28' })])]).map((e) => e.text);
+  assert.deepEqual(texts, ['Fa', 'City']);
+});

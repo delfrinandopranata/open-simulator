@@ -3,8 +3,9 @@ import { chmod, mkdtemp, readFile, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { deflateSync } from 'node:zlib';
 import { findElement } from '../src/elements.js';
-import { IosDriver, parseAxe } from '../src/drivers/ios.js';
+import { IosDriver, parseAxe, wordsInApp } from '../src/drivers/ios.js';
 import { coverOf, inSightNear, withOutside } from '../src/drivers/ios-outside.js';
 
 const APP = 100;
@@ -261,6 +262,57 @@ test('what a finger hardly hits in an iPhone app, without what is out of sight',
   // iOS lists both, although a bar lies over them.
   assert.deepEqual(await small(undefined, button('Less', 20, 800), button('More', 38, 800), bar), []);
   assert.deepEqual(await small(44, button('Buy', 20, 100, 30), button('Pay', 100, 100, 44), button('Under', 20, 800, 30), bar), [['Buy', 30, undefined]]);
+});
+
+test('of an iPhone screen, only words count that the app shows itself and that nothing covers', () => {
+  const hidden = node('Button', 'Under', frame(20, 800, 80, 20));
+  const tree = screen(
+    node('StaticText', 'Under the clock', frame(20, 10, 200, 20)),
+    node('StaticText', 'Read me', frame(20, 100, 200, 20)),
+    node('Button', 'Sold out', frame(20, 130, 200, 20), { enabled: false }),
+    node('CheckBox', 'Alerts', frame(20, 160, 200, 30), { AXValue: '1', children: [node('StaticText', 'Alerts', frame(20, 165, 60, 20))] }),
+    { ...node('TextField', 'Name', frame(20, 200, 200, 30)), AXValue: 'Your name' },
+    node('Button', 'Version, 26.5', frame(20, 240, 360, 44)),
+    node('Image', 'Cart', frame(20, 300, 20, 20)),
+    node('StaticText', '•••', frame(20, 330, 60, 20)),
+    { ...node('StaticText', 'Web words', frame(20, 360, 60, 20)), pid: 99 },
+    node('StaticText', 'Too wide', frame(300, 400, 200, 20)),
+    hidden,
+    node('Button', 'Home', frame(0, 790, 402, 80)),
+  );
+  assert.deepEqual(wordsInApp(tree).map((e) => [e.text, e.box.y, e.isRow]), [['Read me', 100, false], ['Alerts', 165, false], ['Your name', 200, false], ['Version, 26.5', 240, true]]);
+  assert.deepEqual(wordsInApp([]), []);
+});
+
+test('pale words in an iPhone app are found, without those that iOS lists behind something else', async (t) => {
+  const nodes = [node('StaticText', 'little', frame(20, 100, 80, 20)), node('StaticText', 'little', frame(20, 200, 80, 20)), node('StaticText', 'little', frame(20, 300, 80, 20))];
+  const { driver } = await withAxe(
+    t,
+    screen(...nodes),
+    `say({ data: { result: { ready: true } } });
+     require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+       const y = Number(line.match(/--point \\d+,(\\d+)$/)[1]);
+       // Something without a name lies over the second one.
+       const glass = { type: 'Group', AXLabel: null, pid: ${APP}, frame: { x: 0, y: 190, width: 402, height: 60 } };
+       say({ data: { result: y > 190 && y < 250 ? glass : ${JSON.stringify(nodes)}.find((n) => y >= n.frame.y && y <= n.frame.y + 20) } });
+     });`,
+  );
+  // Two pixels to a point: grey letters in the first two places, and black ones in the third.
+  const lines = Buffer.alloc(1748 * (804 * 3 + 1), 255);
+  for (let y = 0; y < 1748; y++) {
+    lines[y * 2413] = 0;
+    const ink = y >= 600 ? 0 : 0x99;
+    if (y < 200 || y % 200 < 5 || y % 200 > 28) continue;
+    for (let i = 0; i < 6; i++) for (let x = 50 + i * 14; x < 54 + i * 14; x++) lines.fill(ink, y * 2413 + 1 + x * 3, y * 2413 + 4 + x * 3);
+  }
+  const part = (type, data) => {
+    const size = Buffer.alloc(4);
+    size.writeUInt32BE(data.length);
+    return Buffer.concat([size, Buffer.from(type), data, Buffer.alloc(4)]);
+  };
+  const head = Buffer.from([0, 0, 3, 0x24, 0, 0, 6, 0xd4, 8, 2, 0, 0, 0]);
+  driver.screenshot = async () => Buffer.concat([Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'), part('IHDR', head), part('IDAT', deflateSync(lines))]);
+  assert.deepEqual(await driver.pale(), { found: [{ text: 'little', ratio: 2.84, needs: 4.5, words: '#999999', ground: '#ffffff', at: { x: 60, y: 110 } }], unclear: 0 });
 });
 
 test('the finger that scrolls a hidden button into sight starts in the same list', async () => {
