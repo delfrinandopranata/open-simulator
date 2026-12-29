@@ -11,7 +11,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        way: [plain, unplug, stay, wait]
+        way: [plain, unplug, unplug2, wait, wait2, wait3]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -27,12 +27,11 @@ jobs:
           echo no | avdmanager create avd -n p -k "$image" -d wearos_large_round > /dev/null
           emulator -avd p -no-window -no-audio -no-boot-anim -no-snapshot -gpu swiftshader_indirect > emu.log 2>&1 &
           s=$SECONDS
-          until [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do [ $((SECONDS - s)) -gt 400 ] && exit 0; sleep 1; done
+          until [ "$(timeout 10 adb shell getprop sys.boot_completed 2>/dev/null | tr -d '\r')" = 1 ]; do [ $((SECONDS - s)) -gt 240 ] && { echo STUCK; adb devices -l; timeout 10 adb shell 'getprop | grep -E "boot|init.svc.*(zygote|system|surface)" | head -40' 2>&1; timeout 10 adb logcat -d -t 60 2>&1 | cut -c1-200; tail -60 emu.log; free -m; nproc; exit 0; }; sleep 1; done
           b=$SECONDS
           look() { echo "$((SECONDS - b))s $1 | $(adb shell "dumpsys activity activities | grep -m1 -oE 'opResumedActivity=.*/[^ ]+'; dumpsys window | grep -m1 -oE 'mCurrentFocus=.*'; dumpsys power | grep -m2 -oE 'mWakefulness=.*|mIsPowered=.*'; settings get system screen_off_timeout" 2>/dev/null | tr '\n' ' ')"; }
-          [ "$WAY" = unplug ] && adb shell dumpsys battery unplug
-          [ "$WAY" = stay ] && adb shell settings put global stay_on_while_plugged_in 7
-          [ "$WAY" = wait ] && for i in $(seq 25); do look before; sleep 1; done
+          [ "$WAY" != "${WAY#unplug}" ] && adb shell dumpsys battery unplug
+          [ "$WAY" != "${WAY#wait}" ] && for i in $(seq 25); do look before; sleep 1; done
           look boot
           adb install -g sample.apk > /dev/null
           adb shell am start -W -n dev.opensimulator.sample/.Main | tail -2 | head -1

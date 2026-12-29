@@ -412,8 +412,8 @@ export class AndroidDriver {
     const release = await this.shell('getprop ro.build.version.release');
     this.device = `${model}, Android ${release.stdout.trim()}`;
     await this.#stopAnimations();
-    // A watch goes back to its clock when nobody touches it.
-    if (this.system.kind === 'watch') await this.#change('global stay_on_while_plugged_in', 7);
+    // A new watch on its charger covers the first app with a screen that says so.
+    if (this.system.kind === 'watch' && !this.#borrowed) await this.shell('dumpsys battery unplug');
     for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
     this.timings.bootMs = Date.now() - started;
   }
