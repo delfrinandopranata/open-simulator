@@ -12,3 +12,9 @@ test('a program that takes too long fails in time and with its last words, also 
   assert.ok(Date.now() - started < 5_000, 'nothing waits for what it started');
   await assert.rejects(exec(process.execPath, ['-e', code], { timeout: 1_000, sensitive: true }), (err) => /timed out after 1s$/.test(err.message));
 });
+
+test('an error that leaves out a part of the command says so', async () => {
+  const wait = ['-e', 'setTimeout(() => {}, 8000)'];
+  await assert.rejects(exec(process.execPath, wait, { timeout: 300 }), (err) => err.message.endsWith('8000) timed out after 0.3s'));
+  await assert.rejects(exec(process.execPath, [...wait, 'one', 'two'], { timeout: 300 }), (err) => err.message.endsWith('8000) ... timed out after 0.3s'));
+});
