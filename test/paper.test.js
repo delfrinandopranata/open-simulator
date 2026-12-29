@@ -35,6 +35,12 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
       await fails(`<h1>Letter</h1><textarea rows="3">${'Dear Ada\n'.repeat(20)}</textarea>`, /\ntextarea prints only .* somebody wrote in it is missing$/);
       await fails(`<h1>Letter</h1><div id="cookies" style="position:fixed; bottom:0"><p>We use cookies</p><button>Fine</button></div>`, /\ndiv#cookies "We use cookies Fine" is drawn on every sheet, over what stands there$/);
       await fails('<h1>Plan</h1><div id="plan" style="width:1800px">Year</div>', /\ndiv#plan is 2\.\d times as wide as the sheet/);
+      // Bootstrap 4 asks for a larger sheet, and tickets for one of their own.
+      await show('<style>@media print { @page { size: a3 } body { min-width:992px } }</style><h1>Plan</h1>');
+      assert.deepEqual(await run('assertPrints'), { text: 'about 1 sheet of A3' });
+      await show('<style>@page { size: A4 landscape } @page :first { size: a5 }</style><h1>Plan</h1><div style="width:1040px">Year</div>');
+      assert.deepEqual(await run('assertPrints'), { text: 'about 1 sheet of A4, laid across' });
+      await fails('<style>@page { size: 80mm 200mm }</style><h1>Ticket</h1><div id="seat" style="width:500px">Row 3</div>', /\ndiv#seat is 2\.\d times as wide as the sheet/);
       await fails('<style>@media print { body { display:none } }</style><h1>Ticket</h1>', /\nthe sheet stays empty/);
 
       // What the page opens for printing counts, and everything is as before afterwards.

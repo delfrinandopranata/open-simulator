@@ -130,3 +130,4 @@ footer { padding: 1.5rem var(--edge) 2.5rem; border-top: 1px solid var(--line); 
   .stage label:has(:checked), .button { outline: 2px solid; outline-offset: 2px; }
   .code, .code button { border: 1px solid; }
 }
+@media print { pre { white-space: pre-wrap; overflow-wrap: anywhere; overflow: visible; } }
