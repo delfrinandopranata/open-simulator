@@ -150,6 +150,7 @@ steps:
   - assertReacts: 10s
   - assertLight: 100KB
   - assertPrints
+  - assertCalm
   # What a page keeps stays when it loads again.
   - mock:
       address: shop.example/kept

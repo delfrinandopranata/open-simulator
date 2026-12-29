@@ -80,6 +80,16 @@ async function checkSecure(driver, { except }, { privacy }) {
   return {};
 }
 
+/** Fails if something moves on although a person asked for less motion. It makes some people dizzy or sick. */
+async function checkCalm(driver, { except }, { privacy }) {
+  const { moving, playing } = await driver.restless(WATCH_TIME);
+  const nameOf = ({ name, text }) => (privacy.screenHidden ? 'a part' : `${privacy.clean(name)}${text ? ` "${cutText(privacy.clean(text))}"` : ''}`);
+  const problems = [...moving.map((part) => `${nameOf(part)} keeps moving`), ...playing.map((part) => `${nameOf(part)} plays by itself, without a button to stop it`)].filter((line) => !except?.some((text) => line.includes(text)));
+  if (!problems.length) return {};
+  const more = problems.length > MAX_JUMPS ? `\n... and ${problems.length - MAX_JUMPS} more` : '';
+  throw new Error(`the page moves although the person asked for reduced motion. Stop it with @media (prefers-reduced-motion: reduce):\n${problems.slice(0, MAX_JUMPS).join('\n')}${more}`);
+}
+
 /** Fails if words are too pale for their background. Those in the same two colors share a line, as one change mends them all. */
 async function checkContrast(driver, step, { privacy, signal }) {
   const line = (e) => `"${e.text}" ${e.words} on ${e.ground}`;
@@ -652,6 +662,8 @@ const SHOWS_WITHIN = 2_500;
 const JUMPS = 0.1;
 /** What Core Web Vitals call good: the time from a tap or a key until the page shows something new, in milliseconds. */
 const REACTS_WITHIN = 200;
+/** How long `assertCalm` watches, in milliseconds. Most carousels wait 3 to 5 seconds before they turn, and have to turn twice. */
+const WATCH_TIME = 11_000;
 /** From where Android calls a start excessive, in milliseconds: with nothing in memory, with the app there but not its screen, and with both. */
 const STARTS_WITHIN = { cold: 5_000, warm: 2_000, hot: 1_500 };
 /** How long `assertFast` waits for more to come, on top of the time that is allowed, in milliseconds, and how much it shows. */
@@ -1532,6 +1544,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkText(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
+    case 'assertCalm':
+      return checkCalm(driver, step, { privacy });
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal });
     case 'assertScreenReader':
