@@ -1,6 +1,6 @@
 import { CancelledError } from './errors.js';
 import { DEFAULTS, LEAVES, shorten, untilStill } from './explore.js';
-import { count, Findings, some } from './findings.js';
+import { count, Findings, markAmbiguous, some, tapsAlong } from './findings.js';
 import { around, slipsIn } from './slips.js';
 
 /** What a screen says, for `slipsIn`. Nothing tells which words are the name of a picture, and Apple's are called "plus.message", like the key of a text. */
@@ -67,6 +67,11 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   const way = (path) => ['the first screen', ...path.map((control) => `tap ${nameOf(control)}`)].join(' > ');
 
   const findings = new Findings({ privacy, except });
+  /** The steps that show a problem again: from the first screen along `path`, and then `check`. */
+  const repeat = (path, ...check) => {
+    const taps = tapsAlong(path);
+    return taps && { steps: [{ launch: { app, restart: true } }, ...taps, ...check] };
+  };
   const pictures = [];
   const known = []; // screens: {path, name, marks, rows}
   const queue = []; // still to tap: {screen, control, isRepeated}
@@ -87,8 +92,8 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   /** A crash since the last look, or Android's box about one, goes into the list. Returns whether there was one. */
   const takeTrouble = async (state, path) => {
     const crash = await driver.takeCrash();
-    if (crash) findings.add(privacy.screenHidden ? 'the app crashed' : `${crash.app} crashed: ${reasonOf(crash.text)}`, way(path));
-    else if (state?.stopped) findings.add(state.stopped, way(path));
+    if (crash) findings.add(privacy.screenHidden ? 'the app crashed' : `${crash.app} crashed: ${reasonOf(crash.text)}`, way(path), repeat(path, { wait: 2_000 }));
+    else if (state?.stopped) findings.add(state.stopped, way(path), repeat(path, { wait: 2_000 }));
     return Boolean(crash || state?.stopped);
   };
 
@@ -168,9 +173,12 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
     if (!first.controls.length && !first.texts.length) findings.add('nothing that a screen reader could read shows on the screen', way(path));
     let state = first;
     for (let i = 0; ; i++) {
+      markAmbiguous(state.controls);
+      // iOS also lists what lies below the screen.
+      for (const control of state.controls) control.isBelow = i > 0 || Boolean(driver.approach);
       addAll(screen, state, isOverlay ? newIn(from, state) : state.controls);
-      for (const line of await driver.unnamed()) findings.add(`no name for screen readers: ${line}`, way(path));
-      for (const { text, part, why } of slipsIn(wordsOf(state))) findings.add(privacy.screenHidden ? why : `"${around(text, part)}" shows: ${why}`, way(path));
+      for (const line of await driver.unnamed()) findings.add(`no name for screen readers: ${line}`, way(path), repeat(path, ...Array(i).fill({ swipe: 'up' }), 'assertLabels'));
+      for (const { text, part, why } of slipsIn(wordsOf(state))) findings.add(privacy.screenHidden ? why : `"${around(text, part)}" shows: ${why}`, way(path), repeat(path, ...Array(i).fill({ swipe: 'up' }), 'assertCleanText'));
       if (!state.scrolls || i >= MAX_SCROLLS || isOverlay) break;
       await driver.swipe('up', undefined, { slow: true });
       const next = await settle();

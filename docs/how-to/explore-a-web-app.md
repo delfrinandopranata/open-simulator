@@ -91,6 +91,27 @@ steps:
 
 `screens` is how many pages or screens it opens (default 20), and `time` when it stops (default `2m`, at most `10m`). The result says what it did not reach. `except` passes over problems that hold one of these texts, also in the place where they show.
 
+## Repeat a problem, and prove its repair
+
+For each problem that a flow can repeat, the report folder holds one, such as `problem-1.yaml`:
+
+```yaml
+# 1. error in the page: Cannot read properties of null
+# at / > tap "Menu" > tap "Offers"
+target: browser
+steps:
+  - open: http://localhost:3000/
+  - tap:
+      text: Menu
+  - tap:
+      text: Offers
+  - assertNoErrors
+```
+
+It fails as long as the problem is there, and passes once it is repaired. Keep it with your other flows, so that the problem does not come back, or use it to [show that the repair works](prove-a-repair.md).
+
+If the exploring came after steps of your own, such as signing in, they stand at the start too. What they typed is in no report, so then the flow says where to put them. A problem has no flow if the way to it leads over a button without a name, over one of several with the same name, or over one that sends something.
+
 ## In the cloud, and for agents
 
 `explore` is a step like the others, so it also works in [GitHub Actions](test-in-github-actions.md) and with [your agent](connect-your-agent.md). Ask it, for example:

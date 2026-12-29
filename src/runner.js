@@ -1,9 +1,11 @@
 import { existsSync } from 'node:fs';
+import { stringify } from 'yaml';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError } from './errors.js';
 import { explore } from './explore.js';
+import { some } from './findings.js';
 import { exploreApp } from './explore-app.js';
 import { filmOf } from './film.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
@@ -11,7 +13,9 @@ import { sleep } from './exec.js';
 import { millisecondsOf, STATES } from './flow.js';
 import { chooseOnPhone } from './phone-select.js';
 import { differences, readPicture } from './picture.js';
+import { secretsIn } from './leaks.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret } from './redact.js';
+import { FLOW_FILE } from './evidence.js';
 import { summarize, writeReport } from './report.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
@@ -350,6 +354,39 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
 }
 
+/** Fails if a page hands out a key that only a server may know. Reports can be public, so the key itself never shows. */
+async function checkLeaks(driver, { except }, { privacy }) {
+  const { texts, unread } = await driver.received();
+  const places = new Map();
+  for (const { address, text } of texts) {
+    for (const { what, head, key, name } of secretsIn(text)) {
+      const line = `${what}${name ? ` in ${name}` : ''}${head ? `, ${head}...,` : ''} from ${address}`;
+      if (except?.some((part) => line.includes(part))) continue;
+      places.set(`${key} ${address}`, line);
+      privacy.add(key); // it can show on the screen as well
+    }
+  }
+  const missed = unread ? `${unread} ${unread === 1 ? 'file' : 'files'} could not be read` : '';
+  if (!places.size) {
+    if (!texts.length) throw new Error('nothing that this page loaded could be read. Put this step after open');
+    return { text: `looked at ${texts.length} ${texts.length === 1 ? 'file' : 'files'}${missed && `; ${missed}`}` };
+  }
+  const lines = [...places.values()].map((line) => privacy.clean(line));
+  const count = lines.length === 1 ? 'a secret key' : `${lines.length} secret keys`;
+  const rest = lines.length > MAX_SECRETS ? `\n... and ${lines.length - MAX_SECRETS} more` : '';
+  throw new Error(`the page gives ${count} to everybody who opens it:\n${lines.slice(0, MAX_SECRETS).join('\n')}${rest}\nMake a new key and switch this one off, because it may be known already. Keep the new one on your server, and let the page ask that server`);
+}
+
+/** Fails if apps such as WhatsApp would show little or nothing of the page to somebody who gets its address. */
+async function checkPreview(driver, { except }, { privacy }) {
+  const { problems: all, tags, size } = await driver.preview();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`somebody who gets this address sees no good preview of the page:\n${privacy.clean(problems).join('\n')}`);
+  if (!tags) return {};
+  const words = [tags.title, tags.description].filter(Boolean).map((text) => `"${cutText(privacy.clean(text))}"`).join(', ');
+  return { text: `shows ${[words, size && `a picture of ${size}`].filter(Boolean).join(', ')}` };
+}
+
 /** Fails if an app takes too long to start, which is until it says that it is ready, or else until its first picture. */
 async function checkStart(driver, { within }) {
   const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -399,6 +436,7 @@ const MAX_PALE = 20;
 const MAX_MISFITS = 20;
 const MAX_SMALL = 20;
 const MAX_KEYLESS = 20;
+const MAX_SECRETS = 20;
 /** What Core Web Vitals call good: the time until the largest part of a page shows, in milliseconds, and how far it may jump. */
 const SHOWS_WITHIN = 2_500;
 const JUMPS = 0.1;
@@ -1195,6 +1233,10 @@ export async function runStep(driver, given, { signal } = {}) {
       const lines = privacy.clean(errors).map((line) => line.slice(0, MAX_NOTE));
       throw new Error(`the page had ${count}:\n${lines.slice(0, MAX_ERRORS).join('\n')}${lines.length > MAX_ERRORS ? '\n...' : ''}`);
     }
+    case 'assertPreview':
+      return checkPreview(driver, step, { privacy });
+    case 'assertNoSecrets':
+      return checkLeaks(driver, step, { privacy });
     case 'assertLabels': {
       const unnamed = (await driver.unnamed()).filter((line) => !step.except?.some((text) => line.includes(text)));
       if (!unnamed.length) return {};
@@ -1259,6 +1301,7 @@ export async function clearReport(dir) {
   const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
   if (old.film === FILM) own.push(FILM);
+  own.push(...old.steps.flatMap((s) => (Array.isArray(s?.flows) ? s.flows.map((f) => f?.file) : [])).filter((file) => FLOW_FILE.test(file)));
   for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
 }
 
@@ -1267,6 +1310,25 @@ function shownStep(step, privacy) {
   const { action, when: _, retry: __, ...params } = step;
   if (action === 'type' && params.text !== undefined && !params.reveal) params.text = HIDDEN;
   return { action, ...privacy.clean(params) };
+}
+
+/** Steps that only look, or that a flow for one problem does itself. */
+const NOT_NEEDED = ['open', 'launch', 'tree', 'logs', 'screenshot', 'wait'];
+
+/** A flow that repeats one problem that `explore` found. `before` are the steps ahead of it, such as those that sign in. */
+function repeatFlow(about, before, problem, found) {
+  const needed = before.filter(({ step }) => !NOT_NEEDED.includes(step.action));
+  const start = needed.length > (needed[0]?.step.action === 'install' ? 1 : 0) ? before : needed;
+  // What was typed is not in any report, and a condition may not hold again.
+  const isWhole = start.every(({ step, shown }) => !step.when && !step.retry && !JSON.stringify(shown).includes(HIDDEN));
+  const written = ({ shown: { action, ...params } }) => (Object.keys(params).length ? { [action]: params } : action);
+  const first = isWhole ? start : start.filter(({ step }) => step.action === 'install');
+  const remarks = [
+    ...problem.split('\n').map((line) => line.trim()),
+    'It fails as long as the problem is there. Other problems of the same kind in this place count too.',
+    ...(isWhole ? [] : ['Put the steps that come before the exploring at the start, such as those that sign in. A report does not repeat them all.']),
+  ];
+  return `${remarks.map((line) => `# ${line}`).join('\n')}\n${stringify({ ...about, steps: [...first.map(written), ...found] }, { lineWidth: 0 })}`;
 }
 
 /** In the cloud, say which request this report answers. */
@@ -1412,6 +1474,13 @@ export async function runFlow(driver, { steps, film: filmed }, { outDir, deviceN
       entry.error = privacy.clean(String(err?.message ?? err));
       if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
       if (err?.pictures) entry.pictures = await saveAll(place, err.pictures);
+      if (err?.flows?.length) {
+        const before = flow.steps.slice(0, i).map((s) => ({ step: s, shown: shownStep(s, privacy) }));
+        const about = { target: driver.target, ...(deviceName !== driver.target && { device: deviceName }), ...(driver.engine && { engine: driver.engine }) };
+        const earlier = Math.max(0, ...report.steps.flatMap((s) => s.flows ?? []).map(({ file }) => Number(file.match(/\d+/)[0])));
+        entry.flows = err.flows.map(({ number, problem, steps: found }) => ({ file: `problem-${earlier + number}.yaml`, flow: repeatFlow(about, before, problem, found) }));
+        entry.error += `\nTo repeat a problem, run its flow: ${some(entry.flows.map(({ file }) => file))}`;
+      }
       report.failedStep = place + 1;
     }
     const crash = await crashOf(driver, privacy);

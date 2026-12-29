@@ -7,6 +7,7 @@ import { UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
 import { differences, readPicture } from '../picture.js';
+import { judgePreview, pictureKind } from '../preview.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
@@ -120,6 +121,41 @@ function opensPage(request) {
   }
 }
 
+/** The tab that a request belongs to, or nothing for one of a service worker or of a tab that is just opening. */
+function pageOf(request) {
+  try {
+    return request.frame().page();
+  } catch {
+    return undefined;
+  }
+}
+
+/** What `work` finds, or `otherwise` when it fails or takes longer than this. */
+async function soon(work, time, otherwise) {
+  const stop = new AbortController();
+  try {
+    return await Promise.race([work, sleep(time, stop.signal).then(() => otherwise)]);
+  } catch {
+    return otherwise;
+  } finally {
+    stop.abort();
+  }
+}
+
+/** An address for a report. Where a file lies on this computer is nobody's business. */
+const placeOf = (address) => (address.startsWith('file:') ? basename(decoded(address)) : readable(address));
+
+/** What a server answered, if it is text and no design. */
+async function textOf(request) {
+  if (/^(image|media|font|stylesheet)$/.test(request.resourceType()) || request.url().startsWith('data:')) return undefined;
+  const response = await request.response();
+  if (!response) return { unread: true }; // it never came
+  if ((response.status() >= 300 && response.status() < 400) || response.status() === 204) return undefined;
+  const type = response.headers()['content-type'] ?? '';
+  if (type && !/text|script|json|xml|form/i.test(type)) return undefined;
+  return { address: placeOf(request.url()), text: await response.text() };
+}
+
 /** Whether a request can change something on a server. GraphQL also asks its questions with POST, and says which of them only read. */
 export function changesServer(request) {
   if (/^(GET|HEAD|OPTIONS)$/i.test(request.method())) return false;
@@ -156,6 +192,16 @@ const SLOW = { downloadThroughput: 180_000, uploadThroughput: 84_375 };
 const SLOW_START = 560;
 
 const NOBODY = { username: '', password: '' };
+
+/** The way to the web, on a computer that has only one. */
+const proxy = () => (process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined);
+
+/** How long the page and its picture may take for `assertPreview`, each, in milliseconds. */
+const PREVIEW_TIME = 15_000;
+
+/** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
+const LOADS_TIME = 5_000;
+const READ_TIME = 5_000;
 
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
@@ -198,6 +244,8 @@ async function unnamedIn(frame, role) {
   return found.filter((e) => e?.box?.width > 0 && e.box.height > 0).map(({ box, ...e }) => ({ ...e, at: center(box) }));
 }
 
+/** How much `textSize` enlarges a page. Android has the same sizes. */
+const TEXT_SCALES = { normal: 1, large: 1.3, largest: 2 };
 /** The step `prefers` in the words of Playwright. */
 const PREFERS = {
   'reduced motion': { reducedMotion: 'reduce' },
@@ -258,7 +306,10 @@ export class BrowserDriver {
   #lastDownload;
   /** How pages look for people with other settings, as `emulateMedia` takes it. */
   #media = {};
-  #turned = false;
+  /** After `rotate` or `textSize`. New tabs do not get the size by themselves. */
+  #resized = false;
+  #screen;
+  #textScale = 1;
   /** Whether a step may have zoomed a page, so that a part of it can be off the screen. */
   #zoomed = false;
   #settings;
@@ -298,7 +349,7 @@ export class BrowserDriver {
     this.browser = await playwright[this.engine].launch({
       executablePath,
       args: this.engine === 'chromium' && this.profile.isMobile ? ONE_PROCESS : undefined,
-      proxy: process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined,
+      proxy: proxy(),
     });
     const { defaultBrowserType, ...profile } = this.profile;
     this.#settings = profile;
@@ -329,7 +380,7 @@ export class BrowserDriver {
     this.context.on('page', (page) => {
       this.#receive(page).catch(() => {}); // it can be closed already
       if (Object.keys(this.#media).length) page.emulateMedia(this.#media).catch(() => {}); // it can be closed already
-      if (this.#turned) this.#turnTab(page).catch(() => {});
+      if (this.#resized) this.#turnTab(page).catch(() => {});
       if (this.#slow) this.#slowDown(page).catch(() => {});
       if (this.#held && this.engine === 'chromium') this.#passWorkers(page).catch(() => {});
       page.on('dialog', (dialog) => this.#answer(dialog).catch(() => {}));
@@ -395,7 +446,7 @@ export class BrowserDriver {
     if (this.#pages.at(-1) === (early ? tab : front)) place(early);
   }
 
-  /** A new tab of a turned phone starts upright. Turned while it loads, it can stay as wide as before, and so zoomed in. */
+  /** A new tab of a turned phone, or after `textSize`, starts with the usual size. Changed while it loads, it can stay as wide as before, and so zoomed in. */
   async #turnTab(tab) {
     await tab.setViewportSize(this.#settings.viewport);
     if (!this.#hasFingers) return;
@@ -1141,10 +1192,22 @@ export class BrowserDriver {
   async rotate(orientation) {
     if (!this.profile.hasTouch) throw new UsageError(`rotate needs a phone or a tablet, such as the device "iPhone 17". ${this.name} does not turn`);
     const upright = this.name.replace(/ landscape$/, '');
-    this.#turned = true;
-    this.#settings.viewport = playwright.devices[orientation === 'landscape' ? `${upright} landscape` : upright].viewport;
-    await Promise.all(this.#pages.map((page) => page.setViewportSize(this.#settings.viewport)));
+    this.#screen = playwright.devices[orientation === 'landscape' ? `${upright} landscape` : upright].viewport;
+    await this.#resize();
     return true;
+  }
+
+  /** Larger text as in Chrome on Android, or after Ctrl and + on a desktop: all of the page grows, so less fits next to each other. */
+  async textSize(size) {
+    this.#textScale = TEXT_SCALES[size];
+    await this.#resize();
+  }
+
+  async #resize() {
+    const { width, height } = this.#screen ?? this.profile.viewport;
+    this.#resized = true;
+    this.#settings.viewport = { width: Math.round(width / this.#textScale), height: Math.round(height / this.#textScale) };
+    await Promise.all(this.#pages.map((page) => page.setViewportSize(this.#settings.viewport)));
   }
 
   async key(key) {
@@ -1704,6 +1767,55 @@ export class BrowserDriver {
     // What still loads can bring the largest part. A page that keeps asking its server never comes to rest.
     await this.page.waitForLoadState('networkidle', { timeout: Math.max(1, timeout) }).catch(() => {});
     return this.#answerOf((page) => page.evaluate(speed, atLeast));
+  }
+
+  /** The text of what the open page loaded since it opened: its own, its scripts, its data and its frames. */
+  async received() {
+    const { page } = this;
+    // What still loads belongs to the page as well. One that keeps asking its server never comes to rest.
+    await page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
+    const own = this.#sent.filter((request) => pageOf(request) === page);
+    const opened = own.findLastIndex(opensPage);
+    const answers = await Promise.all(own.slice(Math.max(0, opened)).map((request) => soon(textOf(request), READ_TIME, { unread: true })));
+    const texts = answers.filter((answer) => answer?.text);
+    // A page that came from no server has its text only here.
+    if (opened < 0 || !answers[0]?.text) {
+      const text = await soon(this.#answerOf((page) => page.content()), READ_TIME, '');
+      if (text) texts.unshift({ address: placeOf(page.url()), text });
+      if (text && answers[0]?.unread) answers.shift();
+    }
+    return { texts, unread: answers.filter((answer) => answer?.unread).length };
+  }
+
+  /** What other apps show of this page. They ask the server for it as strangers: without cookies, and without running scripts. */
+  async preview() {
+    const address = this.page.url().split('#')[0];
+    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends has a preview. Start your app, and open its address');
+    const written = await this.#answerOf((page) => page.content());
+    const stranger = await playwright.request.newContext({ ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: PREVIEW_TIME });
+    const ask = async (from) => {
+      try {
+        const answer = await stranger.get(from);
+        return { address: readable(from), url: answer.url(), status: answer.status(), data: await answer.body() };
+      } catch (err) {
+        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, '') };
+      }
+    };
+    const load = async (picture) => {
+      if (!isLocal(address)) return isLocal(picture) ? { address: readable(picture), error: 'nobody else can reach that computer' } : ask(picture);
+      // A page that is still being made names the picture where it will be. The server that runs here has it already.
+      const { pathname, search } = new URL(picture);
+      const here = await ask(new URL(pathname + search, address).href);
+      return here.status === 200 && pictureKind(here.data) ? here : ask(picture);
+    };
+    try {
+      const { status, url, data, error } = await ask(address);
+      if (error) throw new Error(`the page did not answer a second time: ${error}`);
+      const place = (from) => new URL(from).host + new URL(from).pathname.replace(/\/$/, '');
+      return await judgePreview({ status, leadsTo: place(url) === place(address) ? undefined : readable(url), html: data.toString(), written }, load);
+    } finally {
+      await stranger.dispose();
+    }
   }
 
   /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */

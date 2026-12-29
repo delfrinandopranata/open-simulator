@@ -66,6 +66,8 @@ export const ACTIONS = {
   assertCopied: 'text',
   assertShared: 'text',
   assertNoErrors: null,
+  assertNoSecrets: null,
+  assertPreview: null,
   assertLabels: null,
   assertCleanText: null,
   assertContrast: null,
@@ -155,6 +157,8 @@ const FIELDS = {
   assertCopied: ['text', 'timeout'],
   assertShared: ['text', 'timeout'],
   assertNoErrors: ['except'],
+  assertNoSecrets: ['except'],
+  assertPreview: ['except'],
   assertLabels: ['except'],
   assertCleanText: ['except'],
   assertContrast: ['except'],
@@ -170,9 +174,9 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertNoSecrets: [], assertPreview: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [], assertFast: [] };
-const APPS_ONLY = { background: [], logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
+const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],

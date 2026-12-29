@@ -95,7 +95,13 @@ if (args[0] === '-s') {
   else if (args[2] === 'push') state.pushed = args[4];
   else if (command.startsWith('content call')) state.scanned = state.pushed;
   else if (command.startsWith('content query')) console.log(state.scanned && command.includes("_data='" + state.scanned + "'") ? 'Row: 0 _id=31' : 'No result found.');
-  else if (command === 'dumpsys input_method') console.log(state.typing ? '  mServedInputConnection=' + (state.typing.busy-- > 0 ? 'null' : 'RemoteInputConnectionImpl{}') : '');
+  else if ((m = command.match(/app_process .* Clipboard (.*)/)) && !state.locked) {
+    const typed = fs.readFileSync(0, 'utf8');
+    if (m[1] === 'read') console.log(Buffer.from(state.clipboard ?? '').toString('base64'));
+    else if (m[1] === 'write') state.clipboard = typed;
+    else state.pasted = typed;
+    console.log('done');
+  } else if (command === 'dumpsys input_method') console.log(state.typing ? '  mServedInputConnection=' + (state.typing.busy-- > 0 ? 'null' : 'RemoteInputConnectionImpl{}') : '');
   else if (state.typing && command.startsWith('input text')) state.typing.sent = command;
   else if (command.startsWith('dumpsys')) console.log('  topResumedActivity=ActivityRecord{1 u0 ' + state.front + ' t8}');
   else if (command.startsWith('uiautomator')) console.log('<hierarchy><node text="' + (state.field ?? '') + '" class="android.widget.EditText" bounds="[0,0][100,50]" /></hierarchy>');
@@ -117,6 +123,7 @@ afterEach(async () => {
 
 const original = { window_animation_scale: '1.5', animator_duration_scale: '0.5' };
 const setState = (state) => writeFile(join(dir, 'state.json'), JSON.stringify(state));
+const getState = async () => JSON.parse(await readFile(join(dir, 'state.json'), 'utf8'));
 const settings = async (serial) => JSON.parse(await readFile(join(dir, 'state.json'), 'utf8')).devices.find((d) => d.serial === serial).settings;
 const calls = async () => (await readFile(join(dir, 'calls'), 'utf8').catch(() => '')).split('\n').filter(Boolean).map((line) => JSON.parse(line));
 const phones = () => [
@@ -521,6 +528,14 @@ test('an app comes back as it was left, or starts again', async () => {
   assert.ok((await calls()).some((args) => args.at(-1).startsWith('am start') && args.at(-1).includes('--activity-clear-task')), 'a screen of another app would stay on top');
 });
 
+test('the note that an app keeps stopping is gone before the next app starts', async () => {
+  const driver = await onEmulator({ front: 'com.example/.Main' });
+  await driver.launch('com.example');
+  const commands = (await calls()).map((args) => args.at(-1));
+  const close = commands.findIndex((command) => command.includes('CLOSE_SYSTEM_DIALOGS'));
+  assert.ok(close >= 0 && close < commands.findIndex((command) => command.startsWith('am start')));
+});
+
 test('an app is left for a while, and Android can end it meanwhile', async () => {
   const driver = await onEmulator({ front: 'com.example/.Main', pid: 77 });
   await driver.launch('com.example');
@@ -736,12 +751,24 @@ test('what an app copied is read from the clipboard of the emulator', async (t) 
   assert.equal(clipboard.content, '中文 9');
 });
 
-test('a phone without a clipboard service says what it can type', async () => {
+test('a real phone, which has no clipboard service of an emulator, gets any text through a helper on it', async () => {
   await setState({ devices: phones() });
   running = await createDriver('android', { serial: 'PHONE1', allowPhysical: true });
-  await assert.rejects(running.type('secret é'), (err) => /plain English letters/.test(err.message) && !err.message.includes('secret'));
-  await assert.rejects(running.copied(), /assertCopied needs an emulator/);
-  await assert.rejects(running.copy('secret'), (err) => /clipboard needs an emulator/.test(err.message) && !err.message.includes('secret'));
+  await running.type('Zoë 中文 🎉');
+  assert.equal((await getState()).pasted, 'Zoë 中文 🎉');
+  assert.equal(await running.copied(), '');
+  await running.copy('SAVE20 für Zoë');
+  assert.equal(await running.copied(), 'SAVE20 für Zoë');
+  assert.ok(!JSON.stringify(await calls()).includes('Zo'), 'the text is in no command');
+  assert.equal((await calls()).filter((args) => args[2] === 'push').length, 1);
+});
+
+test('a phone that keeps its clipboard from adb says so, without the text', async () => {
+  await setState({ devices: phones(), locked: true });
+  running = await createDriver('android', { serial: 'PHONE1', allowPhysical: true });
+  for (const use of [() => running.type('secret é'), () => running.copy('secret'), () => running.copied()]) {
+    await assert.rejects(use(), { message: 'this Android does not let adb use its clipboard' });
+  }
 });
 
 test('a photo goes into a folder of its own, is made the newest, and is waited for', async () => {

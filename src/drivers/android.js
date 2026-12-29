@@ -791,6 +791,8 @@ export class AndroidDriver {
       if (!/^Success/m.test(stdout)) throw new Error(`could not clear the data of ${app}: ${(stdout + stderr).trim()}`);
     }
     if (this.#language) await this.#translate(app);
+    // Android's note that another app, or an earlier run of this one, "keeps stopping" stays until someone answers it.
+    await this.shell('am broadcast -a android.intent.action.CLOSE_SYSTEM_DIALOGS', { check: false });
     // An app that runs already would also keep showing the times of the zone before.
     if (restart) await this.shell(`am force-stop ${quote(app)}`);
     const without = permissions && (await this.#setPermissions(app, permissions));
@@ -1221,7 +1223,7 @@ export class AndroidDriver {
   /** Android's `input` knows the keys of an English keyboard only. */
   async #paste(text) {
     const clipboard = await openEmulator(this.serial);
-    if (!clipboard) throw new Error('only plain English letters, digits and signs can be typed here. Other text needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
+    if (!clipboard) return void (await this.#reader.clipboard('paste', text));
     const before = await clipboard.read();
     await clipboard.write(text);
     // The emulator hands it to Android a moment later, and an app may read it a moment after the key.
@@ -1275,17 +1277,16 @@ export class AndroidDriver {
     await this.shell(`input swipe ${from.x} ${from.y} ${to.x} ${to.y} ${slow ? 1_200 : 300}`);
   }
 
-  /** The text on the clipboard. Android itself lets only the app in front read it. */
+  /** The text on the clipboard. */
   async copied() {
     const emulator = await openEmulator(this.serial);
-    if (!emulator) throw new Error('assertCopied needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
-    return emulator.read();
+    return emulator ? emulator.read() : this.#reader.clipboard('read');
   }
 
   /** Put a text on the clipboard, as if a person had copied it elsewhere. */
   async copy(text) {
     const emulator = await openEmulator(this.serial);
-    if (!emulator) throw new Error('clipboard needs an emulator that open-simulator started, or one started with -grpc 8554 -grpc-use-token');
+    if (!emulator) return void (await this.#reader.clipboard('write', text));
     await emulator.write(text);
     await sleep(CLIPBOARD_TIME); // the emulator hands it to Android a moment later
   }
