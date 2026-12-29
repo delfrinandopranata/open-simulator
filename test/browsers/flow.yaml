@@ -125,6 +125,14 @@ steps:
   # Each browser measures the speed in its own way, and Tab above has stopped that for the page before.
   - open: https://shop.example/keys
   - assertFast: 10s
+  # What a page keeps stays when it loads again.
+  - mock:
+      address: shop.example/kept
+      body: <!doctype html><p id="times"></p><script>times.textContent = 'Seen ' + (sessionStorage.seen = Number(sessionStorage.seen ?? 0) + 1)</script>
+  - open: https://shop.example/kept
+  - assertVisible: Seen 1
+  - reload
+  - assertVisible: Seen 2
   # Links to a page that is there, to one that is not, and to a part of this page.
   - mock: { address: shop.example/lost, status: 404 }
   - mock:

@@ -1414,6 +1414,7 @@ board.onpointermove = () => clearTimeout(held); board.onpointerup = (e) => { if 
   '/leaky': html(`<p id="out">Shop</p><script src="/leaky.js?v=1"></script><script>fetch('/settings.json').then((r) => r.json()).then((s) => (out.textContent = s.db))</script>`),
   '/leaky.js?v=1': `const env = { VITE_STRIPE_KEY: "sk_${'live'}_aB3dE5gH7jK9mN1pQ2rS4tU6" };`,
   '/settings.json': JSON.stringify({ db: 'postgres://shop:V3ry-l0ng@db.shop.example/main' }),
+  '/moves': html(`<button onclick="history.pushState({}, '', '/gone'); out.textContent = 'Order 7'">Order</button><p id="out">Start</p><p id="n"></p><script>n.textContent = 'Load ' + (sessionStorage.n = Number(sessionStorage.n ?? 0) + 1)</script>`),
   '/linked': html(`<a href="/sent">Fine</a> <a href="/gone">Old offer</a> <a href="/logout">Bye</a> <a href="#prices">Prices</a> <a href="#top">Top</a> <a href="#/shop">Shop</a> <a href="mailto:a@shop.example">Mail</a>
 <nav style="display:none"><a href="http://127.0.0.1:1/x"><img alt="Partner"></a></nav><h2 id="tea time">Tea</h2><a href="#tea%20time">Tea</a><x-links></x-links>
 <script>customElements.define('x-links', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<a href="/api/none">Inner</a><a href="#in">In</a><p id="in">Here</p>'; } })</script>`),
@@ -2082,7 +2083,17 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await assert.rejects(run('assertFast'), /^Error: the page is not fast enough:\nit jumps while it loads, by \d\.\d\d, and 0\.1 is allowed\. .*:\nh1\.news "News of the day" moved 250 down after \d\.\ds$/);
         await run({ assertFast: { jumps: 2 } });
       });
-      await t.test('links that lead nowhere', async () => {
+      await t.test('a page that loads again', async () => {
+        await run({ open: `${base}/moves` });
+        await see('Load 1');
+        await run('reload');
+        await see('Load 2');
+        await run({ tap: 'Order' });
+        await see('Order 7');
+        await assert.rejects(run('reload'), (err) => err.message.startsWith(`the server answers 404 for ${base}/gone. Somebody who reloads`));
+        await run({ open: `${base}/sent` });
+      });
+      await t.test('links of a page that lead nowhere', async () => {
         await run({ open: `${base}/linked` });
         await assert.rejects(run('assertLinks'), (err) => {
           const lines = err.message.split('\n');
