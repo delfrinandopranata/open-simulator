@@ -74,6 +74,7 @@ steps:
   - launch: { app: com.example.demo, restart: false }
   - waitFor: Hello
   - assertLabels
+  - assertTapSize
   - swipe: { direction: left, text: Swipe me }
   - waitFor: Swiped left
   - doubleTap: Swiped left

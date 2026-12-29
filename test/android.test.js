@@ -4,8 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseUiAutomator, readNodes, wayClear } from '../src/drivers/android.js';
-import { smallOnScreen } from '../src/drivers/android-taps.js';
+import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseUiAutomator, readNodes, smallOnScreen, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest } from '../src/flow.js';
 import { androidProfile, androidSystem } from '../src/targets.js';
@@ -189,6 +188,21 @@ test('launch opens the screen that an app has for a TV there, and the usual one 
   assert.equal(await opened('feature:android.software.leanback', { LAUNCHER: 'tea/.Phone' }), 'tea/.Phone');
   assert.equal(await opened('', { LEANBACK_LAUNCHER: 'tea/.Tv' }), 'tea/.Tv');
   assert.equal(await opened('feature:android.hardware.type.watch', {}), undefined);
+});
+
+test('an app is opened again when a second home screen covers it, as in a car', async () => {
+  const driver = new AndroidDriver();
+  driver.homeApp = 'com.android.settings';
+  let starts = 0;
+  driver.shell = async (command) => {
+    if (command.includes('query-activities')) return { stdout: '2 activities found:\n  Activity #0:\n    priority=0 preferredOrder=0\n    car.launcher/.CarLauncher\n  Activity #1:\n    com.android.settings/.FallbackHome\n' };
+    if (command.includes('resolve-activity')) return { stdout: 'priority=0\ntea/.Main\n' };
+    if (command.startsWith('am start')) starts += 1;
+    if (command.startsWith('dumpsys activity')) return { stdout: `topResumedActivity=ActivityRecord{1 u10 ${starts > 1 ? 'tea/.Main' : 'car.launcher/.CarLauncher'} t1}` };
+    return { code: 0, stdout: '', stderr: '' };
+  };
+  await driver.launch('tea');
+  assert.equal(starts, 2);
 });
 
 test('in a car, the app of the driver is meant, who is not the first user', async () => {

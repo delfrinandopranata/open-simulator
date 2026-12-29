@@ -10,7 +10,7 @@ import { coverOf, inSightNear, withOutside } from '../src/drivers/ios-outside.js
 const APP = 100;
 const OTHER = 200;
 const frame = (x, y, width, height) => ({ x, y, width, height });
-const node = (type, AXLabel, f, { pid = APP, children = [] } = {}) => ({ type, AXLabel, frame: f, pid, children });
+const node = (type, AXLabel, f, { pid = APP, children = [], ...more } = {}) => ({ type, AXLabel, frame: f, pid, children, ...more });
 const screen = (...children) => [node('Application', 'Demo', frame(0, 0, 402, 874), { children })];
 const holds = (f, { x, y }) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height;
 
@@ -237,6 +237,30 @@ test('what lies over a row is named, and what belongs to it is not', async () =>
   assert.equal(await over('Row 5', 'StaticText'), undefined, 'the button that holds the words');
   assert.equal(await over('Card', 'StaticText'), undefined, 'a button without a name makes a card react');
   assert.equal(await over('Cart', 'RadioButton'), undefined);
+});
+
+test('what a finger hardly hits in an iPhone app, without what is out of sight', async (t) => {
+  const button = (name, x, y, size = 16, more) => node('Button', name, frame(x, y, size, size), more);
+  const bar = node('Button', 'Home', frame(0, 791, 402, 83));
+  const small = async (min, ...nodes) => {
+    const { driver } = await withAxe(
+      t,
+      screen(...nodes),
+      `say({ data: { result: { ready: true } } });
+       require('node:readline').createInterface({ input: process.stdin }).on('line', (line) => {
+         const [x, y] = line.match(/--point (\\d+),(\\d+)$/).slice(1).map(Number);
+         const isAt = ({ frame: f }) => x >= f.x && x <= f.x + f.width && y >= f.y && y <= f.y + f.height;
+         say({ data: { result: ${JSON.stringify(screen(...nodes)[0].children)}.findLast(isAt) } });
+       });`,
+    );
+    return (await driver.small(min)).map((e) => [e.text, e.width, e.near?.text]);
+  };
+  assert.deepEqual(await small(undefined, button('Less', 20, 100), button('More', 38, 100)), [['Less', 16, 'More'], ['More', 16, 'Less']]);
+  assert.deepEqual(await small(undefined, button('Less', 20, 100), button('More', 60, 100)), []);
+  assert.deepEqual(await small(undefined, button('Less', 20, 100), button('More', 38, 100, 16, { enabled: false })), []);
+  // iOS lists both, although a bar lies over them.
+  assert.deepEqual(await small(undefined, button('Less', 20, 800), button('More', 38, 800), bar), []);
+  assert.deepEqual(await small(44, button('Buy', 20, 100, 30), button('Pay', 100, 100, 44), button('Under', 20, 800, 30), bar), [['Buy', 30, undefined]]);
 });
 
 test('the finger that scrolls a hidden button into sight starts in the same list', async () => {

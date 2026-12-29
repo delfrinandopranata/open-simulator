@@ -1,0 +1,7 @@
+# SwiftUI makes a button of plain words as low as its words, which is less than Apple advises.
+target: ios
+steps:
+  - install: { path: Demo.app, grant: true }
+  - launch: com.example.demo
+  - assertVisible: Greet
+  - assertTapSize: 44
