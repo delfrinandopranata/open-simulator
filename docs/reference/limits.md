@@ -26,6 +26,7 @@ What does not work, or works differently from a real device in the hand.
 
 ## Android
 
+- `background` comes back with the app's icon. If a link had opened the app, Android can show its first screen instead of the one that was left. Ending an app this way is not possible on iOS, and an app that keeps itself running, for example to play music, is not ended on Android either.
 - Android always starts a new emulator and removes it afterwards. To use an emulator that is already running, pass `--serial emulator-5554`. A real phone also needs `--allow-physical`, because flows can change what is on it; its animation settings are put back at the end.
 - Android's own `uiautomator dump` leaves out the labels of fields in Flutter apps. So open-simulator describes an Android screen with a small [reader of its own](../../test/android/reader), which finds them: `type: { text: Ann, into: Name }`. In other apps, a field that has something in it is found by its hint as well. The reader is one file in `/data/local/tmp`; nothing is installed, and on a real phone the file is removed at the end.
 - `permissions` in `launch` needs Android 11 or newer for `deny` and `ask`, and sets only what the app names in its manifest. `location: allow` does not include the location in the background.

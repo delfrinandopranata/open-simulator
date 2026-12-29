@@ -54,6 +54,7 @@ export const ACTIONS = {
   dialog: 'answer',
   location: 'latitude',
   back: null,
+  background: 'time',
   home: null,
   wait: 'ms',
   waitFor: 'text',
@@ -141,6 +142,7 @@ const FIELDS = {
   dialog: ['answer'],
   location: ['latitude', 'longitude', 'route', 'speed'],
   back: [],
+  background: ['time', 'ended'],
   home: [],
   wait: ['ms'],
   waitFor: [...TARGET, 'state', 'count'],
@@ -164,11 +166,11 @@ const FIELDS = {
   logs: ['app'],
 };
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
-const ANDROID_ONLY = { open: ['app'], sms: [], fold: [], call: [], battery: [] };
+const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
 const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertFits: [], assertKeyboard: [], assertFast: [], prefers: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [], assertContrast: [] };
-const APPS_ONLY = { logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
+const APPS_ONLY = { background: [], logs: [], addMedia: [], textSize: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
@@ -360,9 +362,10 @@ export function normalizeStep(step, index = 0) {
   checkFields(where, params, FIELDS[action], action);
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
-  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send']) {
+  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send', 'ended']) {
     if (params[name] !== undefined && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
+  if (action === 'background') params.time ??= 3_000;
   for (const name of ['timeout', 'ms', 'delay', 'time', 'within']) {
     const [, count, unit] = /^(\d+(?:\.\d+)?)\s*(ms|s|m)$/.exec(params[name]) ?? []; // "2s" and "500ms" say what is meant
     if (count) params[name] = Math.round(count * { ms: 1, s: 1_000, m: 60_000 }[unit]);
@@ -528,7 +531,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
-  } else if (main) {
+  } else if (main && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
       if (!['screenshot', 'logs'].includes(action)) fail(`${action} needs ${main}`);

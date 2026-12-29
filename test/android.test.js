@@ -476,6 +476,24 @@ test('an app comes back as it was left, or starts again', async () => {
   assert.ok((await calls()).some((args) => args.at(-1).startsWith('am start') && args.at(-1).includes('--activity-clear-task')), 'a screen of another app would stay on top');
 });
 
+test('an app is left for a while, and Android can end it meanwhile', async () => {
+  const driver = await onEmulator({ front: 'com.example/.Main', pid: 77 });
+  await driver.launch('com.example');
+  await driver.background(1);
+  assert.ok(await sent('input keyevent 3'));
+  assert.ok(!(await sent('am kill')) && !(await sent('am force-stop')));
+  const shell = driver.shell;
+  driver.shell = async (command, ...rest) => {
+    if (command.startsWith('am kill')) await change({ pid: '' });
+    return shell.call(driver, command, ...rest);
+  };
+  await driver.background(1, { ended: true });
+  assert.ok(await sent("am kill 'com.example'"));
+  assert.ok(!(await sent('am force-stop')), 'that would also throw away what the app saved');
+  driver.homeApp = 'com.example';
+  await assert.rejects(driver.background(1), /no app is in front that could be left, but com\.example\. Put a launch step first/);
+});
+
 test('the location and text messages go to the emulator, and a refusal is told', async () => {
   const device = { serial: 'emulator-5580', state: 'device', emulator: true, settings: {} };
   await setState({ devices: [device] });
