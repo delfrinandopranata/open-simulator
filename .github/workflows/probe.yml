@@ -1,0 +1,51 @@
+name: Probe
+on:
+  push:
+    branches: [feat/project-thread-iujz44]
+    paths: [probe/**, .github/workflows/probe.yml]
+permissions:
+  contents: read
+jobs:
+  probe:
+    if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
+    strategy:
+      fail-fast: false
+      matrix:
+        kit: [expo, flutter]
+        target: [android, ios]
+    name: ${{ matrix.kit }} ${{ matrix.target }}
+    runs-on: ${{ matrix.target == 'ios' && 'macos-26-intel' || 'ubuntu-latest' }}
+    timeout-minutes: 50
+    env: { TARGET: '${{ matrix.target }}' }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { persist-credentials: false }
+      - run: npm ci
+      - if: matrix.target == 'android'
+        run: sudo chmod 666 /dev/kvm
+      - if: matrix.target == 'ios'
+        run: brew install cameroncooke/axe/axe || brew install cameroncooke/axe/axe
+      - if: matrix.kit == 'expo'
+        run: |
+          cd "$RUNNER_TEMP" && npx -y create-expo-app@latest sample --template blank && cd sample
+          cp "$GITHUB_WORKSPACE/probe/App.js" App.js
+          node -e "const f=require('fs');const a=JSON.parse(f.readFileSync('app.json'));a.expo.name='sample';a.expo.ios={...a.expo.ios,bundleIdentifier:'com.example.sample'};a.expo.android={...a.expo.android,package:'com.example.sample'};f.writeFileSync('app.json',JSON.stringify(a))"
+          npx expo prebuild --platform "$TARGET"
+          if [ "$TARGET" = ios ]; then
+            xcodebuild -workspace ios/*.xcworkspace -scheme sample -configuration Release -sdk iphonesimulator -destination 'generic/platform=iOS Simulator' -derivedDataPath ios/build -quiet CODE_SIGNING_ALLOWED=NO ARCHS=x86_64 ONLY_ACTIVE_ARCH=NO
+            mv ios/build/Build/Products/Release-iphonesimulator/*.app "$RUNNER_TEMP/sample.app"
+          else
+            (cd android && ./gradlew assembleRelease -q -PreactNativeArchitectures=x86_64)
+            mv android/app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/sample.apk"
+          fi
+      - if: matrix.kit == 'flutter'
+        run: |
+          git clone -q --depth 1 -b stable https://github.com/flutter/flutter.git "$RUNNER_TEMP/flutter"
+          export PATH="$RUNNER_TEMP/flutter/bin:$PATH"
+          cd "$RUNNER_TEMP" && flutter create --org com.example --platforms "$TARGET" sample && cd sample
+          cp "$GITHUB_WORKSPACE/probe/main.dart" lib/main.dart
+          if [ "$TARGET" = ios ]; then flutter build ios --simulator && mv build/ios/iphonesimulator/Runner.app "$RUNNER_TEMP/Runner.app"
+          else flutter build apk --release --target-platform android-x64 && mv build/app/outputs/flutter-apk/app-release.apk "$RUNNER_TEMP/sample.apk"; fi
+      - run: |
+          if [ "$TARGET" = ios ]; then file=$(ls -d "$RUNNER_TEMP"/*.app); else file="$RUNNER_TEMP/sample.apk"; fi
+          node probe/look.mjs "$TARGET" "$file" com.example.sample
