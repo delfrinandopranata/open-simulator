@@ -350,13 +350,19 @@ export class AndroidDriver {
   #slider;
   #lost = false;
   #isTv;
+  /** Whose apps are on the screen. In a car, it is not the first user. */
+  #user = '0';
+  /** Until Android has set its own rotation for the new state of a foldable. That took it up to 3 seconds. */
+  foldTime = 6_000;
+  /** When the device was folded last. */
+  #folded = 0;
   #reader = new ScreenReader((...args) => this.adb(...args));
   #oldCrashes = new Set();
   #booting = new AbortController();
 
   constructor({ device = 'pixel_7', api, serial, allowPhysical = false } = {}) {
     this.profile = androidProfile(device);
-    if (!Number.isInteger(Number(api ?? 35))) throw new UsageError('api must be a number, such as 35');
+    if (!/^\d{2}(\.\d)?$/.test(String(api ?? 35))) throw new UsageError('api must be a number, such as 35');
     try {
       this.system = androidSystem(this.profile, api, process.arch);
     } catch (err) {
@@ -417,6 +423,9 @@ export class AndroidDriver {
     const model = this.wanted ? (await this.shell('getprop ro.product.model')).stdout.trim() : this.profile;
     const release = await this.shell('getprop ro.build.version.release');
     this.device = `${model}, Android ${release.stdout.trim()}`;
+    this.#user = (await this.shell('am get-current-user', { check: false })).stdout.match(/^\d+/)?.[0] ?? '0';
+    // What was in front first in a car is not always its home screen.
+    if (this.#user !== '0') this.homeApp = (await this.shell(this.#own('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'))).stdout.trim().split('\n').pop().split('/')[0];
     await this.#stopAnimations();
     // A new watch on its charger covers the first app with a screen that says so.
     if (this.system.kind === 'watch' && !this.#borrowed) await this.shell('dumpsys battery unplug');
@@ -661,6 +670,7 @@ export class AndroidDriver {
   }
 
   async addMedia(file) {
+    if (this.#user !== '0') throw new UsageError('photos cannot be added in a car: Android lets no tool into the files of its driver');
     // A folder of its own, so that nobody's photo of the same name gets replaced.
     const path = `${MEDIA_FOLDER}/${basename(file).replace(/[^\w.-]/g, '_')}`;
     await this.shell(`mkdir -p ${MEDIA_FOLDER}`);
@@ -690,7 +700,7 @@ export class AndroidDriver {
     const activity = await this.#firstScreen(app);
     if (!activity) throw new Error(`${app} is not installed or has no launcher screen`);
     if (fresh) {
-      const { stdout, stderr } = await this.shell(`pm clear ${quote(app)}`, { check: false });
+      const { stdout, stderr } = await this.shell(this.#own(`pm clear ${quote(app)}`), { check: false });
       if (!/^Success/m.test(stdout)) throw new Error(`could not clear the data of ${app}: ${(stdout + stderr).trim()}`);
     }
     if (this.#language) await this.#translate(app);
@@ -702,12 +712,17 @@ export class AndroidDriver {
     return without;
   }
 
+  /** The same command for the user whose apps are on the screen. Android's package tools mean the first one otherwise. */
+  #own(command) {
+    return this.#user === '0' ? command : command.replace(/^(?:pm|cmd package) \S+/, `$& --user ${this.#user}`);
+  }
+
   /** What the home screen would open. An app can have a screen of its own for TVs, or only that one. */
   async #firstScreen(app) {
     this.#isTv ??= (await this.shell('pm list features')).stdout.includes('android.software.leanback');
     const kinds = this.#isTv ? ['LEANBACK_LAUNCHER', 'LAUNCHER'] : ['LAUNCHER', 'LEANBACK_LAUNCHER'];
     for (const kind of kinds) {
-      const { stdout } = await this.shell(`cmd package resolve-activity --brief -c android.intent.category.${kind} ${quote(app)}`);
+      const { stdout } = await this.shell(this.#own(`cmd package resolve-activity --brief -c android.intent.category.${kind} ${quote(app)}`));
       const activity = stdout.trim().split('\n').pop().trim();
       if (activity.includes('/')) return activity;
     }
@@ -719,7 +734,7 @@ export class AndroidDriver {
     const requested = requestedIn((await this.shell(`dumpsys package ${quote(app)}`)).stdout);
     const api = Number((await this.shell('getprop ro.build.version.sdk')).stdout);
     const { commands, without } = androidChanges(quote(app), permissions, requested, api);
-    if (commands.length) await this.shell(commands.join(' && '));
+    if (commands.length) await this.shell(commands.map((command) => this.#own(command)).join(' && '));
     return [...without, ...missingOn('android', permissions)];
   }
 
@@ -809,10 +824,14 @@ export class AndroidDriver {
     await this.#change('system accelerometer_rotation', 0);
     // 0 is how the device is built: upright for a phone, sideways for most tablets.
     await this.#change('system user_rotation', width > height === wide ? 0 : 1);
-    const deadline = Date.now() + TURN_TIMEOUT;
+    const settled = this.#folded && this.#folded + this.foldTime;
+    const deadline = Math.max(Date.now(), settled) + TURN_TIMEOUT;
     for (;;) {
       const size = await this.screenSize();
-      if (size.width > size.height === wide) return true;
+      // Some seconds after a device was folded, Android lets the screen turn by itself again.
+      const held = !this.#folded || (await this.shell('settings get system accelerometer_rotation')).stdout.trim() === '0';
+      if (!held) await this.shell('settings put system accelerometer_rotation 0');
+      else if (Date.now() > settled && size.width > size.height === wide) return true;
       if (Date.now() > deadline) return false;
       await sleep(500);
     }
@@ -831,7 +850,10 @@ export class AndroidDriver {
       const now = (await this.shell('cmd device_state state')).stdout;
       const { width, height } = await this.screenSize();
       const size = now.includes(`name='${name}'`) && `${width}x${height}`;
-      if (size && size === before) return;
+      if (size && size === before) {
+        this.#folded = Date.now();
+        return;
+      }
       if (Date.now() > deadline) throw new Error(`the device did not fold in time: ${now.trim()}`);
       before = size;
     }

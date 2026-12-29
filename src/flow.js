@@ -729,7 +729,7 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
   }
   if (api != null) {
     if (target !== 'android') throw new UsageError(`api works with the android target only, not ${target}`);
-    if (!/^\d{2}$/.test(String(api))) throw new UsageError('api must be a number, such as 35');
+    if (!/^\d{2}(\.\d)?$/.test(String(api))) throw new UsageError('api must be a number, such as 35');
   }
   if (target === 'android' && device != null) {
     try {

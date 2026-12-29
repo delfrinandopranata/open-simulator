@@ -1,4 +1,4 @@
-// Tests an app of our own on a device that is no phone. Usage: node test/android/devices.mjs <watch|tv|foldable> <app.apk> [report folder]
+// Tests an app of our own on a device that is no phone. Usage: node test/android/devices.mjs <watch|tv|foldable|car|desktop> <app.apk> [report folder]
 import assert from 'node:assert/strict';
 import { createDriver } from '../../src/drivers/index.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
@@ -50,6 +50,29 @@ const FLOWS = {
     { rotate: 'landscape' },
     see('Screen: sideways'),
   ],
+  car: [
+    { install: apk },
+    { launch: { app, fresh: true, permissions: { camera: 'deny' } } },
+    see('Camera: not allowed'),
+    { tap: 'Newsletter' },
+    { assertVisible: { text: 'Newsletter', state: 'checked' } },
+    'screenshot',
+    { open: 'sample-choices://form' },
+    { select: { text: 'Size', option: 'Large' } },
+    see('Large'),
+    'home',
+    { launch: { app, restart: false } },
+    see('Large'),
+  ],
+  desktop: [
+    { install: apk },
+    { launch: app },
+    see('Zoom: none'),
+    { tap: 'Newsletter' },
+    { assertVisible: { text: 'Newsletter', state: 'checked' } },
+    { type: { text: 'Ann', into: 'Your name', reveal: true } },
+    'screenshot',
+  ],
   tv: [
     { install: apk },
     { launch: app },
@@ -71,6 +94,7 @@ try {
   checkRequest({ target: 'android', device, steps: flow.steps });
   const report = await runFlow(driver, flow, { outDir: out, onStep: (e) => console.log(`${e.ok ? 'ok    ' : 'FAILED'} ${e.action} ${e.error ?? e.output ?? ''}`) });
   console.log(`Started in ${Math.round(driver.timings.bootMs / 1000)}s`);
+  if (device === 'foldable') assert.equal(report.steps.find((step) => step.action === 'rotate')?.output, undefined, 'the screen turned');
   assert.ok(report.ok, `failed. On screen: ${report.finalElements}`);
   const explored = await runFlow(driver, parseFlow([{ launch: app }, { explore: { screens: 3, time: '60s' } }]), { outDir: `${out}-explore` });
   const found = explored.steps.at(-1);
