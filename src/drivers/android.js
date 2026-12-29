@@ -14,6 +14,7 @@ import { readControls } from './android-controls.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
 import { ScreenReader } from './android-reader.js';
+import { smallOnScreen } from './android-taps.js';
 import { isRightToLeft, isWholeSlider, pictureOf, placeOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from './android-slider.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
@@ -1022,8 +1023,7 @@ export class AndroidDriver {
       return slider;
     };
     const slider = await read();
-    const { stdout } = await this.shell('wm density');
-    const look = { density: Number(stdout.match(/\d+/g)?.at(-1) ?? 160), isMirrored: await this.#isMirrored() };
+    const look = { density: await this.#density(), isMirrored: await this.#isMirrored() };
     const { x, y } = pointOf(slider, share, look);
     const screen = await this.screenSize();
     const picture = async () => (await this.shell(pictureOf(slider, screen))).stdout;
@@ -1216,6 +1216,20 @@ export class AndroidDriver {
   /** Without what the app hides from screen readers. */
   async unnamed() {
     return findUnnamed(await this.#dump('--compressed')).map(describeUnnamed);
+  }
+
+  /** What a finger hardly hits on this screen, without what the app hides from screen readers. */
+  async small(min) {
+    const nodes = readNodes(await this.#dump('--compressed'));
+    const keyboard = await this.#keyboardTop();
+    const isHidden = (node) => Boolean(coverOf(node, nodes)) || center(node.box).y >= keyboard;
+    return smallOnScreen(nodes, { min, density: await this.#density(), isHidden });
+  }
+
+  /** How many pixels an inch has, also where the user made everything larger. */
+  async #density() {
+    const { stdout } = await this.shell('wm density');
+    return Number(stdout.match(/\d+/g)?.at(-1) ?? 160);
   }
 
   async #dump(option = '') {

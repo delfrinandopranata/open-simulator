@@ -4,7 +4,8 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, parseCrashes, parseDevices, parseUiAutomator, readNodes, wayClear } from '../src/drivers/android.js';
+import { smallOnScreen } from '../src/drivers/android-taps.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest } from '../src/flow.js';
 import { androidProfile, androidSystem } from '../src/targets.js';
@@ -694,6 +695,26 @@ test('controls that TalkBack could not name are those that Android marks', () =>
     '<node NAF="true" resource-id="a:id/gone" class="android.widget.Button" bounds="[0,0][0,0]" />',
   ].join('')}</hierarchy>`);
   assert.deepEqual(found.map((e) => [e.role, e.id, e.x, e.width]), [['ImageButton', 'a:id/cart', 10, 40]]);
+});
+
+test('what a finger hardly hits in an app, in the units of Android', () => {
+  const node = (name, [x, y, right, bottom], more = 'clickable="true"', inside = '') => `<node text="${name}" resource-id="" class="android.widget.${name === 'Mail' ? 'EditText' : 'Button'}" bounds="[${x},${y}][${right},${bottom}]" ${more}>${inside}</node>`;
+  const small = (inside, options) => smallOnScreen(readNodes(`<hierarchy>${inside}</hierarchy>`), { density: 320, ...options }).map((e) => [e.text, e.width, e.height, e.near?.text]);
+  // Two pixels are one dp here.
+  const [less, more] = [node('Less', [0, 0, 30, 30]), node('More', [32, 0, 62, 30])];
+  assert.deepEqual(small(less + more), [['Less', 15, 15, 'More'], ['More', 15, 15, 'Less']]);
+  assert.deepEqual(small(less + node('More', [100, 0, 130, 30])), []); // enough room between them
+  assert.deepEqual(small(less + node('More', [32, 0, 62, 30], 'clickable="true" enabled="false"')), []);
+  assert.deepEqual(small(less + more, { isHidden: (n) => n.text === 'More' }), []);
+  assert.deepEqual(small(node('Buy', [0, 0, 90, 90]) + node('Mail', [0, 200, 400, 280], ''), { min: 48 }), [['Buy', 45, 45, undefined], ['Mail', 200, 40, undefined]]);
+  // A row does something else than the button that removes it, but the same as its check box.
+  assert.deepEqual(small(node('Row', [0, 0, 600, 100], 'clickable="true"', node('Remove', [560, 40, 590, 70]))), [['Remove', 15, 15, 'Row']]);
+  assert.deepEqual(small(node('Row', [0, 0, 600, 100], 'clickable="true"', node('Done', [560, 40, 590, 70], 'checkable="true" clickable="true"'))), []);
+  // As in the settings of most apps, where the row takes the tap and the switch only shows the state.
+  assert.deepEqual(small(node('Alerts', [0, 0, 300, 30], 'clickable="true"', node('', [260, 0, 300, 30], 'checkable="true" clickable="false"')) + node('Next', [0, 32, 300, 130])), [['Alerts', 150, 15, 'Next']]);
+  // The list cuts off what lies at its edge.
+  assert.deepEqual(small(node('', [0, 0, 600, 400], 'scrollable="true"', node('Half', [0, 380, 600, 400]) + node('Whole', [10, 100, 590, 130])), { min: 24 }), [['Whole', 290, 15, undefined]]);
+  assert.deepEqual(small(`<node class="android.webkit.WebView" bounds="[0,0][600,400]">${less}${more}</node>`), []);
 });
 
 test('a row under a bar that stays in place is covered, and a finger on its neighbour moves it clear', () => {
