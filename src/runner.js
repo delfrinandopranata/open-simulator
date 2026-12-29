@@ -441,6 +441,23 @@ async function checkWeight(driver, { max, except }, { privacy }) {
   return { text: `${sizeOf(total)} in ${count === 1 ? '1 file' : `${count} files`}${unread ? `, without ${unread} that did not come to an end` : ''}` };
 }
 
+/** Fails if the page loses something on paper or in the PDF that people save of it. */
+async function checkPaper(driver, { except }, { privacy }) {
+  const { texts, sheets, cut, fixed, wide } = await driver.paperLosses();
+  const quote = (text) => `"${cutText(privacy.clean(text))}"`;
+  const problems = [
+    ...(texts ? [] : ['the sheet stays empty: nothing that can be read prints']),
+    ...cut.map(({ name, count, first }) => `${privacy.clean(name)} prints only the part that shows: ${count ? `${count === 1 ? '1 text is' : `${count} texts are`} missing, from ${quote(first)} on` : 'the rest of what somebody wrote in it is missing'}`),
+    ...fixed.map(({ name, text }) => `${privacy.clean(name)}${text ? ` ${quote(text)}` : ''} is drawn on every sheet, over what stands there`),
+    ...(wide ? [`${privacy.clean(wide.name)} is ${wide.times.toFixed(1)} times as wide as the sheet, so that it is cut off or very small`] : []),
+  ].filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const more = problems.length > MAX_JUMPS ? `\n... and ${problems.length - MAX_JUMPS} more` : '';
+    throw new Error(`the page loses something on paper. Give it a design for print, with @media print:\n${problems.slice(0, MAX_JUMPS).join('\n')}${more}`);
+  }
+  return { text: `about ${sheets === 1 ? '1 sheet' : `${sheets} sheets`} of A4` };
+}
+
 /** Fails if the page kept people waiting after a tap or a key. What was typed is not said. */
 async function checkReactions(driver, { within = REACTS_WITHIN }, { privacy }) {
   const found = await driver.reactions();
@@ -1533,6 +1550,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkFields(driver, step, { privacy, signal });
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
+    case 'assertPrints':
+      return checkPaper(driver, step, { privacy });
     case 'assertReacts':
       return checkReactions(driver, step, { privacy });
     case 'assertLight':

@@ -22,6 +22,7 @@ import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
+import { paperLosses } from './paper.js';
 import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
@@ -250,6 +251,10 @@ const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 /** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
 const LOADS_TIME = 5_000;
 const READ_TIME = 5_000;
+
+/** What a sheet of A4 has room for between margins of 1 cm, in pixels of a page, and how long the page gets to change for it. */
+const SHEET = { width: 718, height: 1047 };
+const PRINT_TIME = 300;
 
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
@@ -2018,6 +2023,26 @@ export class BrowserDriver {
         .map((el) => ({ address: el.currentSrc, own: [el.naturalWidth, el.naturalHeight], shown: [el.offsetWidth, el.offsetHeight], dots: devicePixelRatio })),
     ));
     return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
+  }
+
+  /** What the open page loses on paper. It looks as on a sheet meanwhile, and as before afterwards. */
+  async paperLosses() {
+    const { page } = this;
+    const before = page.viewportSize();
+    const place = await this.#answerOf(() => page.evaluate(() => [scrollX, scrollY]));
+    const tell = (name) => page.evaluate((name) => window.dispatchEvent(new Event(name)), name);
+    try {
+      await page.emulateMedia({ media: 'print' });
+      await page.setViewportSize(SHEET);
+      await tell('beforeprint'); // many pages open there what is closed on the screen
+      await sleep(PRINT_TIME);
+      return await this.#answerOf(() => page.evaluate(paperLosses));
+    } finally {
+      await page.emulateMedia({ media: null }).catch(() => {});
+      await page.setViewportSize(before).catch(() => {});
+      await tell('afterprint').catch(() => {});
+      await page.evaluate(([x, y]) => scrollTo({ left: x, top: y, behavior: 'instant' }), place).catch(() => {});
+    }
   }
 
   /** What the page does that makes it easy to take over an account or to read along. It sends no request of its own. */

@@ -63,6 +63,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertNoErrors" (browser: no broken script, logged error or failed request so far; {"assertNoErrors":{"except":"analytics"}} passes over some), \
 "assertNoSecrets" (the page, or the files of the phone app, hand out no key that only a server may know, such as one of Stripe or OpenAI; also takes "except"), \
 "assertPreview" (browser: a shared link shows a title, a description and a picture of the page in apps such as WhatsApp and Slack; also takes "except"), \
+"assertPrints" (browser: on paper or saved as a PDF the page is complete: nothing is lost in a part that scrolls, nothing such as a cookie banner lies on every sheet; also takes "except"), \
 "assertFindable" (browser: nothing keeps the page out of Google, such as a noindex, robots.txt or a wrong canonical address; also takes "except"), \
 {"person":"Ben"} (browser: from here on another person acts, in a browser of their own that is signed in to nothing; {"person":"first"} goes back to the one before, unless a person step before the first open named them; to test chats, invitations and roles; also takes "device"), \
 "assertNoTracking" (browser: before the visitor agrees to cookies, or after a tap that refuses: no Google Analytics, Meta Pixel, Hotjar or the like followed them since the flow began; also takes "except"), \

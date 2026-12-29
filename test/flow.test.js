@@ -120,6 +120,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
     ['- assertLight: heavy', /max must be a size such as 500KB or 2MB/],
     ['- assertLinks: { except: [] }', /except must be a part of the lines/],
+    ['- assertPrints: { except: [] }', /except must be a part of the lines/],
     ['- assertPreview: { except: [] }', /except must be a part of the lines/],
     ['- assertNoSecrets: { except: [] }', /except must be a part of the lines/],
     ['- launch: { app: a, permissions: camera }', /names with their answer/],
