@@ -13,6 +13,7 @@ import {
 import { CHECK_NAMES } from './check.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
+import { CPU_SPEEDS, FORGETS } from './flow.js';
 
 const REPO = 'delfrinandopranata/open-simulator';
 export const SCHEMA_URL = `https://raw.githubusercontent.com/${REPO}/v1/flow.schema.json`;
@@ -69,12 +70,14 @@ const ABOUT = {
   clock: 'Set the time that pages see, or let time pass',
   compare: 'Compare the screen with a saved picture',
   cookie: 'Leave a cookie for a site',
+  cpu: 'Let pages run as slowly as on a cheap phone',
   dialog: 'Say how to answer dialogs from here on',
   doubleTap: 'Tap something twice',
   download: 'Tap a button and check the file that comes',
   drag: 'Drag something onto something else',
   explore: 'Go through the app by itself and list what is broken',
   fold: 'Close or open a foldable phone',
+  forget: 'End the sign-in, or empty all that sites keep in the browser',
   home: 'Go to the home screen',
   hover: 'Point the mouse at something',
   install: 'Install an app',
@@ -158,6 +161,8 @@ const KINDS = {
   codeFrom: about({ type: 'string', pattern: '^([A-Za-z]\\w{0,63}|\\$\\{\\w+\\})$' }, 'The secret that holds the key of an authenticator app, to type its code'),
   contains: TEXT,
   count: whole(1),
+  'forget.what': oneOf(FORGETS),
+  'cpu.speed': oneOf(CPU_SPEEDS),
   data: { type: 'object' },
   delay: about(TIME, `How long the answer waits, up to ${MAX_DELAY / 1000}s`),
   direction: oneOf(DIRECTIONS),

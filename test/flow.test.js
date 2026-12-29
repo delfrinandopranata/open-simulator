@@ -194,6 +194,8 @@ test('mistakes are refused before anything starts', () => {
     ['- addMedia: notes.txt', /photo or video/],
     ['- addMedia', /./],
     ['- appearance: blue', /light or dark/],
+    ['- cpu: slower', /cpu needs normal, slow, slowest/],
+    ['- forget: me', /forget needs cookies or everything/],
     ['- vision: green', /vision needs no red, no green, no blue, no colors, blurred, normal/],
     ['- prefers: dark', /prefers needs reduced motion, .*Dark mode has the appearance step/],
     ['- rotate: sideways', /portrait or landscape/],

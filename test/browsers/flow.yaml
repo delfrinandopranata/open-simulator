@@ -284,3 +284,11 @@ steps:
         <!doctype html><p id="me"></p><script>me.textContent = localStorage.me && document.cookie.includes('session=abc') ? 'Signed in' : 'A guest'</script>
   - open: https://shop.example/me
   - assertVisible: Signed in
+  # Each browser empties its own stores. This comes last, because it ends the sign-in that others need.
+  - mock:
+      address: shop.example/session
+      body: <!doctype html><button onclick="this.textContent = (document.cookie || 'Signed out') + ' ' + sessionStorage.length">Who</button><script>document.cookie = 'who=Ada'; sessionStorage.step = 2</script>
+  - open: https://shop.example/session
+  - forget: everything
+  - tap: Who
+  - assertVisible: Signed out 0
