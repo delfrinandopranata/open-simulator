@@ -15,6 +15,7 @@ import { ENGINES } from './targets.js';
 import { VERSION } from './version.js';
 
 // A backslash at the end joins two lines. With a line for each step, changes to different steps do not conflict.
+// A backslash at the end joins two lines. With a line for each step, changes to different steps do not conflict.
 const STEPS_HELP = `Steps, in order. Each is an action name or an object with one action:
 {"open":"https://example.com"}, \
 {"launch":"com.example.app"}, \
@@ -61,6 +62,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"assertShared":"https://shop.example/tea"} (browser on a phone: a "Share" button gave the phone this title, text, address or file name), \
 "assertNoErrors" (browser: no broken script, logged error or failed request so far; {"assertNoErrors":{"except":"analytics"}} passes over some), \
 "assertNoSecrets" (browser: the page hands out no key that only a server may know, such as one of Stripe or OpenAI; also takes "except"), \
+"assertPreview" (browser: a shared link shows a title, a description and a picture of the page in apps such as WhatsApp and Slack; also takes "except"), \
 {"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ), \
 "assertLabels" (no button, link or field without a name for screen readers; also takes "except"), \
 "assertContrast" (no words too pale to read by WCAG AA; also takes "except"), \
@@ -85,7 +87,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"type":{"text":"Ann","into":"Name"}} taps the field "Name" and replaces what is in it; {"type":"Ann"} types into the selected field, after what is there. Typed text shows as ••• in results; {"type":{"text":"hello","reveal":true}} shows it. For passwords use {"type":{"secret":"name"}},
 which types the environment variable OPEN_SIMULATOR_SECRET_NAME. {"open":{"url":"https://staging.example.com","user":"ada","secret":"name"}} opens a site behind a browser password. {"dialog":"accept"} before a tap accepts the browser dialogs it opens; otherwise they are dismissed. On iOS and Android: {"addMedia":"photo.png"} puts a photo or video on the phone for the photo picker (then {"tap":"Photo,"} on iOS, \
 {"tap":"Photo taken on"} on Android), \
-{"textSize":"largest"} (or "large", "normal") shows whether a layout breaks with big text, \
+{"textSize":"largest"} (or "large", "normal"; also in browsers) shows whether a layout breaks with big text, \
 {"biometrics":"enrolled"} sets up Face ID or a fingerprint, and {"biometrics":"match"} (or "noMatch") answers when the app asks for it, "logs" returns what the app logged, \
 {"launch":{"app":"com.example.app","fresh":true}} forgets its data first, "permissions":{"location":"allow","contacts":"deny"} in launch answers for the user (or "ask"; "all" is every one), "restart":false instead comes back to a running app as it was left (after "home"; true ends it first), and a crash of the app fails the step.
 On Android only: {"sms":"Your code is 123456"} (also "from") lets a text message arrive, to test sign-in codes; {"call":"ring"} (or {"state":"ring","from":"+15551234567"}, then "answer", "end") is a phone call that comes in while the app is used; {"battery":5} (or {"level":5,"saver":true}, or "charging":true) is a weak battery; {"background":{"ended":true}} leaves the app, lets Android end it to have its memory, and comes back, to see what the app lost ({"background":"10s"} only leaves it, also on iOS). On iOS only: {"push":{"title":"Order","body":"On its way","data":{"order":7}}} sends the app a push notification; the app has to be allowed to show them first.

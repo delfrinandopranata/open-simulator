@@ -17,6 +17,8 @@ const COMPONENT = `<script>customElements.define('x-card', class extends HTMLEle
   }
 })</script>`;
 
+const CARD = await readFile(new URL('../docs/images/card.png', import.meta.url));
+
 const pages = (port) => ({
   '/component': html(`<x-card><b>Slotted</b></x-card>${COMPONENT}`),
   // Another host name makes the frame cross-origin.
@@ -1333,6 +1335,8 @@ const pages = (port) => ({
   '/theme': html(`<p id="out"></p><a href="/theme" target="_blank">Another</a><script>
     const query = matchMedia('(prefers-color-scheme: dark)'); const show = () => (out.textContent = query.matches ? 'It is dark' : 'It is light'); query.onchange = show; show();
   </script>`),
+  '/large-text': html('<p style="width: 300px; background: #eee">Total 12,000</p><a href="/roomier" target="_blank">More</a>'),
+  '/roomier': html('<p>More of it</p>'),
   '/turn': html(`<p>Turn it</p><script src="/soon"></script><a href="/turn" target="_blank">Another</a><p id="out"></p><script>
     const wide = matchMedia('(orientation: landscape)'); const show = () => (out.textContent = wide.matches ? 'It is wide' : 'It is tall'); wide.onchange = show; show();
   </script><button style="position:fixed;right:0;bottom:0" onclick="this.textContent = 'Reached'">Corner</button>`),
@@ -1410,6 +1414,8 @@ board.onpointermove = () => clearTimeout(held); board.onpointerup = (e) => { if 
   '/leaky': html(`<p id="out">Shop</p><script src="/leaky.js?v=1"></script><script>fetch('/settings.json').then((r) => r.json()).then((s) => (out.textContent = s.db))</script>`),
   '/leaky.js?v=1': `const env = { VITE_STRIPE_KEY: "sk_${'live'}_aB3dE5gH7jK9mN1pQ2rS4tU6" };`,
   '/settings.json': JSON.stringify({ db: 'postgres://shop:V3ry-l0ng@db.shop.example/main' }),
+  '/shared': html('<title>Tea &amp; more</title><meta name="description" content="Fresh tea"><meta property="og:image" content="https://shop.example/card.png?v=2"><p>Tea</p>'),
+  '/half-shared': html(`<title>Vite + React</title><script>document.head.insertAdjacentHTML('beforeend', '<meta property="og:description" content="Late">')</script><meta property="og:image" content="/card.png">`),
   '/sent': html('<p>Got it</p>'),
   '/stuck': html('<p>Short page</p>'),
   '/far': html('<p>Start</p><div style="height: 20000px"></div><p>The far end</p>'),
@@ -1422,6 +1428,8 @@ before(async () => {
   const files = { 'list.csv': 'Ada\nZoë\n', 'excel.csv': Buffer.from('Zoë', 'utf16le'), 'none.csv': '', 'half.csv': 'Ada' };
   http = createServer((req, res) => {
     const name = req.url.match(/^\/file\/(.*)/)?.[1];
+    if (req.url === '/card.png?v=2') return void res.writeHead(200, { 'content-type': 'image/png' }).end(CARD);
+    if (req.url === '/members') return void res.writeHead(...(req.headers.cookie ? [200, { 'content-type': 'text/html' }] : [302, { location: '/sent' }])).end('<title>Members</title>');
     if (req.url === '/soon') return void setTimeout(() => res.end(), 30);
     if (req.url === '/focused?') return void setTimeout(answer, 300, req, res);
     if (req.url.startsWith('/wake.js')) {
@@ -2070,6 +2078,19 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/jumps` });
         await assert.rejects(run('assertFast'), /^Error: the page is not fast enough:\nit jumps while it loads, by \d\.\d\d, and 0\.1 is allowed\. .*:\nh1\.news "News of the day" moved 250 down after \d\.\ds$/);
         await run({ assertFast: { jumps: 2 } });
+      });
+      await t.test('what a shared link shows', async () => {
+        await run({ open: `${base}/shared` });
+        assert.match((await run('assertPreview')).text, /^shows "Tea & more", "Fresh tea", a picture of \d+ x \d+$/);
+        await run({ open: `${base}/half-shared` });
+        await assert.rejects(run('assertPreview'), (err) => {
+          assert.deepEqual(err.message.split('\n').slice(1).map((line) => line.slice(0, 40)), ['the title is still "Vite + React", which', 'the description comes from a script, and', 'the picture /card.png needs its full add']);
+          return true;
+        });
+        await run({ assertPreview: { except: ['Vite + React', 'the description', '/card.png'] } });
+        await run({ cookie: { name: 'member', value: 'yes', address: base } });
+        await run({ open: `${base}/members` });
+        await assert.rejects(run('assertPreview'), /leads somebody who is not signed in to http:\/\/127\.0\.0\.1:\d+\/sent, so/);
       });
       await t.test('keys that a page gives away', async () => {
         await run({ open: `${base}/leaky` });
@@ -3407,6 +3428,30 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         }
         await run({ rotate: 'portrait' });
         await see('It is tall');
+      });
+      await t.test('large text, also in a new tab and on a turned phone', async () => {
+        const width = () => driver.page.evaluate(() => document.documentElement.clientWidth); // a phone shows more of a page that is too wide
+        await run({ open: `${base}/large-text` });
+        const usual = await width();
+        await run('assertFits');
+        await run({ textSize: 'largest' });
+        assert.equal(await width(), Math.round(usual / 2));
+        if (device !== 'Desktop Chrome') await assert.rejects(run('assertFits'), /Total/);
+        await run({ tap: 'More' });
+        await see('More of it');
+        assert.equal(await width(), Math.round(usual / 2));
+        if (device !== 'Desktop Chrome') {
+          await run({ rotate: 'landscape' });
+          const turned = await width();
+          await run({ textSize: 'normal' });
+          assert.equal(Math.round((await width()) / 2), turned);
+          await run({ rotate: 'portrait' });
+        }
+        await run({ textSize: 'normal' });
+        assert.equal(await width(), usual);
+        await run('back');
+        assert.equal(await width(), usual);
+        await run('assertFits');
       });
       await t.test('offline and back', async () => {
         await run({ open: `${base}/reach` });
