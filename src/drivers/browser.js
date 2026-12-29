@@ -465,6 +465,7 @@ export class BrowserDriver {
 
   async #openContext() {
     this.context = await this.browser.newContext(this.#settings);
+    this.#lookInNewTabs();
     // Playwright gives Firefox a permission for the address that loaded last, which can be a frame of the page. Given
     // before anything loads, it counts for every address. A page still learns no location before the flow sets one.
     if (this.engine === 'firefox') await this.context.grantPermissions(['geolocation']);
@@ -1422,6 +1423,16 @@ export class BrowserDriver {
     await this.#look({ colorScheme: mode });
   }
 
+  /**
+   * Many pages choose their theme in their first script, before `emulateMedia` reaches a new tab. Playwright reads these
+   * settings for each tab before it loads, but only takes them for a new context. Without this inner part of it, tabs
+   * still get them a moment later.
+   */
+  #lookInNewTabs() {
+    const settings = this.context._connection?.toImpl?.(this.context)?._options;
+    if (settings) Object.assign(settings, this.#media);
+  }
+
   /** What the person asks their device for, in addition to what they asked for before. */
   async prefers(what) {
     if (what === 'forced colors' && this.engine === 'webkit') throw new UsageError('Safari has no forced colors. Use Chromium or Firefox');
@@ -1456,6 +1467,7 @@ export class BrowserDriver {
 
   async #look(media) {
     Object.assign(this.#media, media);
+    this.#lookInNewTabs();
     await Promise.all(this.#pages.map((page) => page.emulateMedia(this.#media)));
   }
 
