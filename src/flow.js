@@ -77,6 +77,7 @@ export const ACTIONS = {
   assertCleanText: null,
   assertContrast: null,
   assertLinksShow: null,
+  assertScreenReader: null,
   assertFits: null,
   explore: null,
   assertTapSize: 'min',
@@ -176,6 +177,7 @@ const FIELDS = {
   assertCleanText: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
+  assertScreenReader: ['except'],
   assertFits: ['except'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
@@ -214,16 +216,19 @@ const BROWSER_ONLY = {
   assertFits: [],
   assertFields: [],
   assertKeyboard: [],
+  assertNoLeak: [],
+  assertLinksShow: [],
+  assertScreenReader: [],
   assertFast: ['jumps'],
   prefers: [],
+  vision: [],
   open: ['user', 'secret'],
 };
-const BROWSER_CHECKS = { assertNoLeak: [], assertLinksShow: [], vision: [] };
 const NOT_ON_IOS = { network: [], assertFast: [] };
 const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
-  android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser'], [BROWSER_CHECKS, 'browser']],
-  ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser'], [BROWSER_CHECKS, 'browser']],
+  android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
+  ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
 const ORIENTATIONS = ['portrait', 'landscape'];
