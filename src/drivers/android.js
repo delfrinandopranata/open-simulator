@@ -498,7 +498,7 @@ export class AndroidDriver {
   }
   /** Whether `fold` was used. */
   #folded = false;
-  #reader = new ScreenReader((...args) => this.adb(...args), (args) => spawn(this.adbPath, ['-s', this.serial, ...args], { stdio: ['pipe', 'pipe', 'ignore'] }));
+  #reader = new ScreenReader((...args) => this.adb(...args), (args) => spawn(this.adbPath, ['-s', this.serial, ...args], { stdio: ['pipe', 'pipe', 'ignore'] }), { isInRoom: () => this.showsRoom });
   /** When something was last done to the device, other than looking at it. */
   #acted = 0;
   #oldCrashes = new Set();

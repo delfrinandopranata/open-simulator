@@ -7,6 +7,7 @@ import android.os.Bundle;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.util.DisplayMetrics;
 import android.view.Display;
 import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
@@ -14,7 +15,9 @@ import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStreamReader;
 import java.io.PrintStream;
+import java.util.ArrayList;
 import java.util.Base64;
+import java.util.List;
 import java.util.concurrent.LinkedBlockingQueue;
 import java.util.concurrent.TimeUnit;
 
@@ -23,6 +26,7 @@ import java.util.concurrent.TimeUnit;
  * its fields as hints. Android's own `app_process` runs this, as it does for `uiautomator`, so nothing is installed.
  * With `--compressed`, what the app hides from screen readers is left out. With `--focused`, it is the window that the
  * keys go to, such as the notifications that were pulled down, which Android does not always count as the active one.
+ * An app that shows two of its screens side by side, as many do on a tablet, has a window for each, and both are described.
  */
 public final class Reader {
     private static final long QUIET = 1_000;
@@ -31,9 +35,13 @@ public final class Reader {
     private static final long SHORT_PATIENCE = 1_500;
     /** Only one program at a time may read the screen this way, so it is given back when nobody asks. */
     private static final long UNUSED = 10_000;
+    /** From this width on, in dp, Android lets an app show two screens side by side. */
+    private static final int LARGE = 600;
 
     private static volatile long lastEvent;
     private static boolean isRestless;
+    /** On a headset, a window floats in a room and counts its positions by itself, further than the screen has pixels. */
+    private static boolean isInRoom;
 
     private final StringBuilder out = new StringBuilder("<?xml version='1.0' encoding='UTF-8' standalone='yes' ?><hierarchy>");
     private final Rect screen;
@@ -44,10 +52,11 @@ public final class Reader {
 
     /**
      * `--serve` answers one line of the standard input after the other, each with one line, until the input ends or nobody
-     * asks any more: `look`, with the milliseconds since something was done to the device and maybe one of the options, and
+     * asks any more, on a headset with `--room` after it: `look`, with the milliseconds since something was done to the device and maybe one of the options, and
      * `fill` with a text in Base64. Without it, there is one look.
      */
     public static void main(String[] args) throws Exception {
+        isInRoom = args.length > 1 && args[1].equals("--room");
         Looper.prepareMainLooper();
         HandlerThread thread = new HandlerThread("reader");
         thread.start();
@@ -115,9 +124,43 @@ public final class Reader {
             root = automation.getRootInActiveWindow();
         }
         if (root == null) return "nothing";
-        Reader reader = new Reader(screenSize());
-        reader.add(root, 0);
+        List<AccessibilityNodeInfo> roots = new ArrayList<>();
+        roots.add(root);
+        if (!option.equals("--focused") && isLarge()) roots.addAll(beside(automation, root));
+        Rect screen = screenSize();
+        for (AccessibilityNodeInfo each : roots) if (isInRoom) screen.union(placeOf(each));
+        Reader reader = new Reader(screen);
+        for (int i = 0; i < roots.size(); i++) reader.add(roots.get(i), i);
         return reader.out.append("</hierarchy>").toString();
+    }
+
+    /** The other screens of the same app next to this one. Nothing where this one lies over another, as a dialog or a menu does. */
+    private static List<AccessibilityNodeInfo> beside(UiAutomation automation, AccessibilityNodeInfo active) throws Exception {
+        List<AccessibilityNodeInfo> found = new ArrayList<>();
+        AccessibilityServiceInfo info = automation.getServiceInfo();
+        info.flags |= AccessibilityServiceInfo.FLAG_RETRIEVE_INTERACTIVE_WINDOWS;
+        automation.setServiceInfo(info);
+        List<AccessibilityWindowInfo> windows = automation.getWindows();
+        // Android collects the windows only from the first time on. The flag stays, so that later looks need not wait.
+        for (int i = 0; windows.isEmpty() && i < 20; i++) {
+            SystemClock.sleep(50);
+            windows = automation.getWindows();
+        }
+        Rect place = placeOf(active);
+        for (AccessibilityWindowInfo window : windows) {
+            AccessibilityNodeInfo root = window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? window.getRoot() : null;
+            if (root == null || window.getId() == active.getWindowId() || !String.valueOf(root.getPackageName()).equals(String.valueOf(active.getPackageName()))) continue;
+            Rect other = placeOf(root);
+            if (Rect.intersects(place, other)) return new ArrayList<>();
+            if (!other.isEmpty()) found.add(root);
+        }
+        return found;
+    }
+
+    private static Rect placeOf(AccessibilityNodeInfo node) {
+        Rect place = new Rect();
+        node.getBoundsInScreen(place);
+        return place;
     }
 
     private static AccessibilityNodeInfo focusedWindow(UiAutomation automation) throws Exception {
@@ -161,11 +204,20 @@ public final class Reader {
         return null;
     }
 
-    private static Rect screenSize() throws Exception {
+    private static Display display() throws Exception {
         Class<?> manager = Class.forName("android.hardware.display.DisplayManagerGlobal");
-        Display display = (Display) manager.getDeclaredMethod("getRealDisplay", int.class).invoke(manager.getDeclaredMethod("getInstance").invoke(null), Display.DEFAULT_DISPLAY);
+        return (Display) manager.getDeclaredMethod("getRealDisplay", int.class).invoke(manager.getDeclaredMethod("getInstance").invoke(null), Display.DEFAULT_DISPLAY);
+    }
+
+    private static boolean isLarge() throws Exception {
+        DisplayMetrics metrics = new DisplayMetrics();
+        display().getRealMetrics(metrics);
+        return isInRoom || metrics.widthPixels / metrics.density >= LARGE;
+    }
+
+    private static Rect screenSize() throws Exception {
         Point size = new Point();
-        display.getRealSize(size);
+        display().getRealSize(size);
         return new Rect(0, 0, size.x, size.y);
     }
 
