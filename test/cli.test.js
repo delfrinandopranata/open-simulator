@@ -444,6 +444,33 @@ test('--failed runs only what did not pass last time', () => {
   assert.match(none.stderr, /Nothing to run: every flow passed last time/);
 });
 
+test('--shard runs one part of the flows, the same with --failed and --repeat', () => {
+  const dir = newDir();
+  mkdirSync(join(dir, 'flows'));
+  for (const name of 'abcde') writeFileSync(join(dir, 'flows', `${name}.yaml`), name === 'c' ? '- open: "data:text/html,Hi"\n- assertVisible: {text: Bye, timeout: 0}' : '- wait: 1');
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli([...args, '--json'], { cwd: dir });
+    const { flows, error } = JSON.parse(stdout);
+    return { status, flows: flows?.map((f) => f.flow), stderr, error: error?.message };
+  };
+  const first = run('run', 'flows', '--shard', '1/2');
+  assert.deepEqual([first.status, first.flows], [1, ['a', 'c', 'e']]);
+  assert.match(first.stderr, /^Part 1\/2: 3 of 5 flows: a, c, e$/m);
+  assert.deepEqual(run('run', 'flows', '--shard', '1/2', '--failed').flows, ['c'], 'b and d belong to the other part');
+  assert.deepEqual(run('run', 'flows', '--shard', '5/5', '--repeat', '2').flows, ['e-run-1', 'e-run-2']);
+  const none = run('run', 'flows', '--shard', '6/6');
+  assert.deepEqual([none.status, none.flows], [0, []], 'a matrix with more jobs than flows passes');
+  assert.match(none.stderr, /more parts than flows/);
+  for (const [args, reason] of [[['run', 'flows', '--shard', '3/2'], /such as --shard 1\/3/], [['validate', 'flows', '--shard', '1/2'], /with the command run only/]]) {
+    const wrong = run(...args);
+    assert.equal(wrong.status, 2);
+    assert.match(wrong.error, reason);
+  }
+  const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
+  assert.match(step.run, / --shard="\$SHARD" /);
+  assert.equal(step.env.SHARD, '${{ inputs.shard }}');
+});
+
 test('a flow that a stopped run never reached did not pass, whatever an earlier run said', { skip: process.platform === 'win32' }, async () => {
   const dir = newDir();
   writeFileSync(join(dir, 'a.yaml'), '- wait: 1');
