@@ -49,9 +49,12 @@ function teaApp(screens) {
       const row = placed().find(({ box }) => y >= box[1] && y < box[3]);
       app.log.push(row.text ?? row.id);
       if (row.checkable) app.on[app.on.has(row.text) ? 'delete' : 'add'](row.text);
+      if (row.type === 'EditText') app.field = rows().find(({ text }) => text === row.text);
       row.run?.(app);
       if (row.to) show(row.to);
     },
+    clear: async () => void (app.field.text = ''),
+    type: async (text) => void (app.field.text = text),
     swipe: async (direction) => {
       const most = Math.max(0, rows().length * ROW - HEIGHT);
       app.scroll = Math.min(most, Math.max(0, app.scroll + (direction === 'up' ? 700 : -700)));
@@ -128,6 +131,20 @@ test('a problem of an app comes with a flow, unless the way there has no names',
   assert.equal(target, 'android');
   assert.deepEqual(steps.map(({ action, text }) => [action, text].filter(Boolean).join(' ')), ['launch', 'tap Offers', 'scrollTo Open cart', 'tap Open cart', 'wait']);
   assert.equal(steps[0].restart, true);
+});
+
+test('explore fills in the fields of an app, and taps only what is safe with made-up answers', async () => {
+  const screens = () => {
+    const mail = { text: 'Your email', type: 'EditText', clickable: true };
+    const isFilled = () => mail.text === 'ada@example.com';
+    return { home: [{ text: 'Sign up' }, mail, { text: 'Continue', run: (app) => isFilled() && crash(app) }, { text: 'Join', run: (app) => isFilled() && app.show('in') }], in: [{ text: 'Welcome' }] };
+  };
+  const { step } = await explore(screens());
+  assert.match(step.error, /^found 1 problem:\n.*\n {3}at the first screen > fill in "Your email" > tap "Continue"/);
+  assert.match(step.error, /Explored 1 screen /);
+  const { steps } = parseFlow(step.flows[0].flow);
+  assert.deepEqual(steps.map(({ action }) => action), ['launch', 'type', 'tap', 'wait']);
+  assert.match((await explore(screens(), { send: true })).step.error, /Explored 2 screens /);
 });
 
 test('explore buys and sends in an app only when it may, and passes over what it is told to', async () => {

@@ -92,6 +92,8 @@ It starts the app, taps what can be tapped, scrolls, goes back, and starts the a
 
 An app's requests cannot be held back. So buttons that begin with words such as "Buy", "Send" or "Delete" are left alone, and the result lists them. `explore: { send: true }` taps them too. Use a test account in any case.
 
+It also fills in the fields of a screen with [made-up answers](#behind-a-form). Without `send: true` it then taps only what looks something up or goes on, such as "Search", "Next" or "Continue", because an app would really send the rest.
+
 ## Go further, or pass over something
 
 ```yaml

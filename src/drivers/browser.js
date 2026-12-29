@@ -13,6 +13,7 @@ import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeLinks } from '../links.js';
 import { paleWords } from './contrast.js';
+import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
 import { speed } from './speed.js';
@@ -1718,7 +1719,7 @@ export class BrowserDriver {
 
   /** Fill in what is empty in one of the forms from `settle`. Says what it wrote, or that the form is gone. */
   async fillIn(key) {
-    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, { fill: key }));
+    return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, { fill: key, answers: ANSWERS, otherwise: OTHERWISE }));
   }
 
   /** How many tabs are open. */

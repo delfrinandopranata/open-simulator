@@ -621,7 +621,8 @@ export class AndroidDriver {
   /** Whether a home screen is in front. A car can have more than one, and names another while it starts. */
   async #isHome(front) {
     if (!front) return false;
-    if (front.app === this.homeApp) return true;
+    // The home screen of a car opens the maps inside itself, some time after it came up.
+    if (front.app === this.homeApp || front.app === 'com.android.car.mapsplaceholder') return true;
     const { stdout } = await this.shell(this.#own('cmd package query-activities --brief -a android.intent.action.MAIN -c android.intent.category.HOME'), { check: false });
     // The placeholder belongs to the app Settings, which is no home screen itself.
     return [...stdout.matchAll(/^\s*([\w.]+)\/([\w.$]+)\s*$/gm)].some(([, app, activity]) => app === front.app && !activity.endsWith('FallbackHome'));

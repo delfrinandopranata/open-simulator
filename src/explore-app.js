@@ -1,3 +1,4 @@
+import { answerTo } from './answers.js';
 import { CancelledError } from './errors.js';
 import { DEFAULTS, LEAVES, shorten, untilStill } from './explore.js';
 import { count, Findings, markAmbiguous, some, tapsAlong } from './findings.js';
@@ -27,6 +28,12 @@ const APP_ERROR = /^android:id\/aerr_/;
 /** What sounds as if it sent, bought or deleted something. An app cannot be kept from that as a web page can, so these stay untapped. */
 const CHANGES =
   /^(delete|remove|erase|reset|clear (all|data|history)|pay|buy|purchase|place order|order now|checkout|send|submit|post|publish|confirm|unsubscribe|deactivate|cancel (order|booking|subscription)|transfer|withdraw|donate|call|hapus|kirim|bayar|beli|pesan sekarang|löschen|senden|kaufen|bezahlen|eliminar|borrar|enviar|pagar|comprar|supprimer|envoyer|payer|acheter|excluir|apagar)(?![\p{L}\p{N}])/iu;
+
+/** What only looks something up or goes on, so that it is safe to tap with made-up answers in the fields. */
+const HARMLESS = /^(search|find|look up|next|continue|go|filter|calculate|convert|translate|show|suche[n]?|weiter|buscar|continuar|siguiente|rechercher|suivant|continuer|cari|lanjut(kan)?|berikutnya|pesquisar|seguinte)(?![\p{L}\p{N}])/iu;
+/** Of the fields on one screen, and of the buttons to tap once they are filled in. */
+const MAX_FIELDS = 6;
+const MAX_FORM_BUTTONS = 2;
 
 const alike = (text) => text.replace(/\d+/g, '#');
 const keyOf = ({ kind, id, label }) => [kind, id, label].join('|');
@@ -60,7 +67,8 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   };
   const cover = (text) => (privacy.screenHidden ? 'hidden text' : shorten(text));
   const nameOf = ({ label, kind, id }) => (label ? `"${cover(label)}"` : `${kind}${id ? ` "${id}"` : ' without a name'}`);
-  const way = (path) => ['the first screen', ...path.map((control) => `tap ${nameOf(control)}`)].join(' > ');
+  const doing = (control) => (control.fields ? `fill in ${some(control.fields.map(nameOf), 4)}` : `tap ${nameOf(control)}`);
+  const way = (path) => ['the first screen', ...path.map(doing)].join(' > ');
 
   const findings = new Findings({ privacy, except, known: knownProblems });
   /** The steps that show a problem again: from the first screen along `path`, and then `check`. */
@@ -78,6 +86,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   const outside = new Set();
   const lost = [];
   let tapped = 0;
+  let filled = 0; // forms
   let missed = 0;
   let sessions = 0;
   let left = 0; // rows like others
@@ -157,6 +166,20 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
     }
   };
 
+  /** What is typed can change what the buttons below the fields do. So they get a second turn. */
+  const addForm = (screen, state, fresh) => {
+    const fields = fresh.filter((control) => control.isField && !control.isDisabled && !control.coveredBy).slice(0, MAX_FIELDS);
+    if (!fields.length || screen.path.length + 1 >= MAX_DEPTH) return;
+    const form = { kind: 'form', id: '', label: fields.map(({ label }) => label).join(', '), fields };
+    if (seen.has(keyOf(form))) return;
+    seen.add(keyOf(form));
+    const { y } = fields.at(-1);
+    const isMeant = ({ label }) => !LEAVES.test(label) && (send || HARMLESS.test(label.trim()));
+    const buttons = fresh.filter((each) => !each.isField && !each.isSwitch && !each.isDisabled && each.label && isMeant(each));
+    buttons.sort((a, b) => Math.abs(a.y - y) - Math.abs(b.y - y));
+    for (const control of buttons.slice(0, MAX_FORM_BUTTONS)) queue.push({ screen, control, form });
+  };
+
   /** Look at a new screen, all the way down. `from` is the one that it opened over. */
   const study = async (first, path, from) => {
     const screen = { path, marks: new Set(), rows: new Map(), kin: new Map(), taken: new Map() };
@@ -173,6 +196,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       // iOS also lists what lies below the screen.
       for (const control of state.controls) control.isBelow = i > 0 || Boolean(driver.approach);
       addAll(screen, state, isOverlay ? newIn(from, state) : state.controls);
+      if (!i) addForm(screen, state, isOverlay ? newIn(from, state) : state.controls);
       for (const line of await driver.unnamed()) findings.add(`no name for screen readers: ${line}`, way(path), repeat(path, ...Array(i).fill({ swipe: 'up' }), 'assertLabels'));
       if (!state.scrolls || i >= MAX_SCROLLS || isOverlay) break;
       await driver.swipe('up', undefined, { slow: true });
@@ -244,15 +268,42 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
   const follow = async (path, first) => {
     let state = first;
     // A question that comes only once is not in the way any more, so what is missing is passed over.
-    for (const control of path) if (await tapOne(control, state)) state = await settle();
+    for (const control of path) {
+      if (control.fields) state = await fillIn(control, state);
+      else if (await tapOne(control, state)) state = await settle();
+    }
     return state;
   };
 
-  const press = async ({ screen, control }) => {
-    const path = [...screen.path, control];
-    const there = await goTo(screen);
+  /** Write a made-up answer into each field that is there. */
+  const fillIn = async (form, first) => {
+    let state = first;
+    form.filled = [];
+    for (const field of form.fields) {
+      // An app can keep what was typed the last time. Then the field has other words, in the same place.
+      const isSame = (each) => each.isField && rowOf(each) === rowOf(field) && each.y === field.y;
+      const at = state.controls.some((each) => keyOf(each) === keyOf(field)) ? field : (state.controls.find(isSame) ?? field);
+      if (!state.isOwn || !(await tapOne(at, state))) continue;
+      const value = answerTo(`${field.label} ${field.id}`);
+      await driver.clear();
+      await driver.type(value);
+      form.filled.push({ kind: 'type', name: field.says, value, isAmbiguous: field.isAmbiguous });
+      state = await settle();
+    }
+    if (form.filled.length) filled++;
+    return state;
+  };
+
+  const press = async ({ screen, control, form }) => {
+    const path = [...screen.path, ...(form ? [form] : []), control];
+    let there = await goTo(screen);
     here = undefined;
     if (await takeTrouble(there, screen.path)) return;
+    if (form) {
+      there = await fillIn(form, there);
+      if (await takeTrouble(there, [...screen.path, form])) return;
+      if (!form.filled.length) return;
+    }
     const before = there.isOwn && (await tapOne(control, there));
     if (!before) return void missed++;
     tapped++;
@@ -311,7 +362,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
       check();
       here = undefined;
       failures++;
-      const path = [...item.screen.path, item.control];
+      const path = [...item.screen.path, ...(item.form ? [item.form] : []), item.control];
       if (await takeTrouble(undefined, path)) continue;
       // Once can be the device. Three in a row, and nothing more is looked at, which must not pass for a good app.
       const reason = err.message.split('\n')[0];
@@ -324,7 +375,7 @@ export async function exploreApp(driver, { screens = DEFAULTS.screens, time = DE
 
   return findings.finish(
     [
-      `Explored ${count(known.length, 'screen')} with ${count(tapped, 'tap')} in ${Math.round((Date.now() - started) / 1000)}s: ${some(known.map(({ name }) => name), 20)}`,
+      `Explored ${count(known.length, 'screen')} with ${count(tapped, 'tap')}${filled ? `, filled in ${count(filled, 'form')}` : ''} in ${Math.round((Date.now() - started) / 1000)}s: ${some(known.map(({ name }) => name), 20)}`,
       held.size && `Not tapped, because it could change something: ${some([...held])}. With send: true it is`,
       silent.length && `Nothing seemed to happen: ${some(silent)}`,
       queue.length && `Not reached: ${count(queue.length, 'more button')}. Raise time to go on`,

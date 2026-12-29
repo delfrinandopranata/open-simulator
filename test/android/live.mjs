@@ -276,12 +276,13 @@ env: { NAME: Ada }
     { biometrics: 'match' },
     see('Unlocked'),
   ]);
-  const explored = await flow('explore', [{ launch: APP }, { explore: { time: '4m' } }]);
+  const explored = await flow('explore', [{ launch: APP }, { explore: { time: '4m', send: true } }]);
   const found = explored.steps[1].error ?? explored.steps[1].output;
   console.log(found);
   assert.match(found, /dev\.opensimulator\.sample crashed: java\.lang\.IllegalStateException: the cart is empty\n {3}at the first screen > tap "Crash"/);
   assert.match(found, /no name for screen readers: ImageButton "android:id\/icon" at \d+,\d+\n {3}at the first screen/);
   assert.match(found, /Explored \d+ screens? with \d+ taps/);
+  assert.match(found, /filled in \d+ forms?/);
   // Each problem has a flow that shows it again.
   const again = [/the cart is empty/, /android:id\/icon/];
   for (const [i, { file, flow: text }] of explored.steps[1].flows.entries()) {
