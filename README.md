@@ -145,12 +145,13 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether Google finds a page | `assertFindable` for a forgotten `noindex`, a `robots.txt` that keeps Google away, a wrong main address or a title that is still "Vite App" |
 | Whether people can install a web app | `assertInstallable` for a manifest, a name, a start page and icons that phones accept |
 | How a shared link looks | `assertPreview` for the title, description and picture that WhatsApp, Slack and others show of a page |
-| Whether it is safe | `assertNoSecrets` for keys of Stripe, OpenAI, Supabase and others that a page or a phone app gives to everybody by mistake, `assertSecure` for sign-in cookies that scripts can read, passwords in addresses and what travels without encryption |
+| Whether it is safe | `assertNoSecrets` for keys of Stripe, OpenAI, Supabase and others that a page or a phone app gives to everybody by mistake |
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |
 | Whether it stays quick | `assertNoLeak` for web apps that keep more in memory each time a dialog or a screen opens |
 | Whether a program's mistakes show | `assertCleanText` for "Hello undefined", `NaN`, `{{name}}` and "CafÃ©" |
 | Whether forms are easy to fill in | `assertFields` for fields that make an iPhone zoom in, bring up the wrong keyboard, keep password managers out or refuse a paste |
 | Whether everybody can use it | `assertLabels` and `assertScreenReader` for people who hear a page, `assertContrast` for words that are too pale, `assertLinksShow` for links that only their color tells from the text, `assertFits` for pages that scroll sideways or cut words off, `assertTapSize` for buttons too small for a finger, `assertKeyboard` for people without a mouse |
+| Whether an account is safe | `assertSecure` for sign-in cookies that scripts can read, passwords in addresses and what travels without encryption |
 
 [All steps](docs/reference/steps.md), and which simulator has them. Files written for [Maestro](docs/how-to/run-maestro-tests.md) run as they are.
 
