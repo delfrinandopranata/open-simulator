@@ -183,6 +183,11 @@ env: { NAME: Ada }
   assert.equal(unselected.steps.at(-1).output, 'no field was emptied');
   const nowhere = await passes('type-nowhere', [{ type: 'lost' }]);
   assert.match(nowhere.steps[0].output, /^no text field was selected/);
+  await passes('background', [
+    { launch: { app: APP, fresh: true } }, see('Visits: 1'), { zoom: { direction: 'in', x: 300, y: 900 } }, see('Zoom: in, left'), { background: '2s' }, { assertVisible: 'Zoom: in, left' },
+    // The app does not save what the fingers did, but Android tells it that this is no new visit.
+    { background: { ended: true } }, see('Zoom: none'), { assertVisible: 'Visits: 1' },
+  ]);
   await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
   await passes('paste', [{ clipboard: 'CODE9 für Ann' }, { longPress: 'Copy code' }, see('Pasted CODE9 für Ann'), { clipboard: 'SAVE20 for Zoë' }]);
   const wrong = await flow('copy-other', [{ assertCopied: { text: 'SAVE30', timeout: 0 } }]);

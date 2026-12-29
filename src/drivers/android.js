@@ -44,6 +44,7 @@ const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
 const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
+const END_TIMEOUT = 20_000;
 const CALL_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
 /** Apps draw themselves again after a change between light and dark. */
@@ -932,6 +933,27 @@ export class AndroidDriver {
     for (const deadline = Date.now() + CALL_TIMEOUT; (await now()) !== wanted; await sleep(300)) {
       if (Date.now() > deadline) throw new Error(state === 'ring' ? 'the call did not reach the device. Tablets, TVs and cars take no phone calls' : `Android did not ${state} the call`);
     }
+  }
+
+  /**
+   * Leave the app in front for a while, and come back to it. With `ended`, Android ends it meanwhile to have its memory,
+   * as phones do: what the app did not save is gone, and what it saved is given back to it.
+   */
+  async background(ms, { ended = false, signal } = {}) {
+    const app = (await this.#foreground())?.app;
+    if (!app || app === this.homeApp || PERMISSION_APP.test(app)) throw new Error(`no app is in front that could be left${app ? `, but ${app}` : ''}. Put a launch step first`);
+    const activity = await this.#firstScreen(app);
+    if (!activity) throw new Error(`${app} has no launcher screen to come back with`);
+    await this.home();
+    await sleep(ms, signal);
+    if (ended) {
+      // Android refuses as long as the app still saves what it shows, and for as long as the app plays music, for example.
+      for (const deadline = Date.now() + END_TIMEOUT; await this.#pid(app); await sleep(500, signal)) {
+        if (Date.now() > deadline) throw new Error(`Android does not end ${app} in the background, because the app keeps itself running, for example to play music or to follow the location`);
+        await this.shell(`am kill ${quote(app)}`);
+      }
+    }
+    await this.#show(app, `-n ${quote(activity)}`);
   }
 
   /** What the battery says from here on, off the charger unless `charging`. */

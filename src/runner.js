@@ -1070,6 +1070,9 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'call':
       await driver.call(step.state, step.from);
       return {};
+    case 'background':
+      await driver.background(step.time, { ended: step.ended, signal });
+      return {};
     case 'battery':
       await driver.battery(step.level, step);
       return {};
