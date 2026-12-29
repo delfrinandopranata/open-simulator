@@ -228,6 +228,36 @@ test('rotate waits out that Android turns a foldable back after it was folded', 
   assert.equal(lock, '0', 'and the screen is held again');
 });
 
+test('a call rings, is answered and ends, and says when the device takes none', async () => {
+  const driver = new AndroidDriver();
+  const sent = [];
+  let state = 0;
+  let phone = true;
+  driver.adb = async (args) => {
+    sent.push(args.join(' '));
+    if (phone) state = { call: 1, accept: 2, cancel: 0 }[args[2]];
+    return { code: 0, stdout: phone ? 'OK' : 'KO: no modem', stderr: '' };
+  };
+  driver.shell = async () => ({ stdout: `    mCallState=${state}\n` });
+  await assert.rejects(driver.call('answer'), /nobody is calling\. Put call: ring before call: answer/);
+  await driver.call('ring', '+15551234567');
+  await assert.rejects(driver.call('ring', '1234'), /there is a call already/);
+  await driver.call('answer');
+  await driver.call('end');
+  assert.deepEqual(sent, ['emu gsm call +15551234567', 'emu gsm accept +15551234567', 'emu gsm cancel +15551234567']);
+  phone = false;
+  await assert.rejects(driver.call('ring', '1234'), /could not call, which works on emulators only: KO: no modem/);
+});
+
+test('a borrowed device tells the truth about its battery again', async () => {
+  await setState({ devices: phones() });
+  const driver = await createDriver('android', { serial: 'emulator-5580' });
+  await driver.battery(5, { saver: true });
+  await driver.stop();
+  const said = (await calls()).flat().filter((arg) => /battery|set-mode/.test(arg));
+  assert.deepEqual(said, ['dumpsys battery unplug; dumpsys battery set status 3; dumpsys battery set level 5', 'cmd power set-mode 1', 'cmd power set-mode 0; dumpsys battery reset']);
+});
+
 test('device states are read', () => {
   const list = parseDevices('List of devices attached\nA\tdevice\nB\tunauthorized\nC       offline transport_id:1\n\n');
   assert.deepEqual(list.map((d) => d.state), ['device', 'unauthorized', 'offline']);

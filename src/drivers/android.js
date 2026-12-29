@@ -44,6 +44,7 @@ const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
 const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
+const CALL_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
 /** Apps draw themselves again after a change between light and dark. */
 const REDRAW_TIME = 1_000;
@@ -57,6 +58,7 @@ const NIGHT = 'uimode night';
 /** The steps of Android's own font size setting. Before Android 14 it ends at 1.3, but apps get the larger one too. */
 const FONT_SCALES = { normal: '1.0', large: '1.3', largest: '2.0' };
 const AIRPLANE = 'airplane mode';
+const BATTERY = 'battery';
 const ZONE = 'time zone';
 const LANGUAGE = 'language of ';
 const NETWORK_TIMEOUT = 60_000;
@@ -350,6 +352,8 @@ export class AndroidDriver {
   #slider;
   #lost = false;
   #isTv;
+  /** The number of the phone call that `call` began. */
+  #caller;
   /** Whose apps are on the screen. In a car, it is not the first user. */
   #user = '0';
   /** Until Android has set its own rotation for the new state of a foldable. That took it up to 3 seconds. */
@@ -572,6 +576,10 @@ export class AndroidDriver {
     for (const [name, value] of Object.entries(borrowed ?? {})) {
       if (name === NIGHT) {
         await this.#night(value).catch((err) => problems.push(`dark mode (was ${value}): ${err.message}`));
+        continue;
+      }
+      if (name === BATTERY) {
+        await this.shell('cmd power set-mode 0; dumpsys battery reset').catch((err) => problems.push(`the battery: ${err.message}`));
         continue;
       }
       if (name === AIRPLANE) {
@@ -869,6 +877,31 @@ export class AndroidDriver {
   async sms(text, from) {
     const { code, stdout, stderr } = await this.adb(['emu', 'sms', 'send', from, text], { check: false });
     if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not send the text message, which works on emulators only: ${(stderr || stdout).trim()}`);
+  }
+
+  /** A phone call from outside: it rings, somebody here answers it, or the caller ends it. */
+  async call(state, from) {
+    const now = async () => Number((await this.shell('dumpsys telephony.registry', { check: false })).stdout.match(/\bmCallState=(\d)/)?.[1] ?? 0);
+    if (state === 'ring') {
+      if (await now()) throw new Error('there is a call already. End it first, with call: end');
+      this.#caller = from;
+    } else if (!this.#caller) throw new UsageError(`nobody is calling. Put call: ring before call: ${state}`);
+    const [command, wanted] = { ring: ['call', 1], answer: ['accept', 2], end: ['cancel', 0] }[state];
+    const { code, stdout, stderr } = await this.adb(['emu', 'gsm', command, this.#caller], { check: false });
+    if (state === 'end') this.#caller = undefined;
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not ${state === 'ring' ? 'call' : `${state} the call`}, which works on emulators only: ${(stderr || stdout).trim()}`);
+    for (const deadline = Date.now() + CALL_TIMEOUT; (await now()) !== wanted; await sleep(300)) {
+      if (Date.now() > deadline) throw new Error(state === 'ring' ? 'the call did not reach the device. Tablets, TVs and cars take no phone calls' : `Android did not ${state} the call`);
+    }
+  }
+
+  /** What the battery says from here on, off the charger unless `charging`. */
+  async battery(level, { saver = false, charging = false } = {}) {
+    if (this.#borrowed) this.#borrowed[BATTERY] = '';
+    const state = charging ? 'dumpsys battery set ac 1; dumpsys battery set status 2' : 'dumpsys battery unplug; dumpsys battery set status 3';
+    await this.shell(`${state}; dumpsys battery set level ${level}`);
+    await this.shell(`cmd power set-mode ${saver ? 1 : 0}`);
+    await sleep(REDRAW_TIME);
   }
 
   /** Airplane mode, which leaves adb connected unless that goes over the network too. */

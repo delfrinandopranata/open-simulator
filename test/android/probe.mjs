@@ -14,7 +14,7 @@ try {
   const server = createServer((req, res) => res.setHeader('connection', 'close').end(Buffer.alloc(Number(req.url.slice(1)) || 1)));
   await new Promise((done) => server.listen(0, '0.0.0.0', done));
   const { port } = server.address();
-  const speed = (name) => { console.log(`-- ${name}`); return run(`for n in 1 1 1 300000; do a=$(date +%s%N); c=$(printf "GET /$n HTTP/1.0\r\n\r\n" | nc -w 40 10.0.2.2 ${port} | wc -c); b=$(date +%s%N); echo "$c bytes in $(( (b - a) / 1000000 )) ms"; done`); };
+  const speed = (name) => { console.log(`-- ${name}`); await run('for i in $(seq 40); do nc -w 2 10.0.2.2 '+port+' < /dev/null > /dev/null 2>&1 && break; sleep 1; done; echo ready after $i; dumpsys connectivity | grep -m1 "Active default"; ip route get 10.0.2.2; svc wifi help > /dev/null 2>&1; cmd wifi status | head -2'); return run(`for n in 1 1 1 300000; do a=$(date +%s%N); c=$(printf "GET /$n HTTP/1.0\r\n\r\n" | nc -w 40 10.0.2.2 ${port} | wc -c); b=$(date +%s%N); echo "$c bytes in $(( (b - a) / 1000000 )) ms"; done`); };
   await run('dumpsys connectivity | grep -m1 "Active default"; dumpsys connectivity | grep -oE "NetworkAgentInfo\\{[^}]{0,200}|Transports: [A-Z]+" | head -4');
   await speed('usual');
   await emu('network', 'speed', 'edge'); await emu('network', 'delay', 'edge'); await emu('network', 'status'); await speed('edge over wifi');
