@@ -18,11 +18,11 @@ import { timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { prove } from './proof.js';
-import { reasonOf, repeated, steadiness, timesOf, verdict } from './repeat.js';
+import { countOf, reasonOf, repeated, steadiness, together, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'upgrade', 'version'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -200,8 +200,9 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore'].includes(name);
-  if (opt.repeat !== undefined && name !== 'run') throw new UsageError('--repeat works with the command run only');
-  const times = timesOf(opt.repeat);
+  for (const only of ['repeat', 'parallel']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  const times = countOf('repeat', opt.repeat, { most: 100, example: 10 });
+  const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
@@ -261,6 +262,8 @@ async function command(argv) {
         throw err;
       }
     }
+    const phone = atOnce > 1 && checked.find((each) => each.chosen.target !== 'browser');
+    if (phone) throw new UsageError(`--parallel works with browsers only, and ${phone.name} runs on ${phone.chosen.target}. Phones run one after the other, because one keeps a computer busy`);
     const usual = checked.find((each) => each.usual)?.usual;
     if (usual && isRun) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
@@ -272,11 +275,11 @@ async function command(argv) {
     };
   };
 
-  const show = (report, where = '', dir = outDir) => {
-    if (!report.ok && report.failedStep !== undefined) log(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
-    if (report.startError) log(`The simulator did not start: ${report.startError}`);
-    if (timeSpent(report)) log(`Time: ${timeSpent(report)}`);
-    log(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(dir, 'index.html')}`);
+  const show = (report, where = '', dir = outDir, write = log) => {
+    if (!report.ok && report.failedStep !== undefined) write(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
+    if (report.startError) write(`The simulator did not start: ${report.startError}`);
+    if (timeSpent(report)) write(`Time: ${timeSpent(report)}`);
+    write(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(dir, 'index.html')}`);
     return report.ok ? EXIT.ok : report.state === 'cancelled' ? EXIT.cancelled : EXIT.failed;
   };
 
@@ -328,7 +331,7 @@ async function command(argv) {
     case 'run': {
       const { checked, several, noun } = await requests();
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
-      const runOne = async ({ flow, chosen, name: label }, signal) => {
+      const runOne = async ({ flow, chosen, name: label }, signal, write) => {
         const dir = several ? join(outDir, label) : outDir;
         const options = { ...chosen, serial: opt.serial, allowPhysical: opt['allow-physical'] };
         const summarize = async () => {
@@ -350,36 +353,41 @@ async function command(argv) {
         }
         let report;
         try {
-          log(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: chosen.device, onStep: (entry) => log(say(entry)) });
+          write(`Ready: ${driver.device}`);
+          report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: chosen.device, onStep: (entry) => write(say(entry)) });
           await summarize();
         } finally {
           await driver.stop();
         }
-        return { report, code: show(report, several ? ` ${label}` : '', dir) };
+        return { report, code: show(report, several ? ` ${label}` : '', dir, write) };
       };
       return reporting(async (signal) => {
-        const done = [];
+        const results = [];
         // What an earlier run of one flow left here must not pass for the result of these.
         if (several) await clearReport(outDir);
         await clearJunit(outDir);
         const junit = () =>
-          writeJunit(outDir, checked.map(({ name: label, flow, chosen }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: chosen.device ?? chosen.target, report: done[i]?.report })));
-        for (const each of checked) {
-          if (several) log(`\n▶ ${each.name}`);
+          writeJunit(outDir, checked.map(({ name: label, flow, chosen }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: chosen.device ?? chosen.target, report: results[i]?.report })));
+        await together(checked, atOnce, signal, async (each, i) => {
+          // The lines of flows that run at the same time come when each has ended, so that they do not mix.
+          const lines = [];
+          const write = atOnce > 1 ? (line) => lines.push(line) : log;
+          if (several) write(`\n▶ ${each.name}`);
           try {
-            done.push({ name: each.name, of: each.of, ...(await runOne(each, signal)) });
+            results[i] = { name: each.name, of: each.of, ...(await runOne(each, signal, write)) };
           } catch (err) {
-            done.push({ name: each.name, of: each.of, report: { ok: false, error: problemOf(err) }, code: err.exitCode ?? EXIT.failed });
+            results[i] = { name: each.name, of: each.of, report: { ok: false, error: problemOf(err) }, code: err.exitCode ?? EXIT.failed };
             if (!several) {
               await junit();
               throw err;
             }
             // Such as a simulator that did not start. The other flows can still run.
             tell(err, `${each.name}: `);
+          } finally {
+            if (lines.length) log(lines.join('\n'));
           }
-          if (signal.aborted) break;
-        }
+        });
+        const done = results.filter(Boolean);
         await junit();
         if (!several) {
           if (name === 'demo' && done[0].report.ok) log(`Now your own page: ${PROGRAM} run index.html, or its address such as localhost:3000`);

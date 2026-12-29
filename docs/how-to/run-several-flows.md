@@ -8,7 +8,7 @@ Run several flows with one command:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows
 ```
 
-`flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, where `index.html` shows them all, and a flow that fails, or whose simulator does not start, does not stop the next. `validate` takes several flows too, and `flow: flows` works in the [GitHub action](../reference/github-action.md).
+`flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, where `index.html` shows them all, and a flow that fails, or whose simulator does not start, does not stop the next. Add `--parallel 4` to run four at the same time, as [below](#save-time). `validate` takes several flows too, and `flow: flows` works in the [GitHub action](../reference/github-action.md).
 
 ## Share steps between flows
 
@@ -79,3 +79,14 @@ Each run gets a new simulator and a report of its own. The end says how many pas
 ```
 
 The command fails if one of the runs fails. A flow that fails once in ten runs still passes ten of them a third of the time, so take 30 to be more sure. It works with several flows and devices too, on this computer; the `cloud` command runs a flow once.
+
+## Save time
+
+Browser flows mostly wait for pages, so a computer can run several at once:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --parallel 4
+npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --repeat 30 --parallel 4
+```
+
+What a flow says appears when it has ended, so that the lines do not mix. The flows share your server: two that change the same cart or account at the same time can disturb each other, so give each an account of its own. If flows fail only with `--parallel`, the computer may be too busy; take a lower number. Phones run one after the other, because one keeps a computer busy.

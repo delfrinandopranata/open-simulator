@@ -15,6 +15,7 @@ const OPTIONS = {
   'allow-physical': ['--allow-physical', 'run: let --serial name a real phone. Flows can change what is on it'],
   film: ['--film', 'run: also save film.png, an animated picture with the screen after each step.\nIn the cloud, put film: true into the flow'],
   repeat: ['--repeat <times>', 'run: run each flow this often, each time on a new simulator, and say whether it passes every time'],
+  parallel: ['--parallel <count>', 'run: run this many browser flows at the same time, such as 4'],
   app: ['--app <path>', '.apk, .app or zipped .app to install first'],
   out: ['-o, --out <dir>', 'Report folder, default open-simulator-out'],
   repo: ['--repo <owner/name>', 'cloud, result: default is this repository'],
@@ -47,8 +48,8 @@ const COMMANDS = {
     usage: 'run <flow>...',
     what: 'Run one or more flows on this machine',
     more: `${FLOW}\n${FOLDER}`,
-    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
-    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'json', 'api', 'serial', 'allow-physical'],
+    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --parallel 4', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
+    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'parallel', 'json', 'api', 'serial', 'allow-physical'],
     page: 'steps',
   },
   proof: {
