@@ -451,8 +451,10 @@ test('a flow that a stopped run never reached did not pass, whatever an earlier 
   assert.equal(cli(['run', 'a.yaml', 'b.yaml'], { cwd: dir }).status, 0);
   writeFileSync(join(dir, 'a.yaml'), '- wait: 60000');
   const child = spawn(process.execPath, [bin, 'run', 'a.yaml', 'b.yaml'], { cwd: dir });
+  const ended = once(child, 'exit');
   let said = '';
   for await (const chunk of child.stdout) if ((said += chunk).includes('Ready') && !child.killed) child.kill('SIGINT');
+  await ended;
   writeFileSync(join(dir, 'a.yaml'), '- wait: 1');
   const { stdout } = cli(['run', 'a.yaml', 'b.yaml', '--failed', '--json'], { cwd: dir });
   assert.deepEqual(JSON.parse(stdout).flows.map((f) => f.flow), ['a', 'b']);
