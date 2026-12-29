@@ -1418,6 +1418,9 @@ board.onpointermove = () => clearTimeout(held); board.onpointerup = (e) => { if 
   '/leaky': html(`<p id="out">Shop</p><script src="/leaky.js?v=1"></script><script>fetch('/settings.json').then((r) => r.json()).then((s) => (out.textContent = s.db))</script>`),
   '/leaky.js?v=1': `const env = { VITE_STRIPE_KEY: "sk_${'live'}_aB3dE5gH7jK9mN1pQ2rS4tU6" };`,
   '/settings.json': JSON.stringify({ db: 'postgres://shop:V3ry-l0ng@db.shop.example/main' }),
+  '/linked': html(`<a href="/sent">Fine</a> <a href="/gone">Old offer</a> <a href="/logout">Bye</a> <a href="#prices">Prices</a> <a href="#top">Top</a> <a href="#/shop">Shop</a> <a href="mailto:a@shop.example">Mail</a>
+<nav style="display:none"><a href="http://127.0.0.1:1/x"><img alt="Partner"></a></nav><h2 id="tea time">Tea</h2><a href="#tea%20time">Tea</a><x-links></x-links>
+<script>customElements.define('x-links', class extends HTMLElement { connectedCallback() { this.attachShadow({ mode: 'open' }).innerHTML = '<a href="/api/none">Inner</a><a href="#in">In</a><p id="in">Here</p>'; } })</script>`),
   '/shared': html('<title>Tea &amp; more</title><meta name="description" content="Fresh tea"><meta property="og:image" content="https://shop.example/card.png?v=2"><p>Tea</p>'),
   '/half-shared': html(`<title>Vite + React</title><script>document.head.insertAdjacentHTML('beforeend', '<meta property="og:description" content="Late">')</script><meta property="og:image" content="/card.png">`),
   '/sent': html('<p>Got it</p>'),
@@ -2104,6 +2107,25 @@ for (const device of ['Desktop Chrome', 'Pixel 9']) {
         await run({ open: `${base}/jumps` });
         await assert.rejects(run('assertFast'), /^Error: the page is not fast enough:\nit jumps while it loads, by \d\.\d\d, and 0\.1 is allowed\. .*:\nh1\.news "News of the day" moved 250 down after \d\.\ds$/);
         await run({ assertFast: { jumps: 2 } });
+      });
+      await t.test('links that lead nowhere', async () => {
+        await run({ open: `${base}/linked` });
+        await assert.rejects(run('assertLinks'), (err) => {
+          const lines = err.message.split('\n');
+          assert.deepEqual([lines[0], ...lines.slice(1).sort().map((line) => line.replace(/answer: .*/, 'answer'))], [
+            '4 links lead nowhere:',
+            `"Inner" leads to ${base}/api/none, which answers 500`,
+            `"Old offer" leads to ${base}/gone, which answers 404`,
+            '"Partner" leads to http://127.0.0.1:1/x, which does not answer',
+            '"Prices" leads to #prices, and nothing on this page has that id',
+          ]);
+          return true;
+        });
+        await run({ mock: { address: '/gone', body: 'Back again' } });
+        await assert.rejects(run('assertLinks'), /^Error: 3 links lead nowhere/);
+        await run({ mock: { address: '/gone', off: true } });
+        assert.equal((await run({ assertLinks: { except: ['Inner', 'Old offer', 'Partner', '#prices'] } })).text, 'followed 4 links; left out 1 that may sign out or change something');
+        await see('Tea');
       });
       await t.test('what a shared link shows', async () => {
         await run({ open: `${base}/shared` });

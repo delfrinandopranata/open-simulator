@@ -11,6 +11,7 @@ import { judgePreview, pictureKind } from '../preview.js';
 import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
+import { judgeLinks } from '../links.js';
 import { paleWords } from './contrast.js';
 import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
@@ -198,6 +199,8 @@ const proxy = () => (process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY
 
 /** How long the page and its picture may take for `assertPreview`, each, in milliseconds. */
 const PREVIEW_TIME = 15_000;
+/** How long each link may take to answer for `assertLinks`, in milliseconds. */
+const LINK_TIME = 15_000;
 
 /** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
 const LOADS_TIME = 5_000;
@@ -1820,6 +1823,54 @@ export class BrowserDriver {
       return await judgePreview({ status, leadsTo: place(url) === place(address) ? undefined : readable(url), html: data.toString(), written }, load);
     } finally {
       await stranger.dispose();
+    }
+  }
+
+  /** The links of the page that lead nowhere. They are asked for with the cookies of the page, whose own cookies stay as they are. */
+  async deadLinks() {
+    const { page } = this;
+    const links = await this.#answerOf(() => page.locator('a[href], area[href]').evaluateAll((all) => {
+      const here = location.href.split('#')[0];
+      return all.filter((el) => typeof el.href === 'string').map((el) => {
+        const [place, ...rest] = el.href.split('#');
+        let part = rest.join('#');
+        try {
+          part = decodeURIComponent(part);
+        } catch {} // it stays as it is written
+        // Some apps keep their page behind the #, as in #/shop. The top of a page needs no id.
+        const isPart = place === here && /^[^/!:]/.test(part) && part.toLowerCase() !== 'top';
+        const isThere = !isPart || el.getRootNode().getElementById?.(part) || document.getElementById(part) || document.getElementsByName(part).length;
+        const words = (el.innerText || el.textContent || '').trim() || el.getAttribute('aria-label') || el.title || el.alt || el.querySelector('img')?.alt || el.getAttribute('href');
+        return { address: el.href, name: words.replace(/\s+/g, ' ').slice(0, 60), ...(!isThere && { lost: part }) };
+      });
+    }));
+    const asker = await playwright.request.newContext({
+      ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors,
+      userAgent: await page.evaluate(() => navigator.userAgent),
+      storageState: await this.context.storageState(),
+      proxy: proxy(),
+      timeout: LINK_TIME,
+    });
+    const ask = async (address) => {
+      // What the flow answers itself is there, also when no server is.
+      const mock = this.#mocks.find((m) => m.isOwn && decoded(address).includes(m.address) && (!m.method || m.method === 'GET'));
+      if (mock) return { status: mock.status };
+      let failed;
+      // Some servers answer only when the whole page is asked for.
+      for (const method of ['HEAD', 'GET']) {
+        try {
+          const status = (await asker.fetch(address, { method })).status();
+          if (status < 400 || method === 'GET') return { status };
+        } catch (err) {
+          failed = err.message.split('\n')[0].replace(/^apiRequestContext\.\w+: /, '');
+        }
+      }
+      return { error: failed };
+    };
+    try {
+      return await judgeLinks({ page: page.url(), links }, { ask, isLocal });
+    } finally {
+      await asker.dispose();
     }
   }
 

@@ -18,9 +18,9 @@ const MAX_LABEL = 60;
 
 /** What ends the session. It is never tapped, because the rest would only see the page to sign in. */
 export const LEAVES = /\b(log|sign)[\s-]?(out|off)\b|^(abmelden|ausloggen|keluar|cerrar sesi[oó]n|(se )?d[eé]connexion|se d[eé]connecter|sair|esci|uitloggen|logga ut|wyloguj( si[eę])?|çıkış( yap)?|выйти|выход|ログアウト|サインアウト|로그아웃|退出(登录)?|登出|تسجيل الخروج)$/iu;
-const LEAVING_ADDRESS = /(^|[/_-])(log|sign)[_-]?(out|off)($|[/_.-])/i;
+export const LEAVING_ADDRESS = /(^|[/_-])(log|sign)[_-]?(out|off)($|[/_.-])/i;
 /** Addresses that sound as if opening them alone changed something. */
-const CHANGING_ADDRESS = /(^|[/_-])(delete|remove|destroy|unsubscribe|cancel|disable|revoke)($|[/_.-])/i;
+export const CHANGING_ADDRESS = /(^|[/_-])(delete|remove|destroy|unsubscribe|cancel|disable|revoke)($|[/_.-])/i;
 
 /** A failed request. Those to another site count as one problem, because they mostly have one reason. */
 const REQUEST = /^[A-Z]+ (https?:\/\/\S+)(?= (failed|answered))/;
