@@ -9,7 +9,7 @@ import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.j
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
 import { androidChanges, missingOn, requestedIn } from '../permissions.js';
-import { ANDROID_KEYS as KEYS, androidProfile, DOUBLE_TAP_GAP, HOLD_TIME } from '../targets.js';
+import { ANDROID_KEYS as KEYS, androidProfile, androidSystem, DOUBLE_TAP_GAP, FOLDS, HOLD_TIME } from '../targets.js';
 import { readControls } from './android-controls.js';
 import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
@@ -81,6 +81,12 @@ const decode = (s) =>
 /** A point of the screen as it is turned now, on the screen as the device is built. Each turn is a quarter to the left. */
 export function asBuilt({ x, y }, { width, height }, turn) {
   return [{ x, y }, { x: height - 1 - y, y: x }, { x: width - 1 - x, y: height - 1 - y }, { x: y, y: width - 1 - x }][turn > 3 ? turn / 90 : turn];
+}
+
+/** The size of the largest screen of the device, from `dumpsys display`. A foldable has two, and the emulator counts touches on the inner one. */
+export function largestScreen(dump) {
+  const screens = [...dump.matchAll(/DisplayDeviceInfo\{"[^"]*": uniqueId="local:[^"]*", (\d+) x (\d+)/g)].map(([, width, height]) => ({ width: Number(width), height: Number(height) }));
+  return screens.sort((a, b) => b.width * b.height - a.width * a.height)[0];
 }
 
 /** The switches on the line of words that stand free, without a row around both, as in React Native. One with a name of its own does not count, nor one that other words are closer to. */
@@ -343,14 +349,19 @@ export class AndroidDriver {
   /** Where the last tap went, if it was a slider, until the next input other than typing. */
   #slider;
   #lost = false;
+  #isTv;
   #reader = new ScreenReader((...args) => this.adb(...args));
   #oldCrashes = new Set();
   #booting = new AbortController();
 
-  constructor({ device = 'pixel_7', api = 35, serial, allowPhysical = false } = {}) {
+  constructor({ device = 'pixel_7', api, serial, allowPhysical = false } = {}) {
     this.profile = androidProfile(device);
-    this.api = Number(api);
-    if (!Number.isInteger(this.api)) throw new UsageError('api must be a number, such as 35');
+    if (!Number.isInteger(Number(api ?? 35))) throw new UsageError('api must be a number, such as 35');
+    try {
+      this.system = androidSystem(this.profile, api, process.arch);
+    } catch (err) {
+      throw new UsageError(err.message);
+    }
     this.wanted = serial;
     this.allowPhysical = allowPhysical;
     const home = process.env.ANDROID_HOME || process.env.ANDROID_SDK_ROOT;
@@ -407,6 +418,8 @@ export class AndroidDriver {
     const release = await this.shell('getprop ro.build.version.release');
     this.device = `${model}, Android ${release.stdout.trim()}`;
     await this.#stopAnimations();
+    // A new watch on its charger covers the first app with a screen that says so.
+    if (this.system.kind === 'watch' && !this.#borrowed) await this.shell('dumpsys battery unplug');
     for (const { key } of await this.#crashes()) this.#oldCrashes.add(key);
     this.timings.bootMs = Date.now() - started;
   }
@@ -448,8 +461,7 @@ export class AndroidDriver {
 
   async #bootEmulator() {
     const { signal } = this.#booting;
-    const abi = process.arch === 'arm64' ? 'arm64-v8a' : 'x86_64';
-    const image = `system-images;android-${this.api};google_apis;${abi}`;
+    const { image } = this.system;
     await installPackages(this.sdkmanager, ['emulator', 'platform-tools', image], { signal });
     await mkdir(AVD_ENV.ANDROID_AVD_HOME, { recursive: true });
     // A name of its own, so that two runs never share or replace an emulator.
@@ -675,11 +687,8 @@ export class AndroidDriver {
    * Returns the names in `permissions` for which there is nothing to set.
    */
   async launch(app, { fresh = false, permissions, restart = Boolean(this.#zone || permissions) } = {}) {
-    const { stdout } = await this.shell(
-      `cmd package resolve-activity --brief -c android.intent.category.LAUNCHER ${quote(app)}`,
-    );
-    const activity = stdout.trim().split('\n').pop().trim();
-    if (!activity.includes('/')) throw new Error(`${app} is not installed or has no launcher screen`);
+    const activity = await this.#firstScreen(app);
+    if (!activity) throw new Error(`${app} is not installed or has no launcher screen`);
     if (fresh) {
       const { stdout, stderr } = await this.shell(`pm clear ${quote(app)}`, { check: false });
       if (!/^Success/m.test(stdout)) throw new Error(`could not clear the data of ${app}: ${(stdout + stderr).trim()}`);
@@ -691,6 +700,18 @@ export class AndroidDriver {
     // The screen of another app that this one had opened, such as the photo picker, would stay on top of it.
     await this.#show(app, `${restart ? '--activity-clear-task ' : ''}-n ${quote(activity)}`);
     return without;
+  }
+
+  /** What the home screen would open. An app can have a screen of its own for TVs, or only that one. */
+  async #firstScreen(app) {
+    this.#isTv ??= (await this.shell('pm list features')).stdout.includes('android.software.leanback');
+    const kinds = this.#isTv ? ['LEANBACK_LAUNCHER', 'LAUNCHER'] : ['LAUNCHER', 'LEANBACK_LAUNCHER'];
+    for (const kind of kinds) {
+      const { stdout } = await this.shell(`cmd package resolve-activity --brief -c android.intent.category.${kind} ${quote(app)}`);
+      const activity = stdout.trim().split('\n').pop().trim();
+      if (activity.includes('/')) return activity;
+    }
+    return undefined;
   }
 
   /** Returns the names that this app, or this Android, does not have. */
@@ -794,6 +815,25 @@ export class AndroidDriver {
       if (size.width > size.height === wide) return true;
       if (Date.now() > deadline) return false;
       await sleep(500);
+    }
+  }
+
+  /** Fold or unfold the phone. Android then goes on with the app on its other screen. */
+  async fold(state) {
+    const [name, posture] = FOLDS[state];
+    if (!(await this.shell('cmd device_state print-states', { check: false })).stdout.includes("name='HALF_OPENED'")) {
+      throw new UsageError('this device does not fold. Use the device "foldable"');
+    }
+    const { code, stdout, stderr } = await this.adb(['emu', 'posture', String(posture)], { check: false });
+    if (code !== 0 || /^KO/m.test(stdout)) throw new Error(`could not fold the device: ${(stdout + stderr).trim()}. A real phone is folded by hand`);
+    const deadline = Date.now() + TURN_TIMEOUT;
+    for (let before; ; await sleep(500)) {
+      const now = (await this.shell('cmd device_state state')).stdout;
+      const { width, height } = await this.screenSize();
+      const size = now.includes(`name='${name}'`) && `${width}x${height}`;
+      if (size && size === before) return;
+      if (Date.now() > deadline) throw new Error(`the device did not fold in time: ${now.trim()}`);
+      before = size;
     }
   }
 
@@ -1089,7 +1129,12 @@ export class AndroidDriver {
     const screen = await this.screenSize();
     const [from, to] = pinchPoints(screen, direction, on);
     const turn = Number((await this.shell('dumpsys window displays', { check: false })).stdout.match(/\bmCurrentRotation=(?:ROTATION_)?(\d+)/)?.[1] ?? 0);
-    const built = (points) => points.map((point) => asBuilt(point, screen, turn));
+    const upright = turn % 2 || turn === 90 || turn === 270 ? { width: screen.height, height: screen.width } : screen;
+    const inner = largestScreen((await this.shell('dumpsys display', { check: false })).stdout) ?? upright;
+    const built = (points) => points.map((point) => {
+      const { x, y } = asBuilt(point, screen, turn);
+      return { x: Math.round((x * inner.width) / upright.width), y: Math.round((y * inner.height) / upright.height) };
+    });
     let at = from;
     try {
       for (let i = 0; i <= PINCH_MOVES; i++) {

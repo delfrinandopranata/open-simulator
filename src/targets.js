@@ -10,7 +10,11 @@ export const GRIP_TIME = 700;
 /** From the start of one tap of a double tap to the next. Android ignores a second tap within 40 ms, and none counts after 300. */
 export const DOUBLE_TAP_GAP = 120;
 
-export const ANDROID_KEYS = { enter: 66, delete: 67, tab: 61, escape: 111, back: 4, home: 3 };
+export const ANDROID_KEYS = {
+  enter: 66, delete: 67, tab: 61, escape: 111, back: 4, home: 3,
+  // The remote control of a TV, and the button at the side of a watch.
+  up: 19, down: 20, left: 21, right: 22, ok: 23, menu: 82, playpause: 85, crown: 264,
+};
 /** What people call the keys of a browser. Every other name is Playwright's own, such as F5, a or PageDown. */
 export const BROWSER_KEYS = {
   ctrl: 'Control', cmd: 'Meta', command: 'Meta', option: 'Alt', esc: 'Escape', return: 'Enter', delete: 'Backspace',
@@ -40,11 +44,30 @@ export const FREE_RUNNERS = {
 export const idOf = (name) => name.toLowerCase().replaceAll('+', ' plus').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
 /** The one of these names that is meant, written in full or as its id. */
 export const nameIn = (names, name) => (names.includes(name) ? name : names.find((each) => idOf(each) === idOf(name)));
-/** The phones and tablets that Android's tools know on GitHub's machines, in the way these write them. */
+/** The phones, tablets, watches and TVs that Android's tools know on GitHub's machines, in the way these write them. */
 export const ANDROID_DEVICES = [
   'pixel_9', 'pixel_9_pro', 'pixel_9_pro_xl', 'pixel_9_pro_fold', 'pixel_9a', 'pixel_8', 'pixel_8_pro', 'pixel_8a', 'pixel_7', 'pixel_7_pro', 'pixel_7a',
   'pixel_6', 'pixel_6_pro', 'pixel_6a', 'pixel_5', 'pixel_4', 'pixel_4_xl', 'pixel_4a', 'pixel_fold', 'pixel_tablet', 'small_phone', 'medium_phone', 'medium_tablet',
   'Nexus 5X', 'Nexus 6P', 'Nexus 9', 'Nexus 10',
+  'wearos_small_round', 'wearos_large_round', 'wearos_xl_round', 'wearos_square', 'wearos_rect', 'tv_720p', 'tv_1080p', 'tv_4k',
 ];
+/** The usual one of its kind. */
+const USUAL = { watch: 'wearos_large_round', tv: 'tv_1080p', foldable: 'pixel_9_pro_fold' };
+/** How far a foldable is open: what Android calls it, and its number in the emulator. */
+export const FOLDS = { closed: ['CLOSED', 1], half: ['HALF_OPENED', 2], open: ['OPENED', 3] };
 /** What Android's tools call a device: pixel_7 for "Pixel 7" and pixel-7. */
-export const androidProfile = (name) => nameIn(ANDROID_DEVICES, name) ?? (/^pixel[ -]/i.test(name) ? idOf(name).replaceAll('-', '_') : name);
+export const androidProfile = (name) => USUAL[name.toLowerCase()] ?? nameIn(ANDROID_DEVICES, name) ?? (/^pixel[ -]/i.test(name) ? idOf(name).replaceAll('-', '_') : name);
+
+/** The systems of Google that are not for phones, by API level, and what an Intel machine runs of them. */
+const SYSTEMS = [
+  { kind: 'watch', profile: /^wearos_/, usual: 36, images: { 33: ['android-wear', 'x86_64'], 34: ['android-wear', 'x86_64'], 36: ['android-wear-signed', 'x86_64'] } },
+  { kind: 'TV', profile: /^tv_/, usual: 36, images: { 33: ['google-tv', 'x86'], 34: ['google-tv', 'x86'], 36: ['google-tv', 'x86_64'] } },
+];
+/** The system that a new emulator of this device gets: `{kind, api, image}`. Throws a RangeError for an API level that it does not come with. */
+export function androidSystem(profile, api, arch = 'x64') {
+  const system = SYSTEMS.find((each) => each.profile.test(profile));
+  const level = Number(api ?? system?.usual ?? 35);
+  const [name, intel] = system ? (system.images[level] ?? []) : ['google_apis', 'x86_64'];
+  if (!name) throw new RangeError(`a ${system.kind} has no system for api ${level}. Use ${Object.keys(system.images).join(', ')}`);
+  return { kind: system?.kind, api: level, image: `system-images;android-${level};${name};${arch === 'arm64' ? 'arm64-v8a' : intel}` };
+}

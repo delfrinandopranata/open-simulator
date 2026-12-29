@@ -7,10 +7,10 @@ export const ISSUES = 'https://github.com/delfrinandopranata/open-simulator/issu
 /** Every option: how it is written, and what it does. */
 const OPTIONS = {
   target: ['--target ios|android|browser', "Default: the flow's target, then browser"],
-  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nrun, explore: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
+  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nAlso watch, tv and foldable with the android target.\nrun, explore: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
   use: ['--use <device>', 'Save the device for later runs, the same as the command use'],
   engine: ['--engine <name>', 'chromium, webkit or firefox (browser only)'],
-  api: ['--api <level>', 'Android API level, default 35 (run only)'],
+  api: ['--api <level>', 'Android API level, default 35, or 36 for a watch or a TV (run only)'],
   serial: ['--serial <id>', 'run: use this connected Android device instead of a new emulator'],
   'allow-physical': ['--allow-physical', 'run: let --serial name a real phone. Flows can change what is on it'],
   app: ['--app <path>', '.apk, .app or zipped .app to install first'],

@@ -136,7 +136,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | What a person does | `tap`, `type`, `select`, `swipe`, `drag`, `zoom`, `upload` |
 | What shows, and what was sent | `assertVisible`, `assertAddress`, `assertSent`, `assertNoErrors`, `compare` with a saved picture |
 | Bad days | `network: offline` or `slow`, `mock` an error of the server, `launch` with `fresh`, as on the first day |
-| Other people's phones | `appearance: dark`, `prefers: reduced motion`, `textSize: largest`, `language`, `rotate`, `location` |
+| Other people's phones | `appearance: dark`, `prefers: reduced motion`, `textSize: largest`, `language`, `rotate`, `fold`, `location` |
 | What belongs to the device | `biometrics`, `push`, `sms`, `camera`, `addMedia` |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself and lists what is broken |
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow` |
@@ -149,7 +149,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Simulator | In the agent's own container | On a free GitHub machine |
 |---|---|---|
 | Chrome, Firefox, WebKit (Safari's engine) | ✅ | ✅ |
-| Android emulator | ✅ if it has `/dev/kvm` | ✅ |
+| Android emulator, also as a watch, a TV or a foldable | ✅ if it has `/dev/kvm` | ✅ |
 | iOS simulator | ❌ Apple ships it for macOS only | ✅ |
 
 GitHub gives [free standard machines, Macs included, to public repositories](https://docs.github.com/en/billing/concepts/product-billing/github-actions). open-simulator runs in **your own** public repository. In a private repository GitHub charges for its machines, so open-simulator stops there unless you [use your own computer](docs/how-to/use-a-private-repository.md), which is free, or allow the charge.
