@@ -185,6 +185,10 @@ function decoded(address) {
 }
 
 /** What a server would say that this text is. */
+const TYPES = {
+  json: 'application/json', html: 'text/html; charset=utf-8', csv: 'text/csv; charset=utf-8', xml: 'application/xml', js: 'text/javascript', css: 'text/css; charset=utf-8',
+  svg: 'image/svg+xml', png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', pdf: 'application/pdf', mp3: 'audio/mpeg', wav: 'audio/wav', mp4: 'video/mp4', zip: 'application/zip',
+};
 function typeOf(text) {
   if (text.trimStart().startsWith('<')) return 'text/html; charset=utf-8';
   try {
@@ -1101,9 +1105,11 @@ export class BrowserDriver {
   }
 
   /** From here on, answer requests to an address that holds this one, or let them through to the server again. */
-  async mock({ address, method, status, body, delay, off }) {
+  async mock({ address, method, status, body, file, times = Infinity, delay, off }) {
     const first = !this.#mocks.length;
-    const isOver = (m) => m.address === address && (!method || m.method === method);
+    const saved = file === undefined ? undefined : await readFile(file);
+    // One that ends by itself lies over those before it, which go on after it.
+    const isOver = (m) => m.address === address && (!method || m.method === method) && times === Infinity;
     // What still waits for its answer gets it now.
     for (const old of this.#mocks.filter(isOver)) old.end();
     this.#mocks = this.#mocks.filter((m) => !isOver(m));
@@ -1111,8 +1117,9 @@ export class BrowserDriver {
     const text = typeof body === 'string' ? body : body === undefined ? '' : JSON.stringify(body);
     let end;
     const ended = new Promise((resolve) => (end = resolve));
-    const isOwn = status !== undefined || body !== undefined;
-    this.#mocks.unshift({ address, method, isOwn, status: status ?? 200, body: text, contentType: typeOf(text), delay, end, ended });
+    const isOwn = status !== undefined || body !== undefined || Boolean(saved);
+    const contentType = (saved && TYPES[extname(file).slice(1).toLowerCase()]) ?? typeOf(saved?.toString() ?? text);
+    this.#mocks.unshift({ address, method, isOwn, status: status ?? 200, body: saved ?? text, contentType, left: times, delay, end, ended });
     if (first && !this.#slow) await this.#takeRequests();
   }
 
@@ -1136,7 +1143,8 @@ export class BrowserDriver {
       const address = decoded(request.url());
       // Before some requests to another site, the browser asks whether that site allows them.
       const asked = await request.headerValue('access-control-request-method');
-      const mock = this.#mocks.find((m) => address.includes(m.address) && (!m.method || m.method === (asked ?? request.method())));
+      const mock = this.#mocks.find((m) => m.left && address.includes(m.address) && (!m.method || m.method === (asked ?? request.method())));
+      if (mock && !asked) mock.left--;
       if (mock?.isOwn) this.#mocked.add(request);
       if (this.#held && !mock?.isOwn && !asked && changesServer(request)) {
         this.#held.push(`${request.method()} ${readable(request.url())}`);
@@ -1991,7 +1999,7 @@ export class BrowserDriver {
     });
     const ask = async (address) => {
       // What the flow answers itself is there, also when no server is.
-      const mock = this.#mocks.find((m) => m.isOwn && decoded(address).includes(m.address) && (!m.method || m.method === 'GET'));
+      const mock = this.#mocks.find((m) => m.left && m.isOwn && decoded(address).includes(m.address) && (!m.method || m.method === 'GET'));
       if (mock) return { status: mock.status };
       let failed;
       // Some servers answer only when the whole page is asked for.

@@ -1278,6 +1278,7 @@ export async function runStep(driver, given, { signal } = {}) {
       await driver.network(step.state);
       return {};
     case 'mock':
+      if (step.file && !existsSync(step.file)) throw new Error(`no such file: ${step.file}`);
       await driver.mock(step);
       return {};
     case 'socket':

@@ -145,7 +145,7 @@ const FIELDS = {
   timezone: ['zone'],
   clock: ['at', 'forward'],
   network: ['state'],
-  mock: ['address', 'method', 'status', 'body', 'delay', 'off'],
+  mock: ['address', 'method', 'status', 'body', 'file', 'times', 'delay', 'off'],
   socket: ['address', 'on', 'send', 'closed', 'off'],
   cookie: ['name', 'value', 'secret', 'address'],
   localStorage: ['name', 'value', 'secret', 'address'],
@@ -664,7 +664,10 @@ export function normalizeStep(step, index = 0) {
   if (action === 'mock') {
     if (params.status !== undefined && !(Number.isInteger(params.status) && params.status >= 200 && params.status <= 599)) fail('status must be a number from 200 to 599');
     if (params.delay > MAX_DELAY) fail('delay in mock must be one minute at most');
-    if (!params.off && [params.status, params.body, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or both, or a delay for the answer of the server, or off: true for the real server');
+    if (params.file !== undefined && (typeof params.file !== 'string' || !params.file.trim())) fail('file in mock must be the path of the saved answer');
+    if (params.file !== undefined && params.body !== undefined) fail('mock takes either body or file');
+    if (params.times !== undefined && !(Number.isInteger(params.times) && params.times >= 1)) fail('times in mock must be a whole number from 1 up');
+    if (!params.off && [params.status, params.body, params.file, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or file, or a delay for the answer of the server, or off: true for the real server');
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();

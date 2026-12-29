@@ -88,7 +88,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"rotate":"landscape"} (or "portrait"; not on a desktop), \
 {"fold":"closed"} (or "half", "open"; Android on the device "foldable"), \
 {"network":"offline"} (or "online"; browser and Android; "slow", browser only, is a weak phone network, to see what shows while a page loads), \
-{"mock":{"address":"/api/cart","status":500,"body":{"error":"full"}}} (browser: answers these requests instead of the server, to test errors; "delay":"5s" holds the answer back, also the server's own, to test loading screens; "off":true ends it), \
+{"mock":{"address":"/api/cart","status":500,"body":{"error":"full"}}} (browser: answers these requests instead of the server, to test errors; "delay":"5s" holds the answer back, also the server's own, to test loading screens; "times":1 answers only the next request, to test a second try; "file":"cart.json" is the answer from a file; "off":true ends it), \
 {"socket":{"address":"/live","on":{"type":"join"},"send":[{"type":"joined"}]}} (browser: answers a WebSocket instead of the server, put it before the page connects; without "on", "send" goes out at once; "closed":true ends the connection and refuses new ones, false takes them again; "off":true asks the server again), \
 {"cookie":{"name":"session","value":"abc","address":"https://example.com"}} and {"localStorage":{"name":"theme","value":"dark","address":"https://example.com"}} (browser, before "open": the site finds this, to start signed in; "secret":"name" in place of "value" for a token), \
 {"allow":"notifications"} (or "clipboard" for a "Paste" button, or "passkeys" to create them and sign in with them; browser: what a person would allow when the page asks).
