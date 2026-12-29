@@ -95,7 +95,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertKeyboard" (browser: Tab reaches every control, leaves it again and shows where it is; also takes "except"), \
 "assertFast" (browser and Android; browser: the largest part of the page showed within 2.5 seconds, and nothing jumped while it loaded; {"assertFast":"4s"} allows more time; Android: the app started within 5 seconds, or 2 if it was still in memory; put it after launch), \
 {"assertBack":[{"tap":"Shoes"}]} (browser: does these steps, goes back, and fails if the address, the place in a list or what was filled in is not as before; scroll down first), \
-{"assertNoLeak":[{"tap":"Open"},{"tap":"Close"}]} (browser, Chromium: repeats steps that end where they began, and names what the page keeps in memory each time), \
+{"assertNoLeak":[{"tap":"Open"},{"tap":"Close"}]} (Android and Chromium: repeats steps that end where they began, and names what the app or the page keeps in memory each time), \
 {"screenshot":"name"}, \
 "tree", \
 {"run":"login.yaml"} (the steps of that file), \
