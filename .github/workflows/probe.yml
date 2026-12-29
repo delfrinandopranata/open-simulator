@@ -12,14 +12,10 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - { name: fold, image: 'android-35;google_apis', device: pixel_fold }
-          - { name: watch, image: 'android-34;android-wear;', device: wearos_small_round }
-          - { name: watch36, image: 'android-36;android-wear-signed;', device: wearos_large_round }
-          - { name: tv36, image: 'android-36;google-tv', device: tv_1080p }
-          - { name: tv34, image: 'android-34;(google|android)-tv', device: tv_1080p }
-          - { name: tv33, image: 'android-33;(google|android)-tv', device: tv_1080p }
-          - { name: car, image: 'android-3[45].*automotive', device: automotive_1024p_landscape }
-          - { name: desktop, image: 'android-desktop', device: desktop_medium }
+          - { name: fold, image: 'android-35;google_apis;', device: pixel_fold }
+          - { name: fold9, image: 'android-35;google_apis;', device: pixel_9_pro_fold }
+          - { name: car, image: 'android-33;android-automotive;', device: automotive_1024p_landscape }
+          - { name: car36, image: 'android-36.1;android-automotive;', device: automotive_1080p_landscape }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { persist-credentials: false }
@@ -55,7 +51,7 @@ jobs:
           adb shell monkey -p com.android.settings -c android.intent.category.LAUNCHER 1 | tail -1
           adb shell am start -W -n dev.opensimulator.sample/.Main | tail -4; sleep 3
           see sample
-          if [ "$NAME" = fold ]; then
+          if [ "$NAME" != "${NAME#fold}" ]; then
             adb shell cmd device_state print-states; adb shell cmd device_state state; adb emu posture
             for p in 1 3 2 3; do adb emu posture $p; sleep 6; adb shell "cmd device_state state; dumpsys power | grep -m1 mWakefulness"; see "posture$p"; done
             adb emu fold; sleep 5; see folded; adb emu unfold; sleep 5; see unfolded
