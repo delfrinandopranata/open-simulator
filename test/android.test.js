@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, lockedStates, parseCrashes, parseDevices, parseUiAutomator, readNodes, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, findUnnamed, installPackages, keyboardTop, largestScreen, parseCrashes, parseDevices, parseUiAutomator, readNodes, wayClear } from '../src/drivers/android.js';
 import { smallOnScreen } from '../src/drivers/android-taps.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest } from '../src/flow.js';
@@ -90,7 +90,7 @@ if (args[0] === '-s') {
     if (state.crashOnStart) state.crashes = state.crashOnStart;
   }
   else if (command === 'am get-current-user') console.log(state.user ?? 0);
-  else if (command.includes('resolve-activity')) console.log('priority=0\\ncom.example/.Main');
+  else if (command.includes('resolve-activity')) console.log('priority=0\\n' + (command.includes('HOME') ? 'car.home/.Home' : 'com.example/.Main'));
   else if (command === 'dumpsys window displays') console.log(state.displays ?? '');
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
   else if (args[2] === 'push') state.pushed = args[4];
@@ -194,9 +194,10 @@ test('launch opens the screen that an app has for a TV there, and the usual one 
 test('in a car, the app of the driver is meant, who is not the first user', async () => {
   const used = async (user) => {
     await writeFile(join(dir, 'calls'), '');
-    await setState({ devices: phones(), user });
+    await setState({ devices: phones(), user, front: 'com.example/.Main' });
     const driver = await createDriver('android', { serial: 'emulator-5580' });
     await driver.launch('com.example', { fresh: true }).catch(() => {});
+    if (user !== '0') assert.equal(driver.homeApp, 'car.home');
     if (user !== '0') await assert.rejects(driver.addMedia('a.png'), /photos cannot be added in a car/);
     await driver.stop();
     return (await calls()).flat().filter((arg) => /^pm clear|resolve-activity/.test(arg));
@@ -207,20 +208,24 @@ test('in a car, the app of the driver is meant, who is not the first user', asyn
   assert.ok(inCar.every((command) => command.includes(' --user 10 ')));
 });
 
-test('rotate also holds a foldable that would turn itself back', async () => {
-  const turned = async (locks) => {
-    const driver = new AndroidDriver({ device: 'foldable' });
-    const puts = [];
-    driver.shell = async (command) => {
-      if (command.startsWith('settings put')) puts.push(command);
-      return { stdout: command === 'wm size' ? 'Physical size: 2076x2152' : command.includes('device_state') ? `${locks}\n` : 'cur=2152x2076', stderr: '' };
-    };
-    assert.equal(await driver.rotate('landscape'), true);
-    return puts;
+test('rotate waits out that Android turns a foldable back after it was folded', async () => {
+  const driver = new AndroidDriver({ device: 'foldable' });
+  driver.foldTime = 900;
+  let lock = '1';
+  let resetAt = Infinity;
+  driver.adb = async () => ({ code: 0, stdout: 'OK', stderr: '' });
+  driver.shell = async (command) => {
+    if (Date.now() >= resetAt) [lock, resetAt] = ['1', Infinity];
+    if (command.startsWith('settings put system accelerometer_rotation')) lock = command.at(-1);
+    if (command.includes('device_state')) return { stdout: "DeviceState{name='HALF_OPENED'} DeviceState{name='OPENED'}" };
+    if (command.startsWith('settings get')) return { stdout: lock };
+    return { stdout: command === 'wm size' ? 'Physical size: 2076x2152' : lock === '0' ? 'cur=2152x2076' : 'cur=2076x2152', stderr: '' };
   };
-  assert.equal((await turned('0:1:1:2:2:0'))[0], 'settings put secure device_state_rotation_lock 0:1:1:1:2:0');
-  assert.match((await turned('null'))[0], /accelerometer_rotation 0/);
-  assert.equal(lockedStates('0:2:1:0:2:2:3:0'), '0:1:1:0:2:1:3:0');
+  await driver.fold('open');
+  resetAt = Date.now() + 300;
+  assert.equal(await driver.rotate('landscape'), true);
+  assert.equal(resetAt, Infinity, 'Android was done');
+  assert.equal(lock, '0', 'and the screen is held again');
 });
 
 test('device states are read', () => {

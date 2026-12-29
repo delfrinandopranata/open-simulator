@@ -83,9 +83,6 @@ export function asBuilt({ x, y }, { width, height }, turn) {
   return [{ x, y }, { x: height - 1 - y, y: x }, { x: width - 1 - x, y: height - 1 - y }, { x: y, y: width - 1 - x }][turn > 3 ? turn / 90 : turn];
 }
 
-/** Every state of a foldable that turns by itself (2) stays as it is (1) instead. Pairs of state and lock, such as "0:1:1:2:2:0". */
-export const lockedStates = (locks) => locks.replace(/(\d+):(\d+)/g, (_, state, lock) => `${state}:${lock === '2' ? 1 : lock}`);
-
 /** The size of the largest screen of the device, from `dumpsys display`. A foldable has two, and the emulator counts touches on the inner one. */
 export function largestScreen(dump) {
   const screens = [...dump.matchAll(/DisplayDeviceInfo\{"[^"]*": uniqueId="local:[^"]*", (\d+) x (\d+)/g)].map(([, width, height]) => ({ width: Number(width), height: Number(height) }));
@@ -355,6 +352,10 @@ export class AndroidDriver {
   #isTv;
   /** Whose apps are on the screen. In a car, it is not the first user. */
   #user = '0';
+  /** Until Android has set its own rotation for the new state of a foldable. That took it up to 3 seconds. */
+  foldTime = 6_000;
+  /** When the device was folded last. */
+  #folded = 0;
   #reader = new ScreenReader((...args) => this.adb(...args));
   #oldCrashes = new Set();
   #booting = new AbortController();
@@ -423,6 +424,8 @@ export class AndroidDriver {
     const release = await this.shell('getprop ro.build.version.release');
     this.device = `${model}, Android ${release.stdout.trim()}`;
     this.#user = (await this.shell('am get-current-user', { check: false })).stdout.match(/^\d+/)?.[0] ?? '0';
+    // What was in front first in a car is not always its home screen.
+    if (this.#user !== '0') this.homeApp = (await this.shell(this.#own('cmd package resolve-activity --brief -a android.intent.action.MAIN -c android.intent.category.HOME'))).stdout.trim().split('\n').pop().split('/')[0];
     await this.#stopAnimations();
     // A new watch on its charger covers the first app with a screen that says so.
     if (this.system.kind === 'watch' && !this.#borrowed) await this.shell('dumpsys battery unplug');
@@ -818,16 +821,17 @@ export class AndroidDriver {
   async rotate(orientation) {
     const wide = orientation === 'landscape';
     const [, width, height] = (await this.shell('wm size')).stdout.match(/(\d+)x(\d+)\s*$/).map(Number);
-    // A foldable has a lock for each way it is folded, and Android would soon turn the screen back to what that says.
-    const locks = (await this.shell('settings get secure device_state_rotation_lock', { check: false })).stdout.trim();
-    if (/^\d+:\d/.test(locks)) await this.#change('secure device_state_rotation_lock', lockedStates(locks));
     await this.#change('system accelerometer_rotation', 0);
     // 0 is how the device is built: upright for a phone, sideways for most tablets.
     await this.#change('system user_rotation', width > height === wide ? 0 : 1);
-    const deadline = Date.now() + TURN_TIMEOUT;
+    const settled = this.#folded && this.#folded + this.foldTime;
+    const deadline = Math.max(Date.now(), settled) + TURN_TIMEOUT;
     for (;;) {
       const size = await this.screenSize();
-      if (size.width > size.height === wide) return true;
+      // Some seconds after a device was folded, Android lets the screen turn by itself again.
+      const held = !this.#folded || (await this.shell('settings get system accelerometer_rotation')).stdout.trim() === '0';
+      if (!held) await this.shell('settings put system accelerometer_rotation 0');
+      else if (Date.now() > settled && size.width > size.height === wide) return true;
       if (Date.now() > deadline) return false;
       await sleep(500);
     }
@@ -846,7 +850,10 @@ export class AndroidDriver {
       const now = (await this.shell('cmd device_state state')).stdout;
       const { width, height } = await this.screenSize();
       const size = now.includes(`name='${name}'`) && `${width}x${height}`;
-      if (size && size === before) return;
+      if (size && size === before) {
+        this.#folded = Date.now();
+        return;
+      }
       if (Date.now() > deadline) throw new Error(`the device did not fold in time: ${now.trim()}`);
       before = size;
     }
