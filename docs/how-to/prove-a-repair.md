@@ -6,7 +6,7 @@ A pull request that says "fixed" is easier to trust when it shows the fault and 
 
 ## Make the proof
 
-1. Write a flow that fails because of the fault, such as `cart.yaml`:
+1. Write a flow that fails because of the fault, such as `cart.yaml`. If [`explore`](explore-a-web-app.md#repeat-a-problem-and-prove-its-repair) found it, take the flow that it saved:
 
    ```yaml
    device: iPhone 17
