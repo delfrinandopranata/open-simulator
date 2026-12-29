@@ -7,8 +7,8 @@ import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
 import { forgetDevice, listDevices, savedDevice, savedFor, useDevice } from './devices.js';
 import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
-import { connectedDevices } from './drivers/android.js';
-import { EXIT, UnavailableError, UsageError } from './errors.js';
+import { connectedDevices, usableDevices } from './drivers/android.js';
+import { EXIT, UsageError } from './errors.js';
 import { checkOpens, checkRequest, normalizeStep, parseFlow } from './flow.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
@@ -131,21 +131,15 @@ function devicesOf(option, flow) {
   return devices;
 }
 
-/** The connected devices that `--serial` names: one, several with commas, or all that may be used. */
+/** The connected devices that `--serial` names: one, several with commas, all that may be used, or "any" for a free one. */
 async function serialsOf(option, allowPhysical, log) {
   const named = [...new Set(option.split(',').map((name) => name.trim()).filter(Boolean))];
   if (!named.length) throw new UsageError('--serial must name a connected device, or all');
-  if (!named.includes('all')) return named;
-  if (named.length > 1) throw new UsageError('--serial all already means every connected device, so leave out the others');
-  const found = await connectedDevices().catch((err) => {
-    throw err instanceof UnavailableError ? new UnavailableError('--serial all needs adb from the Android SDK. Install it and set ANDROID_HOME') : err;
-  });
-  const [ready, others] = [found.filter((d) => d.state === 'device'), found.filter((d) => d.state !== 'device')];
-  const usable = ready.filter((d) => d.isEmulator || allowPhysical);
-  for (const { serial, state } of others) log(`Left out: ${serial} is ${state}${state === 'unauthorized' ? '. Accept the debugging prompt on its screen' : ''}`);
-  if (!usable.length && ready.length) throw new UsageError(`${ready.map((d) => d.serial).join(', ')}: ${ready.length > 1 ? 'these are real devices' : 'this is a real device'}. Flows can change what is on it, so pass --allow-physical to use it`);
-  if (!usable.length) throw new UnavailableError('no Android device is connected and ready. See them with: adb devices');
-  for (const { serial, model } of ready.filter((d) => !usable.includes(d))) log(`Left out: ${serial} (${model}) is a real device, and needs --allow-physical`);
+  const word = ['all', 'any'].find((each) => named.includes(each));
+  if (word && named.length > 1) throw new UsageError(`--serial ${word} already means ${word === 'all' ? 'every' : 'one free'} connected device, so leave out the others`);
+  if (word !== 'all') return named;
+  const { usable, leftOut } = await usableDevices(allowPhysical);
+  for (const line of leftOut) log(`Left out: ${line}`);
   log(`Connected: ${usable.map((d) => `${d.serial} (${nameOf(d)})`).join(', ')}`);
   return usable.map((d) => d.serial);
 }
@@ -315,8 +309,8 @@ async function command(argv) {
         throw err;
       }
     }
-    const phone = atOnce > 1 && checked.find((each) => each.chosen.target !== 'browser');
-    if (phone) throw new UsageError(`--parallel works with browsers only, and ${phone.name} runs on ${phone.chosen.target}. Phones run one after the other, because one keeps a computer busy`);
+    const phone = atOnce > 1 && opt.serial !== 'any' && checked.find((each) => each.chosen.target !== 'browser');
+    if (phone) throw new UsageError(`--parallel works with browsers only, and ${phone.name} runs on ${phone.chosen.target}. New phones run one after the other, because one keeps a computer busy. Connected ones share the flows with --serial any`);
     const usual = checked.find((each) => each.usual)?.usual;
     if (usual && isRun) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
@@ -442,7 +436,7 @@ async function command(argv) {
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
       const runOne = async ({ flow, chosen, serial, isOneOfSeveral, name: label }, signal, write) => {
         const dir = several ? join(outDir, label) : outDir;
-        const options = { ...chosen, serial, allowPhysical: opt['allow-physical'] };
+        const options = { ...chosen, serial, allowPhysical: opt['allow-physical'], onStatus: log };
         const summarize = async () => {
           if (process.env.GITHUB_STEP_SUMMARY) {
             await appendFile(process.env.GITHUB_STEP_SUMMARY, `${several ? `**${label}**\n\n` : ''}${await readFile(join(dir, 'report.md'), 'utf8')}`);
@@ -478,7 +472,7 @@ async function command(argv) {
         await clearPart(outDir);
         if (part) await writePart(outDir, part);
         const junit = () =>
-          writeJunit(outDir, checked.map(({ name: label, flow, chosen, serial }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: serial ?? chosen.device ?? chosen.target, report: results[i]?.report })));
+          writeJunit(outDir, checked.map(({ name: label, flow, chosen, serial }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: (serial === 'any' ? results[i]?.report?.device : serial) ?? chosen.device ?? chosen.target, report: results[i]?.report })));
         // Each connected phone does its own runs one after the other, and all phones work at the same time.
         const phones = [...new Set(checked.map((each) => each.serial).filter(Boolean))];
         const queues = phones.length > 1 ? phones.map((serial) => checked.flatMap((each, i) => (each.serial === serial ? [i] : []))) : checked.map((_, i) => [i]);
@@ -562,7 +556,7 @@ async function command(argv) {
         const width = Math.max(...names.map((each) => idOf(each).length)) + 2;
         log(`${[about[target]].flat().at(here ? 0 : -1)}\n${names.map((each) => `  ${idOf(each).padEnd(width)}${each}${usual && idOf(each) === idOf(usual) ? '  ✅ in use' : ''}`).join('\n')}\n`);
       }
-      const connected = targets.some(([target]) => target === 'android') ? await connectedDevices().catch(() => []) : [];
+      const connected = targets.some(([target]) => target === 'android') ? (await connectedDevices().catch(() => [])).filter((d) => !d.isOfRun) : [];
       if (connected.length) {
         const width = Math.max(...connected.map((d) => d.serial.length)) + 2;
         log(`Android devices connected to this computer, for run <flow> --serial <id>, or --serial all:\n${connected.map((d) => `  ${d.serial.padEnd(width)}${d.model ? `${nameOf(d)}${d.isEmulator ? '' : ', a real device: add --allow-physical'}` : d.state}`).join('\n')}\n`);

@@ -20,6 +20,8 @@ import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
+import { echoes } from './echo.js';
+import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
@@ -27,7 +29,7 @@ import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
-import { paperLosses } from './paper.js';
+import { paperLosses, sheetOf } from './paper.js';
 import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
@@ -260,8 +262,8 @@ const READ_TIME = 5_000;
 /** How many times slower pages run after `cpu`. Lighthouse takes 4 for a usual phone. */
 const PACES = { normal: 1, slow: 4, slowest: 8 };
 
-/** What a sheet of A4 has room for between margins of 1 cm, in pixels of a page, and how long the page gets to change for it. */
-const SHEET = { width: 718, height: 1047 };
+/** How much of a sheet the margins take, 1 cm on each side, in pixels of a page. The page then gets some time to change for it. */
+const MARGINS = 76;
 const PRINT_TIME = 300;
 
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
@@ -397,6 +399,8 @@ export class BrowserDriver {
   /** How many times slower than this computer pages run, and what makes each page do that for as long as it lasts. */
   #pace = 1;
   #paceSessions = new WeakMap();
+  /** Resolves when the newest tab runs as slowly as the others. */
+  #paceSet;
   /** After `rotate` or `textSize`. New tabs do not get the size by themselves. */
   #resized = false;
   #screen;
@@ -480,7 +484,7 @@ export class BrowserDriver {
       this.#receive(page).catch(() => {}); // it can be closed already
       if (Object.keys(this.#media).length) page.emulateMedia(this.#media).catch(() => {}); // it can be closed already
       if (this.#vision !== 'none') this.#showAsSeen(page).catch(() => {});
-      if (this.#pace > 1) this.#setPace(page).catch(() => {});
+      if (this.#pace > 1) this.#paceSet = this.#setPace(page).catch(() => {}); // it can be closed already
       if (this.#resized) this.#turnTab(page).catch(() => {});
       if (this.#slow) this.#slowDown(page).catch(() => {});
       if (this.#held && this.engine === 'chromium') this.#passWorkers(page).catch(() => {});
@@ -889,6 +893,13 @@ export class BrowserDriver {
     // Until its server answers, a new tab is not known here, and the next step would still use the page before.
     for (const started = Date.now(); this.#comingTabs.size && Date.now() - started < TAB_TIME; ) await sleep(20);
     this.#comingTabs.clear();
+    // On a busy machine, the first scripts of the new tab would still run at full speed.
+    if (this.#paceSet) {
+      const stop = new AbortController();
+      await Promise.race([this.#paceSet, sleep(TAB_TIME, stop.signal).catch(() => {})]);
+      stop.abort();
+      this.#paceSet = undefined;
+    }
   }
 
   #forgetDate() {
@@ -2134,6 +2145,16 @@ export class BrowserDriver {
     return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
   }
 
+  /** Where the page and its frames show a text with this mark, and what they made of the tag in it. */
+  async echoes(mark) {
+    return this.#answerOf(async (page) => (await Promise.all(page.frames().map((frame) => frame.evaluate(echoes, mark).catch(() => undefined)))).filter(Boolean));
+  }
+
+  /** Where the person is: the address, how far they scrolled, what they filled in and which dialogs are open. */
+  async place() {
+    return this.#answerOf((page) => page.evaluate(placeHere));
+  }
+
   /** What moves by itself on the open page for somebody who asked their device for less motion. */
   async restless(time) {
     const { page } = this;
@@ -2155,10 +2176,11 @@ export class BrowserDriver {
     const tell = (name) => page.evaluate((name) => window.dispatchEvent(new Event(name)), name);
     try {
       await page.emulateMedia({ media: 'print' });
-      await page.setViewportSize(SHEET);
+      const { width, height, name } = await page.evaluate(sheetOf);
+      await page.setViewportSize({ width: Math.max(100, Math.round(width) - MARGINS), height: Math.max(100, Math.round(height) - MARGINS) });
       await tell('beforeprint'); // many pages open there what is closed on the screen
       await sleep(PRINT_TIME);
-      return await this.#answerOf(() => page.evaluate(paperLosses));
+      return { ...(await this.#answerOf(() => page.evaluate(paperLosses))), sheet: name };
     } finally {
       await page.emulateMedia({ media: null }).catch(() => {});
       await page.setViewportSize(before).catch(() => {});
@@ -2385,7 +2407,9 @@ export class BrowserDriver {
           part = decodeURIComponent(part);
         } catch {} // it stays as it is written
         // Some apps keep their page behind the #, as in #/shop. The top of a page needs no id.
-        const isPart = place === here && /^[^/!:]/.test(part) && part.toLowerCase() !== 'top';
+        // One that opens a menu or a panel, as in Bootstrap, goes nowhere. Its address can name anything.
+        const isSwitch = el.matches('[data-bs-toggle], [data-toggle], [role=button], [role=tab], [role=menuitem], [aria-haspopup]:not([aria-haspopup=false]), [aria-expanded]');
+        const isPart = !isSwitch && place === here && /^[^/!:]/.test(part) && part.toLowerCase() !== 'top';
         const isThere = !isPart || el.getRootNode().getElementById?.(part) || document.getElementById(part) || document.getElementsByName(part).length;
         const words = (el.innerText || el.textContent || '').trim() || el.getAttribute('aria-label') || el.title || el.alt || el.querySelector('img')?.alt || el.getAttribute('href');
         return { address: el.href, name: words.replace(/\s+/g, ' ').slice(0, 60), ...(!isThere && { lost: part }) };

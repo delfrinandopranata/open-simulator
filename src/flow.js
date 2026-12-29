@@ -84,6 +84,7 @@ export const ACTIONS = {
   assertNoErrors: null,
   assertNoSecrets: null,
   assertSecure: null,
+  assertEscapes: 'into',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -95,6 +96,7 @@ export const ACTIONS = {
   assertWorksOffline: null,
   assertLabels: null,
   assertCleanText: null,
+  assertBack: 'steps',
   assertCalm: null,
   assertContrast: null,
   assertLinksShow: null,
@@ -205,6 +207,7 @@ export const FIELDS = {
   assertNoErrors: ['except'],
   assertNoSecrets: ['except'],
   assertSecure: ['except'],
+  assertEscapes: ['into', 'steps'],
   assertPreview: ['except'],
   assertPrints: ['except'],
   assertReacts: ['within'],
@@ -216,6 +219,7 @@ export const FIELDS = {
   assertWorksOffline: ['except'],
   assertLabels: ['except'],
   assertCleanText: ['except'],
+  assertBack: ['steps'],
   assertCalm: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
@@ -264,6 +268,8 @@ const BROWSER_ONLY = {
   assertShared: [],
   assertNoErrors: [],
   assertSecure: [],
+  assertEscapes: [],
+  assertBack: [],
   assertCalm: [],
   assertPreview: [],
   assertPrints: [],
@@ -489,7 +495,7 @@ export function normalizeStep(step, index = 0) {
     fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}, or run with a file of steps`);
   }
   const main = ACTIONS[action];
-  if (Array.isArray(value) && !['assertNoLeak', 'assertTranslated'].includes(action)) fail(`${action} takes one value, not a list`);
+  if (Array.isArray(value) && main !== 'steps') fail(`${action} takes one value, not a list`);
   if (value != null && !isObject(value) && !main) fail(`${action} takes no value`);
   const params = isObject(value) ? { ...value } : value == null ? {} : { [main]: value };
   checkFields(where, params, FIELDS[action], action);
@@ -680,6 +686,26 @@ export function normalizeStep(step, index = 0) {
       if (isRun(step)) fail('assertNoLeak cannot repeat run. Write its steps in the list');
       const inner = normalizeStep(step, i);
       if (!REPEATABLE.includes(inner.action)) fail(`assertNoLeak cannot repeat ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
+  } else if (action === 'assertBack') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertBack needs the steps that lead away, such as [{ tap: Shoes }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertBack cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPEATABLE.includes(inner.action) || inner.action === 'back') fail(`assertBack cannot take ${inner.action}. It goes back by itself, after ${REPEATABLE.filter((name) => name !== 'back').join(', ')}`);
+      return inner;
+    });
+    if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
+  } else if (action === 'assertEscapes') {
+    if (!isText(params.into) && !isObject(params.into)) fail('assertEscapes needs the field to type into, such as assertEscapes: { into: Comment, steps: [{ tap: Send }] }');
+    const { action: _, ...field } = normalizeStep({ tap: params.into }, index);
+    params.into = field;
+    if (!Array.isArray((params.steps ??= []))) fail('steps must be a list, such as [{ tap: Send }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertEscapes cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPEATABLE.includes(inner.action)) fail(`assertEscapes cannot take ${inner.action}. Fill in the other fields before it. It takes ${REPEATABLE.join(', ')}`);
       return inner;
     });
   } else if (action === 'assertTranslated') {

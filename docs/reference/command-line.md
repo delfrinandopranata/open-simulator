@@ -42,12 +42,12 @@ Options:
   --engine <name>               chromium, webkit or firefox (browser only)
   --api <level>                 Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only)
   --serial <id>                 run, explore: use this connected Android device instead of a new emulator.
-                                "PHONE1, PHONE2" runs the flow on each, at the same time, and all on every one that is connected
+                                "PHONE1, PHONE2" runs the flow on each, at the same time, and all on every one that is connected. any takes one that no other run uses
   --allow-physical              run, explore: let --serial name a real phone. Flows can change what is on it
   --film                        run: also save film.png, an animated picture with the screen after each step.
                                 In the cloud, put film: true into the flow
   --repeat <times>              run: run each flow this often, each time on a new simulator, and say whether it passes every time
-  --parallel <count>            run: run this many browser flows at the same time, such as 4
+  --parallel <count>            run: run this many browser flows at the same time, such as 4. With --serial any, that many connected Android devices share the flows
   --shard <part/parts>          run: run only this part of the flows, such as 1/3, to share them between machines
   --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
   --app <path>                  .apk, .app or zipped .app to install first
