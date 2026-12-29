@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
+import { createDriver } from '../src/drivers/index.js';
 import { isLocal } from '../src/drivers/address.js';
 import { judgeLinks } from '../src/links.js';
 
@@ -44,4 +45,15 @@ test('a link to the computer of its maker is a problem on a real site only', asy
 test('a page with very many links says how many were not followed', async () => {
   const { followed, more } = await judge(Array.from({ length: 230 }, (_, i) => ({ name: `${i}`, address: `${page}${i}` })));
   assert.deepEqual([followed, more], [200, 30]);
+});
+
+test('a link that opens a menu may name anything', async () => {
+  const driver = await createDriver('browser', { device: 'Pixel 9' });
+  try {
+    await driver.page.setContent(`<title>Tea</title><a href="#menu" data-bs-toggle="dropdown">Shop</a> <a href="#more" role="button" aria-expanded="false">More</a>
+      <a href="#prices">Prices</a> <h2 id="teas">Teas</h2><a href="#teas">Teas</a>`);
+    assert.deepEqual((await driver.deadLinks()).problems, ['"Prices" leads to #prices, and nothing on this page has that id']);
+  } finally {
+    await driver.stop();
+  }
 });
