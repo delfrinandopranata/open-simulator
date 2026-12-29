@@ -1,0 +1,28 @@
+{
+  "title": "Buy tea",
+  "steps": [
+    {"type": "setViewport", "width": 1280, "height": 800, "isMobile": false},
+    {"type": "navigate", "url": "URL"},
+    {"type": "click", "selectors": [["aria/Email[role=\"textbox\"]"], ["#em"], ["xpath///*[@id=\"em\"]"], ["pierce/#em"]], "offsetX": 91.78125, "offsetY": 10.125},
+    {"type": "change", "selectors": [["aria/Email[role=\"textbox\"]"], ["#em"], ["xpath///*[@id=\"em\"]"], ["pierce/#em"]], "value": "Ada@example.com"},
+    {"type": "keyDown", "key": "Tab"},
+    {"type": "keyUp", "key": "Tab"},
+    {"type": "change", "selectors": [["aria/Country[role=\"combobox\"]"], ["#land"], ["xpath///*[@id=\"land\"]"], ["pierce/#land"]], "value": "id"},
+    {"type": "change", "selectors": [["aria/Size"], ["#size"], ["xpath///*[@id=\"size\"]"], ["pierce/#size"]], "value": "M"},
+    {"type": "click", "selectors": [["#when"], ["xpath///*[@id=\"when\"]"], ["pierce/#when"]], "offsetX": 9.25, "offsetY": 11.125},
+    {"type": "keyDown", "key": "1"},
+    {"type": "keyUp", "key": "1"},
+    {"type": "keyDown", "key": "2"},
+    {"type": "keyUp", "key": "2"},
+    {"type": "keyDown", "key": "3"},
+    {"type": "keyUp", "key": "3"},
+    {"type": "keyDown", "key": "1"},
+    {"type": "keyUp", "key": "1"},
+    {"type": "change", "selectors": [["#when"], ["xpath///*[@id=\"when\"]"], ["pierce/#when"]], "value": "2026-12-31"},
+    {"type": "click", "selectors": [["aria/Agree to terms[role=\"checkbox\"]"], ["#ok"], ["xpath///*[@id=\"ok\"]"], ["pierce/#ok"]], "offsetX": 6, "offsetY": 5.796875},
+    {"type": "click", "selectors": [["aria/Tea", "aria/Remove"], ["li:nth-of-type(2) > button"], ["xpath//html/body/form/ul/li[2]/button"], ["pierce/li:nth-of-type(2) > button"]], "offsetX": 32.140625, "offsetY": 9.796875},
+    {"type": "doubleClick", "selectors": [["button:nth-of-type(1) > span"], ["xpath//html/body/form/button[1]/span"], ["pierce/button:nth-of-type(1) > span"], ["text/Big photo"]], "offsetX": 28, "offsetY": 6.796875},
+    {"type": "click", "selectors": [["aria/Order now", "aria/[role=\"generic\"]"], ["button:nth-of-type(2) > span"], ["xpath//html/body/form/button[2]/span"], ["pierce/button:nth-of-type(2) > span"], ["text/Order now"]], "offsetX": 31, "offsetY": 6.796875},
+    {"type": "waitForElement", "selectors": [["text/Thanks Ada@example.com id agreed M 2026-12-31"]]}
+  ]
+}

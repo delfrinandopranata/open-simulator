@@ -1853,7 +1853,7 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         await run({ tap: 'Block' });
         await assert.rejects(run({ select: { text: 'City', option: 'Rome', timeout: 300 } }), /^Error: "City" is covered by .*"Wait"$/);
         await run({ open: `${base}/moment` });
-        await assert.rejects(run({ type: { text: 'Oslo', into: 'City' } }), (err) => /"City" is a list of options\. Pick one with a select step/.test(err.message) && !err.message.includes('Oslo'));
+        await assert.rejects(run({ type: { text: 'Atlantis', into: 'City' } }), (err) => /"City" is a list of options\. Pick one with a select step/.test(err.message) && !err.message.includes('Atlantis'));
       });
       await t.test('a row that moves sideways at the top of the page', async () => {
         await run({ open: `${base}/chips` });
