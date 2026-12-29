@@ -15,6 +15,7 @@ import { judgeLinks } from '../links.js';
 import { paleWords } from './contrast.js';
 import { lookAround } from './controls.js';
 import { misfits } from './fits.js';
+import { memoryOf } from './memory.js';
 import { speed } from './speed.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
@@ -1862,6 +1863,17 @@ export class BrowserDriver {
       return await judgeLinks({ page: page.url(), links }, { ask, isLocal });
     } finally {
       await asker.dispose();
+    }
+  }
+
+  /** What the page in front has in memory. */
+  async memory() {
+    if (this.engine !== 'chromium') throw new UsageError(`${this.engine} does not tell what a page keeps in memory. Use Chromium for assertNoLeak`);
+    const session = await this.context.newCDPSession(this.page);
+    try {
+      return await this.#answerOf((page) => memoryOf(page, session));
+    } finally {
+      await session.detach().catch(() => {}); // the page can be closed already
     }
   }
 

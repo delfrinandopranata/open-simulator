@@ -88,6 +88,12 @@ test('mistakes are refused before anything starts', () => {
     ['- assertTapSize: 0', /min must be a number of pixels from 1 to 200/],
     ['- assertTapSize: { except: [] }', /except must be a part of the lines/],
     ['- assertKeyboard: { except: [] }', /except must be a part of the lines/],
+    ['- assertNoLeak', /assertNoLeak needs steps that end where they began/],
+    ['- assertNoLeak: Close', /assertNoLeak needs steps/],
+    ['- assertNoLeak: { steps: [back], times: 1 }', /times must be a number from 3 to 50/],
+    ['- assertNoLeak: [{ type: hello }]', /assertNoLeak cannot repeat type\. It takes tap, /],
+    ['- assertNoLeak: [{ run: a.yaml }]', /cannot repeat run/],
+    ['- assertNoLeak: [{ tap: { txt: Open } }]', /txt/],
     ['- assertFast: soon', /assertFast needs milliseconds from 0 to 600000 for within/],
     ['- assertFast: { jumps: some }', /jumps must be a number/],
     ['- assertNoErrors: { except: [] }', /except must be a part of the errors/],
@@ -211,6 +217,8 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'ios', steps: parseFlow([{ network: 'offline' }]).steps }), /network works on browser and android only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ network: 'slow' }]).steps }), /step 1: network: slow works in browsers only/);
   check({ target: 'browser', steps: parseFlow([{ network: 'slow' }]).steps })();
+  assert.deepEqual(parseFlow([{ assertNoLeak: ['back'] }]).steps, [{ action: 'assertNoLeak', steps: [{ action: 'back' }], times: 5 }]);
+  assert.throws(check({ target: 'ios', steps: parseFlow([{ assertNoLeak: ['back'] }]).steps }), /assertNoLeak works on browser only/);
   for (const target of ['browser', 'android']) check({ target, steps: parseFlow(['assertFast', { assertFast: '4s' }]).steps })();
   assert.throws(check({ target: 'android', steps: parseFlow([{ assertFast: { jumps: 1 } }]).steps }), /jumps in assertFast works on browser only/);
   assert.throws(check({ target: 'ios', steps: parseFlow(['assertFast']).steps }), /assertFast works on browser and android only/);

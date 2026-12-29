@@ -76,6 +76,7 @@ export const ACTIONS = {
   assertTapSize: 'min',
   assertKeyboard: null,
   assertFast: 'within',
+  assertNoLeak: 'steps',
   screenshot: 'name',
   tree: null,
   logs: 'app',
@@ -167,6 +168,7 @@ const FIELDS = {
   assertTapSize: ['min', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
+  assertNoLeak: ['steps', 'times'],
   screenshot: ['name'],
   tree: [],
   logs: ['app'],
@@ -174,7 +176,7 @@ const FIELDS = {
 /** Actions, with an empty list, and fields that a target does not have, and which ones do. */
 const ANDROID_ONLY = { background: ['ended'], open: ['app'], sms: [], fold: [], call: [], battery: [] };
 const IOS_ONLY = { push: [] };
-const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertPreview: [], assertLinks: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], prefers: [], open: ['user', 'secret'] };
+const BROWSER_ONLY = { hover: [], rightClick: [], camera: [], microphone: [], mock: [], clock: [], cookie: [], localStorage: [], allow: [], download: [], assertAddress: [], assertSent: [], assertShared: [], assertNoErrors: [], assertPreview: [], assertLinks: [], assertFits: [], assertKeyboard: [], assertFast: ['jumps'], assertNoLeak: [], prefers: [], open: ['user', 'secret'] };
 const NOT_ON_IOS = { network: [], assertFast: [] };
 const APPS_ONLY = { background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant'] };
 const MISSING = {
@@ -204,6 +206,10 @@ const MAX_DELAY = 60_000;
 const MAX_STEPS = 500;
 const USUAL_SPEED = '50 km/h';
 const MAX_RETRIES = 10;
+/** What `assertNoLeak` can repeat: what stays on the page, and needs no text that has to be kept secret. */
+const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
+/** Fewer rounds could grow by chance. */
+const ROUNDS = { least: 3, usual: 5, most: 50 };
 /** How many pages `explore` opens at most. Each has a picture in the report. */
 const MAX_SCREENS = 200;
 const MAX_COORDINATE = 100_000;
@@ -362,7 +368,7 @@ export function normalizeStep(step, index = 0) {
     fail(`unknown action "${action}". Use one of: ${Object.keys(ACTIONS).join(', ')}, or run with a file of steps`);
   }
   const main = ACTIONS[action];
-  if (Array.isArray(value)) fail(`${action} takes one value, not a list`);
+  if (Array.isArray(value) && action !== 'assertNoLeak') fail(`${action} takes one value, not a list`);
   if (value != null && !isObject(value) && !main) fail(`${action} takes no value`);
   const params = isObject(value) ? { ...value } : value == null ? {} : { [main]: value };
   checkFields(where, params, FIELDS[action], action);
@@ -535,6 +541,17 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertFast') {
     const { jumps } = params;
     if (jumps !== undefined && !(Number.isFinite(jumps) && jumps >= 0)) fail('jumps must be a number from 0 up, such as 0.1');
+  } else if (action === 'assertNoLeak') {
+    const { steps, times = ROUNDS.usual } = params;
+    if (!Array.isArray(steps) || !steps.length) fail('assertNoLeak needs steps that end where they began, such as [{ tap: Open }, { tap: Close }]');
+    if (!(Number.isInteger(times) && times >= ROUNDS.least && times <= ROUNDS.most)) fail(`times must be a number from ${ROUNDS.least} to ${ROUNDS.most}`);
+    params.times = times;
+    params.steps = steps.map((step, i) => {
+      if (isRun(step)) fail('assertNoLeak cannot repeat run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPEATABLE.includes(inner.action)) fail(`assertNoLeak cannot repeat ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
