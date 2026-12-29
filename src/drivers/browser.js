@@ -119,6 +119,41 @@ function opensPage(request) {
   }
 }
 
+/** The tab that a request belongs to, or nothing for one of a service worker or of a tab that is just opening. */
+function pageOf(request) {
+  try {
+    return request.frame().page();
+  } catch {
+    return undefined;
+  }
+}
+
+/** What `work` finds, or `otherwise` when it fails or takes longer than this. */
+async function soon(work, time, otherwise) {
+  const stop = new AbortController();
+  try {
+    return await Promise.race([work, sleep(time, stop.signal).then(() => otherwise)]);
+  } catch {
+    return otherwise;
+  } finally {
+    stop.abort();
+  }
+}
+
+/** An address for a report. Where a file lies on this computer is nobody's business. */
+const placeOf = (address) => (address.startsWith('file:') ? basename(decoded(address)) : readable(address));
+
+/** What a server answered, if it is text and no design. */
+async function textOf(request) {
+  if (/^(image|media|font|stylesheet)$/.test(request.resourceType()) || request.url().startsWith('data:')) return undefined;
+  const response = await request.response();
+  if (!response) return { unread: true }; // it never came
+  if ((response.status() >= 300 && response.status() < 400) || response.status() === 204) return undefined;
+  const type = response.headers()['content-type'] ?? '';
+  if (type && !/text|script|json|xml|form/i.test(type)) return undefined;
+  return { address: placeOf(request.url()), text: await response.text() };
+}
+
 /** Whether a request can change something on a server. GraphQL also asks its questions with POST, and says which of them only read. */
 export function changesServer(request) {
   if (/^(GET|HEAD|OPTIONS)$/i.test(request.method())) return false;
@@ -155,6 +190,10 @@ const SLOW = { downloadThroughput: 180_000, uploadThroughput: 84_375 };
 const SLOW_START = 560;
 
 const NOBODY = { username: '', password: '' };
+
+/** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
+const LOADS_TIME = 5_000;
+const READ_TIME = 5_000;
 
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
@@ -1695,6 +1734,24 @@ export class BrowserDriver {
     // What still loads can bring the largest part. A page that keeps asking its server never comes to rest.
     await this.page.waitForLoadState('networkidle', { timeout: Math.max(1, timeout) }).catch(() => {});
     return this.#answerOf((page) => page.evaluate(speed, atLeast));
+  }
+
+  /** The text of what the open page loaded since it opened: its own, its scripts, its data and its frames. */
+  async received() {
+    const { page } = this;
+    // What still loads belongs to the page as well. One that keeps asking its server never comes to rest.
+    await page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
+    const own = this.#sent.filter((request) => pageOf(request) === page);
+    const opened = own.findLastIndex(opensPage);
+    const answers = await Promise.all(own.slice(Math.max(0, opened)).map((request) => soon(textOf(request), READ_TIME, { unread: true })));
+    const texts = answers.filter((answer) => answer?.text);
+    // A page that came from no server has its text only here.
+    if (opened < 0 || !answers[0]?.text) {
+      const text = await soon(this.#answerOf((page) => page.content()), READ_TIME, '');
+      if (text) texts.unshift({ address: placeOf(page.url()), text });
+      if (text && answers[0]?.unread) answers.shift();
+    }
+    return { texts, unread: answers.filter((answer) => answer?.unread).length };
   }
 
   /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */
