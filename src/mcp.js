@@ -64,6 +64,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertNoSecrets" (the page, or the files of the phone app, hand out no key that only a server may know, such as one of Stripe or OpenAI; also takes "except"), \
 "assertPreview" (browser: a shared link shows a title, a description and a picture of the page in apps such as WhatsApp and Slack; also takes "except"), \
 "assertFindable" (browser: nothing keeps the page out of Google, such as a noindex, robots.txt or a wrong canonical address; also takes "except"), \
+"assertSecure" (browser: no sign-in cookie that scripts can read or that travels without encryption, no password in an address, nothing loaded or sent over http://; also takes "except"), \
 "assertInstallable" (browser: people can put the web app on their home screen: manifest, name, start page and icons are there and load; also takes "except"), \
 "assertLinks" (browser: no link of the page leads nowhere, also those to other sites; also takes "except"), \
 {"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ), \

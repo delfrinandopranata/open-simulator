@@ -472,6 +472,13 @@ async function checkFindable(driver, { except }, { privacy }) {
   return title ? { text: `listed as "${cutText(privacy.clean(title))}"` } : {};
 }
 
+/** Fails if the page makes it easy to take over an account or to read along. */
+async function checkSecure(driver, { except }, { privacy }) {
+  const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the page is not as safe as it could be:\n${privacy.clean(problems).join('\n')}`);
+  return {};
+}
+
 /** Fails if people cannot put the page on their home screen as an app. */
 async function checkInstallable(driver, { except }, { privacy }) {
   const { problems: all, name } = await driver.installable();
@@ -1431,6 +1438,8 @@ export async function runStep(driver, given, { signal } = {}) {
     }
     case 'assertLinks':
       return checkLinks(driver, step, { privacy });
+    case 'assertSecure':
+      return checkSecure(driver, step, { privacy });
     case 'assertInstallable':
       return checkInstallable(driver, step, { privacy });
     case 'assertFindable':
