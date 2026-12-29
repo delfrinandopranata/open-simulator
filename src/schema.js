@@ -43,6 +43,7 @@ const ABOUT = {
   assertNotVisible: 'Wait until this does not show',
   assertNotified: 'Wait until the app shows a notification with this text',
   assertPreview: 'Fail if a shared link to the page shows no title, description or picture',
+  assertPrints: 'Fail if the page loses something on paper or as a PDF',
   assertReacts: 'Fail if the page took too long to show something after a tap or a key',
   assertScreenReader: 'Fail if screen readers miss something, such as a picture without a description',
   assertSecure: 'Fail if the page makes it easy to take over an account',

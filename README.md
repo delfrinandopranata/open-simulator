@@ -146,6 +146,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether Google finds a page | `assertFindable` for a forgotten `noindex`, a `robots.txt` that keeps Google away, a wrong main address or a title that is still "Vite App" |
 | Whether people can install a web app | `assertInstallable` for a manifest, a name, a start page and icons that phones accept |
 | How a shared link looks | `assertPreview` for the title, description and picture that WhatsApp, Slack and others show of a page |
+| How a page prints | `assertPrints` for invoices, tickets and recipes that lose half of their text on paper, or have the cookie banner on every sheet |
 | Whether it is safe | `assertNoSecrets` for keys of Stripe, OpenAI, Supabase and others that a page or a phone app gives to everybody by mistake |
 | Whether it respects a "No" | `assertNoTracking` for Google Analytics, Meta Pixel, Hotjar and others that start before a visitor agreed to cookies, or although they refused |
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |

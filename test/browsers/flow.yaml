@@ -149,6 +149,7 @@ steps:
   - tap: Buy
   - assertReacts: 10s
   - assertLight: 100KB
+  - assertPrints
   # What a page keeps stays when it loads again.
   - mock:
       address: shop.example/kept
