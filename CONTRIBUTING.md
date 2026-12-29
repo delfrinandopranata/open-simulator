@@ -18,7 +18,7 @@ Android needs a machine with `/dev/kvm`, and iOS needs a Mac. The tests of a pul
 
 - A bug fix comes with a test that fails without it.
 - Update the documentation in the same pull request.
-- After a change to `.github/workflows/open-simulator.yml`, run `npm run generate`.
+- After a change to `.github/workflows/open-simulator.yml` or to the steps of a flow, run `npm run generate`. A new step also needs a line in `src/schema.js`, for editors.
 - It has to stay free: no paid services, machines or model APIs.
 
 ## Commit messages

@@ -46,5 +46,8 @@
   "repository": {
     "type": "git",
     "url": "git+https://github.com/delfrinandopranata/open-simulator.git"
+  },
+  "devDependencies": {
+    "ajv": "^8.21.0"
   }
 }
