@@ -2785,6 +2785,25 @@
        "type": "null"
       }
      },
+     "assertReloads": {
+      "description": "Fail if people who load the page again get another one",
+      "markdownDescription": "Fail if people who load the page again get another one.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertFindable": {
       "description": "Fail if search engines cannot find or show the page",
       "markdownDescription": "Fail if search engines cannot find or show the page.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3408,6 +3427,7 @@
      "assertReacts",
      "assertLight",
      "assertLinks",
+     "assertReloads",
      "assertFindable",
      "assertNoTracking",
      "assertInstallable",
@@ -5896,6 +5916,7 @@
       "assertFields",
       "assertCalm",
       "assertLinks",
+      "assertReloads",
       "assertSecure",
       "assertNoSecrets",
       "assertNoTracking",
@@ -5925,6 +5946,7 @@
        "assertFields",
        "assertCalm",
        "assertLinks",
+       "assertReloads",
        "assertSecure",
        "assertNoSecrets",
        "assertNoTracking",

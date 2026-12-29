@@ -15,6 +15,7 @@ const CHECKS = [
   ['assertFields', 'Fields'],
   ['assertCalm', 'Motion'],
   ['assertLinks', 'Links'],
+  ['assertReloads', 'Loading it again'],
   ['assertSecure', 'Accounts'],
   ['assertNoSecrets', 'Keys'],
   ['assertNoTracking', 'Tracking'],

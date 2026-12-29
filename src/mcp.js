@@ -88,6 +88,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertTapSize" (no button or link too small or too close to others for a finger, by WCAG AA; {"assertTapSize":44} asks for 44 pixels, in apps pt or dp; also takes "except"), \
 {"assertTranslated":[{"tap":"Deutsch"}]} (does these steps, which switch the language, and lists the texts that nobody translated; in phone apps [{"language":"de-DE"},{"launch":"com.example.app"}]; also takes "except", as {"steps":[...],"except":"Ada"}), \
 "assertFields" (browser: no field makes an iPhone zoom in, brings up the wrong keyboard, keeps password managers and codes from messages out, or refuses a paste; also takes "except"), \
+"assertReloads" (browser: opens the address of the open page again in a tab of its own, and fails if people get a 404, another address or a page without its heading and words; also takes "except"), \
 "assertHandlesErrors" (browser: opens the page again with each of its requests for data answered by 500, and fails if it stays empty, loads forever or silently leaves something out; also takes "except"), \
 "assertSecure" (browser: no sign-in cookie that scripts can read or that travels without encryption, no password in an address, nothing loaded or sent over http://; also takes "except"), \
 {"assertEscapes":{"into":"Comment","steps":[{"tap":"Send"}]}} (browser: types a harmless tag, quotes and an ampersand, does the steps, and fails if the page takes them for HTML or shows codes such as &amp;), \

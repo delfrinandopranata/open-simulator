@@ -708,6 +708,14 @@ async function checkOffline(driver, { except }, { privacy }) {
   return names.length ? { text: privacy.clean(names).join('; ') } : {};
 }
 
+/** Fails if people get another page when they load this one again. */
+async function checkReload(driver, { except }, { privacy }) {
+  const problems = (await driver.lostOnReload()).filter((line) => !except?.some((part) => line.includes(part)));
+  if (!problems.length) return {};
+  const lines = problems.map((line) => (privacy.screenHidden ? line.replace(/".*"/, 'something else') : privacy.clean(line)));
+  throw new Error(`people who load this page again do not get it back:\n${lines.join('\n')}`);
+}
+
 /** Fails if links of the page lead nowhere. */
 async function checkLinks(driver, { except }, { privacy }) {
   const { problems: all, followed, risky, more } = await driver.deadLinks();
@@ -1747,6 +1755,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkTracking(driver, step, { privacy });
     case 'assertInstallable':
       return checkInstallable(driver, step, { privacy });
+    case 'assertReloads':
+      return checkReload(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy });
     case 'assertWorksOffline':

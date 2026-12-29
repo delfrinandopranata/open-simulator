@@ -40,6 +40,7 @@ const ABOUT = {
   assertLabels: 'Fail if a button or a field has no name for screen readers',
   assertLight: 'Fail if the page makes people load too much',
   assertLinks: 'Fail if a link of the page leads nowhere',
+  assertReloads: 'Fail if people who load the page again get another one',
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertMailed: 'Wait until the app sent a mail with this text',
   assertNoErrors: 'Fail if a script broke or a request failed',

@@ -15,6 +15,7 @@ import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { AT_ONCE, MOST_TRIED, judgeFailure, watchLoad } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
+import { giveBack, openAgain, readView } from '../again.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
@@ -2343,6 +2344,24 @@ export class BrowserDriver {
   /** Whether the open page has a manifest, or a service worker. */
   async has(what) {
     return this.#answerOf((page) => page.evaluate(async (name) => (name === 'manifest' ? Boolean(document.querySelector('link[rel~="manifest" i][href]')) : Boolean(await navigator.serviceWorker?.getRegistration().catch(() => undefined))), what));
+  }
+
+  /** What people do not get back when they load this page again. A tab of its own tries it, so that the page of the flow stays as it is. */
+  async lostOnReload() {
+    const before = await this.#answerOf((page) => page.evaluate(readView));
+    if (!/^https?:/.test(before.address)) throw new UsageError('only a page with an address on a server can be loaded again. Start your app, and open its address');
+    const kept = await this.#answerOf((page) => page.evaluate(() => {
+      const { origin, href: address } = location;
+      try {
+        return { origin, address, state: history.state, entries: Object.entries(sessionStorage) };
+      } catch {
+        return { origin, address, state: history.state, entries: [] }; // the page may not use it
+      }
+    }));
+    return this.#aside((inTab) => inTab(async (tab) => {
+      await tab.addInitScript(giveBack, kept);
+      return openAgain(tab, before, readable);
+    }));
   }
 
   /** What does not work when somebody opens this web app without a network, in a tab of its own. The page of the flow stays as it is. */
