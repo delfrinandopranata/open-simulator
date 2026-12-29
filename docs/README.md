@@ -23,6 +23,7 @@ The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.
 - [Test your own iOS app](how-to/test-an-iphone-app.md)
 - [Build your Expo or Flutter app for a cloud run](build-your-app.md)
 - [Run several flows, and reuse steps](how-to/run-several-flows.md)
+- [Test with several people](how-to/test-with-several-people.md)
 - [Run your Maestro tests](how-to/run-maestro-tests.md)
 - [Test every change in GitHub Actions](how-to/test-in-github-actions.md)
 - [Use a private repository](how-to/use-a-private-repository.md)

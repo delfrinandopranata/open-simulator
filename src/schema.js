@@ -37,6 +37,7 @@ const ABOUT = {
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertNoErrors: 'Fail if a script broke or a request failed',
   assertNoLeak: 'Repeat steps and fail if the page keeps more memory each time',
+  assertNoTracking: 'Fail if the page tells services that follow visitors about them',
   assertNoSecrets: 'Fail if the page or the app holds a key that only a server may know',
   assertNotVisible: 'Wait until this does not show',
   assertNotified: 'Wait until the app shows a notification with this text',
@@ -79,6 +80,7 @@ const ABOUT = {
   network: 'Set the network to online, offline or slow',
   open: 'Open an address',
   openNotification: 'Wait for a notification with this text and tap it',
+  person: 'Go on as another person, on a device of their own',
   prefers: 'Set what people ask their device for, such as reduced motion',
   push: 'Send a push notification to the app',
   reload: 'Load the page again',
@@ -103,6 +105,8 @@ const ABOUT = {
   zoom: 'Zoom in or out with two fingers',
 };
 
+/** Either an object or something else. An editor then says what is wrong inside the object, and not that it is no text. */
+const objectOr = (object, other) => ({ if: { type: 'object' }, then: object, else: other });
 const TEXT = { type: ['string', 'number', 'boolean'] };
 const WORDS = { type: 'string', pattern: '\\S' };
 const FLAG = { type: 'boolean' };
@@ -143,6 +147,7 @@ const KINDS = {
   exact: about(FLAG, 'Only this very text, with the same capital letters'),
   except: about(orList(WORDS), 'Pass over what holds this text, or one of a list'),
   'compare.file': file('png'),
+  device: WORDS,
   'camera.file': file('png|jpe?g|gif|webp'),
   'microphone.file': file('wav|mp3|ogg|flac'),
   'addMedia.file': file('png|jpe?g|gif|webp|heic|mp4|mov'),
@@ -251,7 +256,10 @@ function valueOf(action) {
   else if (!alone && !isAboutElement && !HAS_CHOICE.includes(action)) object.required = [main];
   if (!alone) object.minProperties = 1;
   if (NEEDS_FIELDS[action]) return object;
-  return { anyOf: [...(main ? [kindOf(action, main)] : []), ...(names.length ? [object] : [{ type: 'object', maxProperties: 0 }]), ...(alone ? [{ type: 'null' }] : [])] };
+  const others = [...(main ? [kindOf(action, main)] : []), ...(alone ? [{ type: 'null' }] : [])];
+  // With objectOr, VS Code's extension would no longer offer the values of a list, such as up and down.
+  if (main && KINDS[keyOf(action, main)].enum) return { anyOf: [...others, object] };
+  return objectOr(names.length ? object : { type: 'object', maxProperties: 0 }, others.length > 1 ? { anyOf: others } : others[0]);
 }
 
 const RUN = {
@@ -273,10 +281,10 @@ const page = (action) => `${ABOUT[action]}.\n\n[All about this step](${STEPS_PAG
 function stepOf(actions, more = {}) {
   const bare = actions.filter((action) => !ACTIONS[action] || NEEDS_NOTHING.includes(action));
   const properties = Object.fromEntries(actions.map((action) => [action, { description: ABOUT[action], markdownDescription: page(action), ...valueOf(action) }]));
-  return { anyOf: [{ enum: bare }, { type: 'object', properties: { ...properties, ...more }, additionalProperties: false, minProperties: 1, maxProperties: 1 }] };
+  return objectOr({ type: 'object', properties: { ...properties, ...more }, additionalProperties: false, minProperties: 1, maxProperties: 1 }, { enum: bare });
 }
 
-const element = (names) => ({ anyOf: [TEXT, { type: 'object', properties: fieldsOf('tap', names), additionalProperties: false, minProperties: 1, ...both(names) }] });
+const element = (names) => objectOr({ type: 'object', properties: fieldsOf('tap', names), additionalProperties: false, minProperties: 1, ...both(names) }, TEXT);
 const FLOW_KINDS = {
   name: about({ type: 'string' }, 'The name of the flow in reports'),
   description: { type: 'string' },
@@ -289,17 +297,16 @@ const FLOW_KINDS = {
 };
 
 export function flowSchema() {
+  const flow = { type: 'object', properties: Object.fromEntries(FLOW_FIELDS.map((name) => [name, FLOW_KINDS[name]])), required: ['steps'], additionalProperties: false };
   const parts = TARGET.filter((name) => name !== 'timeout');
   return {
     $schema: 'http://json-schema.org/draft-07/schema#',
     $id: SCHEMA_URL,
     title: 'open-simulator flow',
     description: 'Steps that open-simulator runs on an iPhone, an Android phone or in a browser',
-    anyOf: [
-      { type: 'object', properties: Object.fromEntries(FLOW_FIELDS.map((name) => [name, FLOW_KINDS[name]])), required: ['steps'], additionalProperties: false },
-      FLOW_KINDS.steps,
-      ref('step'),
-    ],
+    if: { type: 'array' },
+    then: FLOW_KINDS.steps,
+    else: { if: { required: ['steps'] }, then: flow, else: { anyOf: [flow, ref('step')] } },
     definitions: {
       step: stepOf(Object.keys(ACTIONS), { run: RUN }),
       repeatable: stepOf(REPEATABLE),

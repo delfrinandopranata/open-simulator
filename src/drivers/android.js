@@ -49,6 +49,8 @@ const CLIPBOARD_TIME = 1_000;
 const DEMO = 'am broadcast -a com.android.systemui.demo -e command';
 const PINCH_MOVES = 12;
 const PINCH_PAUSE = 25;
+/** An app that is busy gets all moves of that time as one. In the middle, the fingers wait this long, so that it sees them move apart. */
+const PINCH_REST = 600;
 const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
 const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
@@ -1500,7 +1502,7 @@ export class AndroidDriver {
         const along = (a, b) => Math.round(a + ((b - a) * i) / PINCH_MOVES);
         at = from.map((start, finger) => ({ x: along(start.x, to[finger].x), y: along(start.y, to[finger].y) }));
         await emulator.touch(built(at));
-        await sleep(PINCH_PAUSE);
+        await sleep(i === PINCH_MOVES / 2 ? PINCH_REST : PINCH_PAUSE);
       }
     } finally {
       await emulator.lift(built(at)); // a finger left behind would spoil every later touch

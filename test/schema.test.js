@@ -19,7 +19,7 @@ const isRight = (flow) => {
 test('the schema knows every step and every field, and says what each step does', () => {
   assert.deepEqual(missing(), [], 'src/schema.js needs a line in ABOUT for each new step and a kind in KINDS for each new field');
   const { step } = flowSchema().definitions;
-  assert.deepEqual(Object.keys(step.anyOf[1].properties), [...Object.keys(ACTIONS), 'run']);
+  assert.deepEqual(Object.keys(step.then.properties), [...Object.keys(ACTIONS), 'run']);
 });
 
 test('the schema takes every step and flow that the documentation shows', () => {

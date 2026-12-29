@@ -104,6 +104,7 @@ test('mistakes are refused before anything starts', () => {
     ['- socket: { address: /live, closed: true, send: hi }', /closed in socket stands alone/],
     ['- socket: { address: /live, off: 1 }', /off must be true or false/],
     ['- assertFindable: { except: [] }', /except must be a part of the lines/],
+    ['- assertNoTracking: { except: [] }', /except must be a part of the lines/],
     ['- assertFields: { except: [] }', /except must be a part of the lines/],
     ['- assertTapSize: { except: [] }', /except must be a part of the lines/],
     ['- assertKeyboard: { except: [] }', /except must be a part of the lines/],

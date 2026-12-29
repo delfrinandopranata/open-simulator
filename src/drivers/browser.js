@@ -3,7 +3,7 @@ import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
 import playwright from 'playwright-core';
 import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
-import { UnavailableError, UsageError } from '../errors.js';
+import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { sleep } from '../exec.js';
 import { BROWSER_KEYS, DOUBLE_TAP_GAP, ENGINES, GRIP_TIME, HOLD_TIME, nameIn } from '../targets.js';
 import { differences, readPicture } from '../picture.js';
@@ -12,6 +12,7 @@ import { COMMAND } from '../version.js';
 import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
+import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
@@ -210,6 +211,9 @@ const NOBODY = { username: '', password: '' };
 /** The way to the web, on a computer that has only one. */
 const proxy = () => (process.env.HTTPS_PROXY ? { server: process.env.HTTPS_PROXY, bypass: 'localhost,127.0.0.1' } : undefined);
 
+/** `assertNoTracking` looks once the page asked for nothing this long, or after the longer time, in milliseconds. */
+const QUIET_TIME = 1000;
+const MAX_QUIET_WAIT = 8000;
 /** How long the page and what belongs to it may take for `assertPreview` and `assertFindable`, each, in milliseconds. */
 const STRANGER_TIME = 15_000;
 /** The shorter side of the smallest tablets, in pixels. */
@@ -276,6 +280,8 @@ async function unnamedIn(frame, role) {
   return found.filter((e) => e?.box?.width > 0 && e.box.height > 0).map(({ box, ...e }) => ({ ...e, at: center(box) }));
 }
 
+/** Each has a browser of their own, which takes memory. */
+const MAX_PEOPLE = 5;
 /** How much `textSize` enlarges a page. Android has the same sizes. */
 const TEXT_SCALES = { normal: 1, large: 1.3, largest: 2 };
 /** The step `vision` in the words of Chrome. */
@@ -291,6 +297,13 @@ const PREFERS = {
 
 export class BrowserDriver {
   target = 'browser';
+  /** The name of the person who uses this browser, and the driver of the one who was there first, if that is somebody else. */
+  person;
+  host;
+  /** Who acts now, and everybody by name, in small letters. Only the driver that a flow began with keeps these. */
+  front = this;
+  #people = new Map();
+  #stopped = false;
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
   dialogAnswer = 'dismiss';
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
@@ -319,6 +332,9 @@ export class BrowserDriver {
   /** The last requests that pages made, and those that an `assertSent` counted already. */
   #sent = [];
   #counted = new WeakSet();
+  /** The addresses that told a service about the visitor, and when the last request of any kind began. */
+  #trackers = new Set();
+  #requestAt = 0;
   /** Tabs that a tap opened and that are still on their way. */
   #comingTabs = new Set();
   #notes = [];
@@ -452,6 +468,11 @@ export class BrowserDriver {
     this.context.on('request', (request) => /^(fetch|xhr)$/.test(request.resourceType()) && this.#asked.add(request));
     this.#scripts.clear();
     this.context.on('request', (request) => this.#followScript(request));
+    this.#trackers.clear();
+    this.context.on('request', (request) => {
+      this.#requestAt = Date.now();
+      if (this.#trackers.size < MAX_SENT && trackerOf(request.url())) this.#trackers.add(request.url());
+    });
     this.context.on('request', (request) => {
       if (/^data:|^blob:/.test(request.url())) return;
       this.#sent.push(request);
@@ -638,7 +659,48 @@ export class BrowserDriver {
   }
 
   async stop() {
-    await this.browser?.close();
+    this.#stopped = true;
+    await Promise.all([this.browser, ...this.others().map((other) => other.browser)].map((browser) => browser?.close()));
+  }
+
+  /** Everybody whom `person` steps added. */
+  others() {
+    return [...this.#people.values()].filter((other) => other !== this);
+  }
+
+  /** Whether the flow has begun to open a page here. */
+  get hasOpened() {
+    return this.#openedAt > 0;
+  }
+
+  /** Let this person act from here on. A new one gets a browser of their own. Returns whether they are new. */
+  async become(name, { device } = {}) {
+    if (this.host) return this.host.become(name, { device });
+    const key = name.toLowerCase();
+    // The browser that nobody has used yet belongs to the first name. Later, it belongs to "first".
+    if (!this.#people.size) {
+      this.person = this.hasOpened ? 'first' : name;
+      this.#people.set(this.person.toLowerCase(), this);
+    }
+    const known = this.#people.get(key);
+    const wanted = device && nameIn(Object.keys(playwright.devices), device);
+    if (known) {
+      if (device && wanted !== known.name) throw new UsageError(`${known.person} already has a ${known.name}. ${known === this ? 'Set the device of the first person for the whole flow' : 'Name the device where a person comes in, or give the new one another name'}`);
+      this.front = known;
+      return false;
+    }
+    if (this.#people.size === MAX_PEOPLE) throw new UsageError(`a flow has room for ${MAX_PEOPLE} people, and these are there already: ${[...this.#people.values()].map((p) => p.person).join(', ')}`);
+    const other = new BrowserDriver({ device: device ?? this.name, engine: this.engine });
+    other.person = name;
+    other.host = this;
+    await other.start();
+    if (this.#stopped) {
+      await other.stop();
+      throw new CancelledError('cancelled');
+    }
+    this.#people.set(key, other);
+    this.front = other;
+    return true;
   }
 
   async install() {
@@ -1972,6 +2034,20 @@ export class BrowserDriver {
     } finally {
       await leave();
     }
+  }
+
+  /** Who followed the visitor since the flow began. Such scripts often load last, so this waits until the page asks for nothing more. */
+  async tracking() {
+    const started = Date.now();
+    while (Date.now() - Math.max(started, this.#requestAt) < QUIET_TIME && Date.now() - started < MAX_QUIET_WAIT) await sleep(100);
+    const stored = await this.#answerOf((page) => page.evaluate(() => {
+      try {
+        return Object.keys(localStorage);
+      } catch {
+        return []; // a page from a file, or one that may not keep anything
+      }
+    }));
+    return findTracking({ requests: [...this.#trackers], cookies: await this.context.cookies(), stored });
   }
 
   /** What keeps this page out of search engines, which come as strangers too. */
