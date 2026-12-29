@@ -21,6 +21,7 @@ import { judgeInstallable } from '../installable.js';
 import { judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
+import { brightParts } from './dark.js';
 import { echoes } from './echo.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
@@ -1475,6 +1476,18 @@ export class BrowserDriver {
   async textSize(size) {
     this.#textScale = TEXT_SCALES[size];
     await this.#resize();
+  }
+
+  /** Do something while the page is asked for its dark design. `bright` tells what is not dark. */
+  async inTheDark(work) {
+    const { page } = this;
+    const own = this.#media.colorScheme;
+    await page.emulateMedia({ colorScheme: 'dark' });
+    try {
+      return await work(() => this.#answerOf(() => page.evaluate(brightParts)));
+    } finally {
+      await page.emulateMedia({ colorScheme: own ?? null }).catch(() => {});
+    }
   }
 
   /** What `look` finds while the page is this wide, for each width. Then it is as before, also in how far it is scrolled. */

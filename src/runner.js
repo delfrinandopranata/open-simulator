@@ -728,6 +728,26 @@ async function checkReload(driver, { except }, { privacy }) {
   throw new Error(`people who load this page again do not get it back:\n${lines.join('\n')}`);
 }
 
+/** Fails if the page has no dark design, or if parts of it stay bright. */
+async function checkDark(driver, { except }, { privacy, signal }) {
+  const line = (e, text) => (e.isPage ? `the page itself stays ${e.color}` : `${e.name}${text ? ` "${text}"` : ''} at ${Math.round(e.at.x)},${Math.round(e.at.y)} stays ${e.color}`);
+  const { bright, isTurned } = await driver.inTheDark(async (look) => {
+    const until = Date.now() + DARK_TIME;
+    for (;;) {
+      await sleep(300, signal); // many pages fade from one design into the other
+      const { parts, isTurned } = await look();
+      const bright = parts.filter((e) => !except?.some((part) => line(e, e.text).includes(part)));
+      if (!bright.length || Date.now() > until) return { bright, isTurned };
+    }
+  });
+  if (!bright.length) return isTurned ? { text: 'the page turns its colors around with a filter, so look at a screenshot too' } : {};
+  const lines = bright.slice(0, MAX_MISFITS).map((e) => line(e, privacy.screenHidden ? '' : cutText(privacy.clean(e.text ?? ''))));
+  if (bright.length > MAX_MISFITS) lines.push(`... and ${bright.length - MAX_MISFITS} more`);
+  if (bright[0].isPage) lines.push('It has no dark design, or does not follow the device. If it has a switch of its own, tap that first');
+  else if (bright.some((e) => e.isField)) lines.push('Fields follow with color-scheme: dark in the CSS');
+  throw new Error(`parts of the dark design are bright:\n${lines.join('\n')}`);
+}
+
 /** Fails if links of the page lead nowhere. */
 async function checkLinks(driver, { except }, { privacy }) {
   const { problems: all, followed, risky, more } = await driver.deadLinks();
@@ -824,6 +844,8 @@ const REACTS_WITHIN = 200;
 const BACK_TIME = 5_000;
 /** How long `assertEscapes` waits for the page to show what was typed, in milliseconds. */
 const ECHO_TIME = 5_000;
+/** How long a page has to become dark, in milliseconds. */
+const DARK_TIME = 3_000;
 /** How long `assertCalm` watches, in milliseconds. Most carousels wait 3 to 5 seconds before they turn, and have to turn twice. */
 const WATCH_TIME = 11_000;
 /** From where Android calls a start excessive, in milliseconds: with nothing in memory, with the app there but not its screen, and with both. */
@@ -1767,6 +1789,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkTracking(driver, step, { privacy });
     case 'assertInstallable':
       return checkInstallable(driver, step, { privacy });
+    case 'assertDark':
+      return checkDark(driver, step, { privacy, signal });
     case 'assertReloads':
       return checkReload(driver, step, { privacy });
     case 'assertHandlesErrors':

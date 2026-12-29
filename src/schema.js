@@ -29,6 +29,7 @@ const ABOUT = {
   assertCalm: 'Fail if something moves by itself for people who asked for less motion',
   assertCleanText: 'Fail if the screen shows broken text, such as undefined or {{name}}',
   assertContrast: 'Fail if a text is hard to read on its background',
+  assertDark: 'Fail if parts of the page stay bright in its dark design',
   assertCopied: 'Wait until the copied text holds this',
   assertFast: 'Fail if the page took too long to show, or jumps while it loads',
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',

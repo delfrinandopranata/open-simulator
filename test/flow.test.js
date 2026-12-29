@@ -133,6 +133,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertEscapes: {}', /assertEscapes needs/],
     ['- assertEscapes: { into: Comment, steps: [{ type: hello }] }', /assertEscapes cannot take type\. Fill in the other fields before it/],
     ['- assertReloads: 5', /assertReloads takes no value/],
+    ['- assertDark: 5', /assertDark takes no value/],
     ['- assertBack: []', /assertBack needs the steps that lead away/],
     ['- assertBack: [{ tap: Shoes }, back]', /assertBack cannot take back\. It goes back by itself/],
     ['- assertBack: [{ swipe: up }]', /needs a step that leads away/],

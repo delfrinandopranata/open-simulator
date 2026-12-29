@@ -2979,6 +2979,25 @@
        "type": "null"
       }
      },
+     "assertDark": {
+      "description": "Fail if parts of the page stay bright in its dark design",
+      "markdownDescription": "Fail if parts of the page stay bright in its dark design.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertLinksShow": {
       "description": "Fail if a link in a text cannot be told from the text",
       "markdownDescription": "Fail if a link in a text cannot be told from the text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3439,6 +3458,7 @@
      "assertCleanText",
      "assertCalm",
      "assertContrast",
+     "assertDark",
      "assertLinksShow",
      "assertScreenReader",
      "assertFits",
