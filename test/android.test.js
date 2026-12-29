@@ -247,6 +247,7 @@ test('on a headset, the screen is the window of the app, and the system is its h
   assert.equal(starts, 2);
   await assert.rejects(driver.zoom('in'), /zoom does not work on a headset/);
   await assert.rejects(driver.pale(), /colors cannot be measured on a headset/);
+  assert.deepEqual([driver.patience, new AndroidDriver().patience], [30_000, undefined]);
   assert.equal(driver.graphics().gpu, process.platform === 'linux' ? 'lavapipe' : 'host');
   assert.deepEqual(new AndroidDriver().graphics(), { gpu: 'swiftshader_indirect' });
 });

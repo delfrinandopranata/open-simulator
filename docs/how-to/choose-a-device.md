@@ -51,7 +51,7 @@ On a watch, `key: crown` presses the button at its side.
 
 `car` is the wide screen of a car with Android Automotive, parked. `automotive-portrait` and `automotive-ultrawide` have other shapes. `desktop` is a computer with Android, where apps run in windows.
 
-`headset` is one with Android XR, such as Samsung's Galaxy XR. Your app opens as a window that floats in a room, the way every Android app does there, and pictures show it like that. Taps, typing, swipes and `tree` count from the corner of the window. It draws without a graphics card, so give its steps more time than those of a phone.
+`headset` is one with Android XR, such as Samsung's Galaxy XR. Your app opens as a window that floats in a room, the way every Android app does there, and pictures show it like that. Taps, typing, swipes and `tree` count from the corner of the window. It draws without a graphics card and is slower than a phone, so steps wait up to 30 seconds there for what they look for.
 
 ## Save one for all later runs
 

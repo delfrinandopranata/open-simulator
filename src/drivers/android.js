@@ -53,6 +53,10 @@ const MEDIA_FOLDER = '/storage/emulated/0/Pictures/open-simulator';
 const MEDIA_TIMEOUT = 30_000;
 const BOOT_TIMEOUT = 10 * 60_000;
 const LAUNCH_TIMEOUT = 15_000;
+/** The same on a headset, whose emulator draws without a graphics card. A large app takes over 20 seconds to open there. */
+const SLOW_LAUNCH_TIMEOUT = 60_000;
+/** How long a step on a headset waits for what it looks for, unless it says so itself. */
+const SLOW_PATIENCE = 30_000;
 const END_TIMEOUT = 20_000;
 const CALL_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
@@ -475,6 +479,9 @@ export class AndroidDriver {
   /** On a headset, a picture shows the room, and the app somewhere in it. Positions on the screen are not places in the picture. */
   get showsRoom() {
     return this.system.kind === 'headset';
+  }
+  get patience() {
+    return this.showsRoom ? SLOW_PATIENCE : undefined;
   }
   /** Whether `fold` was used. */
   #folded = false;
@@ -913,7 +920,7 @@ export class AndroidDriver {
   /** Start a screen of `app`, and wait until the app is in front. */
   async #show(app, intent) {
     this.#watch(app);
-    const deadline = Date.now() + LAUNCH_TIMEOUT;
+    const deadline = Date.now() + (this.showsRoom ? SLOW_LAUNCH_TIMEOUT : LAUNCH_TIMEOUT);
     let front;
     let relaunched = 0;
     await this.#start(intent);
