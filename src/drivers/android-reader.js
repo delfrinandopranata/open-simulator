@@ -53,6 +53,13 @@ export class ScreenReader {
     return action === 'read' ? Buffer.from(lines.at(-2) ?? '', 'base64').toString() : '';
   }
 
+  /** Hand a text to the field with the focus, as programs that fill in passwords do, without keys. Returns whether it took it. */
+  async fill(text) {
+    await this.#bring();
+    const { stdout } = await this.#adb(['shell', `CLASSPATH=${PLACE} app_process /system/bin Reader --fill`], { input: text, check: false, sensitive: true });
+    return stdout.trim() === 'done';
+  }
+
   async #readOwn(option) {
     await this.#bring();
     return this.#adb(['exec-out', `CLASSPATH=${PLACE} app_process /system/bin Reader ${option} 2>/dev/null`], { check: false });

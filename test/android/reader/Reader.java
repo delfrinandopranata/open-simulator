@@ -3,6 +3,7 @@ import android.app.UiAutomation;
 import android.graphics.Point;
 import android.graphics.Rect;
 import android.hardware.display.DisplayManager;
+import android.os.Bundle;
 import android.os.HandlerThread;
 import android.os.Looper;
 import android.os.SystemClock;
@@ -37,6 +38,10 @@ public final class Reader {
         UiAutomation.class.getDeclaredMethod("connect").invoke(automation);
         try {
             AccessibilityServiceInfo info = automation.getServiceInfo();
+            if (args.length > 0 && args[0].equals("--fill")) {
+                System.out.println(fill(automation, Clipboard.typed()) ? "done" : "refused");
+                System.exit(0);
+            }
             if (args.length > 0) info.flags &= ~AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
             else info.flags |= AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS;
             automation.setServiceInfo(info);
@@ -62,6 +67,28 @@ public final class Reader {
             UiAutomation.class.getDeclaredMethod("disconnect").invoke(automation);
         }
         System.exit(0);
+    }
+
+    /** Hand a text to the field with the focus, which takes it as a whole, as from a program that fills in passwords. */
+    private static boolean fill(UiAutomation automation, String text) {
+        AccessibilityNodeInfo field = null;
+        for (int i = 0; field == null && i < 20; i++) {
+            if (i > 0) SystemClock.sleep(50);
+            field = focused(automation.getRootInActiveWindow());
+        }
+        Bundle values = new Bundle();
+        values.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, text);
+        return field != null && field.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, values);
+    }
+
+    /** The field with the focus. Compose does not answer `findFocus` with it, but its description tells. */
+    private static AccessibilityNodeInfo focused(AccessibilityNodeInfo node) {
+        if (node == null || node.isFocused() && node.isEditable()) return node;
+        for (int i = 0; i < node.getChildCount(); i++) {
+            AccessibilityNodeInfo found = focused(node.getChild(i));
+            if (found != null) return found;
+        }
+        return null;
     }
 
     private static Rect screenSize() throws Exception {
