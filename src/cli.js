@@ -17,11 +17,12 @@ import { checkSecrets } from './redact.js';
 import { timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
+import { prove } from './proof.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 
 const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'out', 'repo', 'ref', 'runner'];
-const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'upgrade', 'version'];
+const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'upgrade', 'version'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
   ...Object.fromEntries(FLAGS.map((name) => [name, { type: 'boolean' }])),
@@ -189,7 +190,7 @@ async function command(argv) {
     return EXIT.ok;
   }
   if (!isCommand(name)) throw unknownCommand(name);
-  if (extra.length && !['run', 'explore', 'validate'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  if (extra.length && !['run', 'explore', 'validate', 'proof'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
   if (name === 'demo') {
     if (arg) throw new UsageError(`demo takes no flow. For your own: ${PROGRAM} run ${arg}`);
     if ((opt.target ?? 'browser') !== 'browser') throw new UsageError('demo runs in a browser only, on any device of list-devices --target browser');
@@ -198,7 +199,7 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore'].includes(name);
-  const outDir = opt.out ?? 'open-simulator-out';
+  const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
   const print = (result) => opt.json && console.log(JSON.stringify(result));
@@ -218,6 +219,7 @@ async function command(argv) {
     const source = name === 'explore' && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
     const flow = parseFlow(source);
     if (name === 'explore') flow.steps = withExplore(flow.steps);
+    if (opt.film) flow.film = true;
     const engine = opt.engine ?? flow.engine;
     const saved = await savedDevice();
     const target = opt.target ?? flow.target ?? (engine ? undefined : saved.target) ?? 'browser';
@@ -302,6 +304,15 @@ async function command(argv) {
   };
 
   switch (name) {
+    case 'proof': {
+      if (!arg || extra.length !== 1) throw new UsageError(`proof takes two report folders: ${PROGRAM} proof before after`);
+      const proof = await prove(arg, extra[0], outDir);
+      log(proof.ok ? `✅ Repaired: step ${proof.failedStep} failed before, and all ${proof.planned} steps pass now` : `❌ Not proven: ${proof.reason}`);
+      if (proof.picture && !proof.film) log('The picture shows the final screens only. With --film, both runs show every step');
+      log(`For a pull request: ${join(outDir, 'proof.md')}${proof.picture ? ` and ${join(outDir, proof.picture)}` : ''}. Page: ${join(outDir, 'index.html')}`);
+      print(proof);
+      return proof.ok ? EXIT.ok : EXIT.failed;
+    }
     case 'validate': {
       const { checked, several } = await requests();
       const flows = checked.map(({ name: label, flow, chosen }) => ({ ...(several && { flow: label }), target: chosen.target, ...(several && chosen.device && { device: chosen.device }), steps: flow.steps.length }));

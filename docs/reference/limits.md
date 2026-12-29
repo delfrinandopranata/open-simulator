@@ -7,6 +7,11 @@ What does not work, or works differently from a real device in the hand.
 - Cloud runs start fresh each time. In our tests a browser took under 2 minutes, Android about 3 and iOS 5 to 13. Every report says where the time went. There is no live remote screen: [GitHub's terms](https://docs.github.com/en/site-policy/github-terms/github-terms-for-additional-products-and-features) forbid using its machines as a remote desktop, or for work unrelated to the repository.
 - `--runner` takes GitHub's free standard machines, and `self-hosted` in a [private repository](../how-to/use-a-private-repository.md). Anything else needs `--allow-paid`.
 
+## Films and proofs
+
+- A film has one picture for each step, not what moves in between, and its longer side has at most 800 pixels. It ends where a flow types a secret.
+- `proof` compares the steps as the report shows them. What was typed is hidden there, so it cannot tell whether that changed. It shows up to 9 steps before the one that failed and 5 after it.
+
 ## iOS
 
 - On GitHub's machines the iPhone starts without services that apps rarely need, such as Siri, widgets, Spotlight and push notifications, because they keep its processors busy for minutes. The `push` step works without them. To test with them, add `all-services: 'true'` to the inputs of the action in your workflow.

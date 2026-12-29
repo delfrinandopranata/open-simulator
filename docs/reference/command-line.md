@@ -12,18 +12,19 @@ Examples:
   open-simulator cloud flow.yaml --target ios
 
 Commands:
-  open-simulator demo                Try it out: run the example that comes with it on a simulated phone
-  open-simulator run <flow>...       Run one or more flows on this machine
-  open-simulator explore <flow>...   Go through a web app or a phone app by itself, and say what is broken
-  open-simulator cloud <flow>        Run a flow on a free GitHub machine in your public repository
-  open-simulator list-devices        List the phones, tablets and browsers to choose from
-  open-simulator use <device>        Save the device for later runs
-  open-simulator result <id>         Get the result of a cloud run that you did not wait for
-  open-simulator validate <flow>...  Check one or more flows without starting anything
-  open-simulator init                Add the cloud workflow to this repository
-  open-simulator mcp                 Start the MCP server for an agent
-  open-simulator setup [engine]      Install chromium, webkit or firefox, or the browser that a <flow> needs
-  open-simulator doctor              Show what this machine can run
+  open-simulator demo                    Try it out: run the example that comes with it on a simulated phone
+  open-simulator run <flow>...           Run one or more flows on this machine
+  open-simulator proof <before> <after>  Show that a repair works: a flow that failed before passes now
+  open-simulator explore <flow>...       Go through a web app or a phone app by itself, and say what is broken
+  open-simulator cloud <flow>            Run a flow on a free GitHub machine in your public repository
+  open-simulator list-devices            List the phones, tablets and browsers to choose from
+  open-simulator use <device>            Save the device for later runs
+  open-simulator result <id>             Get the result of a cloud run that you did not wait for
+  open-simulator validate <flow>...      Check one or more flows without starting anything
+  open-simulator init                    Add the cloud workflow to this repository
+  open-simulator mcp                     Start the MCP server for an agent
+  open-simulator setup [engine]          Install chromium, webkit or firefox, or the browser that a <flow> needs
+  open-simulator doctor                  Show what this machine can run
 
 <flow> is a YAML or JSON file, the steps themselves, or - to read them from standard input.
 An address or an .html file works too: it opens the page and says what is on it.
@@ -39,6 +40,8 @@ Options:
   --api <level>                 Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop (run only)
   --serial <id>                 run: use this connected Android device instead of a new emulator
   --allow-physical              run: let --serial name a real phone. Flows can change what is on it
+  --film                        run: also save film.png, an animated picture with the screen after each step.
+                                In the cloud, put film: true into the flow
   --app <path>                  .apk, .app or zipped .app to install first
   -o, --out <dir>               Report folder, default open-simulator-out
   --repo <owner/name>           cloud, result: default is this repository
@@ -50,7 +53,7 @@ Options:
                                 result: look once, do not wait
   --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
   --upgrade                     init: replace a workflow that an earlier version made and you did not change
-  --json                        demo, run, explore, cloud, result, validate, doctor, list-devices, use: print one JSON result
+  --json                        demo, run, explore, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
   -h, --help                    Show help, also for one command
   --version                     Print the version
 
@@ -72,7 +75,7 @@ Problems and ideas: https://github.com/delfrinandopranata/open-simulator/issues
 | `index.html` | The report for people, with pictures |
 | `report.json`, `report.md` | The same for programs and for a page on GitHub. With several flows, each has its own in a folder of its name |
 | `junit.xml` | The result for a CI server such as GitLab or Jenkins, with one test for each flow. [How to use it](../how-to/test-in-github-actions.md#in-gitlab-jenkins-and-others) |
-| `*.png` | The pictures of `screenshot` steps, and `final.png` with the screen at the end |
+| `*.png` | The pictures of `screenshot` steps, and `final.png` with the screen at the end. With `--film`, also `film.png`, an animated picture with the screen after each step |
 
 ## Environment variables
 

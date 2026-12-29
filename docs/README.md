@@ -16,6 +16,7 @@ The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.
 - [Connect your agent](how-to/connect-your-agent.md)
 - [Choose a device](how-to/choose-a-device.md)
 - [Find what is broken without writing a test](how-to/explore-a-web-app.md)
+- [Show that a repair works](how-to/prove-a-repair.md)
 - [Run it with Docker](how-to/run-with-docker.md)
 - [Run iOS and Android in the cloud](how-to/run-in-the-cloud.md)
 - [Test your own Android app](how-to/test-an-android-app.md)
