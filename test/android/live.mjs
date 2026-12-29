@@ -16,6 +16,10 @@ const see = (text) => ({ waitFor: { text, timeout: SLOW } });
 
 const driver = await createDriver('android', {});
 console.log(`Ready: ${driver.device}`);
+// Android's own reader steps in where ours does not work, which would hide that behind a slower test.
+let theirs = 0;
+const adb = driver.adb.bind(driver);
+driver.adb = (args, options) => ((theirs += /uiautomator dump/.test(args[1]) ? 1 : 0), adb(args, options));
 assert.match(driver.device, /^pixel_7, Android \d+$/);
 
 async function flow(name, steps) {
@@ -287,6 +291,7 @@ env: { NAME: Ada }
   const tour = toured.steps[1].error ?? toured.steps[1].output;
   assert.match(tour, /Explored 4 screens with \d+ taps/);
   assert.doesNotMatch(tour, /could not go on/);
+  assert.ok(theirs < 5, `our reader did not work ${theirs} times`);
   console.log('\nAll as expected');
 } finally {
   await driver.stop();

@@ -117,7 +117,7 @@ test('a field of a Flutter app is emptied although Ctrl+A does nothing there', a
   let text = 'Ann Lee';
   const keys = [];
   const answer = async (command) => {
-    if (/app_process/.test(command)) return { stdout: `<hierarchy><node text="${text}" class="android.widget.EditText" focused="true" bounds="[0,0][900,100]" /></hierarchy>` };
+    if (/uiautomator/.test(command)) return { stdout: `<hierarchy><node text="${text}" class="android.widget.EditText" focused="true" bounds="[0,0][900,100]" /></hierarchy>` };
     if (/^input|^if input/.test(command)) {
       // The first Delete, after a Ctrl+A that nothing took.
       const count = /^if/.test(command) ? 1 : command.split(' ').filter((key) => key === '67').length;
