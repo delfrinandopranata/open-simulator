@@ -29,6 +29,8 @@ const COMMAND_TIMEOUT = 5 * 60_000;
 
 const UTF8 = { LC_ALL: 'en_US.UTF-8' };
 const LAUNCH_CHECK = 1_000;
+/** How long iOS may take to write to disk what an app saved. It took about a second, and never this long, in 38 tries. */
+const SAVE_TIME = 15_000;
 const LOG_LINES = 100;
 const ENROLLED = 'com.apple.BiometricKit.enrollmentChanged';
 const TURNER = fileURLToPath(new URL('./ios-rotate.m', import.meta.url));
@@ -610,7 +612,32 @@ export class IosDriver {
     }
     await this.simctl(['terminate', this.udid, app], { check: false });
     if (this.#app?.name === app) this.#app = undefined;
+    await this.#untilSaved(app);
     return { from: says(old), to: says(now) };
+  }
+
+  /**
+   * Wait until the settings of an app (UserDefaults) are on disk. A service of iOS keeps them in memory and writes them
+   * some time later, also after the app has ended, and an app that is installed over the old one gets only what is on disk.
+   */
+  async #untilSaved(app) {
+    const data = (await this.simctl(['get_app_container', this.udid, app, 'data'], { check: false })).stdout.trim();
+    if (!data) return;
+    const folder = join(data, 'Library', 'Preferences');
+    const files = (await readdir(folder).catch(() => [])).filter((name) => name.endsWith('.plist')).map((name) => name.slice(0, -'.plist'.length));
+    // Both in the same form. Without a single value, there may be no file at all.
+    const read = async (file, input) => {
+      const { stdout } = await exec('plutil', ['-convert', 'xml1', '-o', '-', file], { check: false, input });
+      return stdout.includes('<key>') ? stdout : '';
+    };
+    const isSaved = async (name) => {
+      const inMemory = (await this.simctl(['spawn', this.udid, 'defaults', 'export', join(folder, name), '-'], { check: false })).stdout;
+      return (await read('-', inMemory)) === (await read(join(folder, `${name}.plist`)));
+    };
+    const end = Date.now() + SAVE_TIME;
+    for (const name of new Set([app, ...files])) {
+      while (!(await isSaved(name)) && Date.now() < end) await sleep(250);
+    }
   }
 
   /** The files of the app that is tested, as anybody who has the app can read them. */
