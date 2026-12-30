@@ -465,7 +465,7 @@ export class BrowserDriver {
 
   async #openContext() {
     this.context = await this.browser.newContext(this.#settings);
-    this.#lookInNewTabs();
+    await this.#lookInNewTabs();
     // Playwright gives Firefox a permission for the address that loaded last, which can be a frame of the page. Given
     // before anything loads, it counts for every address. A page still learns no location before the flow sets one.
     if (this.engine === 'firefox') await this.context.grantPermissions(['geolocation']);
@@ -1426,11 +1426,13 @@ export class BrowserDriver {
   /**
    * Many pages choose their theme in their first script, before `emulateMedia` reaches a new tab. Playwright reads these
    * settings for each tab before it loads, but only takes them for a new context. Without this inner part of it, tabs
-   * still get them a moment later.
+   * still get them a moment later. Firefox keeps the settings itself and has to be told.
    */
-  #lookInNewTabs() {
-    const settings = this.context._connection?.toImpl?.(this.context)?._options;
-    if (settings) Object.assign(settings, this.#media);
+  async #lookInNewTabs() {
+    const inner = this.context._connection?.toImpl?.(this.context);
+    if (!inner?._options) return;
+    Object.assign(inner._options, this.#media);
+    await inner.doUpdateDefaultEmulatedMedia?.();
   }
 
   /** What the person asks their device for, in addition to what they asked for before. */
@@ -1467,7 +1469,7 @@ export class BrowserDriver {
 
   async #look(media) {
     Object.assign(this.#media, media);
-    this.#lookInNewTabs();
+    await this.#lookInNewTabs();
     await Promise.all(this.#pages.map((page) => page.emulateMedia(this.#media)));
   }
 
