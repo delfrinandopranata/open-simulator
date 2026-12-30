@@ -23,6 +23,7 @@ Commands:
   open-simulator use <device>            Save the device for later runs
   open-simulator result <id>             Get the result of a cloud run that you did not wait for
   open-simulator validate <flow>...      Check one or more flows without starting anything
+  open-simulator convert <file>          Print a recording of Chrome or a Maestro file as a flow that you can edit
   open-simulator init                    Add the cloud workflow to this repository
   open-simulator mcp                     Start the MCP server for an agent
   open-simulator setup [engine]          Install chromium, webkit or firefox, or the browser that a <flow> needs
@@ -64,6 +65,7 @@ Options:
   --json                        demo, run, explore, check, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
   -h, --help                    Show help, also for one command
   --version                     Print the version
+  --watch                       run: run again each time a file in this folder changes, until Ctrl-C
 
 Exit codes: 0 passed, 1 the flow failed, 2 the request is wrong, 3 this machine cannot run it,
 4 GitHub or its report failed, 5 the cloud run has not finished, 130 cancelled.

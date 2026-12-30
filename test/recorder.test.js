@@ -185,3 +185,20 @@ test('what Chrome wrote down on a page runs on it again, on a computer and on a 
     http.close();
   }
 });
+
+test('convert prints a flow of ours that does the same', async () => {
+  const dir = mkdtempSync(join(tmpdir(), 'os-convert-'));
+  const bin = fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url));
+  const convert = async (name, text) => {
+    writeFileSync(join(dir, name), text);
+    return (await promisify(execFile)(process.execPath, [bin, 'convert', join(dir, name)])).stdout;
+  };
+  const text = recording([DESKTOP, { type: 'navigate', url: 'https://shop.example/' }, on('click', ['aria/Order: now']), on('click', [['aria/Milk', 'aria/Remove']]), on('change', ['aria/Name'], { value: '007' })]);
+  const yaml = await convert('buy.json', text);
+  assert.deepEqual(parseFlow(yaml), parseFlow(fromRecorder(text)));
+  assert.match(yaml, /^name: Buy tea\ntarget: browser\ndevice: Desktop Chrome\nsteps:\n  - open: https:\/\/shop\.example\/\n/);
+  assert.match(yaml, /\n  - tap: "Order: now"\n/);
+  assert.match(yaml, /\n  - tap: \{ text: Remove, inside: Milk \}\n/);
+  assert.match(await convert('login.yaml', 'appId: com.example.app\n---\n- tapOn: Next\n'), /target: android\nsteps:\n  - tap: \{ matches: Next \}\n/);
+  await assert.rejects(convert('ours.yaml', '- back'), (err) => err.code === 2 && /needs no converting/.test(err.stderr));
+});
