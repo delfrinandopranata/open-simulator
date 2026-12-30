@@ -35,6 +35,8 @@ jobs:
           sh test/ios/build.sh Demo.app
           # The last step crashes the app, so the run has to fail there, and with that reason.
           node bin/open-simulator.js run test/ios/flow.yaml --out "$RUNNER_TEMP/demo" && exit 1
+          # An update waits until iOS has written to disk what the app saved, which should take a second or two.
+          jq -r '[.steps[] | select(.action == "install") | .ms] | "The install and the update took \(.) ms"' "$RUNNER_TEMP/demo/report.json"
           jq -e '.failedStep == .planned and (.steps[-1].error | test("com.example.demo crashed:.*on purpose"; "p"))' "$RUNNER_TEMP/demo/report.json"
           # The picture of a turned phone has to be turned too.
           sideways=$(find "$RUNNER_TEMP/demo" -name '*sideways*.png')
