@@ -122,5 +122,6 @@ test('--playwright writes nothing for a flow that failed, and never over what a 
   assert.equal(readFileSync(file, 'utf8'), 'mine');
   assert.match((await cli(flow, flow, '--playwright', file)).out, /is one file, and these are 2 runs/);
   assert.match((await cli(flow, '--playwright', dir, '--repeat', '2')).out, /leave out --repeat/);
+  assert.match((await cli(flow, '--playwright', dir, '--watch')).out, /leave out --watch/);
   assert.match((await cli('- home', '--target', 'android', '--playwright', dir)).out, /runs on android/);
 });

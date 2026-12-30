@@ -35,12 +35,20 @@ jobs:
           sh test/ios/build.sh Demo.app
           # The last step crashes the app, so the run has to fail there, and with that reason.
           node bin/open-simulator.js run test/ios/flow.yaml --out "$RUNNER_TEMP/demo" && exit 1
+          # An update waits until iOS has written to disk what the app saved, which should take a second or two.
+          jq -r '[.steps[] | select(.action == "install") | .ms] | "The install and the update took \(.) ms"' "$RUNNER_TEMP/demo/report.json"
           jq -e '.failedStep == .planned and (.steps[-1].error | test("com.example.demo crashed:.*on purpose"; "p"))' "$RUNNER_TEMP/demo/report.json"
           # The picture of a turned phone has to be turned too.
           sideways=$(find "$RUNNER_TEMP/demo" -name '*sideways*.png')
           test "$(sips -g pixelWidth "$sideways" | awk 'END { print $2 }')" -gt "$(sips -g pixelHeight "$sideways" | awk 'END { print $2 }')"
           jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
           jq -e '[.steps[] | select(.action == "assertNoSecrets")][0].output | test("passed over [1-9][0-9]* for except")' "$RUNNER_TEMP/demo/report.json"
+      - name: Find an error that only the log tells of
+        if: ${{ !cancelled() }}
+        run: |
+          node bin/open-simulator.js run test/ios/errors.yaml --out "$RUNNER_TEMP/errors" && exit 1
+          jq -r '.steps[-1].error' "$RUNNER_TEMP/errors/report.json"
+          jq -e '.failedStep == .planned and .steps[-1].error == "the app had an error:\nno tea left"' "$RUNNER_TEMP/errors/report.json"
       - name: Find buttons that are too small for a finger
         if: ${{ !cancelled() }}
         run: |

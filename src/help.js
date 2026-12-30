@@ -31,6 +31,7 @@ const OPTIONS = {
   json: ['--json', 'demo, run, explore, check, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
   help: ['-h, --help', 'Show help, also for one command'],
   version: ['--version', 'Print the version'],
+  watch: ['--watch', 'run: run again each time a file in this folder changes, until Ctrl-C'],
 };
 
 const FLOW = `<flow> is a YAML or JSON file, the steps themselves, or - to read them from standard input.
@@ -51,8 +52,8 @@ const COMMANDS = {
     usage: 'run <flow>...',
     what: 'Run one or more flows on this machine',
     more: `${FLOW}\n${FOLDER}`,
-    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --failed', 'run flows --serial all --allow-physical', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
-    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'parallel', 'playwright', 'shard', 'failed', 'json', 'api', 'serial', 'allow-physical'],
+    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --failed', 'run flow.yaml --watch', 'run flows --serial all --allow-physical', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
+    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'parallel', 'playwright', 'shard', 'failed', 'json', 'api', 'serial', 'allow-physical', 'watch'],
     page: 'steps',
   },
   merge: {
@@ -129,6 +130,14 @@ use alone shows the saved device, and use none forgets it.`,
     examples: ['validate flow.yaml', 'validate flows', 'validate - < flow.yaml'],
     options: ['target', 'device', 'engine', 'app', 'json'],
     page: 'steps',
+  },
+  convert: {
+    usage: 'convert <file>',
+    what: 'Print a recording of Chrome or a Maestro file as a flow that you can edit',
+    more: 'Such files also run as they are. Convert one to add checks to it.',
+    examples: ['convert recording.json > flow.yaml', 'convert .maestro/login.yaml > login.yaml'],
+    options: [],
+    page: 'run-a-chrome-recording',
   },
   init: {
     usage: 'init',

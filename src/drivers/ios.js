@@ -2,6 +2,7 @@ import { mkdtemp, readdir, readFile, rm, stat } from 'node:fs/promises';
 import { homedir, tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { errorsInIosLog, IOS_ERRORS } from '../app-errors.js';
 import { filesOfBundle } from '../app-files.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
@@ -29,6 +30,8 @@ const COMMAND_TIMEOUT = 5 * 60_000;
 
 const UTF8 = { LC_ALL: 'en_US.UTF-8' };
 const LAUNCH_CHECK = 1_000;
+/** How long iOS may take to write to disk what an app saved. It took about a second, and never this long, in 38 tries. */
+const SAVE_TIME = 15_000;
 const LOG_LINES = 100;
 const ENROLLED = 'com.apple.BiometricKit.enrollmentChanged';
 const TURNER = fileURLToPath(new URL('./ios-rotate.m', import.meta.url));
@@ -375,6 +378,10 @@ export class IosDriver {
   /** What `simctl launch` gets for the language and the time zone of the flow. */
   #language = [];
   #zone;
+  /** The processes of the apps that this flow opened, when the first one began, and until when their log was read for errors. */
+  #processes = new Set();
+  #firstLaunch;
+  #checkedUntil;
   /** The files with what the apps print to standard error. */
   #printed = [];
 
@@ -584,6 +591,8 @@ export class IosDriver {
     const pid = Number(stdout.match(/:\s*(\d+)\s*$/)?.[1]);
     const without = missingOn('ios', permissions ?? {});
     if (!pid) return without;
+    this.#processes.add(pid);
+    this.#firstLaunch ??= since;
     // An app that came back still writes to the file of its start.
     this.#app = this.#last = before?.pid === pid ? { ...before, behind: false } : { name: app, pid, since, errors };
     await sleep(LAUNCH_CHECK);
@@ -610,7 +619,32 @@ export class IosDriver {
     }
     await this.simctl(['terminate', this.udid, app], { check: false });
     if (this.#app?.name === app) this.#app = undefined;
+    await this.#untilSaved(app);
     return { from: says(old), to: says(now) };
+  }
+
+  /**
+   * Wait until the settings of an app (UserDefaults) are on disk. A service of iOS keeps them in memory and writes them
+   * some time later, also after the app has ended, and an app that is installed over the old one gets only what is on disk.
+   */
+  async #untilSaved(app) {
+    const data = (await this.simctl(['get_app_container', this.udid, app, 'data'], { check: false })).stdout.trim();
+    if (!data) return;
+    const folder = join(data, 'Library', 'Preferences');
+    const files = (await readdir(folder).catch(() => [])).filter((name) => name.endsWith('.plist')).map((name) => name.slice(0, -'.plist'.length));
+    // Both in the same form. Without a single value, there may be no file at all.
+    const read = async (file, input) => {
+      const { stdout } = await exec('plutil', ['-convert', 'xml1', '-o', '-', file], { check: false, input });
+      return stdout.includes('<key>') ? stdout : '';
+    };
+    const isSaved = async (name) => {
+      const inMemory = (await this.simctl(['spawn', this.udid, 'defaults', 'export', join(folder, name), '-'], { check: false })).stdout;
+      return (await read('-', inMemory)) === (await read(join(folder, `${name}.plist`)));
+    };
+    const end = Date.now() + SAVE_TIME;
+    for (const name of new Set([app, ...files])) {
+      while (!(await isSaved(name)) && Date.now() < end) await sleep(250);
+    }
   }
 
   /** The files of the app that is tested, as anybody who has the app can read them. */
@@ -692,6 +726,17 @@ export class IosDriver {
     const { stdout } = await this.simctl(['spawn', this.udid, 'log', 'show', '--last', `${minutes}m`, '--style', 'compact', '--predicate', own]);
     // The first line names the columns.
     return stdout.split('\n').slice(1).filter((line) => line && !line.includes('[com.apple.')).slice(-LOG_LINES).join('\n');
+  }
+
+  /** The errors that the apps of this flow wrote to the log since its start or the last call. */
+  async takeErrors() {
+    if (!this.#processes.size) throw new Error('this flow has not opened an app yet. Put this step after launch');
+    const ours = [...this.#processes].map((pid) => `processIdentifier == ${pid}`).join(' OR ');
+    const minutes = Math.ceil((Date.now() - this.#firstLaunch) / 60_000) + 1;
+    const { stdout } = await this.simctl(['spawn', this.udid, 'log', 'show', '--last', `${minutes}m`, '--info', '--style', 'compact', '--predicate', `(${ours}) AND (${IOS_ERRORS})`]);
+    const { errors, last } = errorsInIosLog(stdout, { after: this.#checkedUntil });
+    this.#checkedUntil = last;
+    return errors;
   }
 
   /**

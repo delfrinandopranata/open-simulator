@@ -22,6 +22,11 @@ beforeEach(async () => {
   };
   await script('sqlite3', `require('node:fs').appendFileSync(process.env.HOME + '/calls.txt', 'sqlite3 ' + process.argv.slice(4).join(' ') + '\\n');`);
   await script('plutil', `const [, , , key, , file] = process.argv;
+if (key === 'xml1') {
+  const from = process.argv[6] === '-' ? 0 : process.argv[6];
+  if (from === 0 || require('node:fs').existsSync(from)) process.stdout.write(require('node:fs').readFileSync(from));
+  process.exit();
+}
 const old = file.startsWith('/there');
 console.log({ CFBundleIdentifier: 'com.example.demo', CFBundleShortVersionString: old ? '1.9' : file.match(/[\\d.]*\\d(?=\\.app)/)?.[0] ?? '1', CFBundleVersion: old ? '4' : '5' }[key]);`);
   await script('xcrun', `require('node:fs').appendFileSync(process.env.HOME + '/calls.txt', process.argv.slice(3).join(' ') + '\\n');
@@ -34,7 +39,16 @@ if (process.argv[3] === 'location') require('node:fs').writeFileSync(process.env
 if (process.argv[3] === 'spawn' && process.argv[5] === 'log') console.log(process.env.FAKE_LOG);
 if (process.argv[3] === 'push') require('node:fs').writeFileSync(process.env.HOME + '/push.json', require('node:fs').readFileSync(0));
 if (process.argv[3] === 'ui' && process.argv.length === 6) console.log(process.argv[5] === 'appearance' ? 'light' : 'medium');
-if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAINER ?? '');`);
+if (process.argv[3] === 'get_app_container') console.log((process.argv[6] === 'data' && process.env.FAKE_DATA) || (process.env.FAKE_CONTAINER ?? ''));
+if (process.argv[5] === 'defaults') {
+  // iOS writes to disk only after it was asked a second time.
+  const { appendFileSync, readFileSync, writeFileSync } = require('node:fs');
+  const [file, asked] = [process.argv[7], process.env.HOME + '/asked.txt'];
+  appendFileSync(asked, file + '\\n');
+  if (process.env.FAKE_DATA) console.log('<key>starts</key>2');
+  if (process.env.FAKE_DATA && readFileSync(asked, 'utf8').split(file + '\\n').length > 2) writeFileSync(file + '.plist', '<key>starts</key>2\\n');
+}
+if (process.argv[3] === 'install' && process.env.FAKE_DATA) require('node:fs').copyFileSync(process.env.FAKE_DATA + '/Library/Preferences/com.example.demo.plist', process.env.HOME + '/kept.txt');`);
   await script('axe', `if (process.argv[2] === 'tap') process.kill(${app.pid}, 'SIGKILL');`);
   await mkdir(join(dir, 'Library/Logs/DiagnosticReports'), { recursive: true });
   await mkdir(join(dir, 'Library/Developer/CoreSimulator/Devices/FAKE/data/tmp'), { recursive: true });
@@ -44,7 +58,7 @@ if (process.argv[3] === 'get_app_container') console.log(process.env.FAKE_CONTAI
 afterEach(() => {
   app.kill('SIGKILL');
   Object.assign(process.env, saved);
-  for (const name of ['FAKE_ERRORS', 'FAKE_LOG', 'FAKE_CONTAINER']) delete process.env[name];
+  for (const name of ['FAKE_ERRORS', 'FAKE_LOG', 'FAKE_CONTAINER', 'FAKE_DATA']) delete process.env[name];
 });
 
 const crashReport = (pid, said) =>
@@ -156,6 +170,20 @@ test('logs leaves out what the frameworks of Apple write', async () => {
   await driver.stop();
 });
 
+test('errors that an iPhone app only wrote to the log fail assertNoErrors, once', async () => {
+  const driver = newDriver();
+  const check = () => runStep(driver, normalizeStep('assertNoErrors'));
+  await assert.rejects(check(), /has not opened an app yet\. Put this step after launch/);
+  process.env.FAKE_LOG = 'Timestamp Ty Process';
+  await driver.launch('com.example.demo');
+  await check();
+  process.env.FAKE_LOG += '\n2026-12-29 16:50:36.000 E  Demo[1:2] (Demo) no tea left';
+  await assert.rejects(check(), { message: 'the app had an error:\nno tea left' });
+  await check();
+  assert.ok((await readFile(join(dir, 'calls.txt'), 'utf8')).includes(`(processIdentifier == ${app.pid}) AND (senderImagePath`));
+  await driver.stop();
+});
+
 test('an iOS app gets its permissions only when the flow asks for that', async () => {
   const calls = () => readFile(join(dir, 'calls.txt'), 'utf8');
   assert.equal(await newDriver().install('Demo.app'), 'com.example.demo');
@@ -171,9 +199,19 @@ test('an iOS app is updated only by a version that is higher', async () => {
   await assert.rejects(install('Demo1.10.app'), /com\.example\.demo is not on the simulator\. Install the older version first/);
   process.env.FAKE_CONTAINER = '/there/Demo.app';
   assert.equal(await install('Demo1.10.app'), 'updated com.example.demo from version 1.9 (4) to 1.10 (5)');
-  assert.match(await readFile(join(dir, 'calls.txt'), 'utf8'), /terminate FAKE com\.example\.demo\ninstall FAKE Demo1\.10\.app\n$/);
+  assert.match(await readFile(join(dir, 'calls.txt'), 'utf8'), /terminate FAKE com\.example\.demo\n(get_app_container .*\n|spawn FAKE defaults .*\n)*install FAKE Demo1\.10\.app\n$/);
   assert.equal(await install('Demo1.9.app'), 'updated com.example.demo from version 1.9 (4) to 1.9 (5)', 'a higher build is enough');
   await assert.rejects(install('Demo1.8.app'), /version 1\.8 \(5\) of com\.example\.demo is not higher than 1\.9 \(4\)/);
+});
+
+test('an update of an iOS app waits until what the app saved is on disk', async () => {
+  process.env.FAKE_CONTAINER = '/there/Demo.app';
+  process.env.FAKE_DATA = join(dir, 'data');
+  await mkdir(join(dir, 'data/Library/Preferences'), { recursive: true });
+  for (const name of ['com.example.demo', 'shared']) await writeFile(join(dir, `data/Library/Preferences/${name}.plist`), '<key>starts</key>1\n');
+  await newDriver().install('Demo1.10.app', { update: true });
+  assert.equal(await readFile(join(dir, 'kept.txt'), 'utf8'), '<key>starts</key>2\n');
+  assert.equal(await readFile(join(dir, 'data/Library/Preferences/shared.plist'), 'utf8'), '<key>starts</key>2\n', 'also what stands in another file');
 });
 
 test('an iOS app starts with the answers that the flow gives', async () => {
