@@ -29,6 +29,12 @@ A recording says what you did, and not what should come of it. It checks only th
 - assertNoErrors
 ```
 
+Or turn it into a flow of its own and edit that. `convert` takes [Maestro files](run-maestro-tests.md) too:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 convert buy.json > buy.yaml
+```
+
 ## What is different
 
 - Elements are found by their `id` or `data-testid`, or else by the name that people see. If Chrome found neither, `validate` names the step. Take it out if the click did nothing, or give the element an `aria-label` or a `data-testid`.
