@@ -8,7 +8,7 @@
  */
 import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, WIDTHS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
@@ -29,6 +29,7 @@ const ABOUT = {
   assertCalm: 'Fail if something moves by itself for people who asked for less motion',
   assertCleanText: 'Fail if the screen shows broken text, such as undefined or {{name}}',
   assertContrast: 'Fail if a text is hard to read on its background',
+  assertDark: 'Fail if parts of the page stay bright in its dark design',
   assertCopied: 'Wait until the copied text holds this',
   assertFast: 'Fail if the page took too long to show, or jumps while it loads',
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
@@ -40,6 +41,7 @@ const ABOUT = {
   assertLabels: 'Fail if a button or a field has no name for screen readers',
   assertLight: 'Fail if the page makes people load too much',
   assertLinks: 'Fail if a link of the page leads nowhere',
+  assertReloads: 'Fail if people who load the page again get another one',
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertMailed: 'Wait until the app sent a mail with this text',
   assertNoErrors: 'Fail if a script broke, a request failed or a phone app logged an error',
@@ -259,6 +261,7 @@ const KINDS = {
   'localStorage.value': { type: ['string', 'number', 'boolean', 'object', 'array'] },
   'mock.body': {},
   what: oneOf(PREFERENCES),
+  widths: about({ anyOf: [{ const: 'all' }, orList(whole(WIDTHS.least, WIDTHS.most))] }, `Try these widths instead of the one of the device. all is ${WIDTHS.all.join(', ')}`),
   within: TIME,
   x: POSITION,
   y: POSITION,

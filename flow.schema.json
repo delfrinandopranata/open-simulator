@@ -2844,6 +2844,25 @@
        "type": "null"
       }
      },
+     "assertReloads": {
+      "description": "Fail if people who load the page again get another one",
+      "markdownDescription": "Fail if people who load the page again get another one.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertFindable": {
       "description": "Fail if search engines cannot find or show the page",
       "markdownDescription": "Fail if search engines cannot find or show the page.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3019,6 +3038,25 @@
        "type": "null"
       }
      },
+     "assertDark": {
+      "description": "Fail if parts of the page stay bright in its dark design",
+      "markdownDescription": "Fail if parts of the page stay bright in its dark design.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertLinksShow": {
       "description": "Fail if a link in a text cannot be told from the text",
       "markdownDescription": "Fail if a link in a text cannot be told from the text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3066,6 +3104,9 @@
       "then": {
        "type": "object",
        "properties": {
+        "widths": {
+         "$ref": "#/definitions/widths"
+        },
         "except": {
          "$ref": "#/definitions/except"
         }
@@ -3473,6 +3514,7 @@
      "assertReacts",
      "assertLight",
      "assertLinks",
+     "assertReloads",
      "assertFindable",
      "assertNoTracking",
      "assertInstallable",
@@ -3481,6 +3523,7 @@
      "assertCleanText",
      "assertCalm",
      "assertContrast",
+     "assertDark",
      "assertLinksShow",
      "assertScreenReader",
      "assertFits",
@@ -5967,6 +6010,7 @@
       "assertFields",
       "assertCalm",
       "assertLinks",
+      "assertReloads",
       "assertSecure",
       "assertNoSecrets",
       "assertNoTracking",
@@ -5996,6 +6040,7 @@
        "assertFields",
        "assertCalm",
        "assertLinks",
+       "assertReloads",
        "assertSecure",
        "assertNoSecrets",
        "assertNoTracking",
@@ -6584,6 +6629,32 @@
     "forced colors",
     "nothing"
    ]
+  },
+  "widths": {
+   "anyOf": [
+    {
+     "const": "all"
+    },
+    {
+     "anyOf": [
+      {
+       "type": "integer",
+       "minimum": 200,
+       "maximum": 4000
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": "integer",
+        "minimum": 200,
+        "maximum": 4000
+       },
+       "minItems": 1
+      }
+     ]
+    }
+   ],
+   "description": "Try these widths instead of the one of the device. all is 320, 390, 768, 1024, 1440"
   },
   "within": {
    "anyOf": [

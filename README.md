@@ -136,6 +136,9 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | What a person does | `tap`, `type`, `select`, `swipe`, `drag`, `zoom`, `upload` |
 | What shows, and what was sent | `assertVisible`, `assertAddress`, `assertSent`, `assertNoErrors`, `compare` with a saved picture |
 | Impatient people | `doubleTap` on "Pay", then `assertSent` with `count: 1`, to find orders that go out twice |
+| Whether a page comes back when people reload it | `assertReloads` for an address that only works from inside the app, or that leads to the start page |
+| Whether the dark design is complete | `assertDark` finds a white card, menu or field that stays bright |
+| Whether a page fits every screen | `assertFits: { widths: all }` lays it out from the smallest phone to a desktop |
 | What happens when the server fails | `assertHandlesErrors` lets each request for data fail once, to find pages that stay empty, load forever or say nothing |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
 | Mails that the app sends | [`mail`](docs/how-to/test-mails.md) takes them without a mail service, `openMail` shows one, and the flow taps "Confirm" or reads the code |

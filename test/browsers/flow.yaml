@@ -268,8 +268,10 @@ steps:
   - mock:
       address: shop.example/comments
       body: |
-        <!doctype html><title>Comments</title><input aria-label="Comment"><button onclick="list.textContent = document.querySelector('input').value">Send</button><p id="list"></p>
+        <!doctype html><title>Comments</title><meta name="viewport" content="width=device-width"><input aria-label="Comment"><button onclick="list.textContent = document.querySelector('input').value">Send</button><p id="list"></p>
   - open: https://shop.example/comments
+  - assertReloads
+  - assertFits: { widths: all }
   - assertEscapes: { into: Comment, steps: [{ tap: Send }] }
   - mock: { address: shop.example/order, body: "Thank you" }
   - mock:
@@ -279,6 +281,12 @@ steps:
   - open: https://shop.example/basket
   - assertSendsOnce: Pay
   - assertVisible: Thank you
+  - mock:
+      address: shop.example/night
+      body: |
+        <!doctype html><title>Night</title><meta name="color-scheme" content="light dark"><style>#card { background: white; height: 200px } @media (prefers-color-scheme: dark) { #card { background: #222 } }</style><div id="card">Tea</div><input placeholder="Name"><button>Send</button>
+  - open: https://shop.example/night
+  - assertDark
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me
