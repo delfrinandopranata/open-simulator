@@ -18,7 +18,7 @@ test('what a program left in a text is found', () => {
 test('what people write is left alone', () => {
   const fine = [
     'Behaviour is undefined here', 'An undefined value', 'undefined behaviour', 'non-null', 'The field is null', 'The answer must not be null.', 'Temperaturen unter null', 'null Toleranz', 'Annullieren', 'Nan', 'Naan 3', 'To Infinity and beyond', 'Infinity', 'Invalid date',
-    'ann@example.com', 'Ann.Lee@example.com', 'Ann (id=7)', 'Optional (you can skip it)', '100%', '50 % des', '20 %d', '5 %s', '100 %', 'GET /users/{id}', '{ }', 'a < b and c > d', 'I <3 you', 'AT&T', 'R&D; more',
+    'ann@example.com', 'Ann.Lee@example.com', 'Ann (id=7)', 'Optional (you can skip it)', '100%', '50 % des', '20 %d', '5 %s', '100 %', 'GET /users/{id}', '{7}', '{ }', 'a < b and c > d', 'I <3 you', 'AT&T', 'R&D; more',
     'example.com', 'docs.example.com', 'report.pdf', 'package.json', 'com.example.app', 'v1.2.3', 'e.g. this', 'user.name', 'Read more.message', 'São Paulo', 'MAÇÃ', '«MAÇÃ»', 'MANHÃ…', '“AMANHÃ”', 'château', 'Âge', 'CAFÉ £5', '•••', '',
   ];
   for (const text of fine) assert.equal(slipIn(text), undefined, text);

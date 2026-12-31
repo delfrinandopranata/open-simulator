@@ -57,6 +57,10 @@ It taps the buttons of a form twice: once with the fields as they are, and once 
 
 The fields for a payment card stay empty, and so do files. A field that wants something of its own, such as a customer number, gets a wrong answer. To go further there, fill it in with steps of your own before `explore`.
 
+## Apps in several languages
+
+Where the app has a button for each language and remembers the choice in a cookie or in `localStorage`, it taps each one, lists what is broken on that page in that language, and goes on in the language that it started with. To explore another language in full, choose it with a step of your own before `explore`.
+
 ## What it sends to your server
 
 Nothing that could change something there. Requests such as `POST` and `DELETE` are held back in the browser, and so are links whose address says `delete`, `unsubscribe` and the like. The result lists them. Questions in GraphQL go through, changes do not.
@@ -114,7 +118,7 @@ steps:
   - explore: { known: tests/known-problems.txt }
 ```
 
-The first run fails and puts the list into the report folder as `problems.txt`. Save it as `tests/known-problems.txt` and commit it. It has one problem in each line, and a line that starts with `#` is a remark. Numbers in it need not be the same, since a width or a port can change.
+The first run fails and puts the list into the report folder as `problems.txt`. Save it as `tests/known-problems.txt` and commit it. It has one problem in each line, and a line that starts with `#` is a remark. Numbers in it need not be the same, since a width or a port can change. The same goes for names that tools make up, such as the class `css-1x2y3z` of Emotion and MUI, those of CSS modules and styled-components, and the ids of React's `useId`. A new build gives them other names, and the problems stay known.
 
 When a known problem is gone, the result says so. Take its line out then, so that it cannot come back unseen. A known problem that shows in one more place is not new. For a list of its own for each device, write `known: tests/{device}.txt`. Without a flow, add `--known tests/known-problems.txt` to the command.
 
