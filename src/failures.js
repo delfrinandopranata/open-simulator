@@ -155,6 +155,10 @@ export async function watchAnswer(tab, state, { before, isOff }) {
   }
 }
 
+const SORRY = /\b(errors?|fail(ed|ure|s)?|sorry|try again|went wrong|(could|can|did)(n['’]t| ?not)|unable|unavailable|offline|gagal|maaf|fehler|erreur)\b/i;
+/** Of the new lines, the one that most likely tells people about the failure, because buttons and names can come with it. */
+export const mostSaid = (lines) => lines.find((line) => SORRY.test(line)) ?? lines.reduce((longest, line) => (line.length > longest.length ? line : longest), '');
+
 /** Some apps write the page that is open behind the #. */
 const pageAt = ({ address }) => address.split(/[?#]/)[0] + (/#!?\/[^?]*/.exec(address)?.[0] ?? '');
 export const isElsewhere = (before, after) => pageAt(before) !== pageAt(after);
