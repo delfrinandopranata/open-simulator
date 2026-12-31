@@ -29,7 +29,7 @@ import { restless } from './calm.js';
 import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
 import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
-import { rulesOf } from './rules.js';
+import { chosenFiles, rulesOf } from './rules.js';
 import { savedFields } from './saved-fields.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
@@ -105,6 +105,8 @@ const TAB_TIME = 10_000;
 /** For `assertSendsOnce`, in milliseconds: how long after the first tap the second one comes, how long the page has to send something, and how long to look for a second time. */
 const TWICE_GAP = 150;
 const SENDING_TIME = 3_000;
+/** For `assertServerChecks`: so many bytes of files at most go out once more with each wrong value. */
+const MOST_BYTES = 10_000_000;
 /** For `assertSaves`: how long to look for one more request after an answer, in milliseconds. */
 const SAVED_REST = 300;
 const TWICE_TIME = 700;
@@ -1075,6 +1077,7 @@ export class BrowserDriver {
     const rules = fields.flatMap(({ wrong, ...field }) => wrong.map((one) => ({ ...field, right: field.value, ...one })));
     const found = { fields: fields.length, unknown, rules: rules.length, tried: [], strangers: [], unsent: [], left: 0, right: { error: 'no answer came' } };
     if (!fields.length || unknown.length || !rules.length) return found;
+    const files = await page.evaluate(chosenFiles, MOST_BYTES).catch(() => []);
     let request;
     let settle;
     const settled = new Promise((resolve) => { settle = resolve; });
@@ -1107,7 +1110,8 @@ export class BrowserDriver {
       found.sent = `${asked.method()} ${readable(address)}`;
       found.isMocked = this.#mocks.some((mock) => mock.isOwn && mock.left && decoded(address).includes(mock.address) && (!mock.method || mock.method === asked.method()));
       // Whatever goes wrong here, the form of the flow still has to go out. It does so when this function ends.
-      if (!found.isMocked) await tryAll(asked, body).catch(() => {});
+      found.isUnread = body.fill?.(files) === false;
+      if (!found.isMocked && !found.isUnread) await tryAll(asked, body).catch(() => {});
       settle();
       return route.fallback();
     };

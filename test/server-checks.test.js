@@ -18,8 +18,13 @@ test('a form is read and written again with other values', () => {
   const file = Buffer.from([0, 200, 255, 13, 10]).toString('latin1');
   const form = (tea) => `--b1\r\nContent-Disposition: form-data; name="tea"\r\n\r\n${tea}\r\n--b1\r\nContent-Disposition: form-data; name="leaf"; filename="a.png"\r\n\r\n${file}\r\n--b1--\r\n`;
   const { parts, write } = readBody(Buffer.from(form('Assam'), 'latin1'), 'multipart/form-data; boundary=b1');
-  assert.deepEqual(parts.map(({ path, value }) => [path.join('.'), value]), [['tea', 'Assam']]);
+  assert.deepEqual(parts.map(({ path, value }) => [path.join('.'), value]), [['tea', 'Assam'], ['leaf', 'a.png']]);
   assert.ok(write(new Map([[parts[0], 'Süß']])).equals(Buffer.from(form(Buffer.from('Süß').toString('latin1')), 'latin1')));
+  const empty = readBody(Buffer.from(form('Assam').replace(file, ''), 'latin1'), 'multipart/form-data; boundary=b1');
+  assert.equal(empty.fill([{ name: 'other.png', data: '' }]), false, 'the browser left out the file');
+  assert.equal(empty.fill([{ name: 'a.png', data: Buffer.from(file, 'latin1').toString('base64') }]), true);
+  assert.ok(empty.write(new Map()).equals(Buffer.from(form('Assam'), 'latin1')));
+  assert.match(String(write(new Map([[parts[1], 'note.html']]))), /filename="note\.html"\r\n\r\nopen-simulator:/);
   assert.equal(readBody('plain words', 'text/plain'), undefined);
 });
 
@@ -150,4 +155,34 @@ test('wrong values can be named, and what cannot be checked is said', async () =
 
 test('assertServerChecks refuses settings that say nothing', () => {
   for (const settings of [{ with: {} }, { with: 'Pieces' }, { with: { Pieces: [] } }, { to: ' ' }]) assert.throws(() => normalizeStep({ assertServerChecks: { text: 'Order', ...settings } }), /must (name|be)/);
+});
+
+test('a file goes out whole with each wrong value, and one of another kind instead of it', async () => {
+  const got = [];
+  const files = createServer(async (req, res) => {
+    const parts = [];
+    for await (const part of req) parts.push(part);
+    if (req.method === 'GET') return res.writeHead(200, { 'content-type': 'text/html' }).end(`<!doctype html><title>Picture</title><form method="post" action="${req.url === '/any' ? '/any' : '/picky'}" enctype="multipart/form-data"><label>Name <input name="who" required value="Ada"></label><label>Picture <input type="file" name="picture" accept="image/*"></label><button>Send</button></form>`);
+    const body = Buffer.concat(parts);
+    const [, name] = /filename="([^"]*)"/.exec(body.toString('latin1'));
+    const isWhole = body.includes(Buffer.from([0, 200, 255]));
+    got.push([name, isWhole]);
+    const isRight = /name="who"\r\n\r\nAda/.test(body.toString('latin1')) && (req.url === '/any' || (isWhole && name.endsWith('.png')));
+    return isRight ? res.writeHead(303, { location: '/thanks' }).end() : res.writeHead(422).end();
+  });
+  await new Promise((resolve) => files.listen(0, '127.0.0.1', resolve));
+  const tryIt = async (path) => {
+    got.length = 0;
+    await run({ open: `http://127.0.0.1:${files.address().port}${path}` });
+    await driver.page.locator('[type=file]').setInputFiles({ name: 'tea.png', mimeType: 'image/png', buffer: Buffer.from([137, 80, 0, 200, 255]) });
+    return run({ assertServerChecks: 'Send' }).then(({ text }) => text, (err) => err.message);
+  };
+  try {
+    assert.match(await tryIt('/picky'), /refuses 2 of 2 wrong values$/);
+    assert.deepEqual(got, [['tea.png', true], ['note.html', false], ['tea.png', true]]);
+    assert.match(await tryIt('/any'), /:\nit takes "Picture": a file of a kind that the page does not let people choose \("note\.html"\)\nAnybody/);
+  } finally {
+    files.closeAllConnections();
+    files.close();
+  }
 });
