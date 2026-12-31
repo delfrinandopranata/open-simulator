@@ -88,9 +88,11 @@ const knownOf = async ({ known }) => known && { file: known, lines: existsSync(k
 
 /** Fails if the page makes it easy to take over an account or to read along. */
 async function checkSecure(driver, { except }, { privacy }) {
-  const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`the page is not as safe as it could be:\n${privacy.clean(problems).join('\n')}`);
-  return {};
+  const { problems: all, note } = await driver.insecure();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the ${driver.target === 'browser' ? 'page' : 'app'} is not as safe as it could be:\n${privacy.clean(problems).join('\n')}`);
+  const text = [note, problems.length < all.length && `passed over ${all.length - problems.length} for except`].filter(Boolean).join('; ');
+  return text ? { text } : {};
 }
 
 /** Types a tag, quotes and an ampersand, and fails if the page takes them for HTML or shows them as codes. */

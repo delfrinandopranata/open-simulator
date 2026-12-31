@@ -66,6 +66,7 @@ steps:
   - waitFor: Hello
   - logs
   - assertNoErrors: { except: no tea left }
+  - assertSecure: { except: tea.example }
   - assertNoSecrets: { except: a database password }
   - screenshot: greeting
   - tap: Copy

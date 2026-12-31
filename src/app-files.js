@@ -12,10 +12,13 @@ const asText = (data) => data.toString('latin1');
 /** The files of an Android app, which can come in several archives. */
 export async function* filesOfApk(paths) {
   for (const path of paths) {
-    for (const { name, read } of filesInZip(await readFile(path), MOST)) {
+    const archive = await readFile(path);
+    // Android Studio and other tools sign with a key of this name until somebody makes one for the store.
+    const debugKey = archive.includes('Android Debug');
+    for (const { name, read } of filesInZip(archive, MOST)) {
       if (NO_WORDS.test(name)) continue;
       try {
-        yield { address: name, text: asText(read()), packed: true };
+        yield { address: name, text: asText(read()), packed: true, ...(name === 'AndroidManifest.xml' && { debugKey }) };
       } catch {
         yield { address: name, unread: true };
       }

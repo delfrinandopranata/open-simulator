@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { errorsInIosLog, IOS_ERRORS } from '../app-errors.js';
 import { filesOfBundle } from '../app-files.js';
+import { judgeIosApp } from '../app-secure.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
@@ -649,11 +650,23 @@ export class IosDriver {
 
   /** The files of the app that is tested, as anybody who has the app can read them. */
   async *received() {
+    yield* filesOfBundle(await this.#folderOfApp());
+  }
+
+  async #folderOfApp() {
     const app = this.#last?.name ?? this.#installedApp;
     if (!app) throw new Error('this flow has not opened an app yet. Put a launch step first');
     const { stdout } = await this.simctl(['get_app_container', this.udid, app, 'app'], { check: false });
     if (!stdout.trim()) throw new Error(`${app} is not installed`);
-    yield* filesOfBundle(stdout.trim());
+    return stdout.trim();
+  }
+
+  /** What in the settings of the app opens it to others. */
+  async insecure() {
+    const file = join(await this.#folderOfApp(), 'Info.plist');
+    // An app without this setting may use encrypted connections only.
+    const { code, stdout } = await exec('plutil', ['-extract', 'NSAppTransportSecurity', 'json', '-o', '-', file], { check: false });
+    return judgeIosApp(code === 0 ? JSON.parse(stdout) : {});
   }
 
   /** What a Flutter app is launched with to draw fewer pictures. Without a graphics card, it is too busy with them to answer. */
