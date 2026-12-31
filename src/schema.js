@@ -8,7 +8,7 @@
  */
 import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
@@ -249,6 +249,7 @@ const KINDS = {
   'assertBack.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
   'assertLatestWins.steps': { type: 'array', minItems: 2, items: ref('replacing') },
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone'),
   'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,

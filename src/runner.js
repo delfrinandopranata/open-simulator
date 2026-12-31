@@ -8,6 +8,7 @@ import { checkAll } from './check.js';
 import { explore } from './explore.js';
 import { some } from './findings.js';
 import { exploreApp } from './explore-app.js';
+import { wayOf } from './failures.js';
 import { filmOf } from './film.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { judgeEchoes, probeOf } from './echo.js';
@@ -719,26 +720,26 @@ async function checkInstallable(driver, { except }, { privacy }) {
 }
 
 /** Fails if the page stays empty, loads forever or says nothing when one of its requests for data fails. */
-async function checkFailures(driver, { except, tap }, { privacy, signal }) {
-  if (tap) return checkRefusal(driver, tap, { except, privacy, signal });
-  const { problems: all, tried, more } = await driver.failures();
+async function checkFailures(driver, { except, tap, answer }, { privacy, signal }) {
+  if (tap) return checkRefusal(driver, tap, { except, answer, privacy, signal });
+  const { problems: all, tried, more } = await driver.failures(answer);
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`the page does not cope with ${problems.length === 1 ? 'a request that fails' : `${problems.length} requests that fail`}:\n${privacy.clean(problems).join('\n')}`);
   if (!tried) return { text: 'the page asks for no data while it loads' };
-  return { text: `let ${tried} ${tried === 1 ? 'request' : 'requests'} fail${more > 0 ? `; ${more} more were not tried` : ''}` };
+  return { text: `let ${tried} ${tried === 1 ? 'request' : 'requests'} fail${wayOf(answer)}${more > 0 ? `; ${more} more were not tried` : ''}` };
 }
 
 /** Taps a button whose request fails, and fails if people do not learn that, lose what they typed or cannot try again. */
-async function checkRefusal(driver, target, { except, privacy, signal }) {
+async function checkRefusal(driver, target, { except, answer, privacy, signal }) {
   const { found } = await waitForElement(driver, target, { timeout: target.timeout ?? driver.patience, signal, toTap: true });
   const { x, y } = await approach(driver, target, found);
-  const { failed, isPlain, said, spoke, problems: all } = await driver.tapFailing(x, y);
+  const { failed, isPlain, said, spoke, leadsTo, problems: all } = await driver.tapFailing(x, y, answer);
   if (isPlain) return { text: `not checked: the form of ${describe(target)} works without a script, so people see the error page of your server. Nothing was sent` };
   if (!failed.length) throw new Error(`a tap on ${describe(target)} asked the server for nothing, so nothing could fail. Fill in what the page needs before this step`);
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`the page does not cope when ${privacy.clean(failed.join(', '))} fails after a tap on ${describe(target)}:\n${privacy.clean(problems).join('\n')}`);
+  if (problems.length) throw new Error(`the page does not cope when ${privacy.clean(failed.join(', '))} fails${wayOf(answer)} after a tap on ${describe(target)}:\n${privacy.clean(problems).join('\n')}`);
   const words = said.length ? `: "${privacy.screenHidden ? 'a text' : cutText(privacy.clean(said[0]))}"` : spoke ? ' in a dialog' : '';
-  return { text: `let ${privacy.clean(failed.join(', '))} fail${words && `, and the page says so${words}`}` };
+  return { text: `let ${privacy.clean(failed.join(', '))} fail${wayOf(answer)}${leadsTo ? `, and the page goes on to ${privacy.clean(leadsTo)}` : words && `, and the page says so${words}`}` };
 }
 
 /** Fails if the web app does not open, or misses something, without a network. */

@@ -14,7 +14,7 @@ import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
-import { AT_ONCE, MOST_TRIED, failWith, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad } from '../failures.js';
+import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
@@ -958,10 +958,10 @@ export class BrowserDriver {
   }
 
   /** Tap something and let what it asks the server for fail. Resolves to what failed and to what is wrong with the page after it. */
-  async tapFailing(x, y) {
+  async tapFailing(x, y, answer) {
     const { page } = this;
     const state = { failed: new Set() };
-    const handler = (route) => failWith(state)(route).catch(() => {}); // a page can give up a request that waits
+    const handler = (route) => failWith(state, answer)(route).catch(() => {}); // a page can give up a request that waits
     let spoke = false;
     const onDialog = () => { spoke = true; };
     const before = await this.place();
@@ -976,7 +976,8 @@ export class BrowserDriver {
       const seen = await watchAnswer(page, state, { before: lines, isOff: async () => !wasOff && (await isOff()) });
       const failed = [...state.failed].map(readable);
       if (state.isPlain || !failed.length) return { failed, isPlain: state.isPlain, said: [], problems: [] };
-      return { failed, said: seen.said, spoke, problems: judgeRefusal({ before, after: await this.place(), spoke, ...seen }) };
+      const after = await this.place();
+      return { failed, said: seen.said, spoke, leadsTo: isElsewhere(before, after) ? readable(after.address) : undefined, problems: judgeRefusal({ before, after, spoke, answer, ...seen }) };
     } finally {
       state.isOver = true;
       page.off('dialog', onDialog);
@@ -2436,7 +2437,7 @@ export class BrowserDriver {
   }
 
   /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
-  async failures() {
+  async failures(answer) {
     const address = this.page.url();
     if (!/^https?:/.test(address)) throw new Error('only a page that a server sends asks for data. Start your app, and open its address');
     // A sign-in in sessionStorage stays in its own tab.
@@ -2458,7 +2459,7 @@ export class BrowserDriver {
         await session.send('Network.enable');
         await session.send('Network.setBypassServiceWorker', { bypass: true });
       }
-      return watchLoad(tab, address, failing);
+      return watchLoad(tab, address, failing, answer);
     });
     return this.#aside(async (inTab) => {
       const usual = await load(inTab);
@@ -2468,7 +2469,7 @@ export class BrowserDriver {
       await Promise.all(Array.from({ length: AT_ONCE }, async () => {
         for (let next; (next = waiting.shift()); ) {
           const problem = judgeFailure(usual, await load(inTab, next.name));
-          if (problem) problems[next.i] = `when ${readable(next.name)} fails, ${readable(problem)}`;
+          if (problem) problems[next.i] = `when ${readable(next.name)} fails${wayOf(answer)}, ${readable(problem)}`;
         }
       }));
       return { problems: problems.filter(Boolean), tried: names.length, more: usual.asked.length - names.length };
