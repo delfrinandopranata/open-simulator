@@ -8,11 +8,17 @@ export function countOf(name, option, { most, example }) {
   return count;
 }
 
-/** The share that `--shard 2/5` asks for: every fifth item from the second on, so that the shares are as even as can be. */
-export function shareOf(items, option) {
-  if (option === undefined) return items;
+/** What `--shard 2/5` asks for, as `{part, parts}`. */
+export function partOf(option) {
   const [, part, parts] = option.match(/^(\d+)\/(\d+)$/)?.map(Number) ?? [];
   if (!(part >= 1 && part <= parts)) throw new UsageError('--shard takes a part and the number of parts, such as --shard 1/3 for the first of three');
+  return { part, parts };
+}
+
+/** The share of one part: for 2/5 every fifth item from the second on, so that the shares are as even as can be. */
+export function shareOf(items, option) {
+  if (option === undefined) return items;
+  const { part, parts } = partOf(option);
   return items.filter((_, i) => i % parts === part - 1);
 }
 

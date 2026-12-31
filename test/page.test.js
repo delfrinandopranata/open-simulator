@@ -994,7 +994,7 @@ const pages = (port) => ({
         const gap = Math.round(performance.now() - last);
         if (gap > 40 && gap < 300) say('Twice');
         // A failed double tap then tells whether a click got lost or came at the wrong time.
-        else if (document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.textContent === 'Hold me')) say('Clicked ' + gap + ' ms after the last click');
+        else if (document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.textContent === 'Hold me')) say('Clicked ' + gap + ' ms after the last click. ' + seen.slice(-12).join(', '));
         last = performance.now();
         const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('[flt-tappable]'))?.textContent;
         if (hit === 'City' || e.target.ariaLabel === 'Color') { open = true; draw(); }
@@ -1002,6 +1002,9 @@ const pages = (port) => ({
         if (hit) draw();
       };
       view.onwheel = (e) => move(e.deltaY);
+      // With the time that each event says it is from, and when it came.
+      const seen = [];
+      for (const type of ['touchstart', 'touchend', 'touchcancel', 'pointercancel', 'contextmenu', 'click']) addEventListener(type, (e) => seen.push(type + ' ' + Math.round(e.timeStamp) + '/' + Math.round(performance.now())), true);
       let from;
       view.ontouchstart = (e) => { from = e.touches[0].clientY; };
       view.ontouchend = (e) => { const by = from - e.changedTouches[0].clientY; if (Math.abs(by) > 20) move(by); };

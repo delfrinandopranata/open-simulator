@@ -6,7 +6,7 @@ import { closest } from './help.js';
 
 export const SETTINGS_FILE = 'open-simulator.yaml';
 /** What the file can hold: options of `run` with their own names, and the flows. */
-export const SETTINGS = ['flows', 'start', 'base-url', 'parallel', 'retries', 'max-failures', 'tag', 'out', 'film'];
+export const SETTINGS = ['flows', 'start', 'base-url', 'parallel', 'retries', 'max-failures', 'times', 'tag', 'out', 'film'];
 
 const isText = (value) => (typeof value === 'string' && value.trim() !== '') || typeof value === 'number';
 

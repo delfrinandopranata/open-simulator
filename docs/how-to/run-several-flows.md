@@ -207,6 +207,8 @@ In GitHub Actions, [a few lines](test-in-github-actions.md#share-the-flows-betwe
 npx -y github:delfrinandopranata/open-simulator#v1 merge parts
 ```
 
+If one machine takes much longer than the others, [share the flows by how long they take](#let-all-machines-finish-at-the-same-time).
+
 After a repair, run only the flows that did not pass last time:
 
 ```bash
@@ -224,3 +226,18 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --watch
 It watches the folder you start it in, with the folders inside it, and those of the flows. Folders of tools such as `node_modules`, folders whose names begin with a dot, databases and logs do not count, and neither does a file that changes during three runs in a row. A change during a run starts the next one when it ends. Ctrl-C stops it. It does not start or build your app: keep the server of your project running beside it, or let [`--start`](start-your-server.md) start it for each run.
 
 With `--parallel`, what a flow says appears when it has ended, so that the lines do not mix. The flows share your server: two that change the same cart or account at the same time can disturb each other, so give each an account of its own. If flows fail only with `--parallel`, the computer may be too busy; take a lower number. Phones run one after the other, because one keeps a computer busy.
+
+## Let all machines finish at the same time
+
+`--shard` gives each machine the same number of flows, and one with the long ones keeps everybody waiting. A run of several flows, and `merge`, write `times.json` into the report folder, with the seconds that each flow took. Copy it into your project and commit it:
+
+```bash
+cp open-simulator-out/times.json flow-times.json
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --shard 1/3 --times flow-times.json
+```
+
+```text
+Part 1/3: 2 of 9 flows, about 95s: checkout, search
+```
+
+Each machine then takes the flows that fill its time, and all of them need the same file. A new flow needs no entry: it counts as much as the middle of the others. Copy the file again when flows have become much longer or shorter. With `--parallel`, the longest flows start first, so that none of them is left for the end. `times: flow-times.json` in [`open-simulator.yaml`](save-settings.md) saves typing it.
