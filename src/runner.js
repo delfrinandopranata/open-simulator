@@ -2344,7 +2344,7 @@ function addNotes(entry, driver, privacy, who = '') {
  * With `film: true` in the flow, the report also gets a film with the screen after each step.
  * `tapScale` asks for a final picture whose pixels are tap positions, where the simulator can draw one.
  */
-export async function runFlow(host, { steps, film: filmed }, { outDir, deviceName = host.target, onStep = () => {}, signal, tapScale } = {}) {
+export async function runFlow(host, { steps, film: filmed }, { outDir, deviceName = host.target, onStep = () => {}, signal, tapScale, places = [] } = {}) {
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
   /** Whoever acts now. Only a `person` step changes that. */
@@ -2539,6 +2539,8 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
   }
   report.ok = report.failedStep === undefined;
   report.state = report.ok ? 'passed' : signal?.aborted ? 'cancelled' : 'failed';
+  const failedAt = !report.ok && places[report.failedFlowStep - 1];
+  if (failedAt) report.failedAt = failedAt;
   report.timings = { ...driver.timings, stepsMs, captureMs: Date.now() - captureStarted };
   report.ms = Date.now() - started;
   await writeReport(outDir, report);

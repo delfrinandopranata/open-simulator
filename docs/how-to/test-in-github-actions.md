@@ -17,6 +17,8 @@ jobs:
 
 The job fails if the flow fails, and its page holds the report. [All inputs](../reference/github-action.md) of the action.
 
+A pull request also shows the reason under *Files changed*, at the line of the step that failed, if the flow file is part of the change. The page of the job lists the same notes, and a warning for each flow that passed only on a later try. GitHub shows up to 10 of each for one step of a job; the report has all.
+
 For a web app in your repository, `start: npm run dev` under `with` [starts its server](start-your-server.md) for the run.
 
 ## Share the flows between jobs

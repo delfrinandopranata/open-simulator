@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PROBLEMS_FILE } from './evidence.js';
+import { inFile } from './lines.js';
 
 const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
 
@@ -80,6 +81,7 @@ export function toMarkdown(report) {
     ),
     '',
     ...(report.startError ? [`The simulator did not start: ${cell(report.startError)}`, ''] : []),
+    ...(report.failedAt ? [`**Where:** ${cell(inFile(report.failedAt))}`, ''] : []),
     ...(next ? [`**Next:** ${cell(next)}`, ''] : []),
     ...(spent ? [`**Time:** ${cell(spent)}`, ''] : []),
     ...(report.captureError ? [`Final screen: ${cell(report.captureError)}`, ''] : []),
@@ -131,7 +133,7 @@ ${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${(s.notes ?? []).map((n) => `<p>N
 <p>${esc(report.device)}. ${report.steps.length} of ${report.planned ?? report.steps.length} steps ran in ${seconds(report.ms)}.</p>
 ${report.earlierTries?.length ? `<p>This was try ${report.earlierTries.length + 1}. The tries before it failed:</p>
 <ul>${report.earlierTries.map((t, i) => `<li><a href="${esc(t.folder)}/index.html">Try ${i + 1}</a>: ${esc(failedAt(t))}</li>`).join('')}</ul>` : ''}
-${failed >= 0 ? `<section class="box" aria-labelledby="failed"><h2 id="failed">What failed</h2><p><a href="#step-${failed + 1}">Step ${failed + 1}</a>: <code>${esc(summarize(report.steps[failed]))}</code></p><pre>${esc(report.steps[failed].error)}</pre></section>` : ''}
+${failed >= 0 ? `<section class="box" aria-labelledby="failed"><h2 id="failed">What failed</h2><p><a href="#step-${failed + 1}">Step ${failed + 1}</a>: <code>${esc(summarize(report.steps[failed]))}</code></p><pre>${esc(report.steps[failed].error)}</pre>${report.failedAt ? `<p>Written in ${esc(inFile(report.failedAt))}</p>` : ''}</section>` : ''}
 ${report.startError ? `<section class="box" aria-labelledby="start"><h2 id="start">The simulator did not start</h2><pre>${esc(report.startError)}</pre></section>` : ''}
 ${next ? `<p><strong>Next:</strong> ${esc(next)}</p>` : ''}
 ${spent ? `<p><strong>Time:</strong> ${esc(spent)}</p>` : ''}
