@@ -213,6 +213,6 @@ While you work on a page or on a flow, let it run again after each change:
 npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --watch
 ```
 
-It watches the folder you start it in, with the folders inside it, and those of the flows. Folders of tools such as `node_modules`, folders whose names begin with a dot, databases and logs do not count, and neither does a file that changes during three runs in a row. A change during a run starts the next one when it ends. Ctrl-C stops it. It does not start or build your app: keep the server of your project running beside it.
+It watches the folder you start it in, with the folders inside it, and those of the flows. Folders of tools such as `node_modules`, folders whose names begin with a dot, databases and logs do not count, and neither does a file that changes during three runs in a row. A change during a run starts the next one when it ends. Ctrl-C stops it. It does not start or build your app: keep the server of your project running beside it, or let [`--start`](start-your-server.md) start it for each run.
 
 With `--parallel`, what a flow says appears when it has ended, so that the lines do not mix. The flows share your server: two that change the same cart or account at the same time can disturb each other, so give each an account of its own. If flows fail only with `--parallel`, the computer may be too busy; take a lower number. Phones run one after the other, because one keeps a computer busy.
