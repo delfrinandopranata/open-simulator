@@ -657,6 +657,9 @@ function readElements(view) {
     const wanted = !visibleText && (el.matches(editor) ? placeholderOf(el) : el.matches(':placeholder-shown') && el.placeholder);
     const content = givenName && (el.matches('input,textarea,select') || differs || wanted) && (visibleText || (/^(checkbox|radio|range|color|file|password|hidden)$/.test(el.type) ? '' : el.value) || (wanted !== givenName && wanted));
     if (content) out.push({ text: content.trim().slice(0, 5000), id: '', role: 'text', x, y, width, height, ...(states.length && { states }), ...moving, ...cut, ...(takes && { takes, labelled: true }), ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
+    // The hint of a field went away when somebody typed, and a flow that types once more still calls the field by it.
+    const hint = takes === 'text' && el.matches('input,textarea') && !el.matches(':placeholder-shown') && el.placeholder.trim();
+    if (hint && hint !== givenName) out.push({ ...out.at(-1), text: hint.slice(0, 5000), id: '', role: 'label', takes, reacts: true, unseen: true });
     if (styled && styled !== text) out.push({ text: styled.slice(0, 5000), id: '', role: 'text', x, y, width, height, ...moving, ...cut, ...(reacts(place) && { reacts: true }), ...(isDisabled(el) && { disabled: true }), ...(coveredBy && { coveredBy }) });
   };
   /** Text that stands in the page itself, as in a plain "Hello world" page. The page's own box would repeat everything else. */
