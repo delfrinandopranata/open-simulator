@@ -10,6 +10,7 @@
 | `engine` | `chromium`, `webkit` or `firefox` (browser only) |
 | `app` | An `.apk`, `.app` or zipped `.app` to install first |
 | `shard` | Which part of a folder of flows to run, such as `1/3`, to [share them between jobs](../how-to/test-in-github-actions.md#share-the-flows-between-jobs) |
+| `tag` | Run [only the flows with one of these tags](../how-to/run-several-flows.md#choose-flows-by-tag), such as `smoke` or `not slow` |
 | `retries` | How often to [run a flow that failed again](../how-to/run-several-flows.md#run-a-failed-flow-again), such as `2`. Default: not at all |
 | `artifact` | The name of the uploaded report. Default: `open-simulator` |
 | `retention-days` | How long GitHub keeps the report. Default: the setting of your repository |

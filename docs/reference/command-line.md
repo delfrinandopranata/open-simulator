@@ -53,6 +53,8 @@ Options:
   --known <file>                check, explore: fail only for problems that are not in this list, a problems.txt from an earlier report
   --parallel <count>            run: run this many browser flows at the same time, such as 4. With --serial any, that many connected Android devices share the flows
   --shard <part/parts>          run: run only this part of the flows, such as 1/3, to share them between machines
+  --tag <tags>                  run, validate: only the flows with one of these tags, such as smoke or "smoke, checkout". "not slow" leaves out those with a tag.
+                                A flow names its own at the top: tags: [smoke]
   --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
   --app <path>                  .apk, .app or zipped .app to install first
   -o, --out <dir>               Report folder, default open-simulator-out

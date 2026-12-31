@@ -30,6 +30,29 @@
     "description": {
      "type": "string"
     },
+    "tags": {
+     "anyOf": [
+      {
+       "type": [
+        "string",
+        "number"
+       ],
+       "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ],
+        "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+       },
+       "minItems": 1
+      }
+     ],
+     "description": "Words to choose flows by, such as smoke for run --tag smoke"
+    },
     "target": {
      "enum": [
       "android",
@@ -99,6 +122,29 @@
       },
       "description": {
        "type": "string"
+      },
+      "tags": {
+       "anyOf": [
+        {
+         "type": [
+          "string",
+          "number"
+         ],
+         "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ],
+          "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+         },
+         "minItems": 1
+        }
+       ],
+       "description": "Words to choose flows by, such as smoke for run --tag smoke"
       },
       "target": {
        "enum": [

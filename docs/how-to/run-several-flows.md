@@ -10,6 +10,25 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows
 
 `flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, where `index.html` shows them all, and a flow that fails, or whose simulator does not start, does not stop the next. Add `--parallel 4` to run four at the same time, as [below](#save-time). `validate` takes several flows too, and `flow: flows` works in the [GitHub action](../reference/github-action.md).
 
+## Choose flows by tag
+
+Give flows tags, for example to run only the most important ones after each change, and all of them at night:
+
+```yaml
+target: browser
+tags: [smoke, checkout]
+steps:
+  - open: http://localhost:3000
+```
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --tag smoke
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --tag "smoke, checkout"
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --tag "not slow"
+```
+
+The second runs the flows with at least one of the two tags, and the third those without `slow`. Both can stand together: `--tag "smoke, not slow"`. Capital letters make no difference. If no flow is left, the command fails and names the tags that there are, so that a typing mistake never looks like a passed run. `--shard`, `--failed` and the others then choose among these flows. `validate flows --tag smoke` only lists them. The tags of [Maestro tests](run-maestro-tests.md) work too.
+
 ## Share steps between flows
 
 Steps that several flows share, such as signing in, can stand in a file of their own:

@@ -8,6 +8,7 @@ import { bytesOf } from './light.js';
 import { fromOthers } from './others.js';
 import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
+import { tagsOf } from './tags.js';
 import { ANDROID_KEYS, androidProfile, androidSystem, ENGINES, FOLDS, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
 /** Every action a flow can use, with the type of its shorthand value. */
@@ -323,7 +324,7 @@ export const VISIONS = ['no red', 'no green', 'no blue', 'no colors', 'blurred',
 export const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
 export const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 export const TEXT_SIZES = ['normal', 'large', 'largest'];
-export const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'film', 'steps'];
+export const FLOW_FIELDS = ['name', 'description', 'tags', 'target', 'device', 'engine', 'api', 'film', 'steps'];
 export const DIRECTIONS = ['up', 'down', 'left', 'right'];
 export const ZOOMS = ['in', 'out'];
 export const MEDIA = /[^/\\]\.(png|jpe?g|gif|webp|heic|mp4|mov)$/i;
@@ -937,6 +938,7 @@ function readSource(source) {
     throw new UsageError('a flow needs a list of steps, such as: [{"open": "https://example.com"}, {"tap": "Log in"}]');
   }
   checkFields('flow', flow, FLOW_FIELDS, 'a flow');
+  tagsOf(flow.tags); // refuses what is no tag
   if (flow.film !== undefined && typeof flow.film !== 'boolean') throw new UsageError('film must be true or false');
   return flow;
 }

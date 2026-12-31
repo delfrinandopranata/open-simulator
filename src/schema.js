@@ -335,6 +335,7 @@ const element = (names) => objectOr({ type: 'object', properties: fieldsOf('tap'
 const FLOW_KINDS = {
   name: about({ type: 'string' }, 'The name of the flow in reports'),
   description: { type: 'string' },
+  tags: about(orList({ type: ['string', 'number'], pattern: '^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$' }), 'Words to choose flows by, such as smoke for run --tag smoke'),
   target: about(oneOf(TARGETS), 'Where the flow runs'),
   device: about(orList(WORDS), 'The device, such as iPhone 17 or Pixel 9, or a list of them'),
   engine: about(oneOf(ENGINES), 'The browser'),

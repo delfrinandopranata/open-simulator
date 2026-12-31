@@ -608,6 +608,38 @@ test('--failed runs only what did not pass last time', () => {
   assert.match(none.stderr, /Nothing to run: every flow passed last time/);
 });
 
+test('--tag runs only the flows that have the tag, and fails where none has it', () => {
+  const dir = newDir();
+  mkdirSync(join(dir, 'flows'));
+  const tags = { a: 'smoke', b: '[Smoke, slow]', c: '[checkout, 2027]', d: undefined };
+  for (const [name, own] of Object.entries(tags)) writeFileSync(join(dir, 'flows', `${name}.yaml`), `${own ? `tags: ${own}\n` : ''}steps: [{ wait: 1 }]`);
+  // Its secret is missing here, which is no matter for the others.
+  writeFileSync(join(dir, 'flows', 'e.yaml'), 'tags: admin\nsteps: [{ type: { secret: nobody_has_this, into: Password } }]');
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli([...args, '--json'], { cwd: dir });
+    const { flows, error } = JSON.parse(stdout);
+    return { status, flows: flows?.map((f) => f.flow), stderr, error: error?.message };
+  };
+  const smoke = run('run', 'flows', '--tag', 'smoke');
+  assert.deepEqual([smoke.status, smoke.flows], [0, ['a', 'b']]);
+  assert.match(smoke.stderr, /^Tag smoke: 2 of 5 flows: a, b$/m);
+  assert.match(smoke.stderr, /2 of 2 flows passed/);
+  const listed = (tag) => run('validate', 'flows', '--tag', tag).flows;
+  assert.deepEqual(listed('smoke, 2027'), ['a', 'b', 'c']);
+  assert.deepEqual(listed('not slow'), ['a', 'c', 'd', 'e']);
+  assert.deepEqual(listed('SMOKE,!slow'), ['a']);
+  assert.deepEqual(run('run', 'flows', '--tag', 'smoke', '--shard', '2/2').flows, ['b'], 'the parts share the flows with the tag');
+  const none = run('run', 'flows', '--tag', 'smok');
+  assert.equal(none.status, 2, 'a typing mistake must not pass');
+  assert.match(none.error, /no flow fits --tag "smok"\. The tags here are 2027, Smoke, admin, checkout, slow, smoke/);
+  assert.match(run('run', 'flows/d.yaml', '--tag', 'smoke').error, /None has tags/);
+  assert.match(run('run', 'flows', '--tag', 'smoke,').error, /--tag takes the tags to run/);
+  assert.match(run('explore', 'flows', '--tag', 'smoke').error, /run and validate only/);
+  const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
+  assert.match(step.run, / --tag="\$TAG" /);
+  assert.equal(step.env.TAG, '${{ inputs.tag }}');
+});
+
 test('--shard runs one part of the flows, the same with --failed and --repeat', () => {
   const dir = newDir();
   mkdirSync(join(dir, 'flows'));
