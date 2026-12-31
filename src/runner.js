@@ -733,6 +733,7 @@ async function checkLinks(driver, { except }, { privacy }) {
 
 /** Repeats steps, and fails if the page keeps more in memory after each time. */
 async function checkMemory(driver, { steps, times }, { privacy, signal }) {
+  const inApp = driver.target !== 'browser';
   const round = (name) => doInner(driver, steps, name, { privacy, signal });
   // The first times fill what a page needs only once, such as its pictures and code that loads late.
   for (let i = 1; i <= WARM_UPS; i++) await round(`warming up, time ${i}`);
@@ -740,19 +741,32 @@ async function checkMemory(driver, { steps, times }, { privacy, signal }) {
   for (let i = 1; i <= times; i++) {
     await round(`time ${i} of ${times}`);
     samples.push(await driver.memory());
-    if (samples.at(-1).since !== samples[0].since) throw new Error('these steps load another page, which empties the memory. Use steps that stay on the page, such as opening and closing a dialog');
+    if (samples.at(-1).since !== samples[0].since) {
+      if (inApp) throw new Error('the app was started again during these steps, which empties the memory. Use steps that stay in the app, such as opening a screen and going back');
+      throw new Error('these steps load another page, which empties the memory. Use steps that stay on the page, such as opening and closing a dialog');
+    }
   }
-  const { nodes, parts, listeners, bytes, longer } = leaksIn(samples);
+  const { nodes, parts, listeners, bytes, longer, screens, pictures, objects } = leaksIn(samples);
+  const total = (list) => list.reduce((sum, { more }) => sum + more, 0);
+  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const list = (found) => names(found, ({ name, more }) => `${more} x ${privacy.clean(name)}`);
+  const own = objects.filter(({ name }) => !NOT_OF_THE_APP.test(name));
   const names = (list, say) => `${list.slice(0, MAX_LEAKS).map(say).join(', ')}${list.length > MAX_LEAKS ? `, and ${list.length - MAX_LEAKS} more` : ''}`;
   const lines = [
-    nodes && `${nodes} ${nodes === 1 ? 'node' : 'nodes'} that the page no longer shows${parts.length ? `: ${names(parts, ({ name, more }) => `${more} x ${privacy.clean(name)}`)}` : ''}`,
-    listeners.length && `listeners that nobody removes: ${names(listeners, ({ name, more }) => `${more} x ${privacy.clean(name)}`)}`,
-    bytes && `${Math.round(bytes / 1000)} kB of data`,
+    screens.length && `${plural(total(screens), 'screen')} that ${total(screens) === 1 ? 'is' : 'are'} closed: ${list(screens)}`,
+    ...screens.slice(0, MAX_HOLDERS).map(({ name }) => samples.at(-1).holders?.[name]).filter(Boolean).map((way) => `   kept by ${privacy.clean(way)}`),
+    nodes && `${plural(nodes, inApp ? 'view' : 'node')} that ${inApp ? 'no screen shows' : 'the page no longer shows'}${parts.length ? `: ${list(parts)}` : ''}`,
+    listeners.length && `listeners that nobody removes: ${list(listeners)}`,
+    pictures && plural(pictures, 'picture'),
+    bytes && `${Math.round(bytes / 1000)} kB of data${own.length ? `, with ${list(own)}` : ''}`,
   ].filter(Boolean);
+  if (lines.length && inApp) {
+    throw new Error(`the app keeps more in memory each time, in all of ${times} times:\n${lines.join('\n')}\nLet go of it when the screen closes, for example in onDestroy, and take it out of static fields, lists, caches and listeners`);
+  }
   if (lines.length) {
     throw new Error(`the page keeps more in memory each time, in all of ${times} times:\n${lines.join('\n')}\nLet go of it at the end of these steps, for example with removeEventListener or clearInterval, and take it out of lists and caches`);
   }
-  return { text: `nothing stays in memory after ${times} times${longer ? `. The page itself gets longer, by ${longer} ${longer === 1 ? 'node' : 'nodes'} each time` : ''}` };
+  return { text: `nothing stays in memory after ${times} times${longer ? `. The ${inApp ? 'screen' : 'page'} itself gets longer, by ${plural(longer, inApp ? 'view' : 'node')} each time` : ''}` };
 }
 
 /** Fails if an app takes too long to start, which is until it says that it is ready, or else until its first picture. */
@@ -829,6 +843,9 @@ const MAX_WORDS = 60;
 /** How often `assertNoLeak` does its steps before it measures, and how many names it shows. */
 const WARM_UPS = 2;
 const MAX_LEAKS = 8;
+const MAX_HOLDERS = 3;
+/** Classes that every Android app has, which say nothing about where its own code keeps something. */
+const NOT_OF_THE_APP = /^(?:android|androidx|com\.android|dalvik|java|javax|jdk|kotlin|kotlinx|libcore|sun)\.|\[\]$|^a class without/;
 /** How many missing files `assertWorksOffline` names. */
 const MAX_MISSING = 20;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
