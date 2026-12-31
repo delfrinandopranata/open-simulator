@@ -16,6 +16,7 @@ import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
 import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
+import { readIn, shiftedDays, ZONES } from '../same-day.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { isRisky, judgeLinks } from '../links.js';
@@ -2567,23 +2568,31 @@ export class BrowserDriver {
     }
   }
 
-  /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
-  async failures(answer) {
-    const address = this.page.url();
-    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends asks for data. Start your app, and open its address');
-    // A sign-in in sessionStorage stays in its own tab.
-    const kept = await this.#answerOf((page) => page.evaluate(() => {
+  /** What the page keeps in sessionStorage, such as a sign-in. That stays in its own tab. */
+  async #keptInTab() {
+    return this.#answerOf((page) => page.evaluate(() => {
       try {
         return { origin: location.origin, entries: Object.entries(sessionStorage) };
       } catch {
         return { entries: [] }; // the page may not use it
       }
     }));
+  }
+
+  async #giveToTab(tab, kept) {
+    if (kept.entries.length) await tab.addInitScript(({ origin, entries }) => {
+      if (location.origin !== origin || sessionStorage.length) return;
+      for (const [name, value] of entries) sessionStorage.setItem(name, value);
+    }, kept);
+  }
+
+  /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
+  async failures(answer) {
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends asks for data. Start your app, and open its address');
+    const kept = await this.#keptInTab();
     const load = (inTab, failing) => inTab(async (tab) => {
-      if (kept.entries.length) await tab.addInitScript(({ origin, entries }) => {
-        if (location.origin !== origin || sessionStorage.length) return;
-        for (const [name, value] of entries) sessionStorage.setItem(name, value);
-      }, kept);
+      await this.#giveToTab(tab, kept);
       // A service worker would answer in the place of the server.
       if (this.engine === 'chromium') {
         const session = await this.context.newCDPSession(tab);
@@ -2629,6 +2638,30 @@ export class BrowserDriver {
   /** Whether the open page has a manifest, or a service worker. */
   async has(what) {
     return this.#answerOf((page) => page.evaluate(async (name) => (name === 'manifest' ? Boolean(document.querySelector('link[rel~="manifest" i][href]')) : Boolean(await navigator.serviceWorker?.getRegistration().catch(() => undefined))), what));
+  }
+
+  /** The dates of the page that show a day too early in some places. It is opened again for each, in a tab of its own. */
+  async shiftedDays() {
+    if (this.engine !== 'chromium') throw new UsageError(`${this.engine} cannot give a tab another time zone. Use Chromium for assertSameDay`);
+    if (this.#settings.timezoneId) throw new UsageError('assertSameDay sets time zones itself. Put it into a flow without the step timezone');
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends can be opened again. Start your app, and open its address');
+    const kept = await this.#keptInTab();
+    return this.#aside(async (inTab) => {
+      const seen = [];
+      // One after another, because all tabs of a phone share one process, and that has one time zone.
+      for (const timezoneId of ZONES) seen.push(await inTab(async (tab) => {
+        await this.#giveToTab(tab, kept);
+        const session = await this.context.newCDPSession(tab);
+        await session.send('Emulation.setTimezoneOverride', { timezoneId });
+        try {
+          return await readIn(tab, address);
+        } finally {
+          await session.send('Emulation.setTimezoneOverride', { timezoneId: '' }).catch(() => {});
+        }
+      }));
+      return { dates: shiftedDays(seen), read: seen[1].texts.length };
+    });
   }
 
   /** What does not work when somebody opens this web app without a network, in a tab of its own. The page of the flow stays as it is. */

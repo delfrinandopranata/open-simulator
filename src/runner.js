@@ -841,6 +841,21 @@ async function checkOffline(driver, { except }, { privacy }) {
   return names.length ? { text: privacy.clean(names).join('; ') } : {};
 }
 
+/** Fails if dates of the page show a day too early in some places. */
+async function checkSameDay(driver, { except }, { privacy }) {
+  const { dates, read } = await driver.shiftedDays();
+  const say = (text) => (privacy.screenHidden ? 'a date' : `"${cutText(privacy.clean(text))}"`);
+  const lines = [...new Set(dates.map(({ place, shows, instead }) => `${say(instead)} shows as ${say(shows)} ${place === 'behind' ? 'west' : 'east'} of Greenwich`))];
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (!problems.length) return { text: `compared ${read} ${read === 1 ? 'text' : 'texts'} with a number in three time zones` };
+  const advice = [
+    problems.some((line) => / west of Greenwich$/.test(line)) && "West: new Date('2026-12-31') is midnight in Greenwich, which is still the day before in America. Format such a date with timeZone: 'UTC'",
+    problems.some((line) => / east of Greenwich$/.test(line)) && 'East: toISOString() turns midnight in Europe, Africa and Asia into the day before. Build the text from getFullYear(), getMonth() and getDate()',
+  ].filter(Boolean);
+  const more = problems.length > MAX_MISFITS ? [`... and ${problems.length - MAX_MISFITS} more`] : [];
+  throw new Error(`${problems.length === 1 ? 'a date shows' : `${problems.length} dates show`} a day too early in some places:\n${[...problems.slice(0, MAX_MISFITS), ...more, ...advice].join('\n')}`);
+}
+
 /** Fails if links of the page lead nowhere. */
 async function checkLinks(driver, { except }, { privacy }) {
   const { problems: all, followed, risky, more } = await driver.deadLinks();
@@ -1904,6 +1919,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
+    case 'assertSameDay':
+      return checkSameDay(driver, step, { privacy });
     case 'assertWorksOffline':
       return checkOffline(driver, step, { privacy });
     case 'assertFindable':
