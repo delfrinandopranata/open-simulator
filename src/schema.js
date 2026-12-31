@@ -10,7 +10,7 @@ import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
   NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
-import { CHECK_NAMES } from './check.js';
+import { CHECK_NAMES, MOST_PAGES } from './check.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
 import { CPU_SPEEDS, FORGETS } from './flow.js';
@@ -54,6 +54,7 @@ const ABOUT = {
   assertScreenReader: 'Fail if screen readers miss something, such as a picture without a description',
   assertSecure: 'Fail if the page makes it easy to take over an account',
   assertEscapes: 'Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes',
+  assertSendsOnce: 'Tap a button twice, and fail if what it sends goes out twice',
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
@@ -171,6 +172,7 @@ const KINDS = {
   ended: FLAG,
   exact: about(FLAG, 'Only this very text, with the same capital letters'),
   except: about(orList(WORDS), 'Pass over what holds this text, or one of a list'),
+  pages: about(whole(1, MOST_PAGES), 'How many pages of the site to check, from the open one on'),
   'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
   'compare.file': file('png'),
   device: WORDS,

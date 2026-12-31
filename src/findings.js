@@ -34,8 +34,35 @@ export function markAmbiguous(controls) {
 
 /** A problem as the list of known ones holds it. A place can show another number of pixels or another port each time. */
 const alike = (line) => line.trim().replace(/\d+/g, '#');
+export const entryOf = (line) => line.replace(/ at -?\d+,-?\d+/, '').replace(/\s+/g, ' ').slice(0, MAX_LINE);
+/** The end of a list that was cut. More of them than before are new problems, which the list does not show. */
+const cutOf = (line) => /^(.*)\.\.\. and (\d+) more\b/.exec(line.trim());
+
+/** What the list of known problems says about `entries`: its `file`, and the `lines` in it, if it is there. */
+export function compareKnown({ file, lines } = {}, entries) {
+  const known = (lines ?? []).map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
+  const saved = new Set(known.map(alike));
+  const now = new Set(entries.map(alike));
+  const isKnown = (entry) => {
+    const cut = cutOf(entry);
+    if (!cut) return saved.has(alike(entry));
+    return known.some((line) => cutOf(line)?.[1] === cut[1] && Number(cutOf(line)[2]) >= Number(cut[2]));
+  };
+  return {
+    isKnown,
+    gone: known.filter((line) => !now.has(alike(line))),
+    /** What the result says about the list. */
+    notes: ({ passed, found, gone }) =>
+      [
+        passed && `Known from ${file}: ${count(passed, 'problem')}`,
+        gone.length && `Not there any more, so take out of ${file}: ${some(gone, 5)}`,
+        file && !lines && found && `There is no ${file} yet. Save problems.txt from the report under that name to pass over these from now on`,
+      ].filter(Boolean),
+  };
+}
+
 const entriesOf = ({ line, places, isVague }) => {
-  const entry = line.replace(/ at -?\d+,-?\d+/, '').replace(/\s+/g, ' ').slice(0, MAX_LINE);
+  const entry = entryOf(line);
   return isVague ? [...places].map((place) => `${entry}: ${place}`) : [entry];
 };
 
@@ -71,19 +98,10 @@ export class Findings {
   finish(lines, pictures, { isWhole = true } = {}) {
     const all = [...this.#problems.values()];
     const problems = all.flatMap((problem) => entriesOf(problem).map((entry) => this.#privacy.clean(entry)));
-    const { file, lines: saved = [] } = this.#known ?? {};
-    const known = saved.map((line) => line.trim()).filter((line) => line && !line.startsWith('#'));
-    const isKnown = new Set(known.map(alike));
-    const isStillThere = new Set(problems.map(alike));
-    const found = all.filter((problem) => !entriesOf(problem).every((entry) => isKnown.has(alike(this.#privacy.clean(entry)))));
-    const gone = isWhole ? known.filter((line) => !isStillThere.has(alike(line))) : [];
+    const known = compareKnown(this.#known, problems);
+    const found = all.filter((problem) => !entriesOf(problem).every((entry) => known.isKnown(this.#privacy.clean(entry))));
     const summary = this.#privacy.clean(
-      [
-        ...lines,
-        all.length > found.length && `Known from ${file}: ${count(all.length - found.length, 'problem')}`,
-        gone.length && `Not there any more, so take out of ${file}: ${some(gone, 5)}`,
-        file && !this.#known.lines && found.length && `There is no ${file} yet. Save problems.txt from the report under that name to pass over these from now on`,
-      ].filter(Boolean).join('\n'),
+      [...lines, ...known.notes({ passed: all.length - found.length, found: found.length, gone: isWhole ? known.gone : [] })].filter(Boolean).join('\n'),
     );
     if (!found.length) return { text: summary, pictures };
     const shown = found.slice(0, MAX_SHOWN).map(({ line, places }, i) => {

@@ -116,7 +116,7 @@ steps:
 
 The first run fails and puts the list into the report folder as `problems.txt`. Save it as `tests/known-problems.txt` and commit it. It has one problem in each line, and a line that starts with `#` is a remark. Numbers in it need not be the same, since a width or a port can change.
 
-When a known problem is gone, the result says so. Take its line out then, so that it cannot come back unseen. A known problem that shows in one more place is not new. For a list of its own for each device, write `known: tests/{device}.txt`.
+When a known problem is gone, the result says so. Take its line out then, so that it cannot come back unseen. A known problem that shows in one more place is not new. For a list of its own for each device, write `known: tests/{device}.txt`. Without a flow, add `--known tests/known-problems.txt` to the command.
 
 ## Repeat a problem, and prove its repair
 

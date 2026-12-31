@@ -9,7 +9,7 @@ const AT_ONCE = 8;
 const isGone = (status) => status === 404 || status === 410 || status >= 500;
 
 /** Following it could end the session or change something. */
-const isRisky = ({ address, name }) => {
+export const isRisky = ({ address, name }) => {
   const { pathname, search } = new URL(address);
   const words = pathname + search.replace(/[?&=]/g, '/');
   return LEAVES.test(name) || LEAVING_ADDRESS.test(words) || CHANGING_ADDRESS.test(words);
