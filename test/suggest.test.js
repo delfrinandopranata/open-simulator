@@ -57,6 +57,10 @@ before(async () => {
       open.onclick = () => { fetch('/opened', { method: 'POST' }).catch(() => {}); dialog.showModal(); };
       close.onclick = () => dialog.close();
     </script></html>`);
+    if (req.url === '/api/teas') return res.setHeader('content-type', 'application/json').end('[{"name":"Assam"},{"name":"Sencha"},{"name":"Rooibos"}]');
+    if (req.url === '/data') return res.end(`<!doctype html><html lang="en"><title>Data</title><h1>Teas</h1><ul></ul><script>
+      fetch('/api/teas').then((answer) => answer.ok ? answer.json() : Promise.reject(new Error('no'))).then((teas) => { document.querySelector('ul').innerHTML = teas.map(({ name }) => '<li>' + name + '</li>').join(''); }, () => { document.querySelector('ul').textContent = 'Something went wrong'; });
+    </script></html>`);
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
     res.statusCode = 404;
     return res.end();
@@ -101,6 +105,19 @@ test('suggest passes a page without anything to try, and writes no flow', async 
   assert.equal(code, 0, said);
   assert.match(said, /nothing here that these steps could try/);
   await assert.rejects(readFile(join(out, 'suggested.yaml')));
+});
+
+test('suggest opens a page that loads data with other data, and with a server that fails', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/data`, '--out', out);
+  assert.equal(code, 1, said);
+  assert.match(said, /1 of 3 does not work:\n\s*1\. other data than today: .*\n\s*GET \S+\/api\/teas with an empty list: nothing says that there is nothing\n\s*these work:\n\s*- assertAsksOnce\n\s*- assertHandlesErrors/);
+});
+
+test('a step that found nothing to do is not suggested', async () => {
+  const here = { hasData: true, heads: [], dialogs: [], forms: [], links: [], lists: [] };
+  const tools = { address: 'https://shop.example/', open: async () => {}, look: async () => here, heldBack: () => 0, run: async (step) => (step === 'assertCopes' ? { text: 'the page asks for no data while it loads' } : {}) };
+  assert.equal((await suggestSteps({}, tools)).text, 'these work:\n- assertAsksOnce\n- assertHandlesErrors');
 });
 
 test('a word to search for is one that only some entries have', () => {

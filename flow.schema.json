@@ -7627,6 +7627,9 @@
       "assertPages",
       "assertBack",
       "assertDialog",
+      "assertAsksOnce",
+      "assertCopes",
+      "assertHandlesErrors",
       "assertSameDay",
       "assertTyping",
       "assertExplains"
@@ -7641,6 +7644,9 @@
        "assertPages",
        "assertBack",
        "assertDialog",
+       "assertAsksOnce",
+       "assertCopes",
+       "assertHandlesErrors",
        "assertSameDay",
        "assertTyping",
        "assertExplains"
