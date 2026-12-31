@@ -247,6 +247,7 @@ const KINDS = {
   'assertEscapes.steps': { type: 'array', items: ref('repeatable') },
   'assertBack.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,
   to: about(ref('elementOrPoint'), 'Where to drop it'),

@@ -279,6 +279,15 @@ steps:
   - open: https://shop.example/basket
   - assertSendsOnce: Pay
   - assertVisible: Thank you
+  - mock:
+      address: shop.example/newsletter
+      body: |
+        <!doctype html><title>Newsletter</title><meta name="viewport" content="width=device-width"><input id="mail" aria-label="Email"><button onclick="join()">Join</button><p id="note"></p>
+        <script>const join = async () => { const answer = await fetch('/join', { method: 'POST', body: mail.value }); note.textContent = answer.ok ? 'Joined' : 'Please try again' }</script>
+  - open: https://shop.example/newsletter
+  - type: { text: ann@shop.example, into: Email }
+  - assertHandlesErrors: { tap: Join }
+  - assertVisible: Please try again
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me

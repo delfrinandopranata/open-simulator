@@ -11,7 +11,7 @@ const QUIET_TIME = 700;
 const LOADING = /^(still )?(loading|please wait|just a moment|fetching|memuat|mohon tunggu|harap tunggu|laden|lädt|wird geladen|bitte warten|chargement|cargando|carregando|caricamento|загрузка|読み込み中|加载中|로딩)\b.{0,30}$|^(loading|memuat|読み込み中|加载中|로딩)/i;
 
 /** Runs in the page: its lines, and whether something turns that says it loads. */
-const readLines = () => ({
+export const readLines = () => ({
   lines: (document.body?.innerText ?? '').split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean),
   turns: [...document.querySelectorAll('[aria-busy="true"], [role="progressbar"]:not([aria-valuenow]), progress:not([value])')].some((el) => el.checkVisibility?.() ?? el.getClientRects().length > 0),
   pictures: [...document.querySelectorAll('img, svg, canvas, video, iframe, input, button')].some((el) => el.getBoundingClientRect().height > 1),
@@ -21,6 +21,13 @@ const plain = (line) => line.replace(/\d+/g, '0');
 
 /** Which request it is, without what differs from one load to the next. */
 export const nameOf = (request) => `${request.method()} ${request.url().split(/[?#]/)[0]}`;
+
+/** Answer a request as a server does that broke. */
+async function fail(route) {
+  const origin = (await route.request().headerValue('origin')) ?? '*';
+  const headers = { 'access-control-allow-origin': origin, ...(origin !== '*' && { 'access-control-allow-credentials': 'true' }) };
+  await route.fulfill({ status: 500, contentType: 'application/json', headers, body: '{"error":"Internal Server Error"}' });
+}
 
 /** Open the page in this new tab, let the request with this name fail, and watch until the page rests. */
 export async function watchLoad(tab, address, failing) {
@@ -32,9 +39,7 @@ export async function watchLoad(tab, address, failing) {
   let spoke = false;
   if (failing) await tab.route((url) => url.href.split(/[?#]/)[0] === failing.slice(failing.indexOf(' ') + 1), async (route) => {
     if (nameOf(route.request()) !== failing || !isData(route.request())) return route.fallback();
-    const origin = (await route.request().headerValue('origin')) ?? '*';
-    const headers = { 'access-control-allow-origin': origin, ...(origin !== '*' && { 'access-control-allow-credentials': 'true' }) };
-    await route.fulfill({ status: 500, contentType: 'application/json', headers, body: '{"error":"Internal Server Error"}' });
+    await fail(route);
   });
   tab.on('request', (request) => {
     last = Date.now();
@@ -87,4 +92,71 @@ export function judgeFailure(usual, failed) {
   if (!lost.length || isNew) return undefined;
   const more = lost.length > 1 ? ` and ${lost.length - 1} more` : '';
   return `the page leaves out "${lost[0].slice(0, 60)}"${more}, and does not say why${because}`;
+}
+
+/** How long a failed answer waits, in milliseconds, so that words such as "Sending" are seen before it and do not count as a message. */
+const ANSWER_AFTER = 500;
+
+/** The handler of a route that lets what a tap asks for fail. It writes what failed into `state`. */
+export const failWith = (state) => async (route) => {
+  const request = route.request();
+  const name = nameOf(request);
+  // A form without a script leaves the page. The server must not get it, and its answer would be a page of its own.
+  if (request.isNavigationRequest() && request.method() !== 'GET') {
+    state.isPlain = true;
+    return route.fulfill({ status: 204 });
+  }
+  // What the page asks for by itself meanwhile goes on.
+  if (state.isOver || !isData(request) || (request.method() === 'GET' && state.failed.size && !state.failed.has(name))) return route.fallback();
+  state.failed.add(name);
+  await new Promise((resolve) => setTimeout(resolve, ANSWER_AFTER));
+  state.answeredAt = Date.now();
+  await fail(route);
+};
+
+/** Watch the page after such a tap, until it rests. `isOff` tells whether the button is switched off. */
+export async function watchAnswer(tab, state, { before, isOff }) {
+  const known = new Set(before.lines.map(plain));
+  const said = [];
+  const started = Date.now();
+  let last = started;
+  let shown = '';
+  for (;;) {
+    const now = await tab.evaluate(readLines).catch(() => undefined);
+    const off = await isOff();
+    if (now) {
+      const text = now.lines.join('\n');
+      if (text !== shown) last = Date.now();
+      shown = text;
+      for (const line of now.lines) {
+        if (known.has(plain(line)) || LOADING.test(line)) continue;
+        known.add(plain(line));
+        if (state.answeredAt) said.push(line);
+      }
+    }
+    const loads = Boolean(now) && ((now.turns && !before.turns) || now.lines.some((line) => LOADING.test(line) && !before.lines.includes(line)));
+    const isEmpty = Boolean(now) && !now.lines.length && !now.pictures;
+    const passed = Date.now() - started;
+    const isAnswered = Date.now() - Math.max(last, state.answeredAt ?? Infinity) > 2 * QUIET_TIME;
+    if (state.isPlain || (isAnswered && !loads && !off && !isEmpty)) return { said, loads, off, isEmpty };
+    if (passed > (state.failed.size ? RETRY_TIME : REST_TIME)) return { said, loads, off, isEmpty };
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+}
+
+/** What is wrong with a page after what a tap sent was refused: `before` and `after` are the places where people were. */
+export function judgeRefusal({ before, after, said, loads, off, isEmpty, spoke }) {
+  if (isEmpty) return ['the page is empty after that'];
+  // Some apps write the page that is open behind the #.
+  const place = (address) => address.split(/[?#]/)[0] + (/#!?\/[^?]*/.exec(address)?.[0] ?? '');
+  if (place(before.address) !== place(after.address)) return [`the page goes on to ${after.address} as if it had worked`];
+  const problems = [];
+  if (loads) problems.push(`the page goes on loading for more than ${RETRY_TIME / 1000} seconds`);
+  else if (!said.length && !spoke) problems.push('the page does not say that it did not work');
+  const now = new Map(after.fields.map(({ key, mark }) => [key, mark]));
+  // A box that somebody checked counts, and so does a text. An empty field has nothing to lose.
+  const lost = before.fields.filter(({ key, mark, isFilled }) => isFilled && now.get(key) !== mark).map(({ name }) => `"${name}"`);
+  if (lost.length) problems.push(`people have to fill in ${lost.slice(0, 5).join(', ')}${lost.length > 5 ? ` and ${lost.length - 5} more` : ''} again`);
+  if (off && !loads) problems.push('the button stays switched off, so nobody can try again');
+  return problems;
 }
