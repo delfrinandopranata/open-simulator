@@ -27,6 +27,8 @@ The page is opened anew before each step, so that no search or filter is left fr
 | `assertFilters` | Entries that do not fit the filter, and fitting ones that are gone |
 | `assertDeletes` | A button that deletes without a question or an undo, and things that come back |
 
+To have the first four steps written for your page, run [`suggest`](write-a-test-from-a-page.md) on it.
+
 `assertDeletes` really deletes, so use a test server and something that the test may lose.
 
 ## What a fault looks like

@@ -1063,7 +1063,8 @@ async function checkFilters(driver, step, { privacy, signal }) {
     ...(!change.after.length && !missing.length ? ['no entry shows any more. If the list was on a later page, go back to the first one when a filter is chosen'] : []),
   ];
   const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`the filter is not right:\n${problems.join('\n')}`);
+  const isOther = wrong.length > change.after.length / 2 || !change.after.length;
+  if (problems.length) throw new Error(`the filter is not right:\n${problems.join('\n')}${isOther && wrong.length ? '\nAs most entries do not hold it, check first whether they show it, and whether these steps choose this filter' : ''}`);
   return { text: `${change.after.length < change.before.length ? `${change.after.length} of ${count(change.before.length, 'entry', 'entries')}` : count(change.after.length, 'entry', 'entries')} ${change.after.length === 1 ? 'shows, and it holds' : 'show, and all hold'} ${wanted}${hasMore ? '. The list goes on, so entries that are missing were not looked for' : ''}` };
 }
 

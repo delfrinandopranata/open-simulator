@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
 import { createDriver } from '../src/drivers/index.js';
 import { normalizeStep } from '../src/flow.js';
-import { judgeFilter, sameList } from '../src/pages.js';
+import { judgeFilter, narrowedList, sameList } from '../src/pages.js';
 import { runStep } from '../src/runner.js';
 
 const entry = (text, mark = '') => ({ text, mark });
@@ -21,6 +21,18 @@ test('a filter is judged by what each entry holds', () => {
   assert.deepEqual(judge(['Sencha Green', 'Assam Black', 'Gyokuro Green'], ['green', 'black']), ['', '', true]);
   assert.deepEqual(judgeFilter({ before: [], after: [{ ...entry('Ada'), pictures: 'Yes' }] }, ['yes']).wrong, [], 'a picture says it as well');
   assert.deepEqual(judge([]), ['', 'Sencha Green,Gyokuro Green', false]);
+});
+
+test('the list that a filter narrows is neither the box around it nor a row in it', () => {
+  const list = (place, ...texts) => ({ place, entries: texts.map((text) => ({ text, mark: '' })) });
+  const teas = ['Sencha Green', 'Assam Black', 'Matcha Green', 'Keemun Black', 'Bancha Green', 'Lapsang Black'];
+  const fewer = teas.slice(0, 3);
+  const boxed = (rows) => [list('BODY0', 'Green', rows.join(' ')), list('#chips', 'Green'), list('#teas', ...rows)];
+  assert.equal(narrowedList(boxed(teas), boxed(fewer)), '#teas');
+  const table = (rows) => [list('TBODY0', ...rows), ...rows.map((row, i) => list(`TBODY0 TR${i}`, ...row.split(' ')))];
+  assert.equal(narrowedList(table(teas), table(teas.filter((tea) => tea !== 'Assam Black'))), 'TBODY0');
+  assert.equal(narrowedList(table(teas), table(teas.slice(0, 5))), 'TBODY0');
+  assert.equal(narrowedList(table(teas), table(teas)), undefined);
 });
 
 test('a list is found again after something above it moved it', () => {

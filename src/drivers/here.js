@@ -8,7 +8,13 @@ export function whatIsHere() {
   });
   const labelOf = (el) => (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.innerText).join(' ');
   const nameOf = (el) => words([el.ariaLabel, labelOf(el), el.innerText, el.value, el.title].find((text) => words(text)));
-  const fieldName = (el) => words([el.ariaLabel, labelOf(el), el.labels?.[0]?.innerText, el.placeholder].find((text) => words(text)));
+  /** The words of a label around a list are also those of its options. */
+  const ownWords = (label) => {
+    const copy = label?.querySelector('select') && label.cloneNode(true);
+    for (const one of copy?.querySelectorAll('select') ?? []) one.remove();
+    return copy ? copy.textContent : label?.innerText;
+  };
+  const fieldName = (el) => words([el.ariaLabel, labelOf(el), ownWords(el.labels?.[0]), el.placeholder].find((text) => words(text)));
   const isOn = (el) => !el.matches(':disabled, [aria-disabled=true]') && !el.closest('[aria-disabled=true], .disabled, [inert]');
   const buttons = all.filter((el) => el.matches('button, a[href], [role=button], input[type=submit], input[type=button]') && isOn(el));
   const names = buttons.map(nameOf);
@@ -30,6 +36,13 @@ export function whatIsHere() {
   const hasPages = second && [second.parentElement, second.parentElement?.parentElement].some((box) => box && [...box.querySelectorAll('*')].some((one) => !one.children.length && ['1', '3'].includes(one.textContent.trim())));
   const heads = all.filter((el) => el.matches('thead th, [role=columnheader], tr:not(:has(td)) > th:not([scope=row])') && (el.hasAttribute('aria-sort') || el.querySelector('button, a[href], [role=button]') || getComputedStyle(el).cursor === 'pointer') && isOn(el));
   const dialogs = buttons.filter((el) => el.getAttribute('aria-haspopup') === 'dialog' || el.dataset.bsToggle === 'modal');
+  // A link to another page leads to an article as often as it narrows a list.
+  const inEntry = (el) => el.closest('td, article, thead, form:has([type=submit], button:not([type=button])), nav, header, footer, [role=navigation], dialog') !== null;
+  const chips = [...buttons.filter((el) => !el.matches('a[href]') || (el.origin === location.origin && el.pathname === location.pathname && el.search !== location.search)), ...all.filter((el) => el.matches('label') && /^(checkbox|radio)$/.test(el.control?.type) && isOn(el.control))];
+  const filters = [
+    ...chips.filter((el) => !inEntry(el)).map((el) => (el.matches('label') ? words(el.innerText) : alone(el))).filter((name) => name && name.length <= 30).map((name) => ({ name })),
+    ...all.filter((el) => el.matches('select') && isOn(el) && !inEntry(el) && fieldName(el)).flatMap((el) => [...el.options].filter((option) => !option.selected && !option.disabled && option.value).slice(0, 20).map((option) => ({ name: words(option.text), list: fieldName(el) }))),
+  ];
   // Only what has to be filled in makes a page refuse a form that is empty.
   const forms = all.filter((el) => el.matches('form') && !el.contains(search ?? null)).flatMap((form) => {
     const needed = [...form.elements].filter((el) => el.matches('[required], [aria-required=true]') && 'value' in el && !el.value && all.includes(el));
@@ -38,6 +51,7 @@ export function whatIsHere() {
   });
   return {
     search: search && (fieldName(search) || search.id) ? { name: fieldName(search) || undefined, id: search.id || undefined } : undefined,
+    filters,
     typing: fields.length > 0,
     next: (next && alone(next)) || (hasPages && alone(second)) || undefined,
     sorted: heads.filter((el) => el.hasAttribute('aria-sort')).map((el) => words(el.innerText)),
