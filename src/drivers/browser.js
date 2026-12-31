@@ -15,13 +15,11 @@ import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { AT_ONCE, MOST_TRIED, judgeFailure, watchLoad } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
-import { giveBack, openAgain, readView } from '../again.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { isRisky, judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
-import { brightParts } from './dark.js';
 import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
 import { placeHere } from './place.js';
@@ -278,8 +276,6 @@ const PACES = { normal: 1, slow: 4, slowest: 8 };
 const MARGINS = 76;
 const PRINT_TIME = 300;
 
-/** How long a page has to follow another width, in milliseconds. */
-const RESIZE_TIME = 300;
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
 
@@ -479,6 +475,7 @@ export class BrowserDriver {
 
   async #openContext() {
     this.context = await this.browser.newContext(this.#settings);
+    await this.#lookInNewTabs();
     // Playwright gives Firefox a permission for the address that loaded last, which can be a frame of the page. Given
     // before anything loads, it counts for every address. A page still learns no location before the flow sets one.
     if (this.engine === 'firefox') await this.context.grantPermissions(['geolocation']);
@@ -1502,6 +1499,18 @@ export class BrowserDriver {
     await this.#look({ colorScheme: mode });
   }
 
+  /**
+   * Many pages choose their theme in their first script, before `emulateMedia` reaches a new tab. Playwright reads these
+   * settings for each tab before it loads, but only takes them for a new context. Without this inner part of it, tabs
+   * still get them a moment later. Firefox keeps the settings itself and has to be told.
+   */
+  async #lookInNewTabs() {
+    const inner = this.context._connection?.toImpl?.(this.context);
+    if (!inner?._options) return;
+    Object.assign(inner._options, this.#media);
+    await inner.doUpdateDefaultEmulatedMedia?.();
+  }
+
   /** What the person asks their device for, in addition to what they asked for before. */
   async prefers(what) {
     if (what === 'forced colors' && this.engine === 'webkit') throw new UsageError('Safari has no forced colors. Use Chromium or Firefox');
@@ -1536,6 +1545,7 @@ export class BrowserDriver {
 
   async #look(media) {
     Object.assign(this.#media, media);
+    await this.#lookInNewTabs();
     await Promise.all(this.#pages.map((page) => page.emulateMedia(this.#media)));
   }
 
@@ -1552,37 +1562,6 @@ export class BrowserDriver {
   async textSize(size) {
     this.#textScale = TEXT_SCALES[size];
     await this.#resize();
-  }
-
-  /** Do something while the page is asked for its dark design. `bright` tells what is not dark. */
-  async inTheDark(work) {
-    const { page } = this;
-    const own = this.#media.colorScheme;
-    await page.emulateMedia({ colorScheme: 'dark' });
-    try {
-      return await work(() => this.#answerOf(() => page.evaluate(brightParts)));
-    } finally {
-      await page.emulateMedia({ colorScheme: own ?? null }).catch(() => {});
-    }
-  }
-
-  /** What `look` finds while the page is this wide, for each width. Then it is as before, also in how far it is scrolled. */
-  async atWidths(widths, look) {
-    const { page } = this;
-    const before = page.viewportSize();
-    const place = await this.#answerOf(() => page.evaluate(() => [scrollX, scrollY]));
-    const found = [];
-    try {
-      for (const width of widths) {
-        await page.setViewportSize({ width, height: before.height });
-        await sleep(RESIZE_TIME); // scripts that listen for it build another menu then
-        found.push(await look(width));
-      }
-    } finally {
-      await page.setViewportSize(before).catch(() => {});
-      await page.evaluate(([left, top]) => scrollTo({ left, top, behavior: 'instant' }), place).catch(() => {});
-    }
-    return found;
   }
 
   async #resize() {
@@ -2483,24 +2462,6 @@ export class BrowserDriver {
   /** Whether the open page has a manifest, or a service worker. */
   async has(what) {
     return this.#answerOf((page) => page.evaluate(async (name) => (name === 'manifest' ? Boolean(document.querySelector('link[rel~="manifest" i][href]')) : Boolean(await navigator.serviceWorker?.getRegistration().catch(() => undefined))), what));
-  }
-
-  /** What people do not get back when they load this page again. A tab of its own tries it, so that the page of the flow stays as it is. */
-  async lostOnReload() {
-    const before = await this.#answerOf((page) => page.evaluate(readView));
-    if (!/^https?:/.test(before.address)) throw new UsageError('only a page with an address on a server can be loaded again. Start your app, and open its address');
-    const kept = await this.#answerOf((page) => page.evaluate(() => {
-      const { origin, href: address } = location;
-      try {
-        return { origin, address, state: history.state, entries: Object.entries(sessionStorage) };
-      } catch {
-        return { origin, address, state: history.state, entries: [] }; // the page may not use it
-      }
-    }));
-    return this.#aside((inTab) => inTab(async (tab) => {
-      await tab.addInitScript(giveBack, kept);
-      return openAgain(tab, before, readable);
-    }));
   }
 
   /** What does not work when somebody opens this web app without a network, in a tab of its own. The page of the flow stays as it is. */
