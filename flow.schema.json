@@ -3247,6 +3247,9 @@
         "tap": {
          "$ref": "#/definitions/assertHandlesErrors.tap"
         },
+        "answer": {
+         "$ref": "#/definitions/assertHandlesErrors.answer"
+        },
         "except": {
          "$ref": "#/definitions/except"
         }
@@ -7574,6 +7577,19 @@
    "items": {
     "$ref": "#/definitions/switching"
    }
+  },
+  "assertHandlesErrors.answer": {
+   "anyOf": [
+    {
+     "type": "integer",
+     "minimum": 400,
+     "maximum": 599
+    },
+    {
+     "const": "none"
+    }
+   ],
+   "description": "What the browser answers in place of the server: 500, another code, or none for a connection that is gone"
   },
   "assertHandlesErrors.tap": {
    "$ref": "#/definitions/elementOrPoint",

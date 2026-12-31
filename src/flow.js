@@ -234,7 +234,7 @@ export const FIELDS = {
   assertTranslated: ['steps', 'except'],
   assertLatestWins: ['steps', 'except'],
   assertFields: ['except'],
-  assertHandlesErrors: ['tap', 'except'],
+  assertHandlesErrors: ['tap', 'answer', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
   assertNoLeak: ['steps', 'times'],
@@ -330,6 +330,8 @@ export const PICTURE = /[^/\\]\.(png|jpe?g|gif|webp)$/i;
 export const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
 export const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
+/** What `assertHandlesErrors` calls a connection that is gone. */
+export const NO_ANSWER = 'none';
 export const MAX_DELAY = 60_000;
 export const MAX_STEPS = 500;
 const USUAL_SPEED = '50 km/h';
@@ -704,10 +706,14 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
-  } else if (action === 'assertHandlesErrors' && params.tap !== undefined) {
-    if (!isText(params.tap) && !isObject(params.tap)) fail('tap must be the button that sends something, such as assertHandlesErrors: { tap: Send }');
-    const { action: _, ...button } = normalizeStep({ tap: params.tap }, index);
-    params.tap = button;
+  } else if (action === 'assertHandlesErrors') {
+    const { answer } = params;
+    if (answer !== undefined && answer !== NO_ANSWER && !(Number.isInteger(answer) && answer >= 400 && answer <= 599)) fail('answer must be a number from 400 to 599, such as 401, or none for a connection that is gone');
+    if (params.tap !== undefined) {
+      if (!isText(params.tap) && !isObject(params.tap)) fail('tap must be the button that sends something, such as assertHandlesErrors: { tap: Send }');
+      const { action: _, ...button } = normalizeStep({ tap: params.tap }, index);
+      params.tap = button;
+    }
   } else if (action === 'assertEscapes') {
     if (!isText(params.into) && !isObject(params.into)) fail('assertEscapes needs the field to type into, such as assertEscapes: { into: Comment, steps: [{ tap: Send }] }');
     const { action: _, ...field } = normalizeStep({ tap: params.into }, index);
