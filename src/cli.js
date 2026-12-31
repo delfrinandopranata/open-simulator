@@ -29,6 +29,7 @@ import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 import { addTries, clearTries, keepTry, unsteady } from './tries.js';
 import { inOrder, missingIn } from './needs.js';
+import { savedIn, takePictures } from './saved-pictures.js';
 import { SETTINGS_FILE, withSettings } from './settings.js';
 import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
@@ -261,7 +262,8 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check', 'suggest'].includes(name);
-  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'update-pictures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  if (opt['update-pictures'] && !['run', 'cloud', 'result'].includes(name)) throw new UsageError('--update-pictures works with the commands run, cloud and result only');
   if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
   if (opt['base-url'] !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--base-url works with the commands run, explore and check only');
   const baseUrl = opt['base-url'] && baseUrlOf(opt['base-url']);
@@ -436,6 +438,11 @@ async function command(argv) {
     return code;
   };
 
+  const showSaved = (files) => {
+    const [what, them] = files.length === 1 ? ['1 picture', 'it'] : [`${files.length} pictures`, 'them'];
+    log(files.length ? `📷 Saved ${what}: ${files.join(', ')}. Look at ${them} before you commit ${them}` : '📷 No picture had to be saved');
+  };
+
   const collect = async ({ warnings, name: flow = 'flow', ...run }) => {
     let result;
     await clearJunit(outDir);
@@ -452,6 +459,7 @@ async function command(argv) {
     }
     result.steps.forEach((entry) => log(say(entry)));
     await writeJunit(outDir, [{ name: flow, report: result }]);
+    if (opt['update-pictures']) showSaved(await takePictures(result, outDir));
     if (result.run.sha) log(`Tested ${result.run.branch} at ${result.run.sha.slice(0, 7)}`);
     return finish(warnings?.length ? { ...result, warnings } : result, ` on ${result.device}`);
   };
@@ -556,7 +564,7 @@ async function command(argv) {
         let report;
         try {
           write(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir: dir, signal, places, updatePictures: opt['update-pictures'], deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
+          report = await runFlow(driver, flow, { outDir: dir, signal, places, updatePictures: opt['update-pictures'] || flow.updatePictures, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
           await addTries(dir, report, tries);
           await summarize();
         } finally {
@@ -648,8 +656,7 @@ async function command(argv) {
         const done = results.filter(Boolean);
         await junit();
         if (opt['update-pictures']) {
-          const saved = new Set(done.flatMap((d) => (d.report.steps ?? []).filter((s) => s.action === 'compare' && /^(saved|replaced) /.test(s.output ?? '')).map((s) => s.file)));
-          log(saved.size ? `📷 Saved ${saved.size === 1 ? '1 picture' : `${saved.size} pictures`}: ${[...saved].join(', ')}. Look at ${saved.size === 1 ? 'it' : 'them'} before you commit ${saved.size === 1 ? 'it' : 'them'}` : '📷 No picture had to be saved');
+          showSaved([...new Set(done.flatMap((d) => savedIn(d.report)))]);
         }
         if (!several) {
           if (name === 'demo' && done[0].report.ok) log(`Now your own page: ${PROGRAM} run index.html, or its address such as localhost:3000`);
@@ -691,11 +698,12 @@ async function command(argv) {
           device: chosen.device,
           engine: chosen.engine,
           allowPaid: opt['allow-paid'],
+          updatePictures: opt['update-pictures'],
           signal,
           onStatus: log,
         });
         if (opt['no-wait']) {
-          log(`Get the result with: ${COMMAND} result ${run.id} --repo ${run.repo}`);
+          log(`Get the result with: ${COMMAND} result ${run.id} --repo ${run.repo}${opt['update-pictures'] ? ' --update-pictures' : ''}`);
           print({ ok: null, state: 'requested', version: VERSION, ...run });
           return EXIT.ok;
         }
