@@ -889,6 +889,33 @@ test('a wrong path to an app or a photo is told before the phone starts', () => 
   assert.equal(cli(['validate', '[{"install":"gone.apk"}]', '--target', 'android'], { cwd }).status, 0, 'the app may not be built yet');
 });
 
+test('what did not pass comes first, on the page and in the summary of a GitHub job', () => {
+  const dir = newDir();
+  const summary = join(dir, 'summary.md');
+  writeFileSync(summary, 'From an earlier command\n\n');
+  mkdirSync(join(dir, 'flows'));
+  for (const name of 'abcd') writeFileSync(join(dir, 'flows', `${name}.yaml`), name === 'c' ? '- open: "data:text/html,Hi"\n- assertVisible: {text: Bye, timeout: 0}' : '- wait: 1');
+  const run = (...args) => cli(['run', 'flows', ...args], { cwd: dir, env: { ...process.env, GITHUB_STEP_SUMMARY: summary } });
+  run();
+  const page = readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8');
+  const order = (text, link) => [...text.matchAll(link)].map((m) => m[1]);
+  assert.deepEqual(order(page, /<\/strong> <a href="(.)\/index/g), ['c', 'a', 'b', 'd']);
+  assert.match(page, /<h2>Not passed: 1<\/h2>[^]*<pre>step 2, assertVisible: [^]*<h2>Passed: 3<\/h2>/);
+  assert.match(page, /src="c\/final\.png" alt="Final screen of c" width="\d{3,4}" height="\d{3,4}">/, 'the page does not jump while its pictures load');
+  const text = readFileSync(summary, 'utf8');
+  assert.match(text, /^From an earlier command\n\n### open-simulator: ❌ 3 of 4 flows passed\. Not passed: c\n/);
+  assert.deepEqual(order(text, /^\*\*(.)\*\*$/gm), ['c', 'a', 'b', 'd'], 'each is there once');
+  assert.match(text, /assertVisible[^]*<details><summary>Passed: 3<\/summary>\n\n\*\*a/);
+
+  writeFileSync(summary, '');
+  run('--tag', 'none');
+  assert.equal(readFileSync(summary, 'utf8'), '', 'nothing ran');
+  writeFileSync(join(dir, 'flows/c.yaml'), '- wait: 1');
+  run();
+  assert.doesNotMatch(readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8'), /Not passed/);
+  assert.match(readFileSync(summary, 'utf8'), /^### open-simulator: ✅ 4 of 4 flows passed\n/);
+});
+
 test('several flows share one page, and the page of an earlier run does not stay', () => {
   const dir = newDir();
   writeFileSync(join(dir, 'good.yaml'), '- wait: 1');
