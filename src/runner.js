@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { stringify } from 'yaml';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
-import { basename, join } from 'node:path';
+import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError, UsageError } from './errors.js';
 import { checkAll } from './check.js';
@@ -10,7 +10,7 @@ import { count, some } from './findings.js';
 import { exploreApp } from './explore-app.js';
 import { USUAL_KINDS } from './copes.js';
 import { mostSaid, wayOf } from './failures.js';
-import { filmOf } from './film.js';
+import { filmOf, pngOf } from './film.js';
 import { orderOf } from './order.js';
 import { judgePages } from './pages.js';
 import { foundLines, moreOf, NOWHERE, saysNothingFound, waysToWrite } from './search.js';
@@ -23,7 +23,7 @@ import { judgeLight, sizeOf } from './light.js';
 import { isFor, millisecondsOf, normalizeStep, STATES } from './flow.js';
 import { hasMoved, placeDiffers } from './place.js';
 import { chooseOnPhone } from './phone-select.js';
-import { differences, readPicture } from './picture.js';
+import { differences, leaveOut, markDifferences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
 import { ageOf, keepSession, keysIn, readSession } from './sessions.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret, secretOf } from './redact.js';
@@ -1461,37 +1461,64 @@ async function waitForSent(driver, { address, method, contains, count, timeout =
   }
 }
 
-/** Compare the screen with a saved picture, until they are the same. Without that picture, take the one to save. */
-async function compareScreen(driver, { file, allow = ALLOWED, timeout = COMPARE_TIMEOUT }, signal) {
+/** Where the parts are that a comparison leaves out, in pixels of a picture that is `pixels` wide. One that is not there needs no place. */
+async function partsLeftOut(driver, except, pixels) {
+  const { width } = await driver.screenSize();
+  const scale = pixels / width;
+  const elements = await driver.elements();
+  // The edges of letters reach a little over their box.
+  return except.flatMap((part) => matchElements(elements, part)).map((e) => ({ x: e.x * scale - 2, y: e.y * scale - 2, width: e.width * scale + 4, height: e.height * scale + 4 }));
+}
+
+/**
+ * Compare the screen with a saved picture, until they are the same. Without that picture, take the one to save.
+ * With `update`, save it when it is missing or the screen differs. `isWritten` says that the path is the one in the flow, and holds no text from the screen.
+ */
+async function compareScreen(driver, { file, allow = ALLOWED, except, timeout = COMPARE_TIMEOUT }, { signal, update, isWritten }) {
   const hidden = privacyOf(driver).screenHidden;
-  const saved = existsSync(file) && readPicture(await readFile(file), file);
+  const old = existsSync(file) && (await readFile(file));
+  const saved = old && readPicture(old, file);
   if (!saved && hidden) throw new Error(`there is no picture ${file}, and the screen is ${SCREEN_HIDDEN}`);
+  if (except && driver.showsRoom) throw new Error('except does not work here, because the picture shows a room around the app');
   await driver.steadyStatusBar?.();
+  const options = { except: Boolean(except) };
+  const isSize = (a, b) => a.width === b.width && a.height === b.height;
   const deadline = Date.now() + timeout;
   let before;
   for (;;) {
-    const png = await driver.screenshot();
-    const fail = (why) => {
-      throw Object.assign(new Error(why), hidden ? {} : { png });
+    const taken = await driver.screenshot();
+    const now = readPicture(taken, 'the screenshot');
+    if (except) leaveOut(now, await partsLeftOut(driver, except, now.width));
+    // The picture to save shows what was left out, so that a longer date tomorrow does not count either.
+    const png = () => (except ? pngOf(now) : taken);
+    const fail = (why, pictures) => {
+      throw Object.assign(new Error(why), hidden ? {} : { png: png(), pictures });
     };
     const late = Date.now() >= deadline;
-    const now = readPicture(png, 'the screenshot');
-    if (!saved) {
-      // The next run would compare with a screen that still moved.
-      if (late || (before && before.width === now.width && before.height === now.height && !differences(before, now).percent)) {
-        fail(`there is no picture ${file} yet. If the screenshot of this step looks right, save it there`);
+    const found = saved && isSize(saved, now) ? differences(saved, now, options) : undefined;
+    if (found && found.percent <= allow) return hidden ? {} : { png: png() };
+    const share = found && `${found.percent < 0.01 ? 'less than 0.01' : found.percent.toFixed(2)}%`;
+    // The next run would compare with a screen that still moved.
+    const isStill = before && isSize(before, now) && !differences(before, now, options).percent;
+    if (update && !hidden) {
+      if (isStill) {
+        const path = relative(process.cwd(), resolve(file));
+        if (!isWritten && (path === '..' || path.startsWith(`..${sep}`) || resolve(path) === path)) throw new Error(`${file} is outside this folder, and a text from the screen is part of its name, so it is not saved`);
+        await mkdir(dirname(file), { recursive: true });
+        await writeFile(file, png());
+        return { text: saved ? `replaced ${file}: ${share ? `${share} of it was different` : `it had ${saved.width} x ${saved.height} pixels`}` : `saved ${file}`, png: png() };
       }
-      before = now;
-    } else if (saved.width !== now.width || saved.height !== now.height) {
-      if (late) fail(`${file} has ${saved.width} x ${saved.height} pixels and the screen ${now.width} x ${now.height}. Take the picture with the same device`);
-    } else {
-      const { percent, area } = differences(saved, now);
-      if (percent <= allow) return hidden ? {} : { png };
-      if (late) {
-        const where = hidden ? '' : `, all of it between ${area.left},${area.top} and ${area.right},${area.bottom} in pixels of the picture`;
-        fail(`${percent < 0.01 ? 'less than 0.01' : percent.toFixed(2)}% of the screen differs from ${file}${where}. If the change is meant, replace the picture with the screenshot of this step`);
-      }
+      if (late) fail(`the screen does not come to rest within ${timeout / 1000}s, so ${file} was not saved. Leave out what moves with except, such as except: { id: clock }`);
+    } else if (!saved) {
+      if (late || isStill) fail(`there is no picture ${file} yet. If the screenshot of this step looks right, save it there, or run the flow with --update-pictures`);
+    } else if (late) {
+      const was = { name: 'The saved picture', png: old };
+      if (!found) fail(`${file} has ${saved.width} x ${saved.height} pixels and the screen ${now.width} x ${now.height}. Take the picture with the same device`, [was]);
+      const { area } = found;
+      const where = hidden ? '' : `, all of it between ${area.left},${area.top} and ${area.right},${area.bottom} in pixels of the picture`;
+      fail(`${share} of the screen differs from ${file}${where}. If the change is meant, replace the picture with the screenshot of this step, or run the flow with --update-pictures`, [was, ...(hidden ? [] : [{ name: 'What changed, in red', png: pngOf(markDifferences(saved, now, options)) }])]);
     }
+    before = now;
     await sleep(Math.min(300, Math.max(deadline - Date.now(), 0)), signal);
   }
 }
@@ -1810,7 +1837,7 @@ async function measure(driver, png) {
 }
 
 /** Run one normalized step. Returns `{text?, png?}`. */
-export async function runStep(driver, given, { signal, since } = {}) {
+export async function runStep(driver, given, { signal, since, updatePictures } = {}) {
   const step = await placed(driver, recall(given, memoryOf(driver)));
   const privacy = privacyOf(driver);
   if (driver.person && !driver.hasOpened && !BEFORE_OPEN.includes(step.action)) throw new Error(`${driver.person} has not opened a page yet. Put an open step after the person step`);
@@ -1975,7 +2002,7 @@ export async function runStep(driver, given, { signal, since } = {}) {
       await driver.addMedia(step.file);
       return {};
     case 'compare':
-      return compareScreen(driver, step, signal);
+      return compareScreen(driver, step, { signal, update: updatePictures, isWritten: step.file === given.file });
     case 'camera':
     case 'microphone':
       if (!existsSync(step.file)) throw new Error(`no such file: ${step.file}`);
@@ -2465,9 +2492,10 @@ function addNotes(entry, driver, privacy, who = '') {
  * list are always saved at the end, so a failed run shows what was on screen.
  * `deviceName` is what the user calls the device. It stands in for {device} in the file of a `compare` step, and in `known`.
  * With `film: true` in the flow, the report also gets a film with the screen after each step.
+ * With `updatePictures`, `compare` saves the picture that is missing or that differs, instead of failing.
  * `tapScale` asks for a final picture whose pixels are tap positions, where the simulator can draw one.
  */
-export async function runFlow(host, { steps, film: filmed }, { outDir, deviceName = host.target, onStep = () => {}, signal, tapScale, places = [] } = {}) {
+export async function runFlow(host, { steps, film: filmed }, { outDir, deviceName = host.target, onStep = () => {}, signal, tapScale, updatePictures, places = [] } = {}) {
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
   /** Whoever acts now. Only a `person` step changes that. */
@@ -2578,7 +2606,7 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
     try {
       if (signal?.aborted) throw new CancelledError('cancelled');
       const skip = await skipped(step.when);
-      const { text, png, pictures, flow: suggested } = skip ? { text: skip } : await runStep(driver, step, { signal });
+      const { text, png, pictures, flow: suggested } = skip ? { text: skip } : await runStep(driver, step, { signal, updatePictures });
       if (text) entry.output = privacy.clean(text);
       if (png) entry.screenshot = await save(imageName(place, entry), png);
       if (pictures) entry.pictures = await saveAll(place, pictures);

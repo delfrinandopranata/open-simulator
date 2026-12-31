@@ -1016,6 +1016,9 @@
         "allow": {
          "$ref": "#/definitions/allow"
         },
+        "except": {
+         "$ref": "#/definitions/compare.except"
+        },
         "timeout": {
          "$ref": "#/definitions/timeout"
         }
@@ -7660,6 +7663,21 @@
   "compare.file": {
    "type": "string",
    "pattern": "\\.([pP][nN][gG])$"
+  },
+  "compare.except": {
+   "anyOf": [
+    {
+     "$ref": "#/definitions/element"
+    },
+    {
+     "type": "array",
+     "items": {
+      "$ref": "#/definitions/element"
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "Leave out what holds this text, or {id: ...}, such as a date or an ad"
   },
   "device": {
    "type": "string",

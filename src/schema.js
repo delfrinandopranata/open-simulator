@@ -194,6 +194,7 @@ const KINDS = {
   'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
   'suggest.without': about(orList({ enum: SUGGESTED }), 'Do not try these steps'),
   'compare.file': file('png'),
+  'compare.except': about(orList(PLACE), 'Leave out what holds this text, or {id: ...}, such as a date or an ad'),
   device: WORDS,
   'camera.file': file('png|jpe?g|gif|webp'),
   'microphone.file': file('wav|mp3|ogg|flac'),

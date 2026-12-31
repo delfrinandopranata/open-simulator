@@ -26,6 +26,7 @@ The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.
 - [Build your Expo or Flutter app for a cloud run](build-your-app.md)
 - [Run several flows, and reuse steps](how-to/run-several-flows.md)
 - [Save the settings of a project](how-to/save-settings.md)
+- [Notice when the look changes](how-to/compare-with-saved-pictures.md)
 - [Test with several people](how-to/test-with-several-people.md)
 - [Run what you recorded in Chrome](how-to/run-a-chrome-recording.md)
 - [Test the mails of your app](how-to/test-mails.md)

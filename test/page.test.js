@@ -1999,7 +1999,7 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         const file = join(dir, 'home.png');
         await run({ open: `${base}/named` });
         const first = await run({ compare: file }).catch((err) => err);
-        assert.match(first.message, /^there is no picture .*home\.png yet\. If the screenshot of this step looks right, save it there$/);
+        assert.match(first.message, /^there is no picture .*home\.png yet\. If the screenshot of this step looks right, save it there, or run the flow with --update-pictures$/);
         await writeFile(file, first.png);
         assert.ok((await run({ compare: file })).png);
         // A screen that comes to rest in time is the same.
@@ -2015,6 +2015,19 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         const near = (value, want) => assert.ok(Math.abs(value - want * scale) <= 1, `${value} is not ${want * scale}`);
         [100, 200, 130, 210].forEach((want, i) => near(Number(area[i]), want));
         await run({ compare: { file, allow: Number(percent) + 0.01, timeout: 0 } });
+        // What changes each time is left out by its text or its id, wherever it stands and whatever its size.
+        const except = ['Read at', { id: 'ad' }];
+        const show = (time, color) => driver.page.evaluate(([words, background]) => {
+          document.querySelector('#changing')?.remove();
+          document.body.insertAdjacentHTML('afterbegin', `<div id="changing" style="height:90px"><span>Read at ${words}</span><div id="ad" style="height:40px;background:${background}">Ad</div></div>`);
+        }, [time, color]);
+        await show('9:41', 'red');
+        await writeFile(file, (await run({ compare: { file: join(dir, 'none.png'), except } }).catch((err) => err)).png);
+        await show('twenty to ten', 'blue');
+        await run({ compare: { file, except } });
+        await writeFile(file, (await run({ compare: { file: join(dir, 'none.png'), except: except[0] } }).catch((err) => err)).png);
+        await show('9:41', 'red');
+        await assert.rejects(run({ compare: { file, except: except[0], timeout: 0 } }), /of the screen differs/);
         await rm(dir, { recursive: true });
       });
       await t.test('controls without a name', async () => {

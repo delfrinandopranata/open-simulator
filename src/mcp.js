@@ -76,7 +76,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertSameDay" (browser, Chromium: opens the page again in three time zones and fails if a date without a time shows a day too early in one; also takes "except"), \
 "assertLight" (browser: the open page loaded 3 MB or less, no text without compression and no picture far larger than it shows; {"assertLight":"1MB"} allows less; phone app: no file is there twice and no picture has far more pixels than the screen, and with {"assertLight":"50MB"} the whole app has no more than that; also takes "except"), \
 "assertLinks" (browser: no link of the page leads nowhere, also those to other sites; also takes "except"), \
-{"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ), \
+{"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ, and "except" leaves out what always changes, such as {"except":["Last updated",{"id":"ad"}]}), \
 "assertLabels" (no button, link or field without a name for screen readers; also takes "except"), \
 "assertCleanText" (no text shows what only a program should see, such as "undefined", "NaN", "[object Object]", "{{name}}", the key of a translation or "CafÃ©"; also takes "except"), \
 "assertCalm" (browser: nothing keeps moving for people who asked their device for less motion; watches for 11 seconds; also takes "except"), \

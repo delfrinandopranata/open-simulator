@@ -34,7 +34,7 @@ import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
 const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'start', 'base-url', 'max-failures', 'out', 'repo', 'ref', 'runner'];
-const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
+const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'update-pictures', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
   ...Object.fromEntries(FLAGS.map((name) => [name, { type: 'boolean' }])),
@@ -261,7 +261,7 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check', 'suggest'].includes(name);
-  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'update-pictures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
   if (opt['base-url'] !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--base-url works with the commands run, explore and check only');
   const baseUrl = opt['base-url'] && baseUrlOf(opt['base-url']);
@@ -556,7 +556,7 @@ async function command(argv) {
         let report;
         try {
           write(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir: dir, signal, places, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
+          report = await runFlow(driver, flow, { outDir: dir, signal, places, updatePictures: opt['update-pictures'], deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
           await addTries(dir, report, tries);
           await summarize();
         } finally {
@@ -647,6 +647,10 @@ async function command(argv) {
         }
         const done = results.filter(Boolean);
         await junit();
+        if (opt['update-pictures']) {
+          const saved = new Set(done.flatMap((d) => (d.report.steps ?? []).filter((s) => s.action === 'compare' && /^(saved|replaced) /.test(s.output ?? '')).map((s) => s.file)));
+          log(saved.size ? `📷 Saved ${saved.size === 1 ? '1 picture' : `${saved.size} pictures`}: ${[...saved].join(', ')}. Look at ${saved.size === 1 ? 'it' : 'them'} before you commit ${saved.size === 1 ? 'it' : 'them'}` : '📷 No picture had to be saved');
+        }
         if (!several) {
           if (name === 'demo' && done[0].report.ok) log(`Now your own page: ${PROGRAM} run index.html, or its address such as localhost:3000`);
           const shaky = unsteady([{ ...done[0], name: 'The flow' }]);

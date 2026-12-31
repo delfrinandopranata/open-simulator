@@ -57,6 +57,7 @@ Options:
   --tag <tags>                  run, validate: only the flows with one of these tags, such as smoke or "smoke, checkout". "not slow" leaves out those with a tag.
                                 A flow names its own at the top: tags: [smoke]
   --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
+  --update-pictures             run: save the pictures of compare steps that are missing, and replace those that the screen differs from. Look at them before you commit them
   --max-failures <count>        run: start no more flows once this many failed, such as 1 to stop at the first
   --start <command>             run, explore, check, suggest: start your server with this command, such as "npm run dev", wait until it answers, and stop it at the end
   --base-url <address>          run, explore, check: test this site instead of the one that the flows open first, such as https://preview.example.com instead of http://localhost:3000
