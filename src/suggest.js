@@ -17,7 +17,7 @@ export function wordToFind(lists) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, heads, sorted = [], dialogs, forms, links, hasDates, lists }) {
+export function stepsFor({ search, typing, next, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists }) {
   const word = search && wordToFind(lists);
   return [
     word && { step: { assertSearch: { text: word, into: search.name ?? { id: search.id } } }, about: `the search field "${search.name ?? search.id}"` },
@@ -25,6 +25,9 @@ export function stepsFor({ search, typing, next, heads, sorted = [], dialogs, fo
     next && { step: { assertPages: { text: next, exact: true } }, about: `the list behind "${next}"` },
     links[0] && { step: { assertBack: [{ tap: { text: links[0], exact: true } }] }, about: `the way back from "${links[0]}"` },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
+    hasData && { step: 'assertAsksOnce', about: 'how often it asks for data' },
+    hasData && { step: 'assertCopes', about: 'other data than today' },
+    hasData && { step: 'assertHandlesErrors', about: 'a server that fails' },
     hasDates && { step: 'assertSameDay', about: 'the dates' },
     typing && { step: 'assertTyping', about: 'the text fields' },
     ...[...new Set(forms)].map((text) => ({ step: { assertExplains: { text, exact: true } }, about: `the form that "${text}" sends, while it is empty` })),
@@ -32,13 +35,15 @@ export function stepsFor({ search, typing, next, heads, sorted = [], dialogs, fo
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertBack', 'assertDialog', 'assertSameDay', 'assertTyping', 'assertExplains'];
+export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertBack', 'assertDialog', 'assertAsksOnce', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
 const NO_FIT = /not on screen|matches \d+ elements|no text field to type into|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere/;
 /** A tap on the head of a column can also open a menu, so only a head with aria-sort says that it sorts. */
 const NO_ORDER = /nothing moves after a tap on it/;
+/** What a step says that passed because there was nothing for it. */
+const NOTHING_TO_DO = /asks for no data|holds no list and no text/;
 const MAX_LINES = 6;
 
 const nameOf = (step) => (typeof step === 'string' ? step : Object.keys(step)[0]);
@@ -60,15 +65,16 @@ export async function suggestSteps({ without = [] }, { address, look, open, run,
     if (i) await open(address);
     const before = heldBack();
     let error;
+    let text;
     try {
-      await run(one.step);
+      ({ text } = (await run(one.step)) ?? {});
     } catch (err) {
       if (signal?.aborted || err.name === 'UsageError') throw err;
       error = err.message;
     }
     // Without the answer of the server, nobody knows what the page would have done.
     if (heldBack() > before) held.push(one);
-    else if (error === undefined) good.push(one);
+    else if (error === undefined) NOTHING_TO_DO.test(text) || good.push(one);
     else if (!NO_FIT.test(error.split('\n')[0]) && !(one.isGuess && NO_ORDER.test(error))) bad.push({ ...one, error });
   }
   await open(address);
