@@ -15,6 +15,7 @@ import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
 import { Answers, judgeChange, MOST_CHANGED, sayChange } from '../copes.js';
+import { isInDevelopment, judgeAsked, listenTo } from '../asks-once.js';
 import { holds, leftovers, privateLines, Session, textIn, withoutKeys } from '../signs-out.js';
 import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
@@ -2916,18 +2917,30 @@ export class BrowserDriver {
     return [...(this.host ?? this).#people.values()].filter((one) => one !== this && one.hasOpened);
   }
 
-  /** Open an address, or the page that this person sees, in a tab of its own, and hear what the server gives them. */
-  async #visit(address = this.page.url()) {
+  /**
+   * Open an address, or the page that this person sees, in a tab of its own, and hear what the server gives them. A page can rest before it
+   * asks for its data, so this waits up to `patience` milliseconds more for the text.
+   */
+  async #visit(address = this.page.url(), { awaited, patience = 0 } = {}) {
     const session = new Session();
     const load = await this.#loader(address);
-    const { lines } = await this.#aside((inTab) => load(inTab, undefined, undefined, { prepare: (tab) => session.listen(tab) }));
-    return { session, text: lines.join(' ') };
+    const finish = async (tab) => {
+      const started = Date.now();
+      for (;;) {
+        const text = (await tab.evaluate(readLines).catch(() => undefined))?.lines.join(' ') ?? '';
+        const waited = Date.now() - started;
+        if (!awaited || text.includes(awaited) || waited >= patience) return { text, waited };
+        await sleep(100);
+      }
+    };
+    const { text, waited } = await this.#aside((inTab) => load(inTab, undefined, undefined, { prepare: (tab) => session.listen(tab), finish }));
+    return { session, text, waited };
   }
 
   /** Who else gets this text of the open page: these people with their own sessions, and somebody who is not signed in. */
   async whoElseGets(text, people) {
     const address = this.page.url();
-    const mine = await this.#visit();
+    const mine = await this.#visit(address, { awaited: text, patience: LEAVE_TIME });
     const asked = await mine.session.withText(text, this.#cookiesFor);
     const { ask, leave } = await this.#stranger();
     const found = [];
@@ -2942,7 +2955,7 @@ export class BrowserDriver {
       for (const person of people) {
         const own = await person.#visit();
         await tell(person.person, (url) => own.session.keysFor(url, person.#cookiesFor));
-        if ((await person.#visit(address)).text.includes(text)) found.push({ who: person.person, address: readable(address) });
+        if ((await person.#visit(address, { awaited: text, patience: 2 * mine.waited })).text.includes(text)) found.push({ who: person.person, address: readable(address) });
       }
     } finally {
       await leave();
@@ -2985,6 +2998,21 @@ export class BrowserDriver {
     const { left } = await look(SETTLE_TIME);
     if (left.length) problems.push({ where: 'again', text: left[0], address: readable(address) });
     return { problems, answered: answered.map((one) => ({ ...one, name: readable(one.name) })), kept: kept.map((one) => ({ ...one, ...(one.address && { address: readable(one.address) }) })) };
+  }
+
+  /** What the page asks its server for too often while it loads. It is opened once more for that, in a tab of its own. */
+  async asksOften() {
+    const load = await this.#loader();
+    const all = [];
+    const { isDevelopment } = await this.#aside((inTab) => load(inTab, undefined, undefined, {
+      prepare: (tab) => listenTo(tab, all),
+      finish: async (tab) => {
+        await Promise.race([Promise.all(all.map(({ done }) => done)), sleep(REACTION_TIME)]);
+        return { isDevelopment: await tab.evaluate(isInDevelopment) };
+      },
+    }));
+    const { problems, doubled } = judgeAsked(all, isDevelopment);
+    return { problems: problems.map((one) => ({ ...one, name: readable(one.name) })), doubled, asked: all.length };
   }
 
   /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */

@@ -3699,6 +3699,25 @@
        ]
       }
      },
+     "assertAsksOnce": {
+      "description": "Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself",
+      "markdownDescription": "Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertSignsOut": {
       "description": "Do the steps that sign out, and fail if private data can still be seen",
       "markdownDescription": "Do the steps that sign out, and fail if private data can still be seen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -4045,6 +4064,7 @@
      "assertTyping",
      "assertHandlesErrors",
      "assertCopes",
+     "assertAsksOnce",
      "assertKeyboard",
      "assertFast",
      "assertKeeps",

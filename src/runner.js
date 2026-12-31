@@ -1089,8 +1089,20 @@ async function checkSignOut(driver, { steps, except }, { privacy, signal }) {
   return { text: `${count} private ${count === 1 ? 'answer is' : 'answers are'} closed after signing out${answered.length > lasting.length ? '. The old key works for some minutes more, until it ends by itself' : ''}` };
 }
 
+/** Fails if the page asks for the same data twice while it loads, or for each entry of a list by itself. */
+async function checkAsked(driver, { except }, { privacy }) {
+  const { problems: all, doubled, asked } = await driver.asksOften();
+  const problems = all.map(({ kind, name, count, differs }) => privacy.clean(kind === 'twice' ? `${name} is asked ${count === 2 ? 'twice' : `${count} times`} with the same words. Ask once and share the answer` : `${name} and ${count - 1} more differ only in ${differs}, one request for each entry. Let the server send them all in one answer`)).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the page asks its server more often than it has to while it loads:\n${problems.slice(0, MAX_MISSING).join('\n')}${problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : ''}`);
+  const twice = doubled ? `. ${doubled} came twice right after one another, as React's StrictMode does on a development server. Check a build to be sure` : '';
+  return { text: asked ? `${asked} ${asked === 1 ? 'request' : 'requests'} for data${twice}` : 'the page asks for no data while it loads' };
+}
+
+/** How long `assertPrivate` waits for its text to appear, in milliseconds. */
+const SHOW_TIME = 5_000;
+
 /** Fails if other people of the flow, or somebody who is not signed in, get a text that only the person who acts may see. */
-async function checkPrivate(driver, { text: given, from, except }, { privacy }) {
+async function checkPrivate(driver, { text: given, from, except }, { privacy, signal }) {
   const text = String(given).replace(/\s+/g, ' ').trim();
   const others = driver.company;
   const people = from ? from.map((name) => {
@@ -1098,7 +1110,13 @@ async function checkPrivate(driver, { text: given, from, except }, { privacy }) 
     if (!one) throw new UsageError(`${name} has not opened a page in this flow yet. Sign them in first, with the step person: ${name}`);
     return one;
   }) : others;
-  if (!(await driver.elements()).some((e) => e.text?.replace(/\s+/g, ' ').includes(text))) throw new Error(`${privacy.screenHidden ? 'the text' : `"${privacy.clean(text)}"`} is not on this page, so whoever acts now does not get it either. Open the page that shows it`);
+  // A page can still wait for its data.
+  const until = Date.now() + SHOW_TIME;
+  const shows = async () => (await driver.elements()).some((e) => e.text?.replace(/\s+/g, ' ').includes(text));
+  while (!(await shows())) {
+    if (Date.now() < until) await sleep(200, signal);
+    else throw new Error(`${privacy.screenHidden ? 'the text' : `"${privacy.clean(text)}"`} is not on this page, so whoever acts now does not get it either. Open the page that shows it`);
+  }
   const { found, asked } = await driver.whoElseGets(text, people);
   const problems = found.map(({ who = 'somebody who is not signed in', name, address }) => privacy.clean(name ? `the server gives it to ${who}, who asks for ${name}` : `${address} shows it to ${who}`)).filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`${privacy.screenHidden ? 'the text' : `"${privacy.clean(text)}"`} is not private:\n${problems.slice(0, MAX_MISSING).join('\n')}${problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : ''}\nCheck on the server whose it is each time somebody asks`);
@@ -2216,8 +2234,10 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFailures(driver, step, { privacy, signal });
     case 'assertCopes':
       return checkCopes(driver, step, { privacy });
+    case 'assertAsksOnce':
+      return checkAsked(driver, step, { privacy });
     case 'assertPrivate':
-      return checkPrivate(driver, step, { privacy });
+      return checkPrivate(driver, step, { privacy, signal });
     case 'assertSignsOut':
       return checkSignOut(driver, step, { privacy, signal });
     case 'assertSameDay':

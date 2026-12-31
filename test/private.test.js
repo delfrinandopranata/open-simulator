@@ -15,6 +15,7 @@ const app = (ask) => html(`<div id="app"></div><script>
 const PAGES = {
   '/app/right': app("fetch('/api/right/7', { headers })"),
   '/app/wrong': app("fetch('/api/wrong/7', { headers })"),
+  '/app/slow': app("new Promise((done) => setTimeout(done, 1000)).then(() => fetch('/api/right/7', { headers }))"),
   '/app/open': app("fetch('/api/open/7', { headers })"),
   '/app/graph': app("fetch('/graphql', { method: 'POST', headers, body: JSON.stringify({ query: 'query Order { order(id: 7) { text } }' }) })"),
   '/app/parts': app("fetch('/api/wrong/7', { headers }).then(async (answer) => { const { text } = await answer.json(); return { json: async () => ({ text: text && text.toUpperCase() }) }; })"),
@@ -74,6 +75,7 @@ test('a text is found in the values of an answer and in a page', () => {
 test('with one person, somebody who is not signed in asks for it', async () => {
   await signIn('Ada', 'ada');
   assert.equal(await check('/app/right'), 'tried 1 request as somebody who is not signed in');
+  assert.equal(await check('/app/slow'), 'tried 1 request as somebody who is not signed in', 'the data of the page comes late');
   assert.equal(await check('/app/open'), '"Order for Ada Lee" is not private:\nthe server gives it to somebody who is not signed in, who asks for GET /api/open/7\nCheck on the server whose it is each time somebody asks');
   assert.match(await check('/app/right', 'Order for Ben'), /^"Order for Ben" is not on this page/);
   assert.match(await check('/app/parts', 'ORDER FOR'), /^no answer of the server has this text word for word/);

@@ -327,6 +327,7 @@ steps:
   - open: https://shop.example/list
   - assertVisible: Rooibos
   - assertCopes
+  - assertAsksOnce
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me
