@@ -7,7 +7,7 @@ export const ISSUES = 'https://github.com/delfrinandopranata/open-simulator/issu
 /** Every option: how it is written, and what it does. */
 const OPTIONS = {
   target: ['--target ios|android|browser', "Default: the flow's target, then browser"],
-  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nAlso watch, tv, foldable, car, desktop and headset with the android target.\nrun, explore, check: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
+  device: ['--device <name>', '"iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.\nAlso watch, tv, foldable, car, desktop and headset with the android target.\nrun, explore, check, suggest: "iPhone 17, Pixel 9" runs the flow on each, one after the other'],
   use: ['--use <device>', 'Save the device for later runs, the same as the command use'],
   engine: ['--engine <name>', 'chromium, webkit or firefox (browser only)'],
   api: ['--api <level>', 'Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only).\nWith --serial all or any, only connected devices with it'],
@@ -210,7 +210,7 @@ export function help(name) {
     TITLE,
     examples(STARTERS),
     `Commands:\n${commandList()}`,
-    `${FLOW}\nrun, explore, check, validate and setup also take a folder of such files.`,
+    `${FLOW}\nrun, explore, check, suggest, validate and setup also take a folder of such files.`,
     `Options:\n${optionList(Object.keys(OPTIONS))}`,
     EXIT_CODES,
     `Documentation: ${SITE}/first-flow\nProblems and ideas: ${ISSUES}`,
