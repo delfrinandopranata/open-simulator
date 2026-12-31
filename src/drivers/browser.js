@@ -281,6 +281,9 @@ const PRINT_TIME = 300;
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
 
+/** What sites call the cookie or the entry that holds the language which somebody chose, such as i18nextLng and NEXT_LOCALE. */
+const LANGUAGE_NAME = /lang|locale|i18n|lng/i;
+
 /** What `look` finds in each frame that shows, with the places counted from the corner of the page. */
 async function inFrames(page, look) {
   const lists = await Promise.all(
@@ -2124,6 +2127,30 @@ export class BrowserDriver {
   /** Fill in what is empty in one of the forms from `settle`. Says what it wrote, or that the form is gone. */
   async fillIn(key) {
     return this.#answerOf((page) => page.mainFrame().evaluate(lookAround, { fill: key, answers: ANSWERS, otherwise: OTHERWISE }));
+  }
+
+  /** What the site remembers about the language: its cookies, and its entries of `localStorage`. */
+  async languageKept() {
+    const cookies = (/^http/.test(this.page.url()) ? await this.context.cookies(this.page.url()) : []).filter(({ name }) => LANGUAGE_NAME.test(name));
+    const entries = await this.page.evaluate(() => Object.entries(localStorage)).catch(() => []);
+    return { cookies, entries: entries.filter(([name]) => LANGUAGE_NAME.test(name)) };
+  }
+
+  /** Put back what `languageKept` gave before. Says whether something had changed since. The page has to open again to see it. */
+  async keepLanguage(before) {
+    const now = await this.languageKept();
+    const plain = ({ cookies, entries }) => JSON.stringify([...cookies.map(({ name, value }) => ['cookie', name, value]), ...entries].sort());
+    if (plain(now) === plain(before)) return false;
+    for (const { name, domain, path } of now.cookies) await this.context.clearCookies({ name, domain, path });
+    if (before.cookies.length) await this.context.addCookies(before.cookies);
+    await this.page.evaluate(
+      ([old, kept]) => {
+        for (const [name] of old) localStorage.removeItem(name);
+        for (const [name, value] of kept) localStorage.setItem(name, value);
+      },
+      [now.entries, before.entries],
+    );
+    return true;
   }
 
   /** How many tabs are open. */

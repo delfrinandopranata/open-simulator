@@ -32,8 +32,23 @@ export function markAmbiguous(controls) {
   for (const control of controls) control.isAmbiguous = names.filter((name) => name === nameOf(control)).length > 1;
 }
 
+/**
+ * Names that a tool made up, each with what stays of it. They are others after the next build, and some on the next page:
+ * of Emotion and MUI, of styled-components with the class behind it, of JSS, Svelte and Astro, of CSS modules, and the ids of React.
+ */
+const MADE_UP = [
+  [/\bcss-[a-z0-9]+/g, 'css-*'],
+  [/\bsc-[A-Za-z0-9]+(-\d+)?( [A-Za-z]{5,7}(?=[ "]))?/g, 'sc-*'],
+  [/\b(jss|mui-|svelte-|astro-)(?=[a-z]{0,9}\d)[a-z0-9]+/g, '$1*'],
+  [/__(?=[A-Za-z_-]{0,5}[A-Z\d])[\w-]{5,6}(?=[ "])/g, '__*'],
+  [/(?<=[ "]_[a-z][\w-]{0,60}_)[a-z0-9]{5}_\d+(?=[ "])/gi, '*'],
+  [/[:«]r[a-z0-9]{0,20}[:»]|_r_[a-z0-9]{1,20}_(?!\w)/gi, '*'],
+];
+/** The line without the names in it that a tool made up, so that the same button is the same one everywhere. */
+export const withoutMadeUp = (line) => MADE_UP.reduce((text, [name, kept]) => text.replace(name, kept), line);
+
 /** A problem as the list of known ones holds it. A place can show another number of pixels or another port each time. */
-const alike = (line) => line.trim().replace(/\d+/g, '#');
+const alike = (line) => withoutMadeUp(line.trim()).replace(/\d+/g, '#');
 export const entryOf = (line) => line.replace(/ at -?\d+,-?\d+/, '').replace(/\s+/g, ' ').slice(0, MAX_LINE);
 /** The end of a list that was cut. More of them than before are new problems, which the list does not show. */
 const cutOf = (line) => /^(.*)\.\.\. and (\d+) more\b/.exec(line.trim());
@@ -86,7 +101,7 @@ export class Findings {
     const line = this.#privacy.clean(text);
     if (this.#except.some((part) => line.includes(part) || where.includes(part))) return;
     // The same button without a name stands in the header of every page.
-    const key = keyOf(line.replace(/ at -?\d+,-?\d+/, ''));
+    const key = keyOf(withoutMadeUp(line.replace(/ at -?\d+,-?\d+/, '')));
     const problem = this.#problems.get(key) ?? { line, places: new Set(), isVague };
     problem.places.add(where);
     // The place that is named first is the one to repeat.
