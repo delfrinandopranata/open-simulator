@@ -16,7 +16,7 @@ import { clearJunit, writeJunit } from './junit.js';
 import { clearPart, mergeParts, writePart } from './merge.js';
 import { fromOthers, toYaml } from './others.js';
 import { checkSecrets } from './redact.js';
-import { cell, timeSpent, writeOverview } from './report.js';
+import { cell, timeSpent, writeOverview, writeSummary } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { prove } from './proof.js';
@@ -529,6 +529,8 @@ async function command(argv) {
         await clearJunit(outDir);
         await clearPart(outDir);
         if (part) await writePart(outDir, part);
+        const summary = process.env.GITHUB_STEP_SUMMARY;
+        const before = several && summary && existsSync(summary) ? await readFile(summary, 'utf8') : '';
         const junit = () =>
           writeJunit(outDir, checked.map(({ name: label, flow, chosen, serial }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: (serial === 'any' ? results[i]?.report?.device : serial) ?? chosen.device ?? chosen.target, report: results[i]?.report })));
         // Each connected phone does its own runs one after the other, and all phones work at the same time.
@@ -607,14 +609,17 @@ async function command(argv) {
         }
         const passed = done.filter((d) => d.report.ok).length;
         const failed = done.filter((d) => !d.report.ok).map((d) => d.name);
-        log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}. Report: ${join(outDir, 'index.html')}`);
+        const result = `${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}`;
+        log(`\n${result}. Report: ${join(outDir, 'index.html')}`);
         const left = checked.length - done.length;
         if (left && !signal.aborted) log(`✋ ${failures()} ${failures() === 1 ? 'failure is' : 'failures are'} enough (--max-failures ${mostFailures}), so ${left} ${left === 1 ? 'more was' : 'more were'} not started`);
         const repeats = times > 1 ? judge(done) : undefined;
         const shaky = unsteady(done);
         showUnsteady(shaky);
         await mkdir(outDir, { recursive: true });
-        await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: [...shaky, ...(repeats ?? []).map(inWords)] });
+        const verdicts = [...shaky, ...(repeats ?? []).map(inWords)];
+        await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: verdicts });
+        if (summary) await writeSummary(summary, before, outDir, { flows: done, title: result, repeats: verdicts });
         print({ ok: passed === checked.length, version: VERSION, planned: checked.length, ...(repeats && { repeats }), flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
         if (signal.aborted) return EXIT.cancelled;
         const codes = new Set(done.filter((d) => !d.report.ok).map((d) => d.code));

@@ -1,5 +1,5 @@
 import { existsSync } from 'node:fs';
-import { writeFile } from 'node:fs/promises';
+import { readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { PROBLEMS_FILE } from './evidence.js';
 
@@ -94,9 +94,9 @@ const pageStart = (title) => `<!doctype html>
 body{font:16px/1.5 system-ui,sans-serif;max-width:760px;margin:0 auto;padding:1rem}
 h1{font-size:1.5rem}h2{font-size:1.2rem;margin-top:2rem}
 code,pre{font-size:.875rem;overflow-wrap:anywhere}pre{white-space:pre-wrap;margin:.5rem 0}
-img{display:block;width:auto;max-width:min(100%,300px);height:auto;margin:.5rem 0;border:1px solid #8888;border-radius:12px}
+img{display:block;max-width:min(100%,300px);height:auto;margin:.5rem 0;border:1px solid #8888;border-radius:12px}
 ol{padding-left:1.75rem}li{margin:.75rem 0}
-.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:1rem;list-style:none;padding:0}.pages a{overflow-wrap:anywhere}.pages img{max-height:300px;max-width:100%}
+.pages{display:grid;grid-template-columns:repeat(auto-fill,minmax(140px,1fr));gap:1rem;list-style:none;padding:0}.pages a{overflow-wrap:anywhere}.pages img{max-height:300px;max-width:100%}.screens img{max-height:none}.list{list-style:none;padding:0}
 .box{border-left:4px solid #c62828;padding:.25rem .75rem;margin:1rem 0}.ok strong{color:#2e7d32}.bad strong{color:#c62828}
 @media (prefers-color-scheme:dark){.ok strong{color:#81c784}.bad strong{color:#ef9a9a}}
 </style></head><body><main>
@@ -150,27 +150,70 @@ ${report.finalElements ? `<details><summary>On screen at the end</summary><pre>$
 `;
 }
 
+/** The size of a picture as attributes, so that the page keeps its room and does not jump while it loads. */
+async function room(path) {
+  const picture = await readFile(path).catch(() => Buffer.alloc(0));
+  return picture.length > 24 && picture.toString('latin1', 1, 4) === 'PNG' ? ` width="${picture.readUInt32BE(16)}" height="${picture.readUInt32BE(20)}"` : '';
+}
+
+/** Why a flow did not pass, with its step. */
+function reasonOf({ steps, error }) {
+  const at = steps?.findIndex((s) => !s.ok && !s.retried) ?? -1;
+  return at < 0 ? error?.message : failedAt({ step: at + 1, action: steps[at].action, error: steps[at].error });
+}
+
 /**
  * One page for several flows, or for one flow on several devices, with a link to the report of each.
  * `flows` holds `{name, report}` for each that was started, and `planned` counts all.
+ * Those that did not pass come first, so that nobody has to look for them among hundreds.
  */
 export async function writeOverview(dir, { flows, planned, noun = 'flows', repeats = [] }) {
-  const passed = flows.filter((f) => f.report.ok).length;
-  const title = `${passed} of ${planned} ${noun} passed`;
-  const rows = flows.map(({ name, report }) => {
+  const passed = flows.filter((f) => f.report.ok);
+  const others = flows.filter((f) => !f.report.ok);
+  const title = `${passed.length} of ${planned} ${noun} passed`;
+  const row = async ({ name, report }) => {
     const status = report.ok ? 'Passed' : report.state === 'cancelled' ? 'Cancelled' : 'Failed';
     const link = (path, text) => `<a href="${esc(encodeURI(`${name}/${path}`))}">${text}</a>`;
-    const reason = report.steps?.find((s) => !s.ok && !s.retried)?.error ?? report.error?.message;
-    const screen = report.finalScreenshot && `<img src="${esc(encodeURI(`${name}/${report.finalScreenshot}`))}" alt="Final screen of ${esc(name)}">`;
+    const reason = reasonOf(report);
+    const screen = report.finalScreenshot && `<img loading="lazy" src="${esc(encodeURI(`${name}/${report.finalScreenshot}`))}" alt="Final screen of ${esc(name)}"${await room(join(dir, name, report.finalScreenshot))}>`;
     return `<li class="${report.ok ? 'ok' : 'bad'}"><strong>${status}</strong> ${existsSync(join(dir, name, 'index.html')) ? link('index.html', esc(name)) : esc(name)} <small>${esc([report.device, report.ms !== undefined && seconds(report.ms)].filter(Boolean).join(', '))}</small>
 ${reason ? `<pre>${esc(reason)}</pre>` : ''}${screen ? link('index.html', screen) : ''}</li>`;
-  });
+  };
+  const rows = async (some) => (await Promise.all(some.map(row))).join('\n');
   const missing = planned - flows.length;
   await writeFile(join(dir, 'index.html'), `${pageStart(`${title}: open-simulator report`)}<h1>${title}</h1>
-${repeats.map(({ verdict, reasons }) => `<p><strong>${esc(verdict)}</strong></p>${reasons.length ? `<ul>${reasons.map((reason) => `<li>${esc(reason)}</li>`).join('')}</ul>` : ''}\n`).join('')}<ol>${rows.join('\n')}</ol>
-${missing > 0 ? `<p>${missing} ${missing === 1 ? 'was' : 'were'} not run.</p>` : ''}
+${repeats.map(({ verdict, reasons }) => `<p><strong>${esc(verdict)}</strong></p>${reasons.length ? `<ul>${reasons.map((reason) => `<li>${esc(reason)}</li>`).join('')}</ul>` : ''}\n`).join('')}${missing > 0 ? `<p>${missing} ${missing === 1 ? 'was' : 'were'} not run.</p>\n` : ''}${others.length ? `<h2>Not passed: ${others.length}</h2>
+<ul class="list">${await rows(others)}</ul>` : ''}
+${passed.length ? `<h2>Passed: ${passed.length}</h2>
+<ul class="pages screens">${await rows(passed)}</ul>` : ''}
 </main></body></html>
 `);
+}
+
+/** GitHub shows nothing at all of a summary above 1 MiB. */
+const SUMMARY_LIMIT = 900_000;
+
+/**
+ * The summary of a GitHub job with several flows: the result, then each that did not pass, then the others folded.
+ * `before` is what the file held at the start, from earlier commands. The text replaces what each flow added when it ended.
+ */
+export async function writeSummary(file, before, dir, { flows, title, repeats = [] }) {
+  const about = async ({ name, report }) => {
+    const path = join(dir, name, 'report.md');
+    return `**${cell(name)}**\n\n${existsSync(path) ? await readFile(path, 'utf8') : `${cell(reasonOf(report))}\n`}\n`;
+  };
+  const passed = flows.filter((f) => f.report.ok);
+  let text = `${before}### open-simulator: ${cell(title)}\n\n${repeats.map(({ verdict, reasons }) => `${[cell(verdict), ...reasons.map((reason) => `- ${cell(reason)}`)].join('\n')}\n\n`).join('')}`;
+  const fits = (more) => Buffer.byteLength(text + more) < SUMMARY_LIMIT;
+  for (const flow of flows.filter((f) => !f.report.ok)) {
+    const more = await about(flow);
+    if (fits(more)) text += more;
+  }
+  if (passed.length) {
+    const more = `<details><summary>Passed: ${passed.length}</summary>\n\n${(await Promise.all(passed.map(about))).join('')}</details>\n\n`;
+    if (fits(more)) text += more;
+  }
+  await writeFile(file, text);
 }
 
 /** The page about a repair. `proof` is what `prove` returns. */
