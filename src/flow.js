@@ -93,6 +93,7 @@ export const ACTIONS = {
   assertServerChecks: 'text',
   assertSaves: 'text',
   assertNoOverwrite: 'text',
+  assertDeletes: 'text',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -234,6 +235,7 @@ export const FIELDS = {
   assertSendsOnce: [...TARGET, 'timeout'],
   assertSaves: [...TARGET, 'timeout', 'steps', 'except'],
   assertNoOverwrite: [...TARGET, 'timeout', 'steps', 'with'],
+  assertDeletes: [...TARGET, 'timeout', 'gone', 'confirm', 'steps', 'except'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
   assertPreview: ['except'],
   assertPrints: ['except'],
@@ -313,6 +315,7 @@ const BROWSER_ONLY = {
   assertServerChecks: [],
   assertSaves: [],
   assertNoOverwrite: [],
+  assertDeletes: [],
   assertBack: [],
   assertCalm: [],
   assertPreview: [],
@@ -640,7 +643,16 @@ export function normalizeStep(step, index = 0) {
     params.into = field;
   } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');
   if (action === 'assertNoOverwrite' && params.with !== undefined && !(isObject(params.with) && Object.keys(params.with).length === 1 && Object.values(params.with).every((value) => isText(value) && String(value).trim()))) fail('with must name one field and what the other person writes there, such as with: { Notes: Call back }');
-  if (['assertSaves', 'assertNoOverwrite'].includes(action) && params.steps !== undefined) {
+  if (action === 'assertDeletes') {
+    params.gone ??= isText(params.near) ? params.near : params.near?.text;
+    if (!isText(params.gone) || !String(params.gone).trim()) fail('assertDeletes needs gone, a text of what is deleted, or near for a button beside it, such as assertDeletes: { text: Delete, near: Green tea }');
+    if (params.confirm !== undefined) {
+      if (!isText(params.confirm) && !isObject(params.confirm)) fail('confirm must be the text of the button that says yes, or {id: ...}');
+      const { action: _, ...button } = normalizeStep({ tap: params.confirm }, index);
+      params.confirm = button;
+    }
+  }
+  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes'].includes(action) && params.steps !== undefined) {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('steps must be the way back to the form, such as [{ tap: Edit }]');
     params.steps = params.steps.map((step, i) => {
       if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);

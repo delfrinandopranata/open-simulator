@@ -2,6 +2,7 @@
 import { createServer } from 'node:http';
 
 let contact = { city: 'Bonn', notes: 'Likes tea', version: '1' };
+let teas = ['Assam', 'Green tea'];
 let profile = { name: 'Ada', city: 'Bonn' };
 const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width"><h1>${title}</h1>${body}`;
 const PAGES = new Map(Object.entries({
@@ -25,6 +26,23 @@ const PAGES = new Map(Object.entries({
         said.textContent = answer.ok ? 'Saved' : 'Somebody else changed this';
       };
     </script>`),
+  '/teas': page('Teas', `<ul></ul>
+    <script>
+      const list = document.querySelector('ul');
+      fetch('/api/teas').then((answer) => answer.json()).then((teas) => {
+        for (const [i, name] of teas.entries()) {
+          const row = document.createElement('li');
+          row.innerHTML = '<span></span> <button>Delete</button>';
+          row.firstChild.textContent = name;
+          row.lastChild.onclick = async () => {
+            if (!confirm('Delete it?')) return;
+            await fetch('/api/teas?nth=' + i, { method: 'DELETE' });
+            row.remove();
+          };
+          list.append(row);
+        }
+      });
+    </script>`),
   '/order': page('Order', `<form method="post" action="/order" enctype="multipart/form-data" onsubmit="setTimeout(() => { send.disabled = true; })"><p><label>Name <input name="name" required></label><p><label>Pieces <input name="pieces" type="number" min="1" max="9" value="2"></label>
     <p><label>Picture <input name="picture" type="file" accept="image/*"></label><p><button id="send">Order</button></form>`),
   '/thanks': page('Thank you', '<p>Your order is on its way'),
@@ -34,6 +52,10 @@ createServer(async (req, res) => {
   const parts = [];
   for await (const part of req) parts.push(part);
   const body = Buffer.concat(parts);
+  if (req.url.startsWith('/api/teas')) {
+    if (req.method === 'DELETE') teas = teas.filter((_, i) => i !== Number(req.url.split('nth=')[1]));
+    return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(teas));
+  }
   if (req.url === '/api/contact') {
     if (req.method === 'GET') return res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(contact));
     const sent = JSON.parse(body);

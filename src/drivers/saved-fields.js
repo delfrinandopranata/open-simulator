@@ -1,4 +1,4 @@
-/** Runs in the page, for `assertSaves` and `assertNoOverwrite`, so it brings all that it needs. */
+/** Runs in the page, for `assertSaves`, `assertNoOverwrite` and `assertDeletes`, so it brings all that it needs. */
 
 /**
  * What stands in the fields of the page, and all of its text. With a place to tap, the fields are only those of the form
@@ -83,5 +83,41 @@ export function savedFields({ at, show } = {}) {
     }
     return texts;
   });
-  return { fields: found, text: words(shown.join(' ')), place };
+  return { fields: found, text: words(shown.join(' ')), texts: shown.map(words), place };
+}
+
+/**
+ * Runs in the page, for `assertDeletes`: whether it `asks` in a dialog, and the place of the button there that says yes.
+ * Without a dialog, that can be a button of a page that asks. `name` is what the first button said, and `at` where it was.
+ */
+export function yesButton({ name, at }) {
+  const YES = /^(yes|ok|okay|confirm|delete|remove|ja|bestätigen|löschen|entfernen|oui|confirmer|supprimer|sí|si|confirmar|eliminar|borrar|sim|excluir|conferma|elimina|verwijderen|bevestigen|ya|hapus|はい|削除|确定|确认|删除|확인|삭제|да|удалить)(?![\p{L}\p{N}])/iu;
+  const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
+  const plain = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+  const shows = (el) => el.checkVisibility({ visibilityProperty: true, opacityProperty: true }) && el.getBoundingClientRect().width > 0;
+  const all = within(document).filter(shows);
+  const dialog = all.filter((el) => el.matches('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true], [popover]:popover-open')).at(-1);
+  const holder = dialog ?? document;
+  const buttons = (dialog ? [...within(dialog), ...(dialog.shadowRoot ? within(dialog.shadowRoot) : [])].filter(shows) : all).filter((el) => el.matches('button, [role=button], a[href], input[type=submit], input[type=button]') && !el.disabled);
+  const nameOf = (el) => plain(el.getAttribute('aria-label') || el.value || el.textContent);
+  const topAt = (x, y) => {
+    let top = document.elementFromPoint(x, y);
+    for (let inner; (inner = top?.shadowRoot?.elementFromPoint(x, y)) && inner !== top; ) top = inner;
+    return top;
+  };
+  const isOnTop = (el) => {
+    const { x, y, width, height } = el.getBoundingClientRect();
+    const top = topAt(x + width / 2, y + height / 2);
+    return !top || el.contains(top) || top.contains(el) || Boolean(el.shadowRoot?.contains(top));
+  };
+  const isFirst = (el) => nameOf(el).toLowerCase() === name?.toLowerCase();
+  // A box that nothing marks as a dialog lies over the first button all the same.
+  const first = topAt(...at)?.closest('button, [role=button], a[href], input');
+  const isCovered = Boolean(name) && !(first && isFirst(first));
+  // Without either, a button of that name is the first one, or belongs to the next row.
+  const yes = (dialog && buttons.find(isFirst)) || buttons.filter((el) => YES.test(nameOf(el)) && (dialog || ((isCovered || !isFirst(el)) && isOnTop(el)))).at(-1);
+  if (!yes) return { asks: Boolean(dialog), says: plain(holder === document ? '' : holder.textContent).slice(0, 200) };
+  yes.scrollIntoView({ block: 'nearest', behavior: 'instant' });
+  const { x, y, width, height } = yes.getBoundingClientRect();
+  return { asks: Boolean(dialog), place: [x + width / 2, y + height / 2] };
 }
