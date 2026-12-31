@@ -389,7 +389,12 @@ async function command(argv) {
         log(`${result}. Report: ${join(outDir, 'index.html')}`);
         for (const line of gone) log(`❌ ${line}`);
         const flows = repeats > 1 ? judge(done) : undefined;
-        await writeJunit(outDir, runs.map((run) => ({ name: run.name, folder: run.name, report: run.report })));
+        // A CI server that reads only this file must not take a run that is not whole for a good one.
+        const never = (message) => ({ ok: false, error: { message } });
+        await writeJunit(outDir, [
+          ...runs.map((run) => ({ name: run.name, folder: run.name, report: run.report ?? never('Its machine stopped before this one ended') })),
+          ...missing.map((part, i) => ({ name: `Part ${part} of ${parts}`, report: never(gone[i]) })),
+        ]);
         await writeOverview(outDir, { flows: done, planned, noun, repeats: [...gone.map((verdict) => ({ verdict, reasons: [] })), ...(flows ?? []).map(inWords)] });
         if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `### open-simulator: ${cell(result)}\n\n${gone.map((line) => `❌ ${line}\n\n`).join('')}`);
         print({ ok, version: VERSION, planned, ...(missing.length && { missing }), ...(flows && { repeats: flows }), flows: runs.map((run) => ({ flow: run.name, folder: join(outDir, run.name), ...(run.report ?? { ok: false, state: 'missing' }) })) });
