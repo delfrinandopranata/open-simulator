@@ -23,6 +23,7 @@ Commands:
   open-simulator use <device>            Save the device for later runs
   open-simulator result <id>             Get the result of a cloud run that you did not wait for
   open-simulator validate <flow>...      Check one or more flows without starting anything
+  open-simulator convert <file>          Print a recording of Chrome or a Maestro file as a flow that you can edit
   open-simulator init                    Add the cloud workflow to this repository
   open-simulator mcp                     Start the MCP server for an agent
   open-simulator setup [engine]          Install chromium, webkit or firefox, or the browser that a <flow> needs
@@ -47,6 +48,8 @@ Options:
   --film                        run: also save film.png, an animated picture with the screen after each step.
                                 In the cloud, put film: true into the flow
   --repeat <times>              run: run each flow this often, each time on a new simulator, and say whether it passes every time
+  --pages <count>               check: check this many pages of the site, following its links, such as 20
+  --known <file>                check, explore: fail only for problems that are not in this list, a problems.txt from an earlier report
   --parallel <count>            run: run this many browser flows at the same time, such as 4. With --serial any, that many connected Android devices share the flows
   --shard <part/parts>          run: run only this part of the flows, such as 1/3, to share them between machines
   --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
@@ -64,6 +67,7 @@ Options:
   --json                        demo, run, explore, check, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
   -h, --help                    Show help, also for one command
   --version                     Print the version
+  --watch                       run: run again each time a file in this folder changes, until Ctrl-C
 
 Exit codes: 0 passed, 1 the flow failed, 2 the request is wrong, 3 this machine cannot run it,
 4 GitHub or its report failed, 5 the cloud run has not finished, 130 cancelled.
@@ -84,7 +88,7 @@ Problems and ideas: https://github.com/delfrinandopranata/open-simulator/issues
 | `report.json`, `report.md` | The same for programs and for a page on GitHub. With several flows, each has its own in a folder of its name |
 | `junit.xml` | The result for a CI server such as GitLab or Jenkins, with one test for each flow. [How to use it](../how-to/test-in-github-actions.md#in-gitlab-jenkins-and-others) |
 | `problem-1.yaml` and so on | After `explore`: flows that repeat a problem it found, one for each |
-| `problems.txt` | After `explore`: every problem in a line of its own, to save for its `known` |
+| `problems.txt` | After `explore` and `check`: every problem in a line of its own, to save for `known` |
 | `*.png` | The pictures of `screenshot` steps, and `final.png` with the screen at the end. With `--film`, also `film.png`, an animated picture with the screen after each step |
 
 ## Environment variables

@@ -82,6 +82,9 @@ const memoryOf = (driver) => {
   return memories.get(key);
 };
 
+/** The list of known problems of a step, and its lines if the file is there. */
+const knownOf = async ({ known }) => known && { file: known, lines: existsSync(known) ? (await readFile(known, 'utf8')).split('\n') : undefined };
+
 /** Fails if the page makes it easy to take over an account or to read along. */
 async function checkSecure(driver, { except }, { privacy }) {
   const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
@@ -107,6 +110,17 @@ async function checkEscapes(driver, { into, steps }, { privacy, signal }) {
   if (seen.problems.length) throw new Error(`the page does not show what people write as they wrote it:\n${seen.problems.map((line) => privacy.clean(line)).join('\n')}`);
   const where = seen.shows ? undefined : `what was typed shows ${seen.showsInField ? 'only in a field' : 'nowhere on this page'}. Add the steps that lead to where people read it, such as steps: [{ tap: Send }]`;
   return { text: [missing, where].filter(Boolean).join('; ') || undefined };
+}
+
+/** Taps a button twice and fails if what it sends goes out twice. */
+async function checkSendsOnce(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { sent, again, isThere } = await driver.tapTwice(x, y);
+  const list = (all) => privacy.clean([...new Set(all)].join(', '));
+  if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
+  if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. Fill in what the page needs before this step`);
+  return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
 }
 
 /** Goes somewhere and back, and fails if people do not land where they were. */
@@ -1822,6 +1836,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkEscapes(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
+    case 'assertSendsOnce':
+      return checkSendsOnce(driver, step, { privacy, signal });
     case 'assertBack':
       return checkBack(driver, step, { privacy, signal });
     case 'assertCalm':
@@ -1833,16 +1849,18 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertLinksShow':
       return checkLinkLooks(driver, step, { privacy, signal });
     case 'check':
-      return checkAll(step, {
+      return checkAll({ ...step, known: await knownOf(step) }, {
         run: (action, except) => runStep(driver, { ...normalizeStep(action), ...(except && { except }) }, { signal }),
         has: (what) => driver.has(what),
         canRun: (action) => isFor(driver.target, action),
+        here: async () => driver.page.url().split('#')[0],
+        links: () => driver.sitePages(),
+        mapped: () => driver.mappedPages(),
+        open: (address) => driver.open(address),
         signal,
       });
-    case 'explore': {
-      const known = step.known && { file: step.known, lines: existsSync(step.known) ? (await readFile(step.known, 'utf8')).split('\n') : undefined };
-      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known }, { privacy, signal });
-    }
+    case 'explore':
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known: await knownOf(step) }, { privacy, signal });
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':

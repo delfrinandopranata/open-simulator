@@ -14,18 +14,20 @@ import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } fro
 import { holdFolder } from './hold.js';
 import { clearJunit, writeJunit } from './junit.js';
 import { clearPart, mergeParts, writePart } from './merge.js';
-import { fromOthers } from './others.js';
+import { fromOthers, toYaml } from './others.js';
 import { checkSecrets } from './redact.js';
 import { cell, timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { prove } from './proof.js';
+import { MOST_PAGES } from './check.js';
 import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
+import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'shard', 'out', 'repo', 'ref', 'runner'];
-const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'pages', 'known', 'shard', 'out', 'repo', 'ref', 'runner'];
+const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
   ...Object.fromEntries(FLAGS.map((name) => [name, { type: 'boolean' }])),
@@ -226,7 +228,11 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
-  for (const only of ['repeat', 'parallel', 'shard', 'failed']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const only of ['repeat', 'parallel', 'shard', 'failed', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  if (opt.pages !== undefined && name !== 'check') throw new UsageError('--pages works with the command check only');
+  if (opt.known !== undefined && !['explore', 'check'].includes(name)) throw new UsageError('--known works with the commands check and explore only');
+  if (opt.known !== undefined && !/\.txt$/i.test(opt.known)) throw new UsageError('--known needs the list of known problems, a txt file such as known-problems.txt');
+  const pages = countOf('pages', opt.pages, { most: MOST_PAGES, example: 20 });
   const times = countOf('repeat', opt.repeat, { most: 100, example: 10 });
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
   shareOf([], opt.shard); // Checks it before anything is read.
@@ -234,6 +240,21 @@ async function command(argv) {
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
   const print = (result) => opt.json && console.log(JSON.stringify(result));
+
+  if (opt.watch) {
+    if (opt.json) throw new UsageError('--json prints one result, and --watch runs without end. Leave out one of them');
+    if (flowArgs.includes('-')) throw new UsageError('--watch reads the flow again each time, so pass a file instead of -');
+    const end = argv.includes('--') ? argv.indexOf('--') : argv.length;
+    return cancellable((signal) =>
+      runOnChange(argv.filter((a, i) => a !== '--watch' || i > end), {
+        bin: fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url)),
+        flows: flowArgs.filter((flow) => flow && existsSync(flow)),
+        outDir,
+        signal,
+        log,
+      }),
+    );
+  }
 
   /** Work that writes a report, which no other run may do in the same folder meanwhile. */
   const reporting = async (work) => {
@@ -250,6 +271,8 @@ async function command(argv) {
     const source = ['explore', 'check'].includes(name) && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
     const flow = parseFlow(source);
     if (['explore', 'check'].includes(name)) flow.steps = endingWith(name, flow.steps);
+    if (opt.pages !== undefined) flow.steps = flow.steps.map((step) => (step.action === 'check' ? { ...step, pages } : step));
+    if (opt.known !== undefined) flow.steps = flow.steps.map((step) => (step.action === name ? { ...step, known: opt.known } : step));
     if (opt.film) flow.film = true;
     const engine = opt.engine ?? flow.engine;
     const saved = await savedDevice();
@@ -388,6 +411,16 @@ async function command(argv) {
       log(`For a pull request: ${join(outDir, 'proof.md')}${proof.picture ? ` and ${join(outDir, proof.picture)}` : ''}. Page: ${join(outDir, 'index.html')}`);
       print(proof);
       return proof.ok ? EXIT.ok : EXIT.failed;
+    }
+    case 'convert': {
+      if (!arg) throw new UsageError(`convert takes a file: ${PROGRAM} convert recording.json > flow.yaml`);
+      if (!existsSync(arg) || isFolder(arg)) throw new UsageError(`no such file: ${arg}`);
+      const text = await readFile(arg, 'utf8');
+      const flow = fromOthers(text, dirname(arg));
+      if (flow === text) throw new UsageError(`${arg} is no recording of Chrome and no Maestro file. A flow of ${PROGRAM} needs no converting`);
+      parseFlow(flow); // What it prints has to run.
+      console.log(toYaml(flow).trimEnd());
+      return EXIT.ok;
     }
     case 'validate': {
       const { checked, several } = await requests();
