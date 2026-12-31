@@ -116,6 +116,13 @@ if (args[0] === '-s') {
   else if (state.shade && command.startsWith('input tap')) (state.tapped = command), (state.shade = false);
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
   else if (args[2] === 'pull' && state.heap) fs.writeFileSync(args[4], Buffer.concat([Buffer.from('JAVA PROFILE 1.0.3\\0'), Buffer.from([0, 0, 0, 4]), Buffer.alloc(8)]));
+  else if (args[2] === 'pull' && state.broken) {
+    state.broken--;
+    save();
+    fs.writeFileSync(args[4], 'PK');
+    console.log('[  1%] ' + args[3]);
+    process.exit(1);
+  }
   else if (args[2] === 'pull') fs.copyFileSync(state.archives[args[3]], args[4]);
   else if (command.startsWith('pm path')) console.log(Object.keys(state.archives ?? {}).map((p) => 'package:' + p).join('\\n'));
   else if (args[2] === 'push') state.pushed = args[4];
@@ -309,6 +316,19 @@ test('assertNoSecrets looks into every archive of the app that the flow opened',
   assert.equal((await runStep(driver, normalizeStep('assertLight'))).text, 'less than 1 KB in 2 files');
   await setState({ devices: phones(), front: 'com.example/.Main' });
   await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /com\.example is not installed/);
+});
+
+test('a copy of the app that breaks off is made again, and named when it never succeeds', async () => {
+  const there = '/data/app/com.example-1/base.apk';
+  await writeFile(join(dir, 'base.apk'), zip([['assets/a.json', '{}', false]]));
+  const state = { devices: phones(), front: 'com.example/.Main', archives: { [there]: join(dir, 'base.apk') } };
+  const driver = new AndroidDriver();
+  driver.serial = 'emulator-5580';
+  await setState({ ...state, broken: 2 });
+  await driver.launch('com.example');
+  assert.equal((await runStep(driver, { action: 'assertNoSecrets' })).text, 'looked at 1 file');
+  await setState({ ...state, broken: 3 });
+  await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), { message: `${there} could not be copied from the device in 3 tries: [  1%] ${there}` });
 });
 
 test('assertNoLeak names what an Android app keeps each time, and says why it cannot look', async () => {
