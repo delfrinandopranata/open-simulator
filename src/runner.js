@@ -711,9 +711,9 @@ async function checkLeaks(driver, { except }, { privacy }) {
 
 /** Fails if apps such as WhatsApp would show little or nothing of the page to somebody who gets its address. */
 async function checkPreview(driver, { except }, { privacy }) {
-  const { problems: all, tags, size } = await driver.preview();
+  const { problems: all, tags, size, isPrivate } = await driver.preview();
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`somebody who gets this address sees no good preview of the page:\n${privacy.clean(problems).join('\n')}`);
+  if (problems.length) throw Object.assign(new Error(`somebody who gets this address sees no good preview of the page:\n${privacy.clean(problems).join('\n')}`), { isPrivate });
   if (!tags) return {};
   const words = [tags.title, tags.description].filter(Boolean).map((text) => `"${cutText(privacy.clean(text))}"`).join(', ');
   return { text: `shows ${[words, size && `a picture of ${size}`].filter(Boolean).join(', ')}` };
@@ -721,9 +721,9 @@ async function checkPreview(driver, { except }, { privacy }) {
 
 /** Fails if something keeps the page out of search engines. */
 async function checkFindable(driver, { except }, { privacy }) {
-  const { problems: all, title } = await driver.findable();
+  const { problems: all, title, isPrivate } = await driver.findable();
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`search engines do not find this page as they should:\n${privacy.clean(problems).join('\n')}`);
+  if (problems.length) throw Object.assign(new Error(`search engines do not find this page as they should:\n${privacy.clean(problems).join('\n')}`), { isPrivate });
   return title ? { text: `listed as "${cutText(privacy.clean(title))}"` } : {};
 }
 

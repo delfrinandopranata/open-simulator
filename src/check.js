@@ -66,8 +66,8 @@ async function checkPage({ without = [], except }, { run, has, canRun, signal })
       passed.push(action);
     } catch (err) {
       if (signal?.aborted) throw err;
-      // The engine or the device cannot do this one.
-      if (err.name === 'UsageError') left.push(action);
+      // The engine or the device cannot do this one, or it is about strangers and the page is for people who signed in.
+      if (err.name === 'UsageError' || err.isPrivate) left.push(action);
       else failed.push({ action, topic, message: err.message });
     }
   }

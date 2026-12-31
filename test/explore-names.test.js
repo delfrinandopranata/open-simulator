@@ -20,6 +20,8 @@ const pages = {
   '/language': () => html(`<h1></h1><button id="de" onclick="KEEP; location.reload()">Deutsch</button><button onclick="menu.hidden = false"></button><div id="menu" hidden><button onclick="null.one"></button><button onclick="null.two"></button></div>
     <script>const isGerman = /de/.test((localStorage.appLanguage ?? '') + document.cookie); const words = isGerman ? ['Tee', 'Deutsch', 'Speisen', 'Kuchen', 'Brot'] : ['Tea', 'Deutsch', 'Menu', 'Cake', 'Bread'];
     [document.querySelector('h1'), ...document.querySelectorAll('button')].forEach((el, i) => { el.textContent = words[i]; });</script>`),
+  '/leaving': () => html(`<style>#card { position: absolute; top: 60px; left: 40px; width: 300px; transition: transform .8s linear }</style><button onclick="card.style.transform = 'translateX(-400px)'; this.textContent = 'Closed'">Close</button><p id="card">Welcome to the tea shop</p>`),
+  '/required': () => html('<form action="/drawing"><label>Name <input required autofocus></label><button>Send</button></form>'),
   '/drawing': () => html(`<button onclick="g.setAttribute('transform', 'scale(2)')">Zoom in</button><button onclick="i.className = 'fa fa-play'"><i id="i" class="fa fa-pause"></i> Run</button><button onclick="void 0">Dead</button>
     <svg width="100" height="100"><g id="g" transform="scale(1)"><rect width="9" height="9"/></g></svg>`),
 };
@@ -93,4 +95,14 @@ test('after another language was chosen, explore goes on in the first one', asyn
     assert.match(error, /'two'/, way);
     assert.doesNotMatch(error, /it was gone/, way);
   }
+});
+
+test('a card on its way out of the page is not cut off', async () => {
+  const { ok, error } = await explore('/leaving');
+  assert.ok(ok, error);
+});
+
+test('a form that the browser refuses to send did something', async () => {
+  const { output } = await explore('/required');
+  assert.doesNotMatch(output, /\/required > tap/);
 });
