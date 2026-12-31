@@ -34,7 +34,7 @@ export function placeHere() {
   return {
     address: location.href,
     scrolls: [{ key: 'page', name: 'the page', at: Math.round(root.scrollTop) }, ...keyed(lists, nameOf).map(({ el, name, key }) => ({ key, name, at: Math.round(el.scrollTop) }))],
-    fields: keyed(fields, labelOf).map(({ el, name, key }) => ({ key, name, mark: mark(/^(checkbox|radio)$/.test(el.type) ? `${el.value} ${el.checked}` : el.value) })),
+    fields: keyed(fields, labelOf).map(({ el, name, key }) => ({ key, name, isFilled: /^(checkbox|radio)$/.test(el.type) ? el.checked : el.localName !== 'select' && el.value !== '', mark: mark(/^(checkbox|radio)$/.test(el.type) ? `${el.value} ${el.checked}` : el.value) })),
     dialogs: keyed([...document.querySelectorAll('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]')].filter(isSeen), nameOf).map(({ el, name, key }) => ({ key, name, text: words(el.ariaLabel || el.innerText) })),
   };
 }

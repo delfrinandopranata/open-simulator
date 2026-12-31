@@ -84,12 +84,12 @@ test('the file for connections counts instead, and addresses of the own computer
 
 test('parts of an Android app that every other app can use are found, and those that have to be open are not', async () => {
   const parts = [
-    ['activity', { name: 'Main', exported: true }, filter('android.intent.action.MAIN')], ['activity', { name: 'Admin', exported: true }], ['activity', { name: 'Inner' }],
+    ['activity', { name: 'Main', exported: true }, filter('android.intent.action.MAIN')], ['activity', { name: '.Admin', exported: true }], ['activity', { name: 'Inner' }],
     ['service', { name: 'Sync', exported: true }], ['service', { name: 'Tile', exported: true, permission: 'android.permission.BIND_QUICK_SETTINGS_TILE' }], ['service', { name: 'Player', exported: true }, filter('android.media.browse.MediaBrowserService')],
     ['provider', { name: 'Notes', exported: true }], ['provider', { name: 'Orders', exported: true, readPermission: 'com.example.READ' }], ['provider', { name: 'Files', exported: false }],
   ];
   assert.deepEqual(await lines(manifest({}, parts)), [
-    'every app on the phone can open the screen Admin (android:exported), also past a sign-in before it',
+    'every app on the phone can open the screen com.example.Admin (android:exported), also past a sign-in before it',
     'every app on the phone can start Sync, which works in the background (android:exported)',
     'every app on the phone can read and change what Notes gives out (android:exported)',
     'every app on the phone can change what Orders gives out (android:exported)',

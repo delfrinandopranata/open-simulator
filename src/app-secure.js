@@ -35,12 +35,12 @@ export async function judgeAndroidApp(files) {
     const xml = readAndroidXml(Buffer.from(text, 'latin1'));
     // An app can come in several archives. Those with only a part of it say so.
     if (address === 'AndroidManifest.xml' && xml && !xml.values.split) {
-      manifest = { app: children(xml, 'application')[0] ?? { values: {}, inside: [] }, sdk: children(xml, 'uses-sdk')[0]?.values.targetSdkVersion ?? 1 };
+      manifest = { id: xml.values.package, app: children(xml, 'application')[0] ?? { values: {}, inside: [] }, sdk: children(xml, 'uses-sdk')[0]?.values.targetSdkVersion ?? 1 };
       isForDevelopers = Boolean(debugKey);
     } else if (xml?.tag === 'network-security-config') config = xml;
   }
   if (!manifest) throw new Error('this app has no AndroidManifest.xml that can be read');
-  const { app, sdk } = manifest;
+  const { id, app, sdk } = manifest;
   const isOpen = app.values.debuggable === true;
   const problems = [];
   if (isOpen && !isForDevelopers) problems.push('the app is signed for people and can still be debugged (android:debuggable), so that whoever holds the phone can read its data. Leave that to builds for development');
@@ -55,13 +55,15 @@ export async function judgeAndroidApp(files) {
     const filters = inside.filter((part) => part.tag === 'intent-filter');
     const open = values.exported ?? (tag !== 'provider' && sdk < 31 && filters.length > 0);
     if (open !== true || values.enabled === false || values.permission || inApp) continue;
+    // A name can stand there without the part that is the same as in the name of the app.
+    const name = String(values.name).replace(/^\./, `${id}.`);
     if (tag === 'provider') {
       const free = [!values.readPermission && 'read', !values.writePermission && 'change'].filter(Boolean).join(' and ');
-      if (free) problems.push(`every app on the phone can ${free} what ${values.name} gives out (android:exported). Set it to false, or name a permission`);
+      if (free) problems.push(`every app on the phone can ${free} what ${name} gives out (android:exported). Set it to false, or name a permission`);
     } else if (tag === 'service') {
       const actions = filters.flatMap((filter) => children(filter, 'action')).map((action) => String(action.values.name));
-      if (!actions.some((name) => HAS_TO_BE_OPEN.test(name))) problems.push(`every app on the phone can start ${values.name}, which works in the background (android:exported). Set it to false, or name a permission`);
-    } else if (!filters.length && !isOpen) problems.push(`every app on the phone can open the screen ${values.name} (android:exported), also past a sign-in before it. Set it to false, or name a permission`);
+      if (!actions.some((action) => HAS_TO_BE_OPEN.test(action))) problems.push(`every app on the phone can start ${name}, which works in the background (android:exported). Set it to false, or name a permission`);
+    } else if (!filters.length && !isOpen) problems.push(`every app on the phone can open the screen ${name} (android:exported), also past a sign-in before it. Set it to false, or name a permission`);
   }
   return { problems, note: isOpen && isForDevelopers ? 'this is a build for development, so its connections were not judged. Check the one for the store, too' : undefined };
 }
