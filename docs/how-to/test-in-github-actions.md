@@ -46,6 +46,8 @@ jobs:
 
 Each job takes every third flow and uploads a report of its own, so each needs its own `artifact` name. `fail-fast: false` lets the others finish when one fails. A folder that grows needs no change here. In other CI servers, and on your own machines, `run flows --shard 1/3` does the same.
 
+If one job takes much longer than the others, add `times: flow-times.json`, and the jobs [share the flows by how long they take](run-several-flows.md#let-all-machines-finish-at-the-same-time).
+
 To get one report instead of three, add a job that waits for them:
 
 ```yaml

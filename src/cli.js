@@ -24,9 +24,10 @@ import { doctor, init, setupBrowser } from './setup.js';
 import { prove } from './proof.js';
 import { MOST_PAGES } from './check.js';
 import { taggedAs, tagsOf } from './tags.js';
-import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
+import { countOf, partOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
+import { expected, fairShare, readTimes, startOrder, writeTimes } from './times.js';
 import { addTries, clearTries, keepTry, unsteady } from './tries.js';
 import { inOrder, missingIn } from './needs.js';
 import { savedIn, takePictures } from './saved-pictures.js';
@@ -34,7 +35,7 @@ import { SETTINGS_FILE, withSettings } from './settings.js';
 import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'start', 'base-url', 'max-failures', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'times', 'tag', 'start', 'base-url', 'max-failures', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'update-pictures', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -262,7 +263,7 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check', 'suggest'].includes(name);
-  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'times', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   if (opt['update-pictures'] && !['run', 'cloud', 'result'].includes(name)) throw new UsageError('--update-pictures works with the commands run, cloud and result only');
   if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
   if (opt['base-url'] !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--base-url works with the commands run, explore and check only');
@@ -279,6 +280,7 @@ async function command(argv) {
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
   const mostFailures = opt['max-failures'] === undefined ? Infinity : countOf('max-failures', opt['max-failures'], { most: 1000, example: 3 });
   shareOf([], opt.shard); // Checks it before anything is read.
+  const took = opt.times === undefined ? undefined : await readTimes(opt.times);
   const isWanted = taggedAs(opt.tag);
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
   // With --json, the result is the only thing on standard output.
@@ -400,11 +402,16 @@ async function command(argv) {
     const usual = checked.find((each) => each.usual)?.usual;
     if (usual && isRun) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
-    const all = checked.map((each, i) => ({ ...each, name: folders[i] }));
+    const all = checked.map((each, i) => ({ ...each, name: folders[i], at: i }));
     // Parts share the flows, so every connected phone of a part runs all of its flows.
     const phones = serials?.length || 1;
-    const share = shareOf(all.filter((_, i) => i % phones === 0), opt.shard).flatMap((first) => all.slice(all.indexOf(first), all.indexOf(first) + phones));
-    if (opt.shard) log(`Part ${opt.shard}: ${share.length} of ${all.length} ${all.length === 1 ? 'flow' : 'flows'}${share.length ? `: ${share.map((each) => each.name).join(', ')}` : ''}`);
+    const firsts = all.filter((_, i) => i % phones === 0);
+    const planned = took && expected(firsts.map((each) => each.name), took);
+    if (planned?.missing.length && (opt.shard || atOnce > 1)) log(`${opt.times} has no time for ${planned.missing.join(', ')}, so ${planned.missing.length === 1 ? 'it counts' : 'they count'} as ${planned.middle}s`);
+    const { part, parts } = opt.shard ? partOf(opt.shard) : {};
+    const fair = planned && opt.shard && fairShare(firsts, planned.seconds, part, parts);
+    const share = (fair ? fair.share : shareOf(firsts, opt.shard)).flatMap((first) => all.slice(first.at, first.at + phones));
+    if (opt.shard) log(`Part ${opt.shard}: ${share.length} of ${all.length} ${all.length === 1 ? 'flow' : 'flows'}${fair && share.length ? `, about ${Math.round(fair.total)}s` : ''}${share.length ? `: ${share.map((each) => each.name).join(', ')}` : ''}`);
     // The parts of a run have the same layout, also one with a single flow.
     const several = manyFlows || all.length * times > 1 || Boolean(opt.shard);
     const chosen = opt.failed ? share.filter(({ name: folder }) => !passedBefore(manyFlows || all.length > 1 || opt.shard ? join(outDir, folder) : outDir)) : share;
@@ -417,6 +424,7 @@ async function command(argv) {
       checked: runs,
       needs,
       several,
+      names: all.map((each) => each.name),
       part: opt.shard && { shard: opt.shard, times, planned: all.length * times, flows: repeated(share, times) },
       // What the runs are, to count them.
       noun: times > 1 ? 'runs' : checked.length === new Set(checked.map((each) => each.label)).size ? 'flows' : manyFlows ? 'runs' : 'devices',
@@ -497,6 +505,7 @@ async function command(argv) {
           ...missing.map((part, i) => ({ name: `Part ${part} of ${parts}`, report: never(gone[i]) })),
         ]);
         await writeOverview(outDir, { flows: done, planned, noun, repeats: [...gone.map((verdict) => ({ verdict, reasons: [] })), ...shaky, ...(flows ?? []).map(inWords)] });
+        await writeTimes(outDir, done, runs.map((run) => run.of ?? run.name));
         if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `### open-simulator: ${cell(result)}\n\n${gone.map((line) => `❌ ${line}\n\n`).join('')}`);
         print({ ok, version: VERSION, planned, ...(missing.length && { missing }), ...(flows && { repeats: flows }), flows: runs.map((run) => ({ flow: run.name, folder: join(outDir, run.name), ...(run.report ?? { ok: false, state: 'missing' }) })) });
         return ok ? EXIT.ok : EXIT.failed;
@@ -533,7 +542,7 @@ async function command(argv) {
     case 'check':
     case 'suggest':
     case 'run': {
-      const { checked, needs, several, noun, part } = await requests();
+      const { checked, needs, several, names, noun, part } = await requests();
       if (!checked.length) {
         if (part) await reporting(() => writePart(outDir, part));
         log(`✅ Nothing to run: ${opt.failed ? 'every flow passed last time. To run them all again, leave out --failed' : 'there are more parts than flows'}`);
@@ -586,7 +595,7 @@ async function command(argv) {
           writeJunit(outDir, checked.map(({ name: label, flow, chosen, serial }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: (serial === 'any' ? results[i]?.report?.device : serial) ?? chosen.device ?? chosen.target, report: results[i]?.report })));
         // Each connected phone does its own runs one after the other, and all phones work at the same time.
         const phones = [...new Set(checked.map((each) => each.serial).filter(Boolean))];
-        const queues = phones.length > 1 ? phones.map((serial) => checked.flatMap((each, i) => (each.serial === serial ? [i] : []))) : checked.map((_, i) => [i]);
+        const queues = phones.length > 1 ? phones.map((serial) => checked.flatMap((each, i) => (each.serial === serial ? [i] : []))) : (took && atOnce > 1 ? startOrder(expected(checked.map((each) => each.of ?? each.name), took).seconds, needs) : checked.map((_, i) => i)).map((i) => [i]);
         const lanes = phones.length > 1 ? phones.length : atOnce;
         const doOne = async (i) => {
           const each = checked[i];
@@ -679,6 +688,7 @@ async function command(argv) {
         await mkdir(outDir, { recursive: true });
         const verdicts = [...shaky, ...(repeats ?? []).map(inWords)];
         await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: verdicts });
+        await writeTimes(outDir, done, names);
         if (summary) await writeSummary(summary, before, outDir, { flows: done, title: result, repeats: verdicts });
         print({ ok: passed === checked.length, version: VERSION, planned: checked.length, ...(repeats && { repeats }), flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
         if (signal.aborted) return EXIT.cancelled;

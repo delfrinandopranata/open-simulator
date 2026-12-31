@@ -735,6 +735,46 @@ test('--shard runs one part of the flows, the same with --failed and --repeat', 
   assert.equal(step.env.SHARD, '${{ inputs.shard }}');
 });
 
+test('--times shares the flows by how long they took, and starts the longest first', () => {
+  const dir = newDir();
+  mkdirSync(join(dir, 'flows'));
+  for (const name of 'abcde') writeFileSync(join(dir, 'flows', `${name}.yaml`), name === 'e' ? '- open: "data:text/html,Hi"\n- assertVisible: {text: Bye, timeout: 0}' : '- wait: 1');
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli([...args, '--json'], { cwd: dir });
+    const { flows, error } = JSON.parse(stdout);
+    return { status, flows: flows?.map((f) => f.flow), stderr, error: error?.message };
+  };
+  const times = (folder = 'open-simulator-out') => JSON.parse(readFileSync(join(dir, folder, 'times.json'), 'utf8'));
+  run('run', 'flows', '--parallel', '5');
+  assert.deepEqual(Object.keys(times()), ['a', 'b', 'c', 'd'], 'a flow that failed says nothing about its time');
+  assert.ok(Object.values(times()).every((time) => time > 0 && time < 60));
+
+  writeFileSync(join(dir, 'took.json'), JSON.stringify({ a: 10, b: 20, c: 30, d: 60, gone: 900 }));
+  const first = run('run', 'flows', '--shard', '1/2', '--times', 'took.json', '--out', 'parts/1');
+  assert.deepEqual(first.flows, ['b', 'd']);
+  assert.match(first.stderr, /^took\.json has no time for e, so it counts as 30s$/m);
+  assert.match(first.stderr, /^Part 1\/2: 2 of 5 flows, about 80s: b, d$/m);
+  assert.deepEqual(run('run', 'flows', '--shard', '2/2', '--times', 'took.json', '--out', 'parts/2').flows, ['a', 'c', 'e']);
+  assert.deepEqual(run('merge', 'parts', '--out', 'whole').flows, [...'abcde'], 'in the order of one machine');
+  assert.deepEqual(Object.keys(times('whole')), ['a', 'b', 'c', 'd']);
+  run('run', 'flows', '--shard', '2/2', '--out', 'parts/2');
+  assert.match(run('merge', 'parts', '--out', 'whole').error, /^b ran in part 1 and in part 2\. All parts need/, 'one part had no --times');
+
+  const { stderr } = run('run', 'flows', '--parallel', '2', '--times', 'took.json');
+  assert.ok(stderr.indexOf('▶ d') < stderr.indexOf('▶ a'), stderr);
+  assert.deepEqual(run('run', 'flows', '--times', 'took.json').flows, [...'abcde'], 'the report keeps the order');
+  writeFileSync(join(dir, 'wrong.json'), '{"a":"10s"}');
+  for (const [args, reason] of [[['run', 'flows', '--times', 'none.json'], /no such file: none\.json/], [['run', 'flows', '--times', 'wrong.json'], /does not hold the seconds/], [['validate', 'flows', '--times', 'took.json'], /with the command run only/]]) {
+    const wrong = run(...args);
+    assert.equal(wrong.status, 2);
+    assert.match(wrong.error, reason);
+  }
+  const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
+  assert.match(step.run, / --times="\$TIMES" /);
+  assert.equal(step.env.TIMES, '${{ inputs.times }}');
+  assert.equal(run('run', 'flows/a.yaml', '--times=', '--shard=').status, 0, 'inputs that nobody filled in');
+});
+
 test('merge makes one report from the parts of a run, and tells when one is missing', () => {
   const dir = newDir();
   mkdirSync(join(dir, 'flows'));

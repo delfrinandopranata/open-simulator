@@ -20,6 +20,7 @@ const OPTIONS = {
   known: ['--known <file>', 'check, explore: fail only for problems that are not in this list, a problems.txt from an earlier report'],
   parallel: ['--parallel <count>', 'run: run this many browser flows at the same time, such as 4. With --serial any, that many connected Android devices share the flows'],
   shard: ['--shard <part/parts>', 'run: run only this part of the flows, such as 1/3, to share them between machines'],
+  times: ['--times <file>', 'run: with --shard, share the flows so that all machines need about the same time, by the times.json of an earlier report.\nWith --parallel, start the longest first'],
   tag: ['--tag <tags>', 'run, validate: only the flows with one of these tags, such as smoke or "smoke, checkout". "not slow" leaves out those with a tag.\nA flow names its own at the top: tags: [smoke]'],
   failed: ['--failed', 'run: run only the flows that did not pass last time, as their reports in the report folder say'],
   'update-pictures': ['--update-pictures', 'run, cloud: save the pictures of compare steps that are missing, and replace those that the screen differs from. Look at them before you commit them.\nresult: save those of a cloud run that is over'],
@@ -59,8 +60,8 @@ const COMMANDS = {
     usage: 'run <flow>...',
     what: 'Run one or more flows on this machine',
     more: `${FLOW}\n${FOLDER}\nIn a project with open-simulator.yaml, run alone takes the flows and the options from there.`,
-    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --retries 2', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --tag smoke', 'run flows --start "npm run dev"', 'run flows --base-url https://preview.example.com', 'run flows --failed', 'run flows --update-pictures', 'run flow.yaml --watch', 'run flows --serial all --allow-physical', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
-    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'retries', 'parallel', 'shard', 'tag', 'failed', 'max-failures', 'update-pictures', 'start', 'base-url', 'json', 'api', 'serial', 'allow-physical', 'watch'],
+    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --retries 2', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --shard 1/3 --times flow-times.json', 'run flows --tag smoke', 'run flows --start "npm run dev"', 'run flows --base-url https://preview.example.com', 'run flows --failed', 'run flows --update-pictures', 'run flow.yaml --watch', 'run flows --serial all --allow-physical', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
+    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'retries', 'parallel', 'shard', 'times', 'tag', 'failed', 'max-failures', 'update-pictures', 'start', 'base-url', 'json', 'api', 'serial', 'allow-physical', 'watch'],
     page: 'steps',
   },
   merge: {
