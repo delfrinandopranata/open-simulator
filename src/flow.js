@@ -115,6 +115,7 @@ export const ACTIONS = {
   assertExplains: 'text',
   assertSorts: 'text',
   assertPages: 'text',
+  assertSearch: 'text',
   assertFields: null,
   assertHandlesErrors: null,
   assertKeyboard: null,
@@ -246,6 +247,7 @@ export const FIELDS = {
   assertDialog: [...TARGET, 'timeout', 'except'],
   assertExplains: [...TARGET, 'timeout', 'except'],
   assertSorts: [...TARGET, 'timeout', 'except'],
+  assertSearch: ['text', 'into', 'timeout', 'except'],
   assertPages: [...TARGET, 'pages', 'timeout', 'except'],
   assertFields: ['except'],
   assertHandlesErrors: ['tap', 'answer', 'except'],
@@ -307,6 +309,7 @@ const BROWSER_ONLY = {
   assertExplains: [],
   assertSorts: [],
   assertPages: [],
+  assertSearch: [],
   assertKeyboard: [],
   assertLinksShow: [],
   assertScreenReader: [],
@@ -597,10 +600,11 @@ export function normalizeStep(step, index = 0) {
     const { action: _, ...to } = normalizeStep({ tap: params.to }, index);
     params.to = to;
   }
-  if (action === 'type' && params.into !== undefined) {
+  if (action === 'assertSearch' && (!isText(params.text) || !String(params.text).trim() || (!isText(params.into) && !isObject(params.into)))) fail('assertSearch needs text, something that the search finds, and into, the search field, such as assertSearch: { text: Jasmine, into: Search }');
+  if (['type', 'assertSearch'].includes(action) && params.into !== undefined) {
     const { into } = params;
     if (!isText(into) && !isObject(into)) fail('into must be the text of the field, or {id: ...}');
-    if (isObject(into) && ['timeout', 'optional'].some((name) => name in into)) fail('timeout belongs to the type step, not inside into');
+    if (isObject(into) && ['timeout', 'optional'].some((name) => name in into)) fail(`timeout belongs to the ${action} step, not inside into`);
     const { action: _, ...field } = normalizeStep({ tap: into }, index);
     params.into = field;
   } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');

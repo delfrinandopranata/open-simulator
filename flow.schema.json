@@ -3560,6 +3560,31 @@
        ]
       }
      },
+     "assertSearch": {
+      "description": "Search for something in several ways, and fail if a field does not find it in all of them",
+      "markdownDescription": "Search for something in several ways, and fail if a field does not find it in all of them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "type": "object",
+      "properties": {
+       "text": {
+        "$ref": "#/definitions/text"
+       },
+       "into": {
+        "$ref": "#/definitions/into"
+       },
+       "timeout": {
+        "$ref": "#/definitions/timeout"
+       },
+       "except": {
+        "$ref": "#/definitions/except"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "text",
+       "into"
+      ],
+      "minProperties": 1
+     },
      "assertFields": {
       "description": "Fail if a form makes phones show the wrong keyboard or fill in nothing",
       "markdownDescription": "Fail if a form makes phones show the wrong keyboard or fill in nothing.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",

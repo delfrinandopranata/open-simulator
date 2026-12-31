@@ -60,6 +60,7 @@ const ABOUT = {
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
   assertDialog: 'Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit',
+  assertSearch: 'Search for something in several ways, and fail if a field does not find it in all of them',
   assertPages: 'Go through a list page by page, and fail if entries come twice or never',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertExplains: 'Send a form that is filled in wrongly, and fail if people do not learn what is wrong',
@@ -281,7 +282,7 @@ const KINDS = {
 };
 
 /** Steps that always need fields, because their usual value alone says too little. */
-const NEEDS_FIELDS = { cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
+const NEEDS_FIELDS = { assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
 const NEEDS_NOTHING = ['assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */

@@ -33,7 +33,7 @@ import { awkwardFields } from './fields.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { columnNow, headAt } from './column.js';
-import { listsNow, pagerAt, toTheEnd } from './list.js';
+import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
 import { changedList, isSamePage } from '../pages.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
@@ -2301,6 +2301,39 @@ export class BrowserDriver {
     } finally {
       await state.dispose().catch(() => {}); // the tap can have led to another page
     }
+  }
+
+  /** What the page shows, one text for each line, once it is at rest. After `least` milliseconds, a search that waits for the end of the typing has begun. */
+  async linesAtRest({ least = 0, most = PAGE_TIME } = {}) {
+    const started = Date.now();
+    let last;
+    let since = 0;
+    for (;;) {
+      const lines = await this.page.evaluate(linesNow).catch(() => undefined); // the next page can be on its way
+      const now = JSON.stringify(lines);
+      if (now !== last) [last, since] = [now, Date.now()];
+      const waited = Date.now() - started;
+      if (lines && ((waited >= least && !this.loading() && Date.now() - since >= ANSWER_REST) || waited > most)) return lines;
+      if (waited > most * 2) return [];
+      await sleep(100);
+    }
+  }
+
+  /** Do something, and tell the first error that a script of the page or its server has meanwhile. */
+  async errorDuring(act) {
+    const { page } = this;
+    let error;
+    const onError = (err) => { error ??= `error in the page: ${readable(String(err?.message ?? err))}`; };
+    const onAnswer = (answer) => { if (answer.status() >= 500) error ??= `the server answered ${answer.status()}`; };
+    page.on('pageerror', onError);
+    page.on('response', onAnswer);
+    try {
+      await act();
+    } finally {
+      page.off('pageerror', onError);
+      page.off('response', onAnswer);
+    }
+    return error;
   }
 
   /**

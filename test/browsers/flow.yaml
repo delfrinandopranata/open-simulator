@@ -314,6 +314,9 @@ steps:
   - mock: { address: shop.example/all, body: '<!doctype html><html lang="en"><title>All teas</title><meta name="viewport" content="width=device-width"><ul id="rows"><li>Tea 1</li><li>Tea 2</li></ul><p id="says">1-2 of 5</p><button onclick="const from = Number(says.textContent[0]) + 2; rows.innerHTML = [from, from + 1].filter((n) => n < 6).map((n) => `<li>Tea ` + n + `</li>`).join(``); says.textContent = from + `-` + Math.min(from + 1, 5) + ` of 5`; this.disabled = from > 3">Next</button>' }
   - open: https://shop.example/all
   - assertPages: Next
+  - mock: { address: shop.example/find, body: '<!doctype html><html lang="en"><title>Find teas</title><meta name="viewport" content="width=device-width"><label>Find <input oninput="const typed = this.value.trim().toLowerCase(); rows.innerHTML = [`Mint`, `Jasmine`].filter((name) => name.toLowerCase().includes(typed)).map((name) => `<li>` + name + `</li>`).join(``) || `No teas`"></label><ul id="rows"><li>Mint</li><li>Jasmine</li></ul>' }
+  - open: https://shop.example/find
+  - assertSearch: { text: Jasmine, into: Find }
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me
