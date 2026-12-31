@@ -2588,7 +2588,9 @@ export class BrowserDriver {
         // One that opens a menu or a panel, as in Bootstrap, goes nowhere. Its address can name anything.
         const isSwitch = el.matches('[data-bs-toggle], [data-toggle], [role=button], [role=tab], [role=menuitem], [aria-haspopup]:not([aria-haspopup=false]), [aria-expanded]');
         const isPart = !isSwitch && place === here && /^[^/!:]/.test(part) && !/^(top|0)$/i.test(part);
-        const isThere = !isPart || el.getRootNode().getElementById?.(part) || document.getElementById(part) || document.getElementsByName(part).length;
+        // A tab whose own box is named after its address, as <li id="tab-7"> around #7. A script opens it.
+        const isTab = part.length > 0 && Boolean(el.parentElement?.closest('li, [role=presentation]')?.id.endsWith(`-${part}`));
+        const isThere = !isPart || isTab || el.getRootNode().getElementById?.(part) || document.getElementById(part) || document.getElementsByName(part).length;
         const words = (el.innerText || el.textContent || '').trim() || el.getAttribute('aria-label') || el.title || el.alt || el.querySelector('img')?.alt || el.getAttribute('href');
         return { address: el.href, name: words.replace(/\s+/g, ' ').slice(0, 60), ...(!isThere && { lost: part }) };
       });
@@ -2659,8 +2661,12 @@ export class BrowserDriver {
 
   /** Whether a stop is the same picture with the focus and without. Browsers draw it on buttons and boxes of their own without a trace in the styles. */
   async #looksAlike(trail, index) {
-    const clip = await trail.evaluate(focusAgain, index);
-    if (!clip) return true;
+    const spot = await trail.evaluate(focusAgain, index);
+    if (!spot) return true;
+    // A phone makes room for a page that is too wide, and its picture ends before the page does. There, nobody can tell.
+    const screen = this.page.viewportSize() ?? { width: Infinity, height: Infinity };
+    const clip = { ...spot, width: Math.min(spot.width, screen.width - spot.x), height: Math.min(spot.height, screen.height - spot.y) };
+    if (clip.width <= 0 || clip.height <= 0) return false;
     const picture = async () => readPicture(await this.page.screenshot({ clip, animations: 'disabled', timeout: INPUT_TIMEOUT }), 'the screenshot');
     const focused = await picture();
     await trail.evaluate(() => document.activeElement?.blur());

@@ -18,6 +18,23 @@ test('what the Tab key may leave out', async () => {
     const handle = (text) => `<div class="list-scrollbar-handle" style="cursor: pointer; width: 60px; height: 20px">${text}</div>`;
     assert.equal(await missed(handle('')), 0);
     assert.equal(await missed(handle('Green tea')), 1);
+    // The arrow that scrolls a row of tabs, and not a button beside one.
+    const tabs = (arrow) => `<div><div role="tablist"><button role="tab">Readme</button></div><div style="cursor: pointer; width: 40px; height: 40px">${arrow}</div></div>`;
+    assert.equal(await missed(tabs('<svg width="20" height="20"></svg>')), 0);
+    assert.equal(await missed(tabs('Close')), 1);
+  } finally {
+    await driver.stop();
+  }
+});
+
+test('a button beside the screen of a phone, on a page that is too wide, is no reason to stop', async () => {
+  const driver = await createDriver('browser', { device: 'Pixel 9' });
+  try {
+    const button = (left) => `<button style="position: absolute; left: ${left}px; top: 40px; outline: none">Go</button>`;
+    await driver.open(`data:text/html,${encodeURIComponent(`<!doctype html><meta name="viewport" content="width=device-width"><title>Tea</title><div style="width: 1200px">Tea</div>${button(20)}${button(700)}`)}`);
+    const { unseen, missed } = await driver.offKeyboard();
+    assert.equal(missed.length, 0);
+    assert.ok(unseen.length >= 1);
   } finally {
     await driver.stop();
   }
