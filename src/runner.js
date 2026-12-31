@@ -36,6 +36,7 @@ import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
 import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
+import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
 const DEFAULT_TIMEOUT = 15_000;
@@ -722,9 +723,14 @@ async function checkSearch(driver, { text, into, timeout, except }, { privacy, s
     if (lost.length && lost.length >= hidden.length / 2) lines.push(`when the field is empty again, ${say(lost[0])}${lost.length > 1 ? ` and ${lost.length - 1} more` : ''} from before the search ${lost.length > 1 ? 'do' : 'does'} not come back`);
     else if (left.length) lines.push(`when the field is empty again, ${say(left[0])} still shows as a result`);
   }
-  if (!saysNothingFound(nowhere, [empty, hits])) lines.push('nothing says so when there is no result');
+  if (!saysNothingFound(nowhere, { before, empty, hits })) lines.push('nothing says so when there is no result');
   const error = await driver.errorDuring(() => search('('));
   if (error) lines.push(`"(" breaks the search: ${privacy.clean(error)}`);
+  // Some pages keep the search for the next visit.
+  if (await driver.clear().then(() => true, () => false)) {
+    if (needsEnter) await driver.key('enter');
+    await driver.linesAtRest({ least: SEARCH_DELAY });
+  }
   const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`the search in ${describe(into)} is not right:\n${problems.join('\n')}`);
   return { text: `finds ${count(found.length, 'entry', 'entries')} for "${text}" in ${count(waysToWrite(text).length + 1, 'way')} of writing it` };
@@ -732,6 +738,27 @@ async function checkSearch(driver, { text, into, timeout, except }, { privacy, s
 
 const PAGE_CHANGE_TIME = 3_000;
 const MOST_LIST_PAGES = 10;
+
+/** Tries the steps that fit what is on the page, and says which of them could be a test from now on. */
+async function suggest(driver, step, { signal }) {
+  await driver.holdBack(!step.send);
+  try {
+    return await suggestSteps(step, {
+      address: driver.page.url(),
+      look: () => driver.whatIsHere(),
+      open: (address) =>
+        driver.letThrough(async () => {
+          for (const one of opening(address)) await runStep(driver, normalizeStep(one), { signal });
+          await driver.linesAtRest();
+        }),
+      run: (one) => runStep(driver, normalizeStep(one), { signal }),
+      heldBack: () => driver.heldBack().length,
+      signal,
+    });
+  } finally {
+    await driver.holdBack(false).catch(() => {});
+  }
+}
 
 /** Goes through a list, and fails if entries come twice or never, or if its button leads nowhere. */
 async function checkPages(driver, step, { privacy, signal }) {
@@ -2177,6 +2204,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
         open: (address) => driver.open(address),
         signal,
       });
+    case 'suggest':
+      return suggest(driver, step, { signal });
     case 'explore':
       return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known: await knownOf(step) }, { privacy, signal });
     case 'assertFits':
@@ -2288,18 +2317,30 @@ const NOT_NEEDED = ['open', 'launch', 'tree', 'logs', 'screenshot', 'wait'];
 
 /** A flow that repeats one problem that `explore` found. `before` are the steps ahead of it, such as those that sign in. */
 function repeatFlow(about, before, problem, found) {
+  return flowAfter(about, before, [...problem.split('\n').map((line) => line.trim()), 'It fails as long as the problem is there. Other problems of the same kind in this place count too.'], found, 'the exploring');
+}
+
+/** The flow that `suggest` writes. What does not work yet stands at its end. */
+function suggestedFlow(about, before, { failing, count: all, steps }) {
+  const isAll = failing === all;
+  const remarks = ['What this page can do, tried by open-simulator. Keep the steps that matter to you, and run the flow after each change.'];
+  if (failing) remarks.push(isAll ? 'These steps fail today. Repair the page first.' : `The last ${failing === 1 ? 'step fails' : `${failing} checks fail`} today. Repair the page, or take ${failing === 1 ? 'it' : 'them'} out.`);
+  return flowAfter(about, before, remarks, steps, 'these');
+}
+
+/** A flow with steps from this run ahead of others, and with remarks on top. */
+function flowAfter(about, before, remarks, found, work) {
   const needed = before.filter(({ step }) => !NOT_NEEDED.includes(step.action));
   const start = needed.length > (needed[0]?.step.action === 'install' ? 1 : 0) ? before : needed;
   // What was typed is not in any report, and a condition may not hold again.
   const isWhole = start.every(({ step, shown }) => !step.when && !step.retry && !JSON.stringify(shown).includes(HIDDEN));
   const written = ({ shown: { action, ...params } }) => (Object.keys(params).length ? { [action]: params } : action);
   const first = isWhole ? start : start.filter(({ step }) => step.action === 'install');
-  const remarks = [
-    ...problem.split('\n').map((line) => line.trim()),
-    'It fails as long as the problem is there. Other problems of the same kind in this place count too.',
-    ...(isWhole ? [] : ['Put the steps that come before the exploring at the start, such as those that sign in. A report does not repeat them all.']),
+  const all = [
+    ...remarks,
+    ...(isWhole ? [] : [`Put the steps that come before ${work} at the start, such as those that sign in. A report does not repeat them all.`]),
   ];
-  return `${remarks.map((line) => `# ${line}`).join('\n')}\n${stringify({ ...about, steps: [...first.map(written), ...found] }, { lineWidth: 0 })}`;
+  return `${all.map((line) => `# ${line}`).join('\n')}\n${stringify({ ...about, steps: [...first.map(written), ...found] }, { lineWidth: 0 })}`;
 }
 
 /** In the cloud, say which request this report answers. */
@@ -2432,6 +2473,18 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
     return first;
   };
 
+  const filesSoFar = () => report.steps.flatMap((s) => s.flows ?? []).map(({ file }) => file);
+  const aboutRun = () => ({ target: driver.target, ...(deviceName !== driver.target && { device: deviceName }), ...(driver.engine && { engine: driver.engine }) });
+  const before = (i) => flow.steps.slice(0, i).map((s) => ({ step: s, shown: shownStep(s, privacy) }));
+  /** Put the flow that `suggest` made into the report, and say its name. */
+  const addSuggested = (entry, suggested, i) => {
+    const earlier = filesSoFar().filter((file) => file.startsWith('suggested')).length;
+    const file = earlier ? SUGGESTED_FILE.replace('.', `-${earlier + 1}.`) : SUGGESTED_FILE;
+    entry.flows = [{ file, flow: privacy.clean(suggestedFlow(aboutRun(), before(i), suggested)) }];
+    const key = entry.ok ? 'output' : 'error';
+    entry[key] += `\nAs a test: ${file}`;
+  };
+
   /** Who acted before each step, for when it is tried again. */
   const actors = [];
   for (let i = 0; i < flow.steps.length; i++) {
@@ -2443,21 +2496,21 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
     try {
       if (signal?.aborted) throw new CancelledError('cancelled');
       const skip = await skipped(step.when);
-      const { text, png, pictures } = skip ? { text: skip } : await runStep(driver, step, { signal });
+      const { text, png, pictures, flow: suggested } = skip ? { text: skip } : await runStep(driver, step, { signal });
       if (text) entry.output = privacy.clean(text);
       if (png) entry.screenshot = await save(imageName(place, entry), png);
       if (pictures) entry.pictures = await saveAll(place, pictures);
+      if (suggested) addSuggested(entry, suggested, i);
     } catch (err) {
       entry.ok = false;
       entry.error = privacy.clean(String(err?.message ?? err));
       if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
       if (err?.pictures) entry.pictures = await saveAll(place, err.pictures);
       if (err?.problems) entry.problems = err.problems;
+      if (err?.flow) addSuggested(entry, err.flow, i);
       if (err?.flows?.length) {
-        const before = flow.steps.slice(0, i).map((s) => ({ step: s, shown: shownStep(s, privacy) }));
-        const about = { target: driver.target, ...(deviceName !== driver.target && { device: deviceName }), ...(driver.engine && { engine: driver.engine }) };
-        const earlier = Math.max(0, ...report.steps.flatMap((s) => s.flows ?? []).map(({ file }) => Number(file.match(/\d+/)[0])));
-        entry.flows = err.flows.map(({ number, problem, steps: found }) => ({ file: `problem-${earlier + number}.yaml`, flow: repeatFlow(about, before, problem, found) }));
+        const earlier = Math.max(0, ...filesSoFar().map((file) => Number(file.match(/^problem-(\d+)/)?.[1] ?? 0)));
+        entry.flows = err.flows.map(({ number, problem, steps: found }) => ({ file: `problem-${earlier + number}.yaml`, flow: repeatFlow(aboutRun(), before(i), problem, found) }));
         entry.error += `\nTo repeat a problem, run its flow: ${some(entry.flows.map(({ file }) => file))}`;
       }
       report.failedStep = place + 1;

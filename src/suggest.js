@@ -1,0 +1,91 @@
+/** The steps that fit what is on a page, for the step and the command `suggest`. */
+
+const MOST_HEADS = 4;
+const MOST_DIALOGS = 3;
+
+/** A word of one entry that few others hold, so that a search for it has something to leave out. */
+export function wordToFind(lists) {
+  const [longest] = [...lists].sort((a, b) => b.entries.length - a.entries.length);
+  const entries = longest?.entries.map(({ text }) => text) ?? [];
+  if (entries.length < 2) return undefined;
+  const words = (text) => text.match(/\p{L}{4,}/gu) ?? [];
+  for (const entry of entries) {
+    const word = words(entry).find((one) => entries.filter((other) => other.toLowerCase().includes(one.toLowerCase())).length <= entries.length / 2);
+    if (word) return word;
+  }
+  return undefined;
+}
+
+/** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
+export function stepsFor({ search, typing, next, heads, sorted = [], dialogs, forms, links, hasDates, lists }) {
+  const word = search && wordToFind(lists);
+  return [
+    word && { step: { assertSearch: { text: word, into: search.name ?? { id: search.id } } }, about: `the search field "${search.name ?? search.id}"` },
+    ...heads.slice(0, MOST_HEADS).map((text) => ({ step: { assertSorts: { text, exact: true } }, about: `the column "${text}"`, ...(!sorted.includes(text) && { isGuess: true }) })),
+    next && { step: { assertPages: { text: next, exact: true } }, about: `the list behind "${next}"` },
+    links[0] && { step: { assertBack: [{ tap: { text: links[0], exact: true } }] }, about: `the way back from "${links[0]}"` },
+    ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
+    hasDates && { step: 'assertSameDay', about: 'the dates' },
+    typing && { step: 'assertTyping', about: 'the text fields' },
+    ...[...new Set(forms)].map((text) => ({ step: { assertExplains: { text, exact: true } }, about: `the form that "${text}" sends, while it is empty` })),
+  ].filter(Boolean);
+}
+
+/** The steps that `suggest` tries, for its `without`. */
+export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertBack', 'assertDialog', 'assertSameDay', 'assertTyping', 'assertExplains'];
+export const SUGGESTED_FILE = 'suggested.yaml';
+
+/** What says that a step does not fit this page after all, and not that something is broken. */
+const NO_FIT = /not on screen|matches \d+ elements|no text field to type into|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere/;
+/** A tap on the head of a column can also open a menu, so only a head with aria-sort says that it sorts. */
+const NO_ORDER = /nothing moves after a tap on it/;
+const MAX_LINES = 6;
+
+const nameOf = (step) => (typeof step === 'string' ? step : Object.keys(step)[0]);
+/** A step in one line, as a flow can hold it. */
+const written = (step) => (typeof step === 'string' ? step : `${nameOf(step)}: ${JSON.stringify(Object.values(step)[0])}`);
+
+/**
+ * Look at the page that is open, and try each step that fits it on the page as it is when it is opened anew.
+ * `look` tells what is there, `open` goes to an address, `run` does one step and `heldBack` counts the requests that were stopped.
+ */
+export async function suggestSteps({ without = [] }, { address, look, open, run, heldBack, signal }) {
+  await open(address);
+  const steps = stepsFor(await look()).filter(({ step }) => !without.includes(nameOf(step)));
+  const good = [];
+  const bad = [];
+  const held = [];
+  for (const [i, one] of steps.entries()) {
+    signal?.throwIfAborted();
+    if (i) await open(address);
+    const before = heldBack();
+    let error;
+    try {
+      await run(one.step);
+    } catch (err) {
+      if (signal?.aborted || err.name === 'UsageError') throw err;
+      error = err.message;
+    }
+    // Without the answer of the server, nobody knows what the page would have done.
+    if (heldBack() > before) held.push(one);
+    else if (error === undefined) good.push(one);
+    else if (!NO_FIT.test(error.split('\n')[0]) && !(one.isGuess && NO_ORDER.test(error))) bad.push({ ...one, error });
+  }
+  await open(address);
+  if (!good.length && !bad.length) return { text: held.length ? sayHeld(held).join('\n') : 'nothing here that these steps could try. Open a page with a list, a form, a search or a dialog first' };
+  const parts = bad.map(({ about, error }, i) => {
+    const all = error.split('\n');
+    const shown = all.length > MAX_LINES + 1 ? [...all.slice(0, MAX_LINES), `... and ${all.length - MAX_LINES} more lines`] : all;
+    return `${i + 1}. ${about}: ${shown.join('\n   ')}`;
+  });
+  const works = good.length ? ['these work:', ...good.map(({ step }) => `- ${written(step)}`)] : [];
+  const flow = { failing: bad.length, count: good.length + bad.length, steps: [...good, ...bad].flatMap(({ step }) => [...opening(address), step]) };
+  const rest = [...works, ...sayHeld(held)];
+  if (!bad.length) return { text: rest.join('\n'), flow };
+  throw Object.assign(new Error([`${bad.length} of ${good.length + bad.length} ${bad.length === 1 ? 'does' : 'do'} not work:`, ...parts, ...rest].join('\n')), { flow });
+}
+
+/** The steps that bring a page back as it was. A browser that is on an address with a # already loads nothing. */
+export const opening = (address) => [{ open: address }, ...(address.includes('#') ? ['reload'] : [])];
+
+const sayHeld = (held) => (held.length ? ['not tried to the end, because it would send something to the server. To let it, set send: true:', ...held.map(({ step }) => `- ${written(step)}`)] : []);

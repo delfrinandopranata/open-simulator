@@ -23,7 +23,7 @@ const OPTIONS = {
   tag: ['--tag <tags>', 'run, validate: only the flows with one of these tags, such as smoke or "smoke, checkout". "not slow" leaves out those with a tag.\nA flow names its own at the top: tags: [smoke]'],
   failed: ['--failed', 'run: run only the flows that did not pass last time, as their reports in the report folder say'],
   'max-failures': ['--max-failures <count>', 'run: start no more flows once this many failed, such as 1 to stop at the first'],
-  start: ['--start <command>', 'run, explore, check: start your server with this command, such as "npm run dev", wait until it answers, and stop it at the end'],
+  start: ['--start <command>', 'run, explore, check, suggest: start your server with this command, such as "npm run dev", wait until it answers, and stop it at the end'],
   app: ['--app <path>', '.apk, .app or zipped .app to install first'],
   out: ['-o, --out <dir>', 'Report folder, default open-simulator-out'],
   repo: ['--repo <owner/name>', 'cloud, result: default is this repository'],
@@ -33,7 +33,7 @@ const OPTIONS = {
   'no-wait': ['--no-wait', 'cloud: only start the run and print its id\nresult: look once, do not wait'],
   'allow-paid': ['--allow-paid', 'cloud: allow a private repository or another machine, which GitHub charges for'],
   upgrade: ['--upgrade', 'init: replace a workflow that an earlier version made and you did not change'],
-  json: ['--json', 'demo, run, explore, check, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
+  json: ['--json', 'demo, run, explore, check, suggest, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
   help: ['-h, --help', 'Show help, also for one command'],
   version: ['--version', 'Print the version'],
   watch: ['--watch', 'run: run again each time a file in this folder changes, until Ctrl-C'],
@@ -95,6 +95,16 @@ layout, texts, contrast, screen readers, links, keys, search engines, printing a
     examples: ['check https://example.com', 'check localhost:3000 --device "iPhone 17, Desktop Chrome"', 'check https://example.com --pages 20', 'check https://example.com --known known-problems.txt', 'check sign-in.yaml --json'],
     options: ['pages', 'known', 'start', 'target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
     page: 'check-a-page',
+  },
+  suggest: {
+    usage: 'suggest <flow>...',
+    what: 'Try what a page can do, and write a test with the steps that fit it',
+    more: `<flow> is an address, or a flow that runs first, for example to sign in. On the page where the flow ends, it tries the search, the heads of
+tables, the list with more pages, dialogs, dates, text fields and empty forms, says what does not work, and leaves suggested.yaml in the report folder.
+What could change something on the server is held back.`,
+    examples: ['suggest https://example.com', 'suggest localhost:3000 --device "iPhone 17"', 'suggest sign-in.yaml --json'],
+    options: ['start', 'target', 'device', 'engine', 'out', 'json'],
+    page: 'write-a-test-from-a-page',
   },
   cloud: {
     usage: 'cloud <flow>',

@@ -86,5 +86,6 @@ Where a check shows only a part of a long list, its last line says how many more
 
 ## Go on from here
 
+- [Write a test from a page](write-a-test-from-a-page.md) tries its search, tables, dialogs and forms.
 - [Find what is broken without writing a test](explore-a-web-app.md) goes through all pages, with fewer checks on each.
 - [Test in GitHub Actions](test-in-github-actions.md) runs a flow with `check` for every pull request.

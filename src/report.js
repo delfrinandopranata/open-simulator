@@ -44,6 +44,7 @@ export function nextAction(report) {
   const step = report.steps.at(-1);
   const error = step?.error ?? '';
   if (step?.action === 'explore') return `Each problem says which page to open and what to tap to see it. Fix them, or pass over some with except, then explore again.${step.flows?.length ? ` ${step.flows[0].file} repeats the ${step.flows[0].file === 'problem-1.yaml' ? 'first' : 'problem with that number'}.` : ''}`;
+  if (step?.action === 'suggest') return `Repair what does not work, then run ${step.flows?.[0]?.file ?? 'the flow'}, which tries all of it again.`;
   if (step?.action === 'check') return 'Fix them, or leave a check out with without, and pass over single lines with except. Each step in brackets also works alone and then shows everything it found.';
   if (/^\S+ crashed/.test(error)) return 'Fix the error that the app crashed with. The first line that names your own code shows where it happened.';
   if (/put a scrollTo step first/.test(error)) return 'Add a scrollTo step with the same text before this one.';
@@ -106,9 +107,9 @@ const pictureList = (pictures) =>
   pictures?.length ? `<ul class="pages">${pictures.map(({ name, screenshot }) => `<li><a href="${esc(screenshot)}"><img loading="lazy" src="${esc(screenshot)}" alt="">${esc(name)}</a></li>`).join('')}</ul>` : '';
 
 const flowList = (flows) =>
-  flows?.length ? `<p>Flows that repeat a problem: ${flows.map(({ file }) => `<a href="${esc(file)}">${esc(file)}</a>`).join(', ')}</p>` : '';
+  flows?.length ? `<p>${flows[0].file.startsWith('suggested') ? 'As a test' : 'Flows that repeat a problem'}: ${flows.map(({ file }) => `<a href="${esc(file)}">${esc(file)}</a>`).join(', ')}</p>` : '';
 
-/** The flows that `explore` made of its problems, each in a file, and the list of the problems. */
+/** The flows that `explore` made of its problems and `suggest` of what it tried, each in a file, and the list of the problems. */
 export async function saveFlows(dir, report) {
   for (const { file, flow } of report.steps.flatMap((s) => s.flows ?? [])) await writeFile(join(dir, file), flow);
   const problems = report.steps.flatMap((s) => s.problems ?? []);
@@ -123,7 +124,7 @@ function toHtml(report) {
   const rows = report.steps
     .map(
       (s, i) => `<li id="step-${i + 1}" class="${s.ok ? 'ok' : 'bad'}"><strong>${s.ok ? 'Passed' : s.retried ? 'Tried again' : 'Failed'}</strong> <code>${esc(summarize(s))}</code> <small>${seconds(s.ms)}</small>
-${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${(s.notes ?? []).map((n) => `<p>Note: ${esc(n)}</p>`).join('')}${s.screenshot ? `<a href="${esc(s.screenshot)}"><img src="${esc(s.screenshot)}" alt="Screen at step ${i + 1}${s.name ? `, ${esc(s.name)}` : ''}"></a>` : ''}${s.action === 'explore' && s.output ? `<pre>${esc(s.output)}</pre>` : ''}${flowList(s.flows)}${pictureList(s.pictures)}</li>`,
+${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${(s.notes ?? []).map((n) => `<p>Note: ${esc(n)}</p>`).join('')}${s.screenshot ? `<a href="${esc(s.screenshot)}"><img src="${esc(s.screenshot)}" alt="Screen at step ${i + 1}${s.name ? `, ${esc(s.name)}` : ''}"></a>` : ''}${['explore', 'suggest'].includes(s.action) && s.output ? `<pre>${esc(s.output)}</pre>` : ''}${flowList(s.flows)}${pictureList(s.pictures)}</li>`,
     )
     .join('\n');
   const skipped = (report.planned ?? report.steps.length) - report.steps.length;
