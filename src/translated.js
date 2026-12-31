@@ -15,7 +15,7 @@ const NO_CAPITALS = /^[\p{Lo}\p{Lm}\p{M}]+$/u;
 /** From this many such letters on, a text is no name. */
 const LONG = 5;
 const PHONE_CONTROL = /Button|Tab$|CheckBox|Switch|Chip|MenuItem/;
-const PHONE_FIELD = /TextField|TextArea|SecureTextField|SearchField|EditText|AutoCompleteTextView/;
+export const PHONE_FIELD = /TextField|TextArea|SecureTextField|SearchField|EditText|AutoCompleteTextView/;
 
 /** The words of a text, without addresses, code and anything with a number in it. */
 const wordsOf = (text) =>
@@ -49,7 +49,7 @@ const keyOf = (text) => seen(text).toLowerCase().replace(/\p{N}+/gu, '0');
 const holds = (outer, inner) => outer.x <= inner.x && outer.y <= inner.y && outer.x + outer.width >= inner.x + inner.width && outer.y + outer.height >= inner.y + inner.height;
 
 /** The texts of a phone's screen, in the form that `written` gives those of a page. */
-function onScreen(elements) {
+export function onScreen(elements) {
   const texts = elements.filter((e) => e.text && !e.coveredBy && !e.unseen && e.width > 0 && e.height > 0 && !PHONE_FIELD.test(e.role));
   // A row says again what the words in it say.
   const own = texts.filter((e) => !texts.some((o) => o !== e && o.text !== e.text && e.text.includes(o.text) && holds(e, o)));

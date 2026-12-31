@@ -8,7 +8,7 @@
  */
 import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, LONGER, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  KEPT_AFTER, NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
@@ -36,6 +36,7 @@ const ABOUT = {
   assertFits: 'Fail if something is cut off or wider than the screen',
   assertHandlesErrors: 'Fail if the page does not cope when a request for data fails',
   assertInstallable: 'Fail if the page cannot be installed as an app',
+  assertKeeps: 'Fail if the app loses what was typed when the phone turns or Android ends the app',
   assertKeyboard: 'Fail if something cannot be reached or used with the keyboard alone',
   assertLabels: 'Fail if a button or a field has no name for screen readers',
   assertLight: 'Fail if the page or the app is heavier than it has to be',
@@ -215,6 +216,7 @@ const KINDS = {
   'saveSession.name': SESSION,
   'useSession.name': SESSION,
   near: about(ref('mark'), 'Of several, the one beside or below this text'),
+  'assertKeeps.after': oneOf(KEPT_AFTER),
   'network.state': oneOf(NETWORK),
   nth: about({ type: 'integer', not: { const: 0 } }, 'Of several, 1 is the first from the top and -1 the last'),
   off: FLAG,
@@ -278,7 +280,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertFast', 'assertLight', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertFast', 'assertKeeps', 'assertLight', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 

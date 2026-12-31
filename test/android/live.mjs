@@ -219,7 +219,10 @@ env: { NAME: Ada }
     // The app does not save what the fingers did, but Android tells it that this is no new visit.
     { background: { ended: true } }, see('Zoom: none'), { assertVisible: 'Visits: 1' },
   ]);
-  await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
+  const forgets = await flow('forgets', [{ tap: 'Your name' }, { type: { text: 'Eve', reveal: true } }, { tap: 'Newsletter' }, { assertVisible: { text: 'Newsletter', state: 'checked' } }, 'assertKeeps']);
+  assert.equal(forgets.steps.at(-1).error, 'the app loses what the person did once the phone was turned and turned back:\n"Eve" is gone from its field, which shows "Your name"');
+  await passes('keeps', [{ assertVisible: { text: 'Newsletter', state: 'checked' } }, 'assertKeeps', { tap: 'Your name' }, { type: { text: 'Eve', reveal: true } }, { assertKeeps: { after: 'ended', except: 'Eve' } }]);
+  await passes('copy', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), { tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
   await passes('paste', [{ clipboard: 'CODE9 für Ann' }, { longPress: 'Copy code' }, see('Pasted CODE9 für Ann'), { clipboard: 'SAVE20 for Zoë' }]);
   const slip = await flow('clean-text', ['assertCleanText', { clipboard: 'NaN' }, { longPress: 'Pasted CODE9 für Ann' }, see('Pasted NaN'), 'assertCleanText']);
   assert.match(slip.steps.at(-1).error, /^1 text shows what only a program should see:\n"Pasted NaN" at \d+,\d+: a value is missing, "NaN"$/);

@@ -31,6 +31,7 @@ import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
+import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
 import { VERSION } from './version.js';
 
@@ -555,6 +556,56 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
     );
   }
   return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
+}
+
+/** How long an app may take to bring back what it showed, in milliseconds. */
+const KEEP_TIME = 10_000;
+
+/** Fails if an app loses what a person did when the phone is turned, or when Android ends the app in the background. */
+async function checkKeeps(driver, { after, except }, { privacy, signal }) {
+  if (after === 'ended' && driver.target !== 'android') throw new Error('assertKeeps: ended is for Android only. Use assertKeeps: turned');
+  const before = await driver.elements();
+  if (!before.some((e) => e.text)) throw new Error('there is nothing on the screen that could be lost. Put this step after the ones that open it and fill it in');
+  // A text that is kept out of the report would be dots only, which tell nobody what is meant.
+  const quote = (text) => (privacy.screenHidden || !text || privacy.clean(text) !== text ? undefined : `"${cutText(text)}"`);
+  const say = {
+    screen: (_, now) => `another screen shows: ${visibleTexts(now, privacy)}`,
+    typed: ({ text, now }) => `${quote(text) ?? 'a text'} is gone from its field${quote(now) ? `, which shows ${quote(now)}` : ''}`,
+    ticked: ({ text, state, now }) => `${quote(text) ?? 'a box'} was ${state} and is ${now}`,
+  };
+  const notes = [];
+  const ways = {
+    turned: async () => {
+      const { width, height } = await driver.screenSize();
+      const [now, other] = width > height ? ['landscape', 'portrait'] : ['portrait', 'landscape'];
+      try {
+        if (!(await driver.rotate(other))) notes.push('this screen does not turn');
+      } finally {
+        await driver.rotate(now);
+      }
+    },
+    ended: () => driver.background(1_000, { ended: true, signal }),
+  };
+  const words = { turned: 'once the phone was turned and turned back', ended: 'once Android had ended the app in the background' };
+  const done = after ? [after] : driver.target === 'android' ? ['turned', 'ended'] : ['turned'];
+  const problems = [];
+  for (const way of done) {
+    const known = await driver.elements(); // what the way before lost is not lost again
+    await ways[way]();
+    const until = Date.now() + Math.max(KEEP_TIME, driver.patience ?? 0);
+    let now;
+    let found;
+    do {
+      await sleep(300, signal);
+      now = await driver.elements();
+      found = lost(known, now).map((one) => ({ ...one, line: say[one.kind](one, now) })).filter(({ line }) => !except?.some((part) => line.includes(part)));
+    } while (found.length && Date.now() < until);
+    if (!found.length) continue;
+    problems.push(`${words[way]}:\n${found.map(({ line }) => line).join('\n')}`);
+    if (found[0].kind === 'screen') break; // nothing is left to compare
+  }
+  if (problems.length) throw new Error(`the app loses what the person did ${problems.join('\nand ')}`);
+  return notes.length ? { text: notes.join('; ') } : {};
 }
 
 /** Sends a form that is filled in wrongly, and fails if people do not learn what is wrong, or have to type all again. */
@@ -1979,6 +2030,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkRoom(driver, step, { privacy });
     case 'assertLatestWins':
       return checkLatest(driver, step, { privacy, signal });
+    case 'assertKeeps':
+      return checkKeeps(driver, step, { privacy, signal });
     case 'assertTranslated':
       return checkTranslation(driver, step, { privacy, signal });
     case 'assertFields':
