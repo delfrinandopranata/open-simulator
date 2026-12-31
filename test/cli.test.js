@@ -608,6 +608,33 @@ test('--failed runs only what did not pass last time', () => {
   assert.match(none.stderr, /Nothing to run: every flow passed last time/);
 });
 
+test('--max-failures starts no more flows once so many failed', () => {
+  const dir = newDir();
+  mkdirSync(join(dir, 'flows'));
+  const bad = '- open: "data:text/html,Hi"\n- assertVisible: { text: Bye, timeout: 0 }';
+  for (const name of 'abcde') writeFileSync(join(dir, 'flows', `${name}.yaml`), name === 'a' ? '- wait: 1' : bad);
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli(['run', 'flows', ...args, '--json'], { cwd: dir });
+    const { planned, flows, error } = JSON.parse(stdout);
+    return { status, planned, flows: flows?.map((f) => f.flow), stderr, error: error?.message };
+  };
+  const two = run('--max-failures', '2');
+  assert.deepEqual([two.status, two.planned, two.flows], [1, 5, ['a', 'b', 'c']]);
+  assert.match(two.stderr, /1 of 5 flows passed\. Not passed: b, c\./);
+  assert.match(two.stderr, /2 failures are enough \(--max-failures 2\), so 2 more were not started/);
+  assert.match(readFileSync(join(dir, 'open-simulator-out', 'junit.xml'), 'utf8'), /tests="5" failures="2" errors="0" skipped="2"/);
+  assert.match(readFileSync(join(dir, 'open-simulator-out', 'index.html'), 'utf8'), /2 were not run/);
+  const again = run('--failed', '--max-failures', '9');
+  assert.deepEqual(again.flows, ['b', 'c', 'd', 'e'], 'what did not start did not pass either');
+  assert.doesNotMatch(again.stderr, /not started/);
+  const first = run('--repeat', '3', '--max-failures', '1');
+  assert.deepEqual(first.flows, ['a-run-1', 'a-run-2', 'a-run-3', 'b-run-1']);
+  assert.match(run('--max-failures', '0').error, /--max-failures takes a number from 1/);
+  const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
+  assert.match(step.run, / --max-failures="\$MAX_FAILURES" /);
+  assert.equal(step.env.MAX_FAILURES, '${{ inputs.max-failures }}');
+});
+
 test('--tag runs only the flows that have the tag, and fails where none has it', () => {
   const dir = newDir();
   mkdirSync(join(dir, 'flows'));
@@ -701,7 +728,7 @@ test('merge makes one report from the parts of a run, and tells when one is miss
   assert.deepEqual([stopped.status, stopped.flows[1]], [1, 'b missing']);
   assert.match(stopped.stderr, /Not passed: b \(never ran\)/);
   assert.match(junit(), /tests="4" failures="0" errors="1" skipped="0"/);
-  assert.match(junit(), /<testcase name="b"[^>]*>\n<error message="Its machine stopped/);
+  assert.match(junit(), /<testcase name="b"[^>]*>\n<error message="It did not end: its machine stopped/);
 
   for (const part of [1, 2]) run('run', 'flows', '--shard', `${part}/2`, '--repeat', '2', '--out', `twice/${part}`);
   const twice = merge('twice');

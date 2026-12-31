@@ -187,6 +187,14 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flows --parallel 4
 npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --repeat 30 --parallel 4
 ```
 
+When something basic is broken, such as the sign-in, every flow fails, and each phone takes its minutes. Stop once a few have failed:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --max-failures 3
+```
+
+Those that are running still end, and `junit.xml` lists the others as skipped. A flow that passes on a later try of `--retries` does not count. With `--repeat 50 --max-failures 1`, a flow runs until it fails for the first time. With `--shard`, each machine counts its own.
+
 Several machines can share a folder of flows, also on phones. Each runs its own part, here the first of three:
 
 ```bash
