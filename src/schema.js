@@ -63,6 +63,7 @@ const ABOUT = {
   assertSecure: 'Fail if the page or the app makes it easy to take over an account or to read along',
   assertEscapes: 'Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes',
   assertSendsOnce: 'Tap a button twice, and fail if what it sends goes out twice',
+  assertSaves: 'Tap the button that saves a form, open the page again, and fail if something that was filled in is gone',
   assertServerChecks: 'Tap the button of a filled form, and fail if the server takes it with a wrong value',
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',

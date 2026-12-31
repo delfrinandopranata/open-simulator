@@ -30,6 +30,7 @@ import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
 import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
 import { rulesOf } from './rules.js';
+import { savedFields } from './saved-fields.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -104,6 +105,8 @@ const TAB_TIME = 10_000;
 /** For `assertSendsOnce`, in milliseconds: how long after the first tap the second one comes, how long the page has to send something, and how long to look for a second time. */
 const TWICE_GAP = 150;
 const SENDING_TIME = 3_000;
+/** For `assertSaves`: how long to look for one more request after an answer, in milliseconds. */
+const SAVED_REST = 300;
 const TWICE_TIME = 700;
 /** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
 const FOCUS_TIME = 1_500;
@@ -1025,6 +1028,38 @@ export class BrowserDriver {
       page.off('dialog', onDialog);
       await this.#react();
       await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
+  }
+
+  /** What stands in the fields of this page, or of the form that the button at this place sends. */
+  async fieldsNow(at) {
+    return this.#answerOf((page) => page.evaluate(savedFields, { at }));
+  }
+
+  /** Tap a button that saves something, and wait for the answers to what it sends. Resolves to what was `sent`, and what a server `refused`. */
+  async tapSaving(x, y, { timeout }) {
+    const { page } = this;
+    const sent = [];
+    const watch = (request) => {
+      if (/^https?:/.test(request.url()) && changesServer(request) && request.resourceType() !== 'ping' && !trackerOf(request.url())) sent.push(request);
+    };
+    page.on('request', watch);
+    try {
+      await this.tap(x, y);
+      for (const started = Date.now(); !sent.length && Date.now() - started < SENDING_TIME; ) await sleep(50);
+      const refused = [];
+      // Some forms save one thing after the other.
+      for (let i = 0, until = Date.now() + timeout; i < sent.length && Date.now() < until; i++) {
+        const answer = await Promise.race([sent[i].response(), new Promise((resolve) => setTimeout(resolve, until - Date.now()).unref())]).catch(() => undefined);
+        const line = `${sent[i].method()} ${readable(sent[i].url())}`;
+        if (!answer) refused.push(`${line} got no answer`);
+        else if (answer.status() >= 400) refused.push(`${line} answered ${answer.status()}`);
+        await sleep(SAVED_REST);
+      }
+      await this.#react();
+      return { sent: sent.length, refused };
+    } finally {
+      page.off('request', watch);
     }
   }
 
