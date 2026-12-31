@@ -29,6 +29,7 @@ import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
+import { crampedTexts } from './room.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
 import { paperLosses, sheetOf } from './paper.js';
@@ -2177,6 +2178,11 @@ export class BrowserDriver {
   async misfits() {
     const isPhone = Boolean(this.profile.hasTouch);
     return this.#answerOf((page) => page.mainFrame().evaluate(misfits, { screenWidth: page.viewportSize().width, isPhone }));
+  }
+
+  /** What is cut off or lies over other words once the texts of the page need more room, and how many texts there are. */
+  async cramped(longer) {
+    return this.#answerOf((page) => page.mainFrame().evaluate(crampedTexts, { longer }));
   }
 
   /** Words anywhere on the page that are too pale to read, and how many of them nothing could be said about. */

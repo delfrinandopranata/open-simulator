@@ -298,6 +298,10 @@ steps:
   - open: https://shop.example/search
   - assertLatestWins: [{ tap: Tea }, { tap: Coffee }]
   - assertVisible: Black coffee
+  # Each browser measures letters in its own way.
+  - mock: { address: shop.example/room, body: '<!doctype html><html lang="en"><title>Room</title><meta name="viewport" content="width=device-width"><h1>Our teas</h1><p>Green tea and black tea</p><button>Order</button>' }
+  - open: https://shop.example/room
+  - assertRoom
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me

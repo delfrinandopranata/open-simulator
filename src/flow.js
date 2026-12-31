@@ -108,6 +108,7 @@ export const ACTIONS = {
   assertTapSize: 'min',
   assertTranslated: 'steps',
   assertLatestWins: 'steps',
+  assertRoom: null,
   assertFields: null,
   assertHandlesErrors: null,
   assertKeyboard: null,
@@ -233,6 +234,7 @@ export const FIELDS = {
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
   assertLatestWins: ['steps', 'except'],
+  assertRoom: ['longer', 'except'],
   assertFields: ['except'],
   assertHandlesErrors: ['tap', 'answer', 'except'],
   assertKeyboard: ['except'],
@@ -287,6 +289,7 @@ const BROWSER_ONLY = {
   assertFields: [],
   assertHandlesErrors: [],
   assertLatestWins: [],
+  assertRoom: [],
   assertKeyboard: [],
   assertLinksShow: [],
   assertScreenReader: [],
@@ -338,6 +341,8 @@ export const MAX_RETRIES = 10;
 const MAX_NAME = 30;
 /** What `assertNoLeak` can repeat: what stays on the page, and needs no text that has to be kept secret. */
 export const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
+/** By how many percent `assertRoom` makes texts longer: German and French take about a third more than English. */
+export const LONGER = { usual: 35, most: 200 };
 /** What `assertLatestWins` can do twice, so that the second makes the first one old. */
 export const REPLACING = [...REPEATABLE, 'type'];
 /** What `assertTranslated` can do to switch the language. */
@@ -724,6 +729,10 @@ export function normalizeStep(step, index = 0) {
       if (!REPEATABLE.includes(inner.action)) fail(`assertEscapes cannot take ${inner.action}. Fill in the other fields before it. It takes ${REPEATABLE.join(', ')}`);
       return inner;
     });
+  } else if (action === 'assertRoom') {
+    const { longer = LONGER.usual } = params;
+    if (!(Number.isInteger(longer) && longer >= 0 && longer <= LONGER.most)) fail(`longer must be a number of percent from 0 to ${LONGER.most}, such as 50`);
+    params.longer = longer;
   } else if (action === 'assertLatestWins') {
     const example = 'such as [{ type: { text: tea, into: Search } }, { type: { text: coffee, into: Search } }]';
     if (!Array.isArray(params.steps) || params.steps.length < 2) fail(`assertLatestWins needs two steps, where the second replaces what the first asks for, ${example}`);
