@@ -56,6 +56,7 @@ Options:
   --tag <tags>                  run, validate: only the flows with one of these tags, such as smoke or "smoke, checkout". "not slow" leaves out those with a tag.
                                 A flow names its own at the top: tags: [smoke]
   --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
+  --start <command>             run, explore, check: start your server with this command, such as "npm run dev", wait until it answers, and stop it at the end
   --app <path>                  .apk, .app or zipped .app to install first
   -o, --out <dir>               Report folder, default open-simulator-out
   --repo <owner/name>           cloud, result: default is this repository

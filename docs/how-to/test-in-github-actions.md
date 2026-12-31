@@ -17,6 +17,8 @@ jobs:
 
 The job fails if the flow fails, and its page holds the report. [All inputs](../reference/github-action.md) of the action.
 
+For a web app in your repository, `start: npm run dev` under `with` [starts its server](start-your-server.md) for the run.
+
 ## Share the flows between jobs
 
 A folder of flows takes as long as all of them together, on phones above all, which run one after the other. Several jobs can share them:

@@ -26,9 +26,10 @@ import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } f
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 import { addTries, clearTries, keepTry, unsteady } from './tries.js';
+import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'start', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -232,6 +233,7 @@ async function command(argv) {
   const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
   for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
+  if (opt.start !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--start works with the commands run, explore and check only');
   if (opt.pages !== undefined && name !== 'check') throw new UsageError('--pages works with the command check only');
   if (opt.known !== undefined && !['explore', 'check'].includes(name)) throw new UsageError('--known works with the commands check and explore only');
   if (opt.known !== undefined && !/\.txt$/i.test(opt.known)) throw new UsageError('--known needs the list of known problems, a txt file such as known-problems.txt');
@@ -551,9 +553,16 @@ async function command(argv) {
             if (lines.length) log(lines.join('\n'));
           }
         };
-        await together(queues, lanes, signal, async (queue) => {
-          for (const i of queue) if (!signal.aborted) await doOne(i);
-        });
+        const server = opt.start && (await startServer(opt.start, localServers(checked.flatMap((each) => each.flow.steps)), { signal, log }));
+        try {
+          await together(queues, lanes, signal, async (queue) => {
+            for (const i of queue) if (!signal.aborted) await doOne(i);
+          });
+        } finally {
+          await server?.stop();
+          // Mostly it says there why a page failed.
+          if (server?.last() && !signal.aborted && !results.every((result) => result?.report.ok)) log(`\nThe last that your server wrote:\n${server.last()}`);
+        }
         const done = results.filter(Boolean);
         await junit();
         if (!several) {
