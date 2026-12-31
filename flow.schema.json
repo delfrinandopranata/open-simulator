@@ -3218,6 +3218,9 @@
       "then": {
        "type": "object",
        "properties": {
+        "tap": {
+         "$ref": "#/definitions/assertHandlesErrors.tap"
+        },
         "except": {
          "$ref": "#/definitions/except"
         }
@@ -6516,6 +6519,10 @@
    "items": {
     "$ref": "#/definitions/switching"
    }
+  },
+  "assertHandlesErrors.tap": {
+   "$ref": "#/definitions/elementOrPoint",
+   "description": "The button that sends something, whose request fails"
   },
   "assertNoLeak.times": {
    "type": "integer",

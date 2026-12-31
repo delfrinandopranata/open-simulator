@@ -13,7 +13,7 @@ import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
-import { AT_ONCE, MOST_TRIED, judgeFailure, watchLoad } from '../failures.js';
+import { AT_ONCE, MOST_TRIED, failWith, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
@@ -945,6 +945,34 @@ export class BrowserDriver {
     } finally {
       isOver = true;
       release();
+      await this.#react();
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
+  }
+
+  /** Tap something and let what it asks the server for fail. Resolves to what failed and to what is wrong with the page after it. */
+  async tapFailing(x, y) {
+    const { page } = this;
+    const state = { failed: new Set() };
+    const handler = (route) => failWith(state)(route).catch(() => {}); // a page can give up a request that waits
+    let spoke = false;
+    const onDialog = () => { spoke = true; };
+    const before = await this.place();
+    const lines = await page.evaluate(readLines);
+    const button = await page.evaluateHandle(([left, top]) => document.elementFromPoint(left, top)?.closest('button, input, a, [role=button]'), [x, y]);
+    const isOff = () => button.evaluate((el) => Boolean(el?.isConnected && (el.disabled || el.ariaDisabled === 'true'))).catch(() => false);
+    const wasOff = await isOff();
+    page.on('dialog', onDialog);
+    await page.route('**/*', handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      const seen = await watchAnswer(page, state, { before: lines, isOff: async () => !wasOff && (await isOff()) });
+      const failed = [...state.failed].map(readable);
+      if (state.isPlain || !failed.length) return { failed, isPlain: state.isPlain, said: [], problems: [] };
+      return { failed, said: seen.said, spoke, problems: judgeRefusal({ before, after: await this.place(), spoke, ...seen }) };
+    } finally {
+      state.isOver = true;
+      page.off('dialog', onDialog);
       await this.#react();
       await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
     }

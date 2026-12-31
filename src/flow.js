@@ -232,7 +232,7 @@ export const FIELDS = {
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
   assertFields: ['except'],
-  assertHandlesErrors: ['except'],
+  assertHandlesErrors: ['tap', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
   assertNoLeak: ['steps', 'times'],
@@ -700,6 +700,10 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
+  } else if (action === 'assertHandlesErrors' && params.tap !== undefined) {
+    if (!isText(params.tap) && !isObject(params.tap)) fail('tap must be the button that sends something, such as assertHandlesErrors: { tap: Send }');
+    const { action: _, ...button } = normalizeStep({ tap: params.tap }, index);
+    params.tap = button;
   } else if (action === 'assertEscapes') {
     if (!isText(params.into) && !isObject(params.into)) fail('assertEscapes needs the field to type into, such as assertEscapes: { into: Comment, steps: [{ tap: Send }] }');
     const { action: _, ...field } = normalizeStep({ tap: params.into }, index);
