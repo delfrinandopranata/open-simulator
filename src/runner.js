@@ -1071,6 +1071,24 @@ async function checkCopes(driver, { with: kinds = USUAL_KINDS, except }, { priva
   return { text: `tried ${tried} ${tried === 1 ? 'change' : 'changes'} of its data${more > 0 ? `; ${more} more were not tried` : ''}` };
 }
 
+/** Signs out with these steps, and fails if the next person at this computer, or somebody with the old key, still gets what is private. */
+async function checkSignOut(driver, { steps, except }, { privacy, signal }) {
+  const before = await driver.signedIn();
+  if (!before.session.kept.length) throw new Error('people who are not signed in get the same from your server, so there is nothing to protect here. Sign in first, and open a page that shows something of that person');
+  await doInner(driver, steps, 'signing out', { privacy, signal });
+  const { problems, answered, kept } = await driver.signedOut(before);
+  const says = (text) => (privacy.screenHidden ? 'what is private' : `"${cutText(privacy.clean(text))}"`);
+  const lasting = answered.filter(({ isBrief }) => !isBrief);
+  const all = [
+    ...problems.map(({ where, text, address }) => ({ here: `the page still shows ${says(text)} after signing out`, back: `Back still shows ${says(text)}. Send the page with "Cache-Control: no-store", or ask again who is there when it opens`, again: `${address} still opens and shows ${says(text)}` })[where]),
+    ...lasting.map(({ name }) => `the server still answers ${name} with the old session. End the session on the server too`),
+    ...kept.filter(({ key }) => !key || answered.length).map(({ key, address, in: place }) => (key ? `the key of the session stays in ${place} as "${key}", and still works` : `the browser keeps the answer of ${address} in the cache "${place}"`)),
+  ].map((line) => privacy.clean(line)).filter((line) => !except?.some((part) => line.includes(part)));
+  if (all.length) throw new Error(`signing out leaves the door open:\n${all.slice(0, MAX_MISSING).join('\n')}${all.length > MAX_MISSING ? `\n... and ${all.length - MAX_MISSING} more` : ''}`);
+  const count = before.session.kept.length;
+  return { text: `${count} private ${count === 1 ? 'answer is' : 'answers are'} closed after signing out${answered.length > lasting.length ? '. The old key works for some minutes more, until it ends by itself' : ''}` };
+}
+
 /** Taps a button whose request fails, and fails if people do not learn that, lose what they typed or cannot try again. */
 async function checkRefusal(driver, target, { except, answer, privacy, signal }) {
   const { found } = await waitForElement(driver, target, { timeout: target.timeout ?? driver.patience, signal, toTap: true });
@@ -2180,6 +2198,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFailures(driver, step, { privacy, signal });
     case 'assertCopes':
       return checkCopes(driver, step, { privacy });
+    case 'assertSignsOut':
+      return checkSignOut(driver, step, { privacy, signal });
     case 'assertSameDay':
       return checkSameDay(driver, step, { privacy });
     case 'assertWorksOffline':
