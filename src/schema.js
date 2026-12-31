@@ -60,6 +60,7 @@ const ABOUT = {
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
   assertDialog: 'Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit',
+  assertPages: 'Go through a list page by page, and fail if entries come twice or never',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertExplains: 'Send a form that is filled in wrongly, and fail if people do not learn what is wrong',
   assertRoom: 'Fail if texts are cut off once they are longer, as in a translation, or spaced wider',
@@ -179,7 +180,8 @@ const KINDS = {
   ended: FLAG,
   exact: about(FLAG, 'Only this very text, with the same capital letters'),
   except: about(orList(WORDS), 'Pass over what holds this text, or one of a list'),
-  pages: about(whole(1, MOST_PAGES), 'How many pages of the site to check, from the open one on'),
+  'check.pages': about(whole(1, MOST_PAGES), 'How many pages of the site to check, from the open one on'),
+  pages: about(whole(2, MOST_PAGES), 'How many pages of the list to go through at most, 10 if not given'),
   'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
   'compare.file': file('png'),
   device: WORDS,
@@ -281,7 +283,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertFast', 'assertKeeps', 'assertLight', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 
