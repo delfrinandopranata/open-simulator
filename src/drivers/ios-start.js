@@ -77,7 +77,7 @@ const exists = (path) => access(path).then(() => true, () => false);
  */
 export function keptName({ udid, state, lastBootedAt }, env = process.env) {
   if (!mayChangeSimulators(env) || !env.ImageVersion || state !== 'Shutdown' || lastBootedAt) return undefined;
-  return `open-simulator-iphone-4-${env.ImageOS}-${env.ImageVersion}-${udid}`;
+  return `open-simulator-iphone-6-${env.ImageOS}-${env.ImageVersion}-${udid}`;
 }
 
 /**
