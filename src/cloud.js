@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { CancelledError, CloudError, UsageError } from './errors.js';
 import { openReport, readReport } from './evidence.js';
 import { exec, sleep } from './exec.js';
-import { checkOpens, checkRequest, inOneFile, parseFlow } from './flow.js';
+import { askingForPictures, checkOpens, checkRequest, inOneFile, parseFlow } from './flow.js';
 import { currentRepo, github } from './github.js';
 import { refuseLiteralSecrets } from './redact.js';
 import { saveFlows } from './report.js';
@@ -169,11 +169,15 @@ async function checkoutWarnings({ push, ref, branchKnown }) {
  * Ask GitHub for a run, and return at once with the id that collects it.
  * The id works in any later session, on any machine that can read the repository.
  */
-export async function startCloudRun({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push, signal, onStatus = () => {} }) {
+export async function startCloudRun({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push, updatePictures, signal, onStatus = () => {} }) {
   // The machine has no files that are not committed, and none of this folder when another repository runs.
   flow = inOneFile(flow);
   // Report mistakes now, not after a machine has started.
   const parsed = checkCloudRequest({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push });
+  if (updatePictures) {
+    if (!parsed.steps.some((step) => step.action === 'compare')) throw new UsageError('--update-pictures saves what compare steps look at, and this flow has none');
+    flow = askingForPictures(flow);
+  }
   const here = !repo;
   repo ??= await currentRepo();
   const info = await github('GET', `repos/${repo}`, { signal });

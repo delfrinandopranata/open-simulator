@@ -31,6 +31,16 @@ This saves each picture that is missing, and names them at the end:
 
 Look at them, and commit them with the flows. From then on, `run` without the option fails when a screen looks different.
 
+## Save them on a GitHub machine
+
+An iPhone needs a Mac, and a Mac draws letters differently from GitHub's Linux machines. So let the machine that runs the flow later take its pictures, and bring them here:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 cloud flow.yaml --target ios --update-pictures
+```
+
+The [cloud run](run-in-the-cloud.md) compares with the pictures that are on GitHub, and this saves those that were missing or differ into your folder. Look at them, commit and push them. After a cloud run without the option, `result <id> --update-pictures` takes the picture that a `compare` step failed with.
+
 ## See what changed
 
 The report shows the screen as it is now, the saved picture, and what changed, in red with a frame around it. The error says how much of the screen differs and where.
@@ -57,7 +67,7 @@ Everything on screen that fits is left out, and the pictures show a colored box 
 
 ## Get the same picture each time
 
-- Take the pictures on the kind of computer where the flows run later. Another system draws letters a little differently, so pictures from a Mac do not fit GitHub's Linux machines. There, run the flow once in the [action](test-in-github-actions.md) and save the `compare` picture from its report.
+- Take the pictures on the kind of computer where the flows run later. If that is GitHub, [save them there](#save-them-on-a-github-machine).
 - Let your server give the same data each time, with [`request` or `mock`](prepare-data.md).
 - `clock: 2026-12-31T09:00` before `open` holds the date still, and `prefers: reduced motion` stops many animations.
 - `allow: 0.5` lets half a percent of the screen differ. Prefer `except`, because a missing icon is also less than that.

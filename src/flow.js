@@ -1021,7 +1021,10 @@ function readSource(source) {
   if (!isObject(flow) || !Array.isArray(flow.steps) || flow.steps.length === 0) {
     throw new UsageError('a flow needs a list of steps, such as: [{"open": "https://example.com"}, {"tap": "Log in"}]');
   }
-  checkFields('flow', flow, FLOW_FIELDS, 'a flow');
+  // Only `cloud --update-pictures` adds this. In a file it would make every comparison pass.
+  const isRequest = flow.updatePictures === true && process.env.OPEN_SIMULATOR_REQUEST_ID;
+  if (!isRequest && flow.updatePictures !== undefined) throw new UsageError('updatePictures does not belong into a flow. Pass --update-pictures to the command that runs it');
+  checkFields('flow', flow, isRequest ? [...FLOW_FIELDS, 'updatePictures'] : FLOW_FIELDS, 'a flow');
   tagsOf(flow.tags); // refuses what is no tag
   if (flow.film !== undefined && typeof flow.film !== 'boolean') throw new UsageError('film must be true or false');
   return flow;
@@ -1156,6 +1159,9 @@ export function inOneFile(source) {
   const steps = withFiles(flow.steps);
   return steps.length === flow.steps.length && steps.every((step, i) => step === flow.steps[i]) ? source : JSON.stringify({ ...flow, steps });
 }
+
+/** The same flow with the wish that the machine that runs it saves its pictures. */
+export const askingForPictures = (source) => JSON.stringify({ ...readSource(source), updatePictures: true });
 
 /** Parse a flow from YAML/JSON text, a list of steps, or `{target, device, steps}`. `device` can be a list. */
 export function parseFlow(source) {
