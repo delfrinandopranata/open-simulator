@@ -610,10 +610,15 @@ test('merge makes one report from the parts of a run, and tells when one is miss
   assert.deepEqual([less.status, less.missing, less.flows], [1, [2], ['a passed', 'c passed', 'd passed']]);
   assert.match(less.stderr, /3 of 4 flows passed\..*\n❌ Part 2 of 5 is missing/);
   assert.match(readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8'), /Part 2 of 5 is missing/);
+  const junit = () => readFileSync(join(dir, 'open-simulator-out/junit.xml'), 'utf8');
+  assert.match(junit(), /tests="4" failures="0" errors="1" skipped="0"/);
+  assert.match(junit(), /<testcase name="Part 2 of 5"[^>]*>\n<error message="Part 2 of 5 is missing/);
   rmSync(join(dir, 'parts/2/b'), { recursive: true });
   const stopped = merge('parts');
   assert.deepEqual([stopped.status, stopped.flows[1]], [1, 'b missing']);
   assert.match(stopped.stderr, /Not passed: b \(never ran\)/);
+  assert.match(junit(), /tests="4" failures="0" errors="1" skipped="0"/);
+  assert.match(junit(), /<testcase name="b"[^>]*>\n<error message="Its machine stopped/);
 
   for (const part of [1, 2]) run('run', 'flows', '--shard', `${part}/2`, '--repeat', '2', '--out', `twice/${part}`);
   const twice = merge('twice');
