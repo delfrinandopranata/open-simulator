@@ -257,7 +257,7 @@ const KINDS = {
   'assertRoom.longer': about(whole(0, LONGER.most), 'By how many percent the texts grow, 35 if left out. 0 only spaces them wider'),
   'assertLatestWins.steps': { type: 'array', minItems: 2, items: ref('replacing') },
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
-  'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone'),
+  'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone. Android apps know none only'),
   'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,
