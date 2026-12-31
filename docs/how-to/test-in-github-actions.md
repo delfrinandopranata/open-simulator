@@ -60,6 +60,10 @@ To get one report instead of three, add a job that waits for them:
 
 `merge` puts all flows on one page and into one `junit.xml`. It fails if a flow failed, and also if a part is missing, for example because its machine stopped, so that a run that is not whole never looks green. `junit.xml` then holds a failed test for that part, for CI servers that read only this file.
 
+## Give a failed flow another try
+
+With `retries: 2` under `with`, a flow that fails runs again, up to twice. The report still says that it is not reliable. [More about it](run-several-flows.md#run-a-failed-flow-again).
+
 ## In GitLab, Jenkins and others
 
 Every run also writes `junit.xml` into the report folder, the form in which most CI servers read test results. Each flow is one test, and a failed one names its step and holds the picture of the screen at the end. In GitLab:

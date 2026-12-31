@@ -141,6 +141,24 @@ Each run gets a new simulator and a report of its own. The end says how many pas
 
 The command fails if one of the runs fails. A flow that fails once in ten runs still passes ten of them a third of the time, so take 30 to be more sure. It works with several flows and devices too, on this computer; the `cloud` command runs a flow once.
 
+## Run a failed flow again
+
+On a shared machine, a flow can fail because the network or the computer was slow for a moment. Let it have another try:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --retries 2
+```
+
+A flow that fails then runs again from its first step, up to twice, each time on a new simulator. If it passes, the command passes too, but the end and the report still name the flow, with the reason why it failed before:
+
+```text
+✅ 5 of 5 flows passed. Report: open-simulator-out/index.html
+🔁 checkout is not reliable: it passed only on try 2
+   try 1, step 4, tap: "Pay" is covered by div#banner
+```
+
+The report of each failed try is kept in `try-1`, `try-2` and so on, in the folder of the flow. Look at them: the reason can be a mistake in your app that only some people meet. A flow is not run again when that cannot help, such as when a browser is not installed. What the failed try changed on your server stays there, such as an order that it placed, so a flow should work from there too. Up to 5 are possible. To find out how often a flow fails, use [`--repeat`](#find-out-whether-a-flow-passes-every-time) instead; the two do not go together.
+
 ## Save time
 
 Browser flows mostly wait for pages, so a computer can run several at once:

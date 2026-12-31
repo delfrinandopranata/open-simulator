@@ -48,6 +48,7 @@ Options:
   --film                        run: also save film.png, an animated picture with the screen after each step.
                                 In the cloud, put film: true into the flow
   --repeat <times>              run: run each flow this often, each time on a new simulator, and say whether it passes every time
+  --retries <count>             run: run a flow that failed again, up to this often, each time on a new simulator. The report still says that it is not reliable
   --pages <count>               check: check this many pages of the site, following its links, such as 20
   --known <file>                check, explore: fail only for problems that are not in this list, a problems.txt from an earlier report
   --parallel <count>            run: run this many browser flows at the same time, such as 4. With --serial any, that many connected Android devices share the flows
@@ -87,6 +88,7 @@ Problems and ideas: https://github.com/delfrinandopranata/open-simulator/issues
 | `index.html` | The report for people, with pictures |
 | `report.json`, `report.md` | The same for programs and for a page on GitHub. With several flows, each has its own in a folder of its name |
 | `junit.xml` | The result for a CI server such as GitLab or Jenkins, with one test for each flow. [How to use it](../how-to/test-in-github-actions.md#in-gitlab-jenkins-and-others) |
+| `try-1` and so on | With `--retries`: the reports of the tries that failed, before the last one |
 | `problem-1.yaml` and so on | After `explore`: flows that repeat a problem it found, one for each |
 | `problems.txt` | After `explore` and `check`: every problem in a line of its own, to save for `known` |
 | `*.png` | The pictures of `screenshot` steps, and `final.png` with the screen at the end. With `--film`, also `film.png`, an animated picture with the screen after each step |
