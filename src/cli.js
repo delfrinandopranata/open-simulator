@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
@@ -9,11 +9,12 @@ import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { connectedDevices, usableDevices } from './drivers/android.js';
 import { EXIT, UsageError } from './errors.js';
-import { checkOpens, checkRequest, normalizeStep, parseFlow } from './flow.js';
+import { checkOpens, checkRequest, normalizeStep, parseFlow, placesOf } from './flow.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
 import { clearJunit, writeJunit } from './junit.js';
 import { clearPart, mergeParts, writePart } from './merge.js';
+import { inFile } from './lines.js';
 import { fromOthers, toYaml } from './others.js';
 import { checkSecrets } from './redact.js';
 import { cell, timeSpent, writeOverview, writeSummary } from './report.js';
@@ -49,6 +50,9 @@ async function demoFlow() {
 const INLINE = /^\s*[-[{]|\n/;
 
 /** An app instead of a flow. */
+/** A file with steps, whose lines a report can name. */
+const FLOW_FILE = /\.(ya?ml|json)$/i;
+
 const APP = /\.(apk|app|zip)\/?$/i;
 
 /** A page instead of a flow, such as https://example.com, localhost:3000 or index.html. */
@@ -186,9 +190,29 @@ function tell(err, where = '') {
   if ([TypeError, ReferenceError, RangeError].includes(err.constructor) && !err.cause) console.error(`${err.stack}\nThis is a mistake in open-simulator. Please report it with the lines above: ${ISSUES}/new`);
   // GitHub keeps this with the job, where a cloud run finds the reason when there is no report.
   if (process.env.OPEN_SIMULATOR_ANNOTATE) {
-    const text = `${where}${err.message}`.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
-    console.error(`::error title=open-simulator::${text}`);
+    annotate('error', 'open-simulator', `${where}${err.message}`);
   }
+}
+
+/** A note on the job in GitHub, which a pull request also shows at the line of the file, if it has one. */
+function annotate(level, title, text, { file, line } = {}) {
+  const plain = (s) => String(s).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+  const value = (s) => plain(s).replaceAll(':', '%3A').replaceAll(',', '%2C');
+  // GitHub counts from the top of the repository, wherever the command runs.
+  const path = file && relative(process.env.GITHUB_WORKSPACE || '.', file).replaceAll('\\', '/');
+  const fields = { ...(path && !path.startsWith('..') && { file: path, ...(line && { line }) }), title };
+  console.error(`::${level} ${Object.entries(fields).map(([name, s]) => `${name}=${value(s)}`).join(',')}::${plain(text)}`);
+}
+
+/** Notes on the job for the flows that failed, and for those that passed only on a later try. */
+function annotateFlows(done, shaky) {
+  if (!process.env.OPEN_SIMULATOR_ANNOTATE) return;
+  // What did not start said so already.
+  for (const { name, report } of done.filter((each) => !each.report.ok && each.report.state !== 'cancelled')) {
+    const at = report.steps?.findIndex((s) => !s.ok && !s.retried) ?? -1;
+    if (at >= 0) annotate('error', `${name} failed at step ${at + 1}, ${report.steps[at].action}`, report.steps[at].error, report.failedAt);
+  }
+  for (const { verdict: text, reasons } of shaky) annotate('warning', 'open-simulator', [text, ...reasons].join('\n'));
 }
 
 const problemOf = (err) => ({ code: err.code ?? 'error', message: err.message });
@@ -291,13 +315,14 @@ async function command(argv) {
     const usual = opt.device ?? flow.device ?? opt.serial ? undefined : savedFor(target, saved);
     const steps = opt.app ? [{ action: 'install', path: opt.app }, ...flow.steps] : flow.steps;
     if (opt.serial && target !== 'android') throw new UsageError('--serial works with the android target only');
+    const places = FLOW_FILE.test(from) && existsSync(from) ? [...(opt.app ? [undefined] : []), ...placesOf(from)] : [];
     const devices = devicesOf(opt.device ?? usual, flow);
     if (opt.serial && devices.length > 1) throw new UsageError('--serial says which devices to use, so leave out the list in --device or in the flow');
     return devices.map((device) => {
       const chosen = { target, device, engine, api: opt.api ?? flow.api };
       checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
       if (target === 'browser') new BrowserDriver(chosen); // Checks the device name, and starts nothing.
-      return { source, flow: { ...flow, steps }, chosen, usual };
+      return { source, flow: { ...flow, steps }, chosen, usual, places };
     });
   };
 
@@ -382,6 +407,7 @@ async function command(argv) {
 
   const show = (report, where = '', dir = outDir, write = log) => {
     if (!report.ok && report.failedStep !== undefined) write(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
+    if (report.failedAt) write(`The step that failed: ${inFile(report.failedAt)}`);
     if (report.startError) write(`The simulator did not start: ${report.startError}`);
     if (timeSpent(report)) write(`Time: ${timeSpent(report)}`);
     write(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(dir, 'index.html')}`);
@@ -490,7 +516,7 @@ async function command(argv) {
         return EXIT.ok;
       }
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
-      const runOne = async ({ flow, chosen, serial, isOneOfSeveral, name: label }, signal, write, tries) => {
+      const runOne = async ({ flow, places, chosen, serial, isOneOfSeveral, name: label }, signal, write, tries) => {
         const dir = several ? join(outDir, label) : outDir;
         const options = { ...chosen, serial, allowPhysical: opt['allow-physical'], onStatus: log };
         const summarize = async () => {
@@ -513,7 +539,7 @@ async function command(argv) {
         let report;
         try {
           write(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
+          report = await runFlow(driver, flow, { outDir: dir, signal, places, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
           await addTries(dir, report, tries);
           await summarize();
         } finally {
@@ -603,7 +629,9 @@ async function command(argv) {
         await junit();
         if (!several) {
           if (name === 'demo' && done[0].report.ok) log(`Now your own page: ${PROGRAM} run index.html, or its address such as localhost:3000`);
-          showUnsteady(unsteady([{ ...done[0], name: 'The flow' }]));
+          const shaky = unsteady([{ ...done[0], name: 'The flow' }]);
+          showUnsteady(shaky);
+          annotateFlows(done, shaky);
           print(done[0].report);
           return done[0].code;
         }
@@ -616,6 +644,7 @@ async function command(argv) {
         const repeats = times > 1 ? judge(done) : undefined;
         const shaky = unsteady(done);
         showUnsteady(shaky);
+        annotateFlows(done, shaky);
         await mkdir(outDir, { recursive: true });
         const verdicts = [...shaky, ...(repeats ?? []).map(inWords)];
         await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: verdicts });

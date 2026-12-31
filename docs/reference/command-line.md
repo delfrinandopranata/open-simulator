@@ -90,7 +90,7 @@ Problems and ideas: https://github.com/delfrinandopranata/open-simulator/issues
 | File | What it is |
 |---|---|
 | `index.html` | The report for people, with pictures |
-| `report.json`, `report.md` | The same for programs and for a page on GitHub. With several flows, each has its own in a folder of its name |
+| `report.json`, `report.md` | The same for programs and for a page on GitHub. With several flows, each has its own in a folder of its name. After a failure, `failedAt` in `report.json` names the `file` and the `line` of the step, and `from` the `run` step that took the file |
 | `junit.xml` | The result for a CI server such as GitLab or Jenkins, with one test for each flow. [How to use it](../how-to/test-in-github-actions.md#in-gitlab-jenkins-and-others) |
 | `try-1` and so on | With `--retries`: the reports of the tries that failed, before the last one |
 | `problem-1.yaml` and so on | After `explore`: flows that repeat a problem it found, one for each |
