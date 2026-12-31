@@ -162,6 +162,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |
 | Whether it is light | `assertLight` for pages that load too much, pictures far larger than they show, and text that travels without compression, and for files that a phone app holds twice |
 | Whether it reacts quickly | `assertReacts` for taps and keys after which nothing happens for too long, with the script that is to blame, also after `cpu: slow` |
+| Whether an app forgets | `assertKeeps` for what somebody typed or ticked, once the phone was turned or Android ended the app in the background |
 | Whether it stays quick | `assertNoLeak` for web and Android apps that keep more in memory each time a dialog or a screen opens |
 | Whether a program's mistakes show | `assertCleanText` for "Hello undefined", `NaN`, `{{name}}` and "CafÃ©" |
 | Whether forms are easy to fill in | `assertFields` for fields that make an iPhone zoom in, bring up the wrong keyboard, keep password managers out or refuse a paste |

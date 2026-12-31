@@ -3330,6 +3330,30 @@
        ]
       }
      },
+     "assertKeeps": {
+      "description": "Fail if the app loses what was typed when the phone turns or Android ends the app",
+      "markdownDescription": "Fail if the app loses what was typed when the phone turns or Android ends the app.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "anyOf": [
+       {
+        "$ref": "#/definitions/assertKeeps.after"
+       },
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "after": {
+          "$ref": "#/definitions/assertKeeps.after"
+         },
+         "except": {
+          "$ref": "#/definitions/except"
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
+     },
      "assertNoLeak": {
       "description": "Repeat steps and fail if the page or the app keeps more memory each time",
       "markdownDescription": "Repeat steps and fail if the page or the app keeps more memory each time.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3546,6 +3570,7 @@
      "assertHandlesErrors",
      "assertKeyboard",
      "assertFast",
+     "assertKeeps",
      "screenshot",
      "tree",
      "logs"
@@ -7315,6 +7340,12 @@
   "near": {
    "$ref": "#/definitions/mark",
    "description": "Of several, the one beside or below this text"
+  },
+  "assertKeeps.after": {
+   "enum": [
+    "turned",
+    "ended"
+   ]
   },
   "network.state": {
    "enum": [

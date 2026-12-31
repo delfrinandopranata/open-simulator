@@ -113,6 +113,7 @@ export const ACTIONS = {
   assertHandlesErrors: null,
   assertKeyboard: null,
   assertFast: 'within',
+  assertKeeps: 'after',
   assertNoLeak: 'steps',
   screenshot: 'name',
   tree: null,
@@ -239,6 +240,7 @@ export const FIELDS = {
   assertHandlesErrors: ['tap', 'answer', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
+  assertKeeps: ['after', 'except'],
   assertNoLeak: ['steps', 'times'],
   screenshot: ['name'],
   tree: [],
@@ -300,7 +302,7 @@ const BROWSER_ONLY = {
   open: ['user', 'secret'],
 };
 const NOT_ON_IOS = { network: [], assertFast: [], assertNoLeak: [] };
-const APPS_ONLY = { assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
+const APPS_ONLY = { assertKeeps: [], assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
@@ -309,6 +311,8 @@ const MISSING = {
 /** Whether a target has this step. */
 export const isFor = (target, action) => !MISSING[target].some(([steps]) => steps[action] && !steps[action].length);
 export const ORIENTATIONS = ['portrait', 'landscape'];
+/** What an app has to survive. */
+export const KEPT_AFTER = ['turned', 'ended'];
 export const NETWORK = ['online', 'offline', 'slow'];
 export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 /** What a control can be. "not selected" and "enabled" hold for whatever does not say the opposite. */
@@ -689,6 +693,8 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertFast') {
     const { jumps } = params;
     if (jumps !== undefined && !(Number.isFinite(jumps) && jumps >= 0)) fail('jumps must be a number from 0 up, such as 0.1');
+  } else if (action === 'assertKeeps') {
+    if (params.after !== undefined && !KEPT_AFTER.includes(params.after)) fail(`assertKeeps takes ${KEPT_AFTER.join(' or ')}, or nothing for all that the phone can do`);
   } else if (action === 'assertNoLeak') {
     const { steps, times = ROUNDS.usual } = params;
     if (!Array.isArray(steps) || !steps.length) fail('assertNoLeak needs steps that end where they began, such as [{ tap: Open }, { tap: Close }]');

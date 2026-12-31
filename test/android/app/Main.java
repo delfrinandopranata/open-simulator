@@ -158,6 +158,7 @@ public class Main extends Activity {
         camera = text("Camera: " + (allowed() ? "allowed" : "not allowed"));
         EditText name = new EditText(this);
         name.setHint("Your name");
+        name.setId(android.R.id.edit); // Android brings back what has an id, and the box above has none
         name.setSingleLine();
         list.addView(name);
         list.setFocusableInTouchMode(true); // or the field would open the keyboard at once
