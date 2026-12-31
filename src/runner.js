@@ -38,7 +38,7 @@ import { around, slipsOn } from './slips.js';
 import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
 import { sayWrong } from './server-checks.js';
-import { judgeSaved } from './saves.js';
+import { fieldLike, isKept, judgeSaved, pickOther } from './saves.js';
 import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
@@ -192,6 +192,87 @@ async function checkSaves(driver, step, { privacy, signal }) {
     .filter((line) => !step.except?.some((part) => line.includes(part)));
   if (lines.length) throw new Error(`not all that ${button} saves is there when the page is opened again:\n${lines.join('\n')}${sent ? '' : '\nThe tap sent nothing to a server'}`);
   return { text: `${kept} of ${kept + seen.lost.length + unseen.length} fields are there after the page was opened again${unseen.length ? `. Not seen: ${privacy.screenHidden ? unseen.length : privacy.clean(unseen.map(({ label }) => label).join(', '))}` : ''}${sent ? '' : '. The tap sent nothing to a server, so they can be kept in this browser only'}` };
+}
+
+/** Saves a form after somebody else changed another field of the same thing, and fails if that change is gone. */
+async function checkOverwrites(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const button = describe(step);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text.trim()))}"`);
+  const findButton = async () => {
+    // A page that was opened anew begins at its top.
+    if (step.text || step.id) for (const until = Date.now() + timeout; !(await driver.reveal(step)) && Date.now() < until; ) await sleep(200, signal);
+    const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+    return approach(driver, step, found);
+  };
+  const { x, y } = await findButton();
+  const address = driver.page.url();
+  const { fields: mine } = await driver.fieldsNow([x, y]);
+  if (!mine.length) throw new Error(`no field belongs to ${button}. Name the button that saves a form`);
+
+  /** Does something with the form in a second tab, as another person has it. */
+  const asOther = (work) => driver.beside(async () => {
+    await driver.open(address);
+    if (step.steps) await doInner(driver, step.steps, 'in the second tab', { privacy, signal });
+    return work();
+  });
+  /** The fields once the page no longer changes them, or as soon as `isDone` finds what it looks for. */
+  const settled = async (isDone = () => false) => {
+    let last;
+    const started = Date.now();
+    for (;; await sleep(400, signal)) {
+      const { fields } = await driver.fieldsNow();
+      const now = JSON.stringify(fields);
+      const waited = Date.now() - started;
+      // An empty form can be one that still waits for its data.
+      const isFull = fields.some(({ kind, value }) => kind === 'text' && value.trim()) || (fields.length > 0 && waited > SAVED_TIME / 2);
+      if (isDone(fields) || (isFull && now === last && !driver.loading()) || waited > SAVED_TIME) return fields;
+      last = now;
+    }
+  };
+
+  const [name, value] = Object.entries(step.with ?? {})[0] ?? [];
+  const other = await asOther(async () => {
+    const theirs = await settled();
+    if (!mine.some((field) => fieldLike(field, theirs))) throw new Error(`a second tab at the same address does not show the form that ${button} saves. Add the steps that lead to it, such as steps: [{ tap: Edit }]`);
+    const picked = pickOther(theirs, mine, name && { name, value: String(value) });
+    if (!picked) throw new Error(name ? `no field for text is called ${say(name)}. These are there: ${theirs.filter(({ kind, isOff }) => kind === 'text' && !isOff).map(({ label }) => say(label)).join(', ') || 'none'}` : 'the form has no second field for text that this flow left as it was. Name one, and what the other person writes there: with: { Notes: Call back }');
+    const { field, text } = picked;
+    const { place } = await driver.fieldsNow(undefined, { show: { kind: field.kind, label: field.label, nth: field.nth } });
+    if (!place) throw new Error(`the field ${say(field.label)} went away in the second tab`);
+    await driver.tap(...place);
+    await driver.clear({ toType: true, text });
+    await driver.type(text);
+    const at = await findButton();
+    const { refused } = await driver.tapSaving(at.x, at.y, { timeout });
+    const advice = 'Name another field, and what the other person writes there: with: { Notes: Call back }';
+    if (refused.length) throw new Error(`the server did not save the change of the other person, ${say(text)} in ${say(field.label)}: ${privacy.clean(refused.join(', '))}. ${advice}`);
+    return { ...field, text, theirs };
+  });
+  const isThere = (fields) => isKept(other.text, fieldLike(other, fields)?.value ?? '');
+  if (!isThere(await asOther(() => settled(isThere)))) throw new Error(`what the other person saved, ${say(other.text)} in ${say(other.label)}, does not show when the page is opened again. If the form refused it, name another field, and what the other person writes there: with: { Notes: Call back }. A form for something new does not work here, only one that changes what is there already`);
+
+  // This page still shows what it loaded before.
+  const before = await driver.fieldsNow();
+  const at = await findButton();
+  const { sent, refused } = await driver.tapSaving(at.x, at.y, { timeout, mayConflict: true });
+  const { text: said } = await driver.fieldsNow();
+  const after = await asOther(() => settled(isThere));
+  const now = fieldLike(other, after);
+  if (!now) throw new Error(`the field ${say(other.label)} is gone after ${button}, so nobody can tell whether the change of the other person is still there`);
+  if (!isThere(after)) {
+    throw new Error(`${button} wiped out what somebody else saved while this form was open:\n${say(other.label)} was ${say(other.text)} after the other person saved, and is ${now.value.trim() ? `${say(now.value)} ${isKept(now.value, other.value) ? 'again' : 'now'}` : 'empty now'}\nSend only the fields that this person changed, or send along which version they saw, such as its number or If-Match, and let the server answer 409 or 412 if there is a newer one`);
+  }
+  const changed = mine.filter((field) => {
+    const old = fieldLike(field, other.theirs);
+    return old && !isKept(field.value, old.value);
+  });
+  const isMine = changed.length > 0 && changed.every((field) => isKept(field.value, fieldLike(field, after)?.value ?? ''));
+  const kept = `what somebody else saved while this form was open is still there, ${say(other.text)} in ${say(other.label)}`;
+  if (isMine) return { text: `${kept}, and so is the change of this flow` };
+  const silent = said === before.text ? ', and the page shows no word about it' : '';
+  if (refused.length) return { text: `${kept}. The later change was refused: ${privacy.clean(refused.join(', '))}${silent}` };
+  return { text: `${kept}. ${changed.length ? `The later change was not saved${silent}` : 'This flow changed nothing in the form'}${sent ? '' : `. ${button} sent nothing to a server`}` };
 }
 
 /** Sends a form with one wrong value at a time, and fails if the server takes what the page would refuse. */
@@ -2403,6 +2484,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSendsOnce(driver, step, { privacy, signal });
     case 'assertSaves':
       return checkSaves(driver, step, { privacy, signal });
+    case 'assertNoOverwrite':
+      return checkOverwrites(driver, step, { privacy, signal });
     case 'assertServerChecks':
       return checkServer(driver, step, { privacy, signal });
     case 'assertBack':

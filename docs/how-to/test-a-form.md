@@ -76,6 +76,27 @@ steps:
   - assertSaves: { text: Save, steps: [{ tap: Edit }] }
 ```
 
+## A form that several people use
+
+Two people open the same customer. One saves a note, the other a new city. Many apps send the whole form each time, so the second save puts the old note back. `assertNoOverwrite` tries it with a second tab:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/customers/7
+  - tap: City
+  - clear
+  - type: Cologne
+  - assertNoOverwrite: Save
+```
+
+```
+❌ assertNoOverwrite: "Save" wiped out what somebody else saved while this form was open:
+"Notes" was "Likes tea 2" after the other person saved, and is "Likes tea" again
+```
+
+Send only the fields that changed, or the version that the person saw, and let the server answer 409 if there is a newer one.
+
 ## See also
 
 - [Steps of a flow](../reference/steps.md) says what each step looks for, and [its limits](../reference/limits.md#browsers) what it cannot see.

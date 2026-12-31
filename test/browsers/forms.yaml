@@ -6,6 +6,11 @@ steps:
   - type: { text: Ada Lee, into: Name }
   - type: { text: Köln, into: City }
   - assertSaves: Save
+  - open: http://127.0.0.1:4173/contact
+  - waitFor: Bonn
+  - type: { text: Kiel, into: City }
+  - assertNoOverwrite: Save
+  - assertVisible: Somebody else changed this
   - open: http://127.0.0.1:4173/order
   - type: { text: Ada Lee, into: Name }
   - upload: { text: Picture, file: test/fixtures/photo.png }

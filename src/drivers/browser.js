@@ -392,7 +392,8 @@ export class BrowserDriver {
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
   answerPatience = 60_000;
   #pages = [];
-  #mailTabs = new WeakSet();
+  #mayConflict = false;
+  #ownTabs = new WeakSet();
   /** Whether a step opens tabs of its own, for `#aside`. They are not for the flow, and what goes wrong now is no fault of its page. */
   #isAside = false;
   #hasLogin = false;
@@ -614,7 +615,7 @@ export class BrowserDriver {
     const stop = new AbortController();
     const unknown = sleep(1_000, stop.signal).then(() => Infinity);
     const started = await Promise.race([tab.evaluate(() => performance.timeOrigin), unknown]).finally(() => stop.abort());
-    if (this.#mailTabs.has(tab)) return; // the flow itself opened it
+    if (this.#ownTabs.has(tab)) return; // the flow itself opened it
     const early = started < this.#openedAt;
     if (this.#pages.at(-1) === (early ? tab : front)) place(early);
   }
@@ -706,6 +707,7 @@ export class BrowserDriver {
   #answered(response) {
     const request = response.request();
     if (response.status() < 400 || this.#mocked.has(request)) return;
+    if (this.#mayConflict && [409, 412, 428].includes(response.status())) return; // the answer that the step hopes for
     const answer = `answered ${response.status()} ${response.statusText()}`.trim();
     if (opensPage(request)) this.#wrong(`the server ${answer}`);
     else this.#wrong(`${request.method()} ${readable(request.url())} ${answer}`, MAX_LOADING_NOTES);
@@ -794,7 +796,7 @@ export class BrowserDriver {
   /** Show a mail in a tab of its own, as people read it beside the app. */
   async openMail({ page: html }) {
     const tab = this.hasOpened ? await this.context.newPage() : this.page;
-    this.#mailTabs.add(tab);
+    this.#ownTabs.add(tab);
     this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
     const address = `${MAIL_ADDRESS}${++this.#shownMails}`;
     await tab.route(address, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
@@ -1035,14 +1037,32 @@ export class BrowserDriver {
     }
   }
 
+  /** Do something in a second tab of the same person, which is in front meanwhile. It closes after that, and the first one is in front again. */
+  async beside(work) {
+    const front = this.page;
+    const kept = await this.#keptInTab();
+    const tab = await this.context.newPage();
+    this.#ownTabs.add(tab);
+    this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
+    try {
+      await this.#giveToTab(tab, kept);
+      return await work();
+    } finally {
+      await tab.close().catch(() => {});
+      this.#pages = [...this.#pages.filter((p) => p !== tab && p !== front), ...(front.isClosed() ? [] : [front])];
+      if (!front.isClosed()) await front.bringToFront().catch(() => {});
+    }
+  }
+
   /** What stands in the fields of this page, or of the form that the button at this place sends. */
-  async fieldsNow(at) {
-    return this.#answerOf((page) => page.evaluate(savedFields, { at }));
+  async fieldsNow(at, { show } = {}) {
+    return this.#answerOf((page) => page.evaluate(savedFields, { at, show }));
   }
 
   /** Tap a button that saves something, and wait for the answers to what it sends. Resolves to what was `sent`, and what a server `refused`. */
-  async tapSaving(x, y, { timeout }) {
+  async tapSaving(x, y, { timeout, mayConflict = false }) {
     const { page } = this;
+    this.#mayConflict = mayConflict;
     const sent = [];
     const watch = (request) => {
       if (/^https?:/.test(request.url()) && changesServer(request) && request.resourceType() !== 'ping' && !trackerOf(request.url())) sent.push(request);
@@ -1063,6 +1083,7 @@ export class BrowserDriver {
       await this.#react();
       return { sent: sent.length, refused };
     } finally {
+      this.#mayConflict = false;
       page.off('request', watch);
     }
   }

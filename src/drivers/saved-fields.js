@@ -1,10 +1,10 @@
-/** Runs in the page, for `assertSaves`, so it brings all that it needs. */
+/** Runs in the page, for `assertSaves` and `assertNoOverwrite`, so it brings all that it needs. */
 
 /**
  * What stands in the fields of the page, and all of its text. With a place to tap, the fields are only those of the form
- * that this button belongs to. Fields for passwords and files are left out: no page shows again what was in them.
+ * that this button belongs to. A field to `show` is scrolled to, and `place` is where it is then. Fields for passwords and files are left out: no page shows again what was in them.
  */
-export function savedFields({ at } = {}) {
+export function savedFields({ at, show } = {}) {
   const above = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host;
   const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
   const holds = (outer, el) => {
@@ -42,7 +42,14 @@ export function savedFields({ at } = {}) {
   };
   const byIds = (el) => bare((el.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => id && el.getRootNode().getElementById?.(id)?.textContent).filter(Boolean).join(' '));
   const nameOf = (el) => byIds(el) || bare(el.getAttribute('aria-label')) || wordsOf(el.labels?.[0]) || bare(el.placeholder) || (el.matches('[role]') && bare(el.textContent)) || el.name || el.id || el.localName;
+  /** What a person can write there: words, a number, or nothing that is easy to guess. */
+  const takesOf = (el) => {
+    if (el.getAttribute('pattern') || el.getAttribute('list') || el.matches('[role=combobox], [aria-autocomplete]')) return '';
+    if (el.localName === 'textarea' || el.isContentEditable) return 'lines';
+    return { text: 'words', number: 'number' }[el.localName === 'input' && el.type] ?? '';
+  };
   const seen = {};
+  let place;
   const found = [];
   const groups = new Set();
   for (const el of fields) {
@@ -59,7 +66,12 @@ export function savedFields({ at } = {}) {
     // The label finds it again. An id can be made up anew each time.
     const key = `${one.kind} ${one.label}`;
     seen[key] = (seen[key] ?? 0) + 1;
-    found.push({ ...one, name: el.getAttribute('name') ?? '', nth: seen[key], isOff: el.disabled === true || el.readOnly === true });
+    if (show && show.kind === one.kind && show.label === one.label && show.nth === seen[key]) {
+      el.scrollIntoView({ block: 'center', behavior: 'instant' });
+      const { x, y, width, height } = el.getBoundingClientRect();
+      place = [x + width / 2, y + height / 2];
+    }
+    found.push({ ...one, name: el.getAttribute('name') ?? '', nth: seen[key], isOff: el.disabled === true || el.readOnly === true, takes: takesOf(el), most: el.maxLength > 0 ? el.maxLength : 0, max: el.max ?? '' });
   }
   // What a list offers is no sign that it was chosen.
   const shown = [document, ...within(document).map((el) => el.shadowRoot).filter(Boolean)].flatMap((root) => {
@@ -71,5 +83,5 @@ export function savedFields({ at } = {}) {
     }
     return texts;
   });
-  return { fields: found, text: words(shown.join(' ')) };
+  return { fields: found, text: words(shown.join(' ')), place };
 }
