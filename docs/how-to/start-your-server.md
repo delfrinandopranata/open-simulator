@@ -37,6 +37,7 @@ The log of a public repository can be read by everyone, and so can what the serv
 - The addresses come from the `open` and `request` steps, as far as they are on this computer. A phone app that opens none needs a `request` to its server, such as `request: http://localhost:3000`.
 - If a server answers there already, the command stops and says so, because it could be another app or an older version of yours. Stop that server, or leave out `--start` to test it.
 - Any answer counts except an error of the server, such as 500.
+- The development server of a project with Tailwind can update the styles of your app when a report is written, in the middle of another flow. A new `open-simulator-out` keeps it from that. If you use an older one, or another folder with `--out`, name it in `.gitignore`.
 - With `--watch`, the server starts again for each run.
 - A command that starts something in the background and ends, such as `docker compose up -d`, works, but what it left running goes on afterwards.
 - The command runs in the shell of your computer, so take it from nobody you do not trust. A flow file cannot name one.

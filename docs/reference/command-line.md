@@ -95,6 +95,7 @@ Problems and ideas: https://github.com/delfrinandopranata/open-simulator/issues
 | `try-1` and so on | With `--retries`: the reports of the tries that failed, before the last one |
 | `problem-1.yaml` and so on | After `explore`: flows that repeat a problem it found, one for each |
 | `problems.txt` | After `explore` and `check`: every problem in a line of its own, to save for `known` |
+| `.gitignore` | In a new `open-simulator-out`: keeps reports out of git, and out of the styles of a project with Tailwind, which reads every page that git does not ignore. Delete it to commit the reports. A folder that you name with `--out` gets none |
 | `*.png` | The pictures of `screenshot` steps, and `final.png` with the screen at the end. With `--film`, also `film.png`, an animated picture with the screen after each step |
 
 ## Environment variables
