@@ -1,4 +1,24 @@
-/** Runs in the page, for `assertServerChecks`, so it brings all that it needs. */
+/** Both run in the page, for `assertServerChecks`, so each brings all that it needs. */
+
+/** The files that people chose on this page, as `{name, data}` in base64. What is larger than `most` bytes in all is left out. */
+export async function chosenFiles(most) {
+  const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
+  const files = within(document).filter((el) => el.matches('input[type=file]')).flatMap((el) => [...el.files]);
+  const found = [];
+  let size = 0;
+  for (const file of files) {
+    size += file.size;
+    if (size > most) break;
+    const address = await new Promise((resolve) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result);
+      reader.onerror = () => resolve('');
+      reader.readAsDataURL(file);
+    });
+    found.push({ name: file.name, data: address.slice(address.indexOf(',') + 1) });
+  }
+  return found;
+}
 
 /**
  * The filled fields of the form that the button at this place sends, each with the values that the page itself would refuse there.
@@ -19,7 +39,7 @@ export function rulesOf({ at, given = {} }) {
     return name;
   };
   const plain = (text) => bare(text).toLowerCase();
-  const isField = (el) => el.matches('input:not([type=hidden], [type=submit], [type=button], [type=reset], [type=image], [type=file]), select, textarea') && !el.disabled;
+  const isField = (el) => el.matches('input:not([type=hidden], [type=submit], [type=button], [type=reset], [type=image]), select, textarea') && !el.disabled;
   let opener = document.elementFromPoint(...at);
   for (let inner; (inner = opener?.shadowRoot?.elementFromPoint(...at)) && inner !== opener; ) opener = inner;
   opener = opener?.closest('button, a[href], input, [role=button]') ?? opener;
@@ -45,7 +65,9 @@ export function rulesOf({ at, given = {} }) {
   const found = [];
   for (const el of fields) {
     if (el.type === 'checkbox' || (el.type === 'radio' && !el.checked)) continue;
-    const { value, type } = el;
+    const { type } = el;
+    const isFile = type === 'file';
+    const value = isFile ? (el.files[0]?.name ?? '') : el.value;
     const label = bare(labelOf(el));
     const isChoice = el.localName === 'select' || type === 'radio';
     const wrong = [];
@@ -55,7 +77,12 @@ export function rulesOf({ at, given = {} }) {
       known.add(name);
       for (const bad of [given[name]].flat()) add('given', String(bad));
     }
-    if (value !== '') {
+    if (isFile && value) {
+      const kinds = el.accept.toLowerCase().split(',').map((kind) => kind.trim()).filter(Boolean);
+      const takes = ({ name, kind }) => kinds.some((one) => one === '*' || one === '*/*' || one === kind || (one.endsWith('/*') && kind.startsWith(one.slice(0, -1))) || (one.startsWith('.') && name.endsWith(one)));
+      const other = [{ name: 'note.html', kind: 'text/html' }, { name: 'note.sh', kind: 'application/x-sh' }].find((file) => !takes(file));
+      if (kinds.length && other) add('file', other.name);
+    } else if (value !== '') {
       if (isChoice) add('choice', /^\d+$/.test(value) ? '999999999' : 'no-such-choice');
       if (el.required || el.getAttribute('aria-required') === 'true') add('empty', '');
       // No part of what was typed: reports hide it, and would not know a part of it.
@@ -85,7 +112,7 @@ export function rulesOf({ at, given = {} }) {
         if (bad) add('pattern', bad);
       }
     }
-    found.push({ label, name: el.name, id: el.id, value, isSecret: type === 'password', isNumber: type === 'number' || type === 'range', wrong });
+    found.push({ label, isFile, name: el.name, id: el.id, value, isSecret: type === 'password', isNumber: type === 'number' || type === 'range', wrong });
   }
   return { fields: found, unknown: names.filter((name) => !known.has(name)) };
 }

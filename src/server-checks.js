@@ -6,7 +6,7 @@ export const MOST_WRONG = 20;
 
 const REASONS = {
   empty: 'nothing, although the field is required', mail: 'a text that is no mail address', link: 'a text that is no address', long: 'a longer text than the field takes', short: 'a shorter text than the field takes',
-  low: 'less than the smallest value', high: 'more than the largest value', pattern: 'a text that does not fit the pattern of the field', choice: 'a choice that the page does not offer', given: 'the wrong value of this step',
+  low: 'less than the smallest value', high: 'more than the largest value', pattern: 'a text that does not fit the pattern of the field', choice: 'a choice that the page does not offer', file: 'a file of a kind that the page does not let people choose', given: 'the wrong value of this step',
 };
 
 /** What was wrong, as a person reads it. A password, and a part of what was typed, stay out of it. */
@@ -14,6 +14,10 @@ export function sayWrong({ label, kind, value, isSecret }) {
   const shown = isSecret || !value || kind === 'long' || kind === 'short' ? '' : ` ("${value}")`;
   return `"${label}": ${REASONS[kind]}${shown}`;
 }
+
+/** What goes out in place of the file that somebody chose. It does nothing where it is opened. */
+const KINDS = { 'note.html': 'text/html', 'note.sh': 'application/x-sh' };
+const OTHER_FILE = 'open-simulator: this file is of another kind than the page asks for';
 
 const letters = (text) => String(text ?? '').toLowerCase().replace(/[^\p{L}\p{N}]/gu, '');
 const lastOf = (path) => letters(path.at(-1));
@@ -39,16 +43,31 @@ export function readBody(body, contentType = '') {
       const end = piece.indexOf('\r\n\r\n');
       const head = piece.slice(0, end);
       const name = /\bname="([^"]*)"/i.exec(head)?.[1];
-      if (end < 0 || name === undefined || /\bfilename=/i.test(head)) return [];
+      if (end < 0 || name === undefined) return [];
       const text = Buffer.from(name, 'latin1').toString();
+      const filename = /\bfilename="([^"]*)"/i.exec(head)?.[1];
+      if (filename !== undefined) return [{ i, head, isFile: true, path: text.split(/[[\].]+/).filter(Boolean), value: Buffer.from(filename, 'latin1').toString(), isMissing: Boolean(filename) && piece.length === end + 6 }];
       return [{ i, head, path: text.split(/[[\].]+/).filter(Boolean), value: Buffer.from(piece.slice(end + 4).replace(/\r\n$/, ''), 'latin1').toString() }];
     });
+    /** A browser does not say what is in the files that it sends, so they have to come from the page. */
+    const fill = (files) => {
+      for (const part of parts.filter(({ isMissing }) => isMissing)) {
+        const file = files.find(({ name }) => name === part.value);
+        if (!file) continue;
+        pieces[part.i] = `${part.head}\r\n\r\n${Buffer.from(file.data, 'base64').toString('latin1')}\r\n`;
+        part.isMissing = false;
+      }
+      return parts.every(({ isMissing }) => !isMissing);
+    };
     const write = (others) => {
       const now = [...pieces];
-      for (const [{ i, head }, value] of others) now[i] = `${head}\r\n\r\n${Buffer.from(value).toString('latin1')}\r\n`;
+      for (const [{ i, head, isFile }, value] of others) {
+        if (isFile) now[i] = `${head.replace(/\bfilename="[^"]*"/i, () => `filename="${value.replace(/["\r\n]/g, '')}"`).replace(/^content-type:.*$/im, () => `Content-Type: ${KINDS[value] ?? 'application/octet-stream'}`)}\r\n\r\n${OTHER_FILE}\r\n`;
+        else now[i] = `${head}\r\n\r\n${Buffer.from(value).toString('latin1')}\r\n`;
+      }
       return Buffer.from(now.join(`--${boundary}`), 'latin1');
     };
-    return { parts, write };
+    return { parts, write, fill };
   }
   const data = jsonOf(Buffer.from(body).toString());
   if (!data) return undefined;
@@ -66,7 +85,8 @@ export function readBody(body, contentType = '') {
 }
 
 /** The parts of a request that a field fills: by name and value, else by a value that stands there once, else by name alone. */
-export function partsFor(field, parts) {
+export function partsFor(field, all) {
+  const parts = all.filter((part) => Boolean(part.isFile) === Boolean(field.isFile));
   const own = [field.name, field.id, field.label].map(letters).filter(Boolean);
   const isSame = ({ value }) => String(value).trim() === field.value.trim() || (field.isNumber && String(value).trim() !== '' && Number(value) === Number(field.value));
   const same = parts.filter(isSame);

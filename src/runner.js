@@ -211,6 +211,7 @@ async function checkServer(driver, step, { privacy, signal }) {
   }
   const where = privacy.clean(sent);
   if (seen.isMocked) throw new Error(`the mock step answers ${where}, so no server could check anything. End it before this step with off: true`);
+  if (seen.isUnread) throw new Error(`${where} holds a file that cannot be sent once more: it is larger than 10 MB, or a script made it. Choose a small file before this step`);
   if (!tried.length) throw new Error(`${where} holds none of the fields that have rules, so there is nothing to check`);
   if (!seen.isTaken) throw new Error(`the server refuses the form as it is filled in${right.status ? `, with ${right.status}` : `: ${right.error}`}, so it cannot be told what it checks. Fill in what it takes before this step`);
   const by = (verdict) => tried.filter((one) => one.verdict === verdict);
