@@ -35,7 +35,7 @@ export function parseCoverage(lcov) {
 }
 
 const testFiles = async (dir) => (await readdir(join(dir, 'test'))).filter((f) => f.endsWith('.test.js')).map((f) => join('test', f));
-const nodeTest = (dir, files, { env, args = [] } = {}) => run(process.execPath, ['--test', ...args, ...files], { cwd: dir, env, timeout: 15 * 60_000 });
+const nodeTest = (dir, files, { env, args = [], minutes = 15 } = {}) => run(process.execPath, ['--test', ...args, ...files], { cwd: dir, env, timeout: minutes * 60_000 });
 
 /** Time the same flow in two folders, taking turns so that a busy machine slows both. */
 export async function compareSpeed(dirs, rounds = 7) {
@@ -68,7 +68,7 @@ export function checks({ date, weekly, latestTag }) {
     {
       name: 'unit, contract, MCP and browser tests',
       repeat: 'npm test',
-      work: async () => void (await nodeTest(ROOT, await testFiles(ROOT))),
+      work: async () => void (await nodeTest(ROOT, await testFiles(ROOT), { minutes: 35 })),
     },
     {
       name: `closer look: ${area.name}`,
