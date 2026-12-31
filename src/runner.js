@@ -1929,21 +1929,26 @@ const imageName = (i, { name, action }) => `${String(i + 1).padStart(2, '0')}-${
 const FILM = 'film.png';
 const OWN_IMAGE = /^(\d{2,4}-[\w-]*|final)\.png$/;
 
-/** Remove what an earlier run left in this folder, and only that. */
-export async function clearReport(dir) {
+/** The files that a run left in this folder, and only those. */
+export async function reportFiles(dir) {
   let old;
   try {
     old = JSON.parse(await readFile(join(dir, 'report.json'), 'utf8'));
   } catch {
-    return;
+    return [];
   }
-  if (typeof old?.target !== 'string' || !Array.isArray(old.steps)) return;
+  if (typeof old?.target !== 'string' || !Array.isArray(old.steps)) return [];
   const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
   if (old.film === FILM) own.push(FILM);
   if (old.steps.some((s) => s?.problems)) own.push(PROBLEMS_FILE);
   own.push(...old.steps.flatMap((s) => (Array.isArray(s?.flows) ? s.flows.map((f) => f?.file) : [])).filter((file) => FLOW_FILE.test(file)));
-  for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
+  return [...own, 'index.html', 'report.md', 'report.json'];
+}
+
+/** Remove what an earlier run left in this folder. */
+export async function clearReport(dir) {
+  for (const name of await reportFiles(dir)) await rm(join(dir, name), { force: true });
 }
 
 /** A step as the report shows it, without what was typed. */

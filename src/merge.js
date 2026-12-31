@@ -3,6 +3,7 @@ import { basename, join, relative, resolve } from 'node:path';
 import { UsageError } from './errors.js';
 import { clearJunit } from './junit.js';
 import { clearReport } from './runner.js';
+import { clearTries } from './tries.js';
 import { VERSION } from './version.js';
 
 /** What a run with `--shard` notes beside its reports, so that `merge` can tell whether all of them are there. */
@@ -76,6 +77,7 @@ export async function mergeParts(folders, outDir) {
   await clearReport(outDir);
   for (const run of runs) {
     await clearReport(join(outDir, run.name));
+    await clearTries(join(outDir, run.name));
     const report = await readFile(join(run.from, 'report.json'), 'utf8').then(JSON.parse).catch(() => undefined);
     if (typeof report?.ok !== 'boolean' || !Array.isArray(report.steps)) continue;
     run.report = report;

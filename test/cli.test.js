@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { execFileSync, spawn, spawnSync } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
+import { createServer as createPages } from 'node:http';
 import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -403,6 +404,56 @@ test('--repeat says whether a flow passes every time, and why not', () => {
   assert.equal(run('run', 'good.yaml', '--repeat', '3').status, 0);
   for (const [args, reason] of [[['run', 'good.yaml', '--repeat', '0'], /from 1 to 100/], [['run', 'good.yaml', '--repeat', 'often'], /from 1 to 100/], [['cloud', 'good.yaml', '--repeat', '3'], /with the command run only/]]) {
     const wrong = run(...args);
+    assert.equal(wrong.status, 2);
+    assert.match(JSON.parse(wrong.stdout).error.message, reason);
+  }
+});
+
+test('--retries runs a failed flow again, and says that it is not reliable', async () => {
+  const dir = newDir();
+  let asked = 0;
+  // Works from the second time on.
+  const server = createPages((req, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(`<p>${req.url === '/' && ++asked > 1 ? 'Ready' : 'Busy'}</p>`));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  mkdirSync(join(dir, 'flows'));
+  writeFileSync(join(dir, 'flows/bad.yaml'), '- open: "data:text/html,Hi"\n- assertVisible: {text: Nothing, timeout: 0}');
+  writeFileSync(join(dir, 'flows/good.yaml'), '- wait: 1');
+  writeFileSync(join(dir, 'flows/shaky.yaml'), `- open: http://127.0.0.1:${server.address().port}/\n- assertVisible: {text: Ready, timeout: 0}`);
+  const out = (path) => join(dir, 'open-simulator-out', path);
+  const run = async (...args) => {
+    const child = spawn(process.execPath, [bin, ...args, '--json'], { cwd: dir });
+    let [stdout, stderr] = ['', ''];
+    child.stdout.on('data', (data) => (stdout += data));
+    child.stderr.on('data', (data) => (stderr += data));
+    const [status] = await once(child, 'close');
+    return { status, stderr, ...JSON.parse(stdout) };
+  };
+  try {
+    const all = await run('run', 'flows', '--retries', '2', '--shard', '1/1');
+    assert.deepEqual([all.status, all.flows.map((f) => [f.flow, f.ok, f.earlierTries?.map((t) => `${t.folder} ${t.step}`)])], [1, [['bad', false, ['try-1 2', 'try-2 2']], ['good', true, undefined], ['shaky', true, ['try-1 2']]]], all.stderr);
+    assert.match(all.stderr, /2 of 3 flows passed\. Not passed: bad\..*\n🔁 shaky is not reliable: it passed only on try 2\n {3}try 1, step 2, assertVisible: .*Ready/);
+    assert.match(readFileSync(out('index.html'), 'utf8'), /<strong>shaky is not reliable: it passed only on try 2<\/strong><\/p><ul><li>try 1, step 2/);
+    assert.match(readFileSync(out('shaky/index.html'), 'utf8'), /This was try 2\..*\n<ul><li><a href="try-1\/index\.html">Try 1<\/a>: step 2, assertVisible/);
+    assert.match(readFileSync(out('junit.xml'), 'utf8'), /tests="3" failures="1"[^]*🔁 Try 1 failed at step 2, assertVisible/);
+    const before = JSON.parse(readFileSync(out('shaky/try-1/report.json'), 'utf8'));
+    assert.ok(!before.ok && existsSync(out(`shaky/try-1/${before.finalScreenshot}`)) && existsSync(out('bad/try-2/index.html')));
+
+    const whole = await run('merge', 'open-simulator-out', '--out', 'whole');
+    assert.match(whole.stderr, /🔁 shaky is not reliable: it passed only on try 2/);
+    assert.ok(existsSync(join(dir, 'whole/shaky/try-1/index.html')));
+
+    const again = await run('run', 'flows', '--shard', '1/1');
+    assert.deepEqual([again.flows.map((f) => f.earlierTries), existsSync(out('shaky/try-1')), existsSync(out('bad/try-1'))], [[undefined, undefined, undefined], false, false], 'the tries of the run before are gone');
+
+    asked = 0;
+    const alone = await run('run', 'flows/shaky.yaml', '--retries', '1', '--out', 'alone');
+    assert.deepEqual([alone.status, alone.ok, alone.earlierTries.length, existsSync(join(dir, 'alone/try-1/report.json'))], [0, true, 1, true]);
+    assert.match(alone.stderr, /🔁 This failed, so it runs again: try 2 of 2/);
+  } finally {
+    server.close();
+  }
+  for (const [args, reason] of [[['run', 'flows', '--retries', '6'], /from 1 to 5/], [['run', 'flows', '--retries', '1', '--repeat', '2'], /Leave out one/], [['explore', 'flows', '--retries', '1'], /with the command run only/]]) {
+    const wrong = cli([...args, '--json'], { cwd: dir });
     assert.equal(wrong.status, 2);
     assert.match(JSON.parse(wrong.stdout).error.message, reason);
   }

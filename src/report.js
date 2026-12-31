@@ -60,6 +60,8 @@ export function nextAction(report) {
   return 'Look at the final screen and the message of the failed step, then run the flow again.';
 }
 
+const failedAt = ({ step, action, error }) => `${step ? `step ${step}, ${action}: ` : ''}${error}`;
+
 /** Text in a table. GitHub hides what looks like a tag, such as a page text with `<b>` in it. */
 export const cell = (s) => String(s ?? '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/[\\|]/g, '\\$&').replace(/\s+/g, ' ');
 
@@ -69,6 +71,7 @@ export function toMarkdown(report) {
   return [
     `### open-simulator: ${report.ok ? '✅ passed' : report.state === 'cancelled' ? '❌ cancelled' : '❌ failed'} on ${report.target} (${report.device})`,
     '',
+    ...(report.earlierTries?.length ? [`🔁 This was try ${report.earlierTries.length + 1}. Before it failed: ${report.earlierTries.map((t) => cell(failedAt(t))).join('; ')}`, ''] : []),
     '| | Step | Time | Detail |',
     '|---|---|---|---|',
     ...report.steps.map(
@@ -125,6 +128,8 @@ ${s.error ? `<pre>${esc(s.error)}</pre>` : ''}${(s.notes ?? []).map((n) => `<p>N
   const skipped = (report.planned ?? report.steps.length) - report.steps.length;
   return `${pageStart(`${status}: open-simulator report`)}<h1>${status} on ${esc(report.target)}</h1>
 <p>${esc(report.device)}. ${report.steps.length} of ${report.planned ?? report.steps.length} steps ran in ${seconds(report.ms)}.</p>
+${report.earlierTries?.length ? `<p>This was try ${report.earlierTries.length + 1}. The tries before it failed:</p>
+<ul>${report.earlierTries.map((t, i) => `<li><a href="${esc(t.folder)}/index.html">Try ${i + 1}</a>: ${esc(failedAt(t))}</li>`).join('')}</ul>` : ''}
 ${failed >= 0 ? `<section class="box" aria-labelledby="failed"><h2 id="failed">What failed</h2><p><a href="#step-${failed + 1}">Step ${failed + 1}</a>: <code>${esc(summarize(report.steps[failed]))}</code></p><pre>${esc(report.steps[failed].error)}</pre></section>` : ''}
 ${report.startError ? `<section class="box" aria-labelledby="start"><h2 id="start">The simulator did not start</h2><pre>${esc(report.startError)}</pre></section>` : ''}
 ${next ? `<p><strong>Next:</strong> ${esc(next)}</p>` : ''}

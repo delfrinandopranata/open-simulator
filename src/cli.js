@@ -24,9 +24,10 @@ import { MOST_PAGES } from './check.js';
 import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
+import { addTries, clearTries, keepTry, unsteady } from './tries.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'pages', 'known', 'shard', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -228,12 +229,14 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
-  for (const only of ['repeat', 'parallel', 'shard', 'failed', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   if (opt.pages !== undefined && name !== 'check') throw new UsageError('--pages works with the command check only');
   if (opt.known !== undefined && !['explore', 'check'].includes(name)) throw new UsageError('--known works with the commands check and explore only');
   if (opt.known !== undefined && !/\.txt$/i.test(opt.known)) throw new UsageError('--known needs the list of known problems, a txt file such as known-problems.txt');
   const pages = countOf('pages', opt.pages, { most: MOST_PAGES, example: 20 });
   const times = countOf('repeat', opt.repeat, { most: 100, example: 10 });
+  const retries = opt.retries === undefined ? 0 : countOf('retries', opt.retries, { most: 5, example: 2 });
+  if (retries && times > 1) throw new UsageError('--repeat asks how often a flow fails, and --retries passes over that. Leave out one of them');
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
   shareOf([], opt.shard); // Checks it before anything is read.
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
@@ -379,6 +382,7 @@ async function command(argv) {
     for (const flow of flows) log([`${flow.runs && flow.passed === flow.runs ? '✅' : '❌'} ${flow.verdict}`, ...flow.failures.map((failure) => `   ${reasonOf(failure)}`)].join('\n'));
     return flows;
   };
+  const showUnsteady = (flows) => flows.forEach(({ verdict: line, reasons }) => log([`🔁 ${line}`, ...reasons.map((reason) => `   ${reason}`)].join('\n')));
   const inWords = (flow) => ({ verdict: flow.verdict, reasons: flow.failures.map(reasonOf) });
 
   switch (name) {
@@ -396,13 +400,15 @@ async function command(argv) {
         log(`${result}. Report: ${join(outDir, 'index.html')}`);
         for (const line of gone) log(`❌ ${line}`);
         const flows = repeats > 1 ? judge(done) : undefined;
+        const shaky = unsteady(done);
+        showUnsteady(shaky);
         // A CI server that reads only this file must not take a run that is not whole for a good one.
         const never = (message) => ({ ok: false, error: { message } });
         await writeJunit(outDir, [
           ...runs.map((run) => ({ name: run.name, folder: run.name, report: run.report ?? never('Its machine stopped before this one ended') })),
           ...missing.map((part, i) => ({ name: `Part ${part} of ${parts}`, report: never(gone[i]) })),
         ]);
-        await writeOverview(outDir, { flows: done, planned, noun, repeats: [...gone.map((verdict) => ({ verdict, reasons: [] })), ...(flows ?? []).map(inWords)] });
+        await writeOverview(outDir, { flows: done, planned, noun, repeats: [...gone.map((verdict) => ({ verdict, reasons: [] })), ...shaky, ...(flows ?? []).map(inWords)] });
         if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `### open-simulator: ${cell(result)}\n\n${gone.map((line) => `❌ ${line}\n\n`).join('')}`);
         print({ ok, version: VERSION, planned, ...(missing.length && { missing }), ...(flows && { repeats: flows }), flows: runs.map((run) => ({ flow: run.name, folder: join(outDir, run.name), ...(run.report ?? { ok: false, state: 'missing' }) })) });
         return ok ? EXIT.ok : EXIT.failed;
@@ -446,7 +452,7 @@ async function command(argv) {
         return EXIT.ok;
       }
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
-      const runOne = async ({ flow, chosen, serial, isOneOfSeveral, name: label }, signal, write) => {
+      const runOne = async ({ flow, chosen, serial, isOneOfSeveral, name: label }, signal, write, tries) => {
         const dir = several ? join(outDir, label) : outDir;
         const options = { ...chosen, serial, allowPhysical: opt['allow-physical'], onStatus: log };
         const summarize = async () => {
@@ -461,7 +467,7 @@ async function command(argv) {
           driver = await createDriver(chosen.target, options, { signal });
         } catch (err) {
           if (!signal.aborted) {
-            await reportFailedStart(err, { ...chosen, flow, outDir: dir });
+            await addTries(dir, await reportFailedStart(err, { ...chosen, flow, outDir: dir }), tries);
             await summarize();
           }
           throw err;
@@ -470,6 +476,7 @@ async function command(argv) {
         try {
           write(`Ready: ${driver.device}`);
           report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
+          await addTries(dir, report, tries);
           await summarize();
         } finally {
           await driver.stop();
@@ -480,6 +487,7 @@ async function command(argv) {
         const results = [];
         // What an earlier run of one flow left here must not pass for the result of these.
         if (several) for (const dir of ['', ...checked.map((each) => each.name)]) await clearReport(join(outDir, dir));
+        for (const dir of ['', ...(several ? checked.map((each) => each.name) : [])]) await clearTries(join(outDir, dir));
         await clearJunit(outDir);
         await clearPart(outDir);
         if (part) await writePart(outDir, part);
@@ -495,10 +503,32 @@ async function command(argv) {
           const lines = [];
           const write = lanes > 1 ? (line) => lines.push(line) : log;
           if (several) write(`\n▶ ${each.name}`);
+          const tries = [];
+          /** Whether another try makes sense after this one, whose report then goes into a folder of its own. */
+          const goesAgain = async (report, err) => {
+            // A program that is missing is still missing on the next try. An emulator that hung may start.
+            const isHopeless = err?.exitCode === EXIT.usage || (err?.exitCode === EXIT.unavailable && !err.isStuck);
+            if (report.ok || isHopeless || signal.aborted || tries.length >= retries) return false;
+            tries.push(await keepTry(several ? join(outDir, each.name) : outDir, tries.length + 1, report));
+            if (err) write(`The simulator did not start: ${err.message}`);
+            write(`🔁 This failed, so it runs again: try ${tries.length + 1} of ${retries + 1}`);
+            return true;
+          };
           try {
-            results[i] = { name: each.name, of: each.of, ...(await runOne(each, signal, write)) };
+            for (;;) {
+              let done;
+              try {
+                done = await runOne(each, signal, write, tries);
+              } catch (err) {
+                if (await goesAgain({ ok: false, error: problemOf(err) }, err)) continue;
+                throw err;
+              }
+              if (await goesAgain(done.report)) continue;
+              results[i] = { name: each.name, of: each.of, ...done };
+              break;
+            }
           } catch (err) {
-            results[i] = { name: each.name, of: each.of, report: { ok: false, error: problemOf(err) }, code: err.exitCode ?? EXIT.failed };
+            results[i] = { name: each.name, of: each.of, report: { ok: false, error: problemOf(err), ...(tries.length && { earlierTries: tries }) }, code: err.exitCode ?? EXIT.failed };
             if (!several) {
               await junit();
               throw err;
@@ -516,6 +546,7 @@ async function command(argv) {
         await junit();
         if (!several) {
           if (name === 'demo' && done[0].report.ok) log(`Now your own page: ${PROGRAM} run index.html, or its address such as localhost:3000`);
+          showUnsteady(unsteady([{ ...done[0], name: 'The flow' }]));
           print(done[0].report);
           return done[0].code;
         }
@@ -523,8 +554,10 @@ async function command(argv) {
         const failed = done.filter((d) => !d.report.ok).map((d) => d.name);
         log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}. Report: ${join(outDir, 'index.html')}`);
         const repeats = times > 1 ? judge(done) : undefined;
+        const shaky = unsteady(done);
+        showUnsteady(shaky);
         await mkdir(outDir, { recursive: true });
-        await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: repeats?.map(inWords) });
+        await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: [...shaky, ...(repeats ?? []).map(inWords)] });
         print({ ok: passed === checked.length, version: VERSION, planned: checked.length, ...(repeats && { repeats }), flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
         if (signal.aborted) return EXIT.cancelled;
         const codes = new Set(done.filter((d) => !d.report.ok).map((d) => d.code));
