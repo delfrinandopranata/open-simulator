@@ -44,7 +44,7 @@ import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { columnNow, headAt } from './column.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
-import { changedList, isSamePage } from '../pages.js';
+import { changedList, isSamePage, sameList } from '../pages.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
@@ -2669,6 +2669,18 @@ export class BrowserDriver {
     return { looks, end: button && !at ? 'off' : 'most' };
   }
 
+  /** What a list holds before and after `work`, such as choosing a filter. Resolves to nothing if no list changes. */
+  async listChange(work, { timeout }) {
+    const before = await this.#nextPage({ timeout, least: 1 });
+    await work();
+    const after = await this.#nextPage({ timeout, least: 1, before: JSON.stringify(before?.lists) });
+    if (!before || !after) return undefined;
+    // A filter takes entries away, so the list is the one that lost most.
+    const place = changedList(after.lists, before.lists) ?? changedList(before.lists, after.lists);
+    const old = before.lists.find((list) => list.place === place)?.entries ?? [];
+    return { before: old, after: sameList(old, after.lists, place), numbers: after.numbers, earlier: before.numbers };
+  }
+
   /** What is on the page that a step can try, for `suggest`. */
   async whatIsHere() {
     const [here, { lists }] = [await this.page.evaluate(whatIsHere), await this.page.evaluate(listsNow, {})];
@@ -2676,12 +2688,12 @@ export class BrowserDriver {
   }
 
   /** What the page shows once its lists are others than `before` and stay so. Resolves to nothing if they do not change. */
-  async #nextPage({ button, only, before, timeout }) {
+  async #nextPage({ button, only, least, before, timeout }) {
     const started = Date.now();
     let last;
     let since = 0;
     for (;;) {
-      const look = await this.page.evaluate(listsNow, { button, only }).catch(() => undefined); // the next page can be on its way
+      const look = await this.page.evaluate(listsNow, { button, only, least }).catch(() => undefined); // the next page can be on its way
       const now = look && JSON.stringify(look.lists);
       if (now !== last) [last, since] = [now, Date.now()];
       const rest = look?.lists.some(({ entries }) => entries.length) ? ANSWER_REST : EMPTY_REST;

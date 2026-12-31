@@ -19,6 +19,7 @@ The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.
 - [Find what is broken without writing a test](how-to/explore-a-web-app.md)
 - [Write a test from a page](how-to/write-a-test-from-a-page.md)
 - [Test a form](how-to/test-a-form.md)
+- [Test a list or a table](how-to/test-a-list.md)
 - [Show that a repair works](how-to/prove-a-repair.md)
 - [Run it with Docker](how-to/run-with-docker.md)
 - [Run iOS and Android in the cloud](how-to/run-in-the-cloud.md)

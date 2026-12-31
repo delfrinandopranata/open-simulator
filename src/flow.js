@@ -107,6 +107,7 @@ export const ACTIONS = {
   assertLabels: null,
   assertCleanText: null,
   assertBack: 'steps',
+  assertFilters: 'steps',
   assertCalm: null,
   assertContrast: null,
   assertLinksShow: null,
@@ -250,6 +251,7 @@ export const FIELDS = {
   assertLabels: ['except'],
   assertCleanText: ['except'],
   assertBack: ['steps'],
+  assertFilters: ['steps', 'shows', 'timeout', 'except'],
   assertCalm: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
@@ -317,6 +319,7 @@ const BROWSER_ONLY = {
   assertNoOverwrite: [],
   assertDeletes: [],
   assertBack: [],
+  assertFilters: [],
   assertCalm: [],
   assertPreview: [],
   assertPrints: [],
@@ -798,6 +801,17 @@ export function normalizeStep(step, index = 0) {
       if (isRun(step)) fail('assertNoLeak cannot repeat run. Write its steps in the list');
       const inner = normalizeStep(step, i);
       if (!REPEATABLE.includes(inner.action)) fail(`assertNoLeak cannot repeat ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
+  } else if (action === 'assertFilters') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertFilters needs the steps that choose a filter, such as assertFilters: { steps: [{ tap: Green }], shows: Green }');
+    params.shows = [params.shows ?? []].flat();
+    if (!params.shows.length || !params.shows.every((text) => isText(text) && String(text).trim())) fail('assertFilters needs shows, a text that each entry has to hold then, or a list of them, such as assertFilters: { steps: [{ tap: Green }], shows: Green }');
+    params.shows = params.shows.map(String);
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertFilters cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (![...REPEATABLE, 'type'].includes(inner.action)) fail(`assertFilters cannot take ${inner.action}. It takes ${[...REPEATABLE, 'type'].join(', ')}`);
       return inner;
     });
   } else if (action === 'assertBack') {

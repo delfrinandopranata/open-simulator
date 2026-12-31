@@ -1,4 +1,4 @@
-/** All run in the page, for `assertPages`, so each brings all that it needs. */
+/** All run in the page, for `assertPages` and `assertFilters`, so each brings all that it needs. */
 
 /** The button at a place, as `listsNow` finds it again: on the next page, it is often another element or stands elsewhere. */
 export function pagerAt([x, y]) {
@@ -18,9 +18,10 @@ export function pagerAt([x, y]) {
 
 /**
  * The lists of the page with the entries in each, the numbers that stand together in a text, as in "1-10 of 47", and the button:
- * where it is, or nothing if it is gone or off. With `only`, the place of a list, just that one.
+ * where it is, or nothing if it is gone or off. With `only`, the place of a list, just that one. `least` is how many
+ * parts a list has at least.
  */
-export function listsNow({ button, only }) {
+export function listsNow({ button, only, least = 2 }) {
   const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
   const words = (text) => (text ?? '').toString().replace(/\s+/g, ' ').trim();
   const shows = (el) => el.getBoundingClientRect().height > 1 && el.checkVisibility({ visibilityProperty: true });
@@ -54,18 +55,19 @@ export function listsNow({ button, only }) {
   };
   const entryOf = (el) => {
     const isEmpty = [...el.children].length === 1 && el.firstElementChild.colSpan > 1;
-    const text = words(el.innerText) || [...el.querySelectorAll('img[alt], [aria-label]')].map((one) => one.alt || one.ariaLabel).join(' ').trim();
+    const pictures = [...el.querySelectorAll('img[alt], [aria-label]')].map((one) => one.alt || one.ariaLabel).join(' ').trim();
+    const text = words(el.innerText) || pictures;
     if (!text || isEmpty) return undefined;
     // What tells two entries with the same words apart.
     const link = (el.matches('a[href]') ? el : el.querySelector('a[href]'))?.getAttribute('href') ?? '';
     const id = el.dataset.id ?? el.dataset.rowKey ?? el.dataset.key ?? el.getAttribute('row-id') ?? '';
-    return { text, mark: [link.length > 1 ? link : '', id].filter(Boolean).join(' ') };
+    return { text, mark: [link.length > 1 ? link : '', id].filter(Boolean).join(' '), pictures };
   };
   const lists = [];
   for (const el of all) {
     if (!el.children.length || (pager?.el && (el.contains(pager.el) || pager.el.contains(el))) || isNavigation(el) || el.matches('thead, tfoot, svg, svg *')) continue;
     const place = placeOf(el);
-    if (only ? place !== only : el.children.length < 2) continue;
+    if (only ? place !== only : el.children.length < least) continue;
     const kinds = new Map();
     for (const child of el.children) kinds.set(child.tagName, [...(kinds.get(child.tagName) ?? []), child]);
     const [rows] = [...kinds.values()].sort((a, b) => b.length - a.length);

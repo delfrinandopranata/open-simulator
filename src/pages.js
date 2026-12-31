@@ -75,3 +75,27 @@ export function judgePages(looks) {
 }
 
 export const isSamePage = same;
+
+/** The entries of the same list later. A new part of the page above it, such as the filter that was chosen, moves it to another place. */
+export function sameList(before, lists, place) {
+  const keys = new Set(before.map(keyOf));
+  const known = (entries) => entries.filter((entry) => keys.has(keyOf(entry))).length;
+  const [best] = lists.filter(({ entries }) => known(entries)).sort((a, b) => known(b.entries) - known(a.entries));
+  return (best ?? lists.find((list) => list.place === place))?.entries ?? [];
+}
+
+/**
+ * Judges a list that a filter narrows to the entries that hold one of these `texts`: the `wrong` ones that show although they do not,
+ * and the `missing` ones that fit and showed before. An entry can also be on the next page now, if the list is as long as before or counts more.
+ */
+export function judgeFilter({ before, after, numbers = [], earlier = [] }, texts) {
+  const plain = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const wanted = texts.map(plain);
+  // A yes or a colour is often a picture.
+  const fits = ({ text, pictures = '' }) => wanted.some((part) => plain(`${text} ${pictures}`).includes(part));
+  const keys = new Set(after.map(keyOf));
+  // "2 results (201 total)" still counts what the filter leaves out.
+  const everywhere = new Set(earlier.flat());
+  const hasMore = after.length > 0 && (after.length >= before.length || numbers.some((all) => all.includes(after.length) && all.some((total) => total > after.length && !everywhere.has(total))));
+  return { wrong: after.filter((entry) => !fits(entry)), missing: hasMore ? [] : before.filter((entry) => fits(entry) && !keys.has(keyOf(entry))), hasMore };
+}
