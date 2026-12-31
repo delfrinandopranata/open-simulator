@@ -57,6 +57,7 @@ test('each request for data fails once, in a tab that the flow does not see', as
     await run('reload');
     await fails('rate fails, the page leaves out "Rated 4 of 5", and does not say why');
     assert.deepEqual(await run({ assertHandlesErrors: { except: '/api/rate' } }), { text: 'let 1 request fail' });
+    await assert.rejects(run({ assertHandlesErrors: { answer: 'none' } }), /api\/rate fails without an answer, the page leaves out/);
     await run({ open: `${base}/plain` });
     assert.deepEqual(await run('assertHandlesErrors'), { text: 'the page asks for no data while it loads' });
   } finally {

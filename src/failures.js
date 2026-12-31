@@ -1,4 +1,6 @@
 /** What a page does when one of its requests for data fails, for the step `assertHandlesErrors`. */
+import { STATUS_CODES } from 'node:http';
+import { NO_ANSWER } from './flow.js';
 import { trackerOf } from './tracking.js';
 
 /** How many requests are tried, and how many tabs do so at the same time. */
@@ -22,15 +24,23 @@ const plain = (line) => line.replace(/\d+/g, '0');
 /** Which request it is, without what differs from one load to the next. */
 export const nameOf = (request) => `${request.method()} ${request.url().split(/[?#]/)[0]}`;
 
+/** What a server says that broke, unless a flow asks for something else. */
+const BROKEN = 500;
+/** The session ran out, or somebody may not do this. */
+const isRefused = (answer) => answer === 401 || answer === 403;
+/** How a failure is told, after the word "fail". */
+export const wayOf = (answer) => (answer === undefined || answer === BROKEN ? '' : answer === NO_ANSWER ? ' without an answer' : ` with ${answer}`);
+
 /** Answer a request as a server does that broke. */
-async function fail(route) {
+async function fail(route, answer = BROKEN) {
+  if (answer === NO_ANSWER) return route.abort('internetdisconnected');
   const origin = (await route.request().headerValue('origin')) ?? '*';
   const headers = { 'access-control-allow-origin': origin, ...(origin !== '*' && { 'access-control-allow-credentials': 'true' }) };
-  await route.fulfill({ status: 500, contentType: 'application/json', headers, body: '{"error":"Internal Server Error"}' });
+  await route.fulfill({ status: answer, contentType: 'application/json', headers, body: JSON.stringify({ error: STATUS_CODES[answer] ?? 'Error' }) });
 }
 
 /** Open the page in this new tab, let the request with this name fail, and watch until the page rests. */
-export async function watchLoad(tab, address, failing) {
+export async function watchLoad(tab, address, failing, answer) {
   const asked = new Map();
   const seen = new Set();
   const errors = [];
@@ -39,7 +49,7 @@ export async function watchLoad(tab, address, failing) {
   let spoke = false;
   if (failing) await tab.route((url) => url.href.split(/[?#]/)[0] === failing.slice(failing.indexOf(' ') + 1), async (route) => {
     if (nameOf(route.request()) !== failing || !isData(route.request())) return route.fallback();
-    await fail(route);
+    await fail(route, answer);
   });
   tab.on('request', (request) => {
     last = Date.now();
@@ -77,7 +87,8 @@ export async function watchLoad(tab, address, failing) {
   return { asked: [...asked.keys()], lines: now.lines, isEmpty: !now.lines.length && !now.pictures, loads, seen, spoke, errors };
 }
 
-const isData = (request) => /^(fetch|xhr)$/.test(request.resourceType()) && !trackerOf(request.url()) && /^https?:/.test(request.url());
+/** Whether a page asks its server for data with this, and not a service that counts visits. */
+export const isData = (request) => /^(fetch|xhr)$/.test(request.resourceType()) && !trackerOf(request.url()) && /^https?:/.test(request.url());
 
 /** What is wrong with the page after a request failed, compared with the page as it should be. Undefined if it copes. */
 export function judgeFailure(usual, failed) {
@@ -98,7 +109,7 @@ export function judgeFailure(usual, failed) {
 const ANSWER_AFTER = 500;
 
 /** The handler of a route that lets what a tap asks for fail. It writes what failed into `state`. */
-export const failWith = (state) => async (route) => {
+export const failWith = (state, answer) => async (route) => {
   const request = route.request();
   const name = nameOf(request);
   // A form without a script leaves the page. The server must not get it, and its answer would be a page of its own.
@@ -111,7 +122,7 @@ export const failWith = (state) => async (route) => {
   state.failed.add(name);
   await new Promise((resolve) => setTimeout(resolve, ANSWER_AFTER));
   state.answeredAt = Date.now();
-  await fail(route);
+  await fail(route, answer);
 };
 
 /** Watch the page after such a tap, until it rests. `isOff` tells whether the button is switched off. */
@@ -144,12 +155,15 @@ export async function watchAnswer(tab, state, { before, isOff }) {
   }
 }
 
+/** Some apps write the page that is open behind the #. */
+const pageAt = ({ address }) => address.split(/[?#]/)[0] + (/#!?\/[^?]*/.exec(address)?.[0] ?? '');
+export const isElsewhere = (before, after) => pageAt(before) !== pageAt(after);
+
 /** What is wrong with a page after what a tap sent was refused: `before` and `after` are the places where people were. */
-export function judgeRefusal({ before, after, said, loads, off, isEmpty, spoke }) {
+export function judgeRefusal({ before, after, said, loads, off, isEmpty, spoke, answer }) {
   if (isEmpty) return ['the page is empty after that'];
-  // Some apps write the page that is open behind the #.
-  const place = (address) => address.split(/[?#]/)[0] + (/#!?\/[^?]*/.exec(address)?.[0] ?? '');
-  if (place(before.address) !== place(after.address)) return [`the page goes on to ${after.address} as if it had worked`];
+  // Who is no longer signed in is right on the page that signs them in.
+  if (isElsewhere(before, after)) return isRefused(answer) ? [] : [`the page goes on to ${after.address} as if it had worked`];
   const problems = [];
   if (loads) problems.push(`the page goes on loading for more than ${RETRY_TIME / 1000} seconds`);
   else if (!said.length && !spoke) problems.push('the page does not say that it did not work');

@@ -107,6 +107,7 @@ export const ACTIONS = {
   check: null,
   assertTapSize: 'min',
   assertTranslated: 'steps',
+  assertLatestWins: 'steps',
   assertFields: null,
   assertHandlesErrors: null,
   assertKeyboard: null,
@@ -231,8 +232,9 @@ export const FIELDS = {
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
+  assertLatestWins: ['steps', 'except'],
   assertFields: ['except'],
-  assertHandlesErrors: ['tap', 'except'],
+  assertHandlesErrors: ['tap', 'answer', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
   assertNoLeak: ['steps', 'times'],
@@ -284,6 +286,7 @@ const BROWSER_ONLY = {
   assertFits: [],
   assertFields: [],
   assertHandlesErrors: [],
+  assertLatestWins: [],
   assertKeyboard: [],
   assertLinksShow: [],
   assertScreenReader: [],
@@ -326,6 +329,8 @@ export const PICTURE = /[^/\\]\.(png|jpe?g|gif|webp)$/i;
 export const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
 export const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
+/** What `assertHandlesErrors` calls a connection that is gone. */
+export const NO_ANSWER = 'none';
 export const MAX_DELAY = 60_000;
 export const MAX_STEPS = 500;
 const USUAL_SPEED = '50 km/h';
@@ -333,6 +338,8 @@ export const MAX_RETRIES = 10;
 const MAX_NAME = 30;
 /** What `assertNoLeak` can repeat: what stays on the page, and needs no text that has to be kept secret. */
 export const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
+/** What `assertLatestWins` can do twice, so that the second makes the first one old. */
+export const REPLACING = [...REPEATABLE, 'type'];
 /** What `assertTranslated` can do to switch the language. */
 export const SWITCHING = [...REPEATABLE, 'open', 'reload', 'language', 'launch', 'home'];
 /** Fewer rounds could grow by chance. */
@@ -698,10 +705,14 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
-  } else if (action === 'assertHandlesErrors' && params.tap !== undefined) {
-    if (!isText(params.tap) && !isObject(params.tap)) fail('tap must be the button that sends something, such as assertHandlesErrors: { tap: Send }');
-    const { action: _, ...button } = normalizeStep({ tap: params.tap }, index);
-    params.tap = button;
+  } else if (action === 'assertHandlesErrors') {
+    const { answer } = params;
+    if (answer !== undefined && answer !== NO_ANSWER && !(Number.isInteger(answer) && answer >= 400 && answer <= 599)) fail('answer must be a number from 400 to 599, such as 401, or none for a connection that is gone');
+    if (params.tap !== undefined) {
+      if (!isText(params.tap) && !isObject(params.tap)) fail('tap must be the button that sends something, such as assertHandlesErrors: { tap: Send }');
+      const { action: _, ...button } = normalizeStep({ tap: params.tap }, index);
+      params.tap = button;
+    }
   } else if (action === 'assertEscapes') {
     if (!isText(params.into) && !isObject(params.into)) fail('assertEscapes needs the field to type into, such as assertEscapes: { into: Comment, steps: [{ tap: Send }] }');
     const { action: _, ...field } = normalizeStep({ tap: params.into }, index);
@@ -711,6 +722,16 @@ export function normalizeStep(step, index = 0) {
       if (isRun(step)) fail('assertEscapes cannot take run. Write its steps in the list');
       const inner = normalizeStep(step, i);
       if (!REPEATABLE.includes(inner.action)) fail(`assertEscapes cannot take ${inner.action}. Fill in the other fields before it. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
+  } else if (action === 'assertLatestWins') {
+    const example = 'such as [{ type: { text: tea, into: Search } }, { type: { text: coffee, into: Search } }]';
+    if (!Array.isArray(params.steps) || params.steps.length < 2) fail(`assertLatestWins needs two steps, where the second replaces what the first asks for, ${example}`);
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertLatestWins cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPLACING.includes(inner.action)) fail(`assertLatestWins cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      if (inner.secret || inner.codeFrom) fail('assertLatestWins cannot type a secret');
       return inner;
     });
   } else if (action === 'assertTranslated') {

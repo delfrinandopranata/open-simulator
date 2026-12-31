@@ -136,7 +136,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | What a person does | `tap`, `type`, `select`, `swipe`, `drag`, `zoom`, `upload` |
 | What shows, and what was sent | `assertVisible`, `assertAddress`, `assertSent`, `assertNoErrors`, `compare` with a saved picture |
 | Impatient people | `doubleTap` on "Pay", then `assertSent` with `count: 1`, to find orders that go out twice |
-| What happens when the server fails | `assertHandlesErrors` lets each request for data fail once, to find pages that stay empty, load forever or say nothing. With `tap: Send` it finds forms that lose what people typed when sending fails |
+| What happens when the server fails | `assertHandlesErrors` lets each request for data fail once, to find pages that stay empty, load forever or say nothing. With `tap: Send` it finds forms that lose what people typed when sending fails, and `answer: none` does the same for a lost connection |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
 | Mails that the app sends | [`mail`](docs/how-to/test-mails.md) takes them without a mail service, `openMail` shows one, and the flow taps "Confirm" or reads the code |
 | The same start every time | [`request`](docs/how-to/prepare-data.md) asks your server to reset its data or to make an order, and later steps use its number |
@@ -170,6 +170,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether nobody gets dizzy | `assertCalm` for carousels, decorations and videos that move on although a person asked their device for less motion |
 | Whether a comment can carry a script | `assertEscapes` types a harmless tag and quotes, and tells if the page takes them for HTML or shows `&amp;` to people |
 | Whether an impatient person orders twice | `assertSendsOnce` taps a button twice before the server answers, and tells if the order goes out twice |
+| Whether an old answer replaces a new one | `assertLatestWins` lets the answer to the first of two searches or filters arrive last, and tells if the page then shows it |
 | Whether an account is safe | `assertSecure` for sign-in cookies that scripts can read, passwords in addresses and what travels without encryption, and for settings that leave a phone app open |
 
 [All steps](docs/reference/steps.md), and which simulator has them. Files written for [Maestro](docs/how-to/run-maestro-tests.md) and [recordings of Chrome](docs/how-to/run-a-chrome-recording.md) run as they are. Your editor can [complete and check the steps](docs/reference/steps.md#let-your-editor-check-a-flow) while you type.

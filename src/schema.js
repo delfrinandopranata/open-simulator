@@ -8,7 +8,7 @@
  */
 import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
@@ -58,6 +58,7 @@ const ABOUT = {
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
+  assertLatestWins: 'Let the answer to the first of these steps arrive last, and fail if the page then shows it',
   assertTranslated: 'Do the steps that switch the language, and fail if texts stay in the old one',
   assertVisible: 'Wait until this shows',
   assertWorksOffline: 'Fail if the web app does not open without a network',
@@ -246,7 +247,9 @@ const KINDS = {
   times: whole(1),
   'assertEscapes.steps': { type: 'array', items: ref('repeatable') },
   'assertBack.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
+  'assertLatestWins.steps': { type: 'array', minItems: 2, items: ref('replacing') },
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone'),
   'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,
@@ -352,6 +355,7 @@ export function flowSchema() {
     definitions: {
       step: stepOf(Object.keys(ACTIONS), { run: RUN }),
       repeatable: stepOf(REPEATABLE),
+      replacing: stepOf(REPLACING),
       switching: stepOf(SWITCHING),
       mark: element(['text', 'id', 'exact', 'matches', 'idMatches']),
       element: element(parts),
