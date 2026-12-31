@@ -45,12 +45,15 @@ export function claim(name) {
  * Make a report folder and keep it for this process, because two runs in one folder delete each other's screenshots and
  * leave the report of only one. Returns a function that gives the folder back. The mark is not in the folder
  * itself, which people upload and commit.
+ * With `ignored`, a folder that is new tells git to leave it alone. Tailwind goes by that too: it reads every page in a
+ * project, so each new report changed the styles of the app under test while other flows were running.
  */
-export function holdFolder(dir) {
+export function holdFolder(dir, { ignored = false } = {}) {
   // Found out now, and not after a simulator took minutes to start.
   try {
-    mkdirSync(dir, { recursive: true });
+    const isNew = mkdirSync(dir, { recursive: true });
     accessSync(dir, constants.W_OK);
+    if (isNew && ignored) writeFileSync(join(dir, '.gitignore'), '# Made by open-simulator. Delete this file to commit the reports.\n*\n');
   } catch (err) {
     throw new UsageError(`cannot write the report to ${dir}: ${err.message}. Pass --out <dir> to use another folder`, { cause: err });
   }

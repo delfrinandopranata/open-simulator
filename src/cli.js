@@ -267,7 +267,7 @@ async function command(argv) {
 
   /** Work that writes a report, which no other run may do in the same folder meanwhile. */
   const reporting = async (work) => {
-    const release = holdFolder(outDir);
+    const release = holdFolder(outDir, { ignored: !opt.out && name !== 'proof' });
     try {
       return await cancellable(work);
     } finally {

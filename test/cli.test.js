@@ -608,6 +608,23 @@ test('--failed runs only what did not pass last time', () => {
   assert.match(none.stderr, /Nothing to run: every flow passed last time/);
 });
 
+test('a new report folder is left alone by git, and by the tools that go by it', () => {
+  const dir = newDir();
+  writeFileSync(join(dir, 'flow.yaml'), '- wait: 1');
+  const git = (...args) => spawnSync('git', args, { cwd: dir, encoding: 'utf8' }).stdout;
+  git('init', '-q');
+  const untracked = () => git('status', '--porcelain', '--untracked-files=all').trim().split('\n');
+  assert.equal(cli(['run', 'flow.yaml'], { cwd: dir }).status, 0);
+  assert.ok(existsSync(join(dir, 'open-simulator-out', 'index.html')));
+  assert.deepEqual(untracked(), ['?? flow.yaml']);
+  // Somebody wants to commit the reports.
+  rmSync(join(dir, 'open-simulator-out', '.gitignore'));
+  cli(['run', 'flow.yaml'], { cwd: dir });
+  assert.ok(untracked().includes('?? open-simulator-out/index.html'));
+  cli(['run', 'flow.yaml', '--out', 'mine'], { cwd: dir });
+  assert.ok(untracked().includes('?? mine/index.html'), 'a folder with a name of its own can be meant for git');
+});
+
 test('--max-failures starts no more flows once so many failed', () => {
   const dir = newDir();
   mkdirSync(join(dir, 'flows'));
