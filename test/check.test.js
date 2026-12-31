@@ -179,3 +179,11 @@ passed: assertFits`);
     server.close();
   }
 });
+
+test('the checks of a page count from when the first one began, so that they do not all wait for the same things', async () => {
+  const began = Date.now();
+  const starts = new Set();
+  await checkAll({}, { run: async (action, except, since) => { starts.add(since); await new Promise((resolve) => setTimeout(resolve, 2)); }, has: async () => true, canRun: () => true });
+  assert.equal(starts.size, 1);
+  assert.ok([...starts][0] >= began && [...starts][0] <= Date.now());
+});

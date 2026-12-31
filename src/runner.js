@@ -168,9 +168,9 @@ async function checkCalm(driver, { except }, { privacy }) {
 }
 
 /** Fails if words are too pale for their background. Those in the same two colors share a line, as one change mends them all. */
-async function checkContrast(driver, step, { privacy, signal }) {
+async function checkContrast(driver, step, { privacy, signal, since }) {
   const line = (e) => `"${e.text}" ${e.words} on ${e.ground}`;
-  const until = Date.now() + FADE_TIME;
+  const until = fadedAt(since);
   let pale;
   let unclear;
   for (;;) {
@@ -198,8 +198,8 @@ async function checkContrast(driver, step, { privacy, signal }) {
 }
 
 /** Fails if people who hear the page with a screen reader miss something that others see. */
-async function checkScreenReader(driver, step, { privacy, signal }) {
-  const until = Date.now() + FADE_TIME;
+async function checkScreenReader(driver, step, { privacy, signal, since }) {
+  const until = fadedAt(since);
   let missed;
   for (;;) {
     const { page, found } = await driver.unheard();
@@ -215,9 +215,9 @@ async function checkScreenReader(driver, step, { privacy, signal }) {
 }
 
 /** Fails if links inside a text look like the words around them, but for their color. Those in the same two colors share a line. */
-async function checkLinkLooks(driver, step, { privacy, signal }) {
+async function checkLinkLooks(driver, step, { privacy, signal, since }) {
   const line = (e) => `"${e.text}" ${e.link} beside ${e.words}`;
-  const until = Date.now() + FADE_TIME;
+  const until = fadedAt(since);
   let plain;
   for (;;) {
     plain = (await driver.plainLinks()).filter((e) => !step.except?.some((text) => line(e).includes(text)));
@@ -241,8 +241,8 @@ async function checkLinkLooks(driver, step, { privacy, signal }) {
 }
 
 /** Fails if the page is wider than the screen, shows as a small desktop page on a phone, or cuts something off at an edge. */
-async function checkFit(driver, step, { privacy, signal }) {
-  const until = Date.now() + FADE_TIME;
+async function checkFit(driver, step, { privacy, signal, since }) {
+  const until = fadedAt(since);
   const place = (e) => ` at ${Math.round(e.at.x)},${Math.round(e.at.y)}`;
   const { width: screen } = await driver.screenSize();
   const subject = (e, text) => `${e.name}${text ? ` "${text}"` : ''}`;
@@ -432,9 +432,9 @@ const CLOSING_TIME = 300;
 /** How often to look again at a field that moves. One that never comes to rest gets its tap all the same. */
 const MAX_SLIDES = 20;
 /** Fails if buttons or links are too small to hit with a finger, or too close to others. */
-async function checkTapSize(driver, step, { privacy, signal }) {
+async function checkTapSize(driver, step, { privacy, signal, since }) {
   const nameOf = ({ kind, text, tag }, clean = (words) => words) => `${kind} ${text ? `"${clean(text)}"` : clean(tag)}`;
-  const until = Date.now() + FADE_TIME;
+  const until = fadedAt(since);
   let small;
   for (;;) {
     small = (await driver.small(step.min)).filter((e) => !step.except?.some((text) => nameOf(e).includes(text) || e.tag.includes(text)));
@@ -452,9 +452,9 @@ async function checkTapSize(driver, step, { privacy, signal }) {
 }
 
 /** Fails if fields are harder to fill in than they need to be. */
-async function checkFields(driver, { except }, { privacy, signal }) {
+async function checkFields(driver, { except }, { privacy, signal, since }) {
   const lineOf = ({ text, tag, why }) => `field ${text ? `"${text}" ` : ''}${tag}: ${why}`;
-  const until = Date.now() + FADE_TIME;
+  const until = fadedAt(since);
   let awkward;
   for (;;) {
     awkward = (await driver.awkward()).filter((e) => !except?.some((part) => lineOf(e).includes(part)));
@@ -472,8 +472,8 @@ async function checkFields(driver, { except }, { privacy, signal }) {
 }
 
 /** Fails if a text shows what only a program should see, such as "Hello undefined" or "{{name}}". */
-async function checkText(driver, step, { privacy, signal }) {
-  const until = Date.now() + FADE_TIME;
+async function checkText(driver, step, { privacy, signal, since }) {
+  const until = fadedAt(since);
   let slips;
   for (;;) {
     slips = (await slipsOn(driver)).filter((e) => !step.except?.some((text) => e.text.includes(text) || e.place?.includes(text)));
@@ -548,6 +548,25 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
     );
   }
   return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
+}
+
+/** Lets the answer to the first step arrive last, and fails if the page then shows it in place of the newer one. */
+async function checkLatest(driver, { steps, except }, { privacy, signal }) {
+  const [first, ...later] = steps;
+  const doing = (list, name) => () => doInner(driver, list, name, { privacy, signal });
+  const { held, came = [], went = [], isCancelled, isOneByOne, hasLeft } = await driver.answerLate(doing([first], 'the first step'), doing(later, 'the later steps'));
+  if (!held.length) throw new Error('the first step asked the server for nothing, so no answer could come late. Use steps that load something, such as two searches or two filters');
+  if (hasLeft) throw new Error('these steps lead to another page, where an old answer can do no harm. Use steps that stay on the page');
+  const what = privacy.clean(held.length > 1 ? `${held[0]} and ${held.length - 1} more` : held[0]);
+  if (isCancelled) return { text: `the page gave up ${what} when it no longer needed it` };
+  if (isOneByOne) return { text: 'the page asks for the next only once it has the answer before' };
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const shown = came.filter((line) => !passes(line));
+  const lost = went.filter((line) => !passes(line));
+  if (!shown.length && !lost.length) return { text: `the late answer to ${what} changed nothing` };
+  const list = (lines) => (privacy.screenHidden ? 'something else' : `${lines.slice(0, MAX_UNSURE).map((line) => `"${cutText(privacy.clean(line))}"`).join(', ')}${lines.length > MAX_UNSURE ? ` and ${lines.length - MAX_UNSURE} more` : ''}`);
+  const change = [shown.length && `it now shows ${list(shown)}`, lost.length && `${shown.length ? 'and' : 'it'} no longer shows ${list(lost)}`].filter(Boolean).join(', ');
+  throw new Error(`an old answer replaces the new one. The answer to ${what}, from the first step, came last, and ${change}. Cancel the older request with an AbortController, or drop an answer when a newer request has begun`);
 }
 
 /** Fails if the largest part of a page shows late, or if the page jumps while it loads. */
@@ -681,8 +700,8 @@ async function checkFindable(driver, { except }, { privacy }) {
 }
 
 /** Fails if the page told others about its visitor, or marked them to know them again. */
-async function checkTracking(driver, { except }, { privacy }) {
-  const { lines, denied } = await driver.tracking();
+async function checkTracking(driver, { except }, { privacy, since }) {
+  const { lines, denied } = await driver.tracking(since);
   const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) {
     const who = problems.length === 1 ? 'a service follows' : `${problems.length} services follow`;
@@ -831,6 +850,10 @@ const SWITCH_TIME = 5_000;
 const MAX_UNSURE = 5;
 /** How long `assertCleanText`, `assertContrast`, `assertFields`, `assertFits` and `assertTapSize` give what is just loading, fading or sliding in, in milliseconds, and how much they show. */
 const FADE_TIME = 2_000;
+/** What they give it when the screen had that long before, as in `check`: one picture of a carousel fades into the next. */
+const TURN_TIME = 700;
+/** When what is just fading in has to be there. `since` is when somebody began to look at this screen, if that was before this step. */
+const fadedAt = (since) => (since ? Math.max(since + FADE_TIME, Date.now() + TURN_TIME) : Date.now() + FADE_TIME);
 const MAX_PALE = 20;
 const MAX_MISFITS = 20;
 const MAX_SMALL = 20;
@@ -1373,7 +1396,7 @@ async function measure(driver, png) {
 }
 
 /** Run one normalized step. Returns `{text?, png?}`. */
-export async function runStep(driver, given, { signal } = {}) {
+export async function runStep(driver, given, { signal, since } = {}) {
   const step = await placed(driver, recall(given, memoryOf(driver)));
   const privacy = privacyOf(driver);
   if (driver.person && !driver.hasOpened && !BEFORE_OPEN.includes(step.action)) throw new Error(`${driver.person} has not opened a page yet. Put an open step after the person step`);
@@ -1778,7 +1801,7 @@ export async function runStep(driver, given, { signal } = {}) {
       return {};
     case 'assertNoErrors': {
       // What the last step started can still go wrong.
-      await sleep(ERRORS_SETTLE, signal);
+      await sleep(Math.max(0, (since ?? Date.now()) + ERRORS_SETTLE - Date.now()), signal);
       const errors = [...new Set(await driver.takeErrors())].filter((line) => !step.except?.some((text) => line.includes(text)));
       if (!errors.length) return {};
       const host = driver.target === 'browser' ? 'page' : 'app';
@@ -1790,7 +1813,7 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertLinks':
       return checkLinks(driver, step, { privacy });
     case 'assertNoTracking':
-      return checkTracking(driver, step, { privacy });
+      return checkTracking(driver, step, { privacy, since });
     case 'assertInstallable':
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
@@ -1811,7 +1834,7 @@ export async function runStep(driver, given, { signal } = {}) {
       throw new Error(`${count} no name that a screen reader could say:\n${privacy.clean(unnamed.slice(0, MAX_UNNAMED)).join('\n')}${more}\nGive each ${driver.nameWith}`);
     }
     case 'assertCleanText':
-      return checkText(driver, step, { privacy, signal });
+      return checkText(driver, step, { privacy, signal, since });
     case 'assertEscapes':
       return checkEscapes(driver, step, { privacy, signal });
     case 'assertSecure':
@@ -1823,14 +1846,14 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertCalm':
       return checkCalm(driver, step, { privacy });
     case 'assertContrast':
-      return checkContrast(driver, step, { privacy, signal });
+      return checkContrast(driver, step, { privacy, signal, since });
     case 'assertScreenReader':
-      return checkScreenReader(driver, step, { privacy, signal });
+      return checkScreenReader(driver, step, { privacy, signal, since });
     case 'assertLinksShow':
-      return checkLinkLooks(driver, step, { privacy, signal });
+      return checkLinkLooks(driver, step, { privacy, signal, since });
     case 'check':
       return checkAll({ ...step, known: await knownOf(step) }, {
-        run: (action, except) => runStep(driver, { ...normalizeStep(action), ...(except && { except }) }, { signal }),
+        run: (action, except, since) => runStep(driver, { ...normalizeStep(action), ...(except && { except }) }, { signal, since }),
         has: (what) => driver.has(what),
         canRun: (action) => isFor(driver.target, action),
         here: async () => driver.page.url().split('#')[0],
@@ -1842,13 +1865,15 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'explore':
       return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known: await knownOf(step) }, { privacy, signal });
     case 'assertFits':
-      return checkFit(driver, step, { privacy, signal });
+      return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
-      return checkTapSize(driver, step, { privacy, signal });
+      return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertLatestWins':
+      return checkLatest(driver, step, { privacy, signal });
     case 'assertTranslated':
       return checkTranslation(driver, step, { privacy, signal });
     case 'assertFields':
-      return checkFields(driver, step, { privacy, signal });
+      return checkFields(driver, step, { privacy, signal, since });
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
     case 'assertPrints':
