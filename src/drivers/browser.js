@@ -31,6 +31,7 @@ import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
+import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
 import { paperLosses, sheetOf } from './paper.js';
@@ -288,6 +289,9 @@ const LANGUAGE_NAME = /lang|locale|i18n|lng/i;
 /** For `assertDialog`: how long the focus and the dialog have to get where they belong, in milliseconds, and how often Tab is pressed at most. */
 const DIALOG_TIME = 1_000;
 const DIALOG_STOPS = 60;
+/** For `assertExplains`: how long the answer to a form has to stay the same, and how long that may take, in milliseconds. */
+const ANSWER_REST = 400;
+const ANSWER_TIME = 5_000;
 
 /** What `look` finds in each frame that shows, with the places counted from the corner of the page. */
 async function inFrames(page, look) {
@@ -2253,6 +2257,36 @@ export class BrowserDriver {
       return result;
     } finally {
       await state.dispose().catch(() => {}); // the tap can have led to another page
+    }
+  }
+
+  /**
+   * Tap the button of a form that is filled in wrongly, and tell what the page says to it. Resolves to `{ fields: 0 }` without a form,
+   * and to an answer without messages if the page says nothing within `timeout`.
+   */
+  async tryForm(x, y, { timeout }) {
+    const { page } = this;
+    const before = await page.evaluate(formNow, { at: [x, y] });
+    if (!before.fields.length) return { fields: 0 };
+    const state = await page.evaluateHandle(hearRefusals, [x, y]);
+    await this.tap(x, y);
+    const until = Date.now() + timeout;
+    let last;
+    let since = 0;
+    for (;;) {
+      const refused = await state.evaluate(refusedByBrowser).catch(() => undefined); // the server can answer with a new page
+      // While one page goes and the next one comes, there is none to ask.
+      const answer = await page.evaluate(formNow, { before }).catch(() => undefined);
+      const now = JSON.stringify(answer);
+      if (now !== last) [last, since] = [now, Date.now()];
+      const isAtRest = answer && !this.loading() && Date.now() - since >= ANSWER_REST;
+      const hasSaid = refused || answer?.isGone || answer?.messages.length;
+      if ((isAtRest && hasSaid) || Date.now() > until + (hasSaid ? ANSWER_TIME : 0)) {
+        const isNew = !(await state.evaluate(() => true).catch(() => false));
+        await state.dispose().catch(() => {});
+        return { fields: before.fields.length, refused, isNew, ...answer };
+      }
+      await sleep(100);
     }
   }
 
