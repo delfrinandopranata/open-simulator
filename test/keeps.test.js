@@ -82,3 +82,10 @@ test('assertKeeps says what is gone, after what, and each loss once', async () =
   );
   assert.deepEqual(passed.value, {});
 });
+
+test('a text that is kept out of the report is not named', async () => {
+  process.env.OPEN_SIMULATOR_SECRET_LOST_NAME = 'Ada-7431';
+  const driver = Object.assign(phone('ios', form(field('Ada-7431')), { turned: form(field('Name')) }), { copy: async () => {} });
+  await run(driver, { clipboard: { secret: 'lost_name', reveal: true } });
+  await assert.rejects(run(driver), { message: 'the app loses what the person did once the phone was turned and turned back:\na text is gone from its field, which shows "Name"' });
+});

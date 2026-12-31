@@ -566,7 +566,8 @@ async function checkKeeps(driver, { after, except }, { privacy, signal }) {
   if (after === 'ended' && driver.target !== 'android') throw new Error('assertKeeps: ended is for Android only. Use assertKeeps: turned');
   const before = await driver.elements();
   if (!before.some((e) => e.text)) throw new Error('there is nothing on the screen that could be lost. Put this step after the ones that open it and fill it in');
-  const quote = (text) => (privacy.screenHidden || !text ? undefined : `"${cutText(privacy.clean(text))}"`);
+  // A text that is kept out of the report would be dots only, which tell nobody what is meant.
+  const quote = (text) => (privacy.screenHidden || !text || privacy.clean(text) !== text ? undefined : `"${cutText(text)}"`);
   const say = {
     screen: (_, now) => `another screen shows: ${visibleTexts(now, privacy)}`,
     typed: ({ text, now }) => `${quote(text) ?? 'a text'} is gone from its field${quote(now) ? `, which shows ${quote(now)}` : ''}`,
