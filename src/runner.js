@@ -37,6 +37,7 @@ import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
 import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
+import { sayWrong } from './server-checks.js';
 import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
@@ -134,6 +135,42 @@ async function checkSendsOnce(driver, step, { privacy, signal }) {
   if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
   if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. ${whyNothing(found)}`);
   return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
+}
+
+/** Sends a form with one wrong value at a time, and fails if the server takes what the page would refuse. */
+async function checkServer(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const seen = await driver.tapWrong(x, y, step);
+  const button = describe(step);
+  const say = (one) => (privacy.screenHidden ? 'a field' : privacy.clean(sayWrong(one)));
+  const { sent, right, tried } = seen;
+  if (!seen.fields) throw new Error(`no field belongs to ${button}. Name the button that sends a form`);
+  if (seen.unknown.length) throw new Error(`the form that ${button} sends has no field ${seen.unknown.map((name) => `"${name}"`).join(', ')} that is filled in. Name fields in "with" by their labels`);
+  if (!seen.rules) throw new Error(`the page says of no field of ${button} what is wrong there, such as with required, min or type="email". Fill in the form before this step, and name wrong values, such as with: { Quantity: -1 }`);
+  if (!sent) {
+    if (seen.strangers.length) throw new Error(`the form goes to ${seen.strangers[0]}, a server of another site, which gets nothing wrong from this step. If it is yours, add to: ${seen.strangers[0]}`);
+    throw new Error(`a tap on ${button} sent none of the fields, so there is nothing to check. ${whyNothing(found)}`);
+  }
+  const where = privacy.clean(sent);
+  if (seen.isMocked) throw new Error(`the mock step answers ${where}, so no server could check anything. End it before this step with off: true`);
+  if (!tried.length) throw new Error(`${where} holds none of the fields that have rules, so there is nothing to check`);
+  if (!seen.isTaken) throw new Error(`the server refuses the form as it is filled in${right.status ? `, with ${right.status}` : `: ${right.error}`}, so it cannot be told what it checks. Fill in what it takes before this step`);
+  const by = (verdict) => tried.filter((one) => one.verdict === verdict);
+  const lines = [
+    ...by('taken').map((one) => `it takes ${say(one)}`),
+    ...by('broke').map((one) => `it breaks with ${one.status} at ${say(one)}`),
+  ].filter((line) => !step.except?.some((part) => line.includes(part)));
+  const rest = [
+    by('unclear').length && `its answer to ${by('unclear').length} wrong ${by('unclear').length === 1 ? 'value' : 'values'} does not tell whether it took them`,
+    by('busy').length && 'it takes no more for now (429), so not all were tried',
+    seen.left && `${seen.left} more were not tried`,
+    seen.unsent.length && `not found in what is sent: ${privacy.screenHidden ? seen.unsent.length : privacy.clean(seen.unsent.join(', '))}`,
+  ].filter(Boolean).join('. ');
+  if (lines.length) throw new Error(`the server does not check what the page checks. ${where}:\n${lines.join('\n')}\nAnybody can send this without the page, so check it on the server too${rest ? `\n(${rest})` : ''}`);
+  const refused = by('refused').length;
+  if (!refused && !by('taken').length && !by('broke').length) throw new Error(`nothing could be told about ${where}: ${rest}`);
+  return { text: `${where} refuses ${refused} of ${tried.length} wrong ${tried.length === 1 ? 'value' : 'values'}${rest ? `. ${rest}` : ''}` };
 }
 
 /** Goes somewhere and back, and fails if people do not land where they were. */
@@ -2265,6 +2302,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkSecure(driver, step, { privacy });
     case 'assertSendsOnce':
       return checkSendsOnce(driver, step, { privacy, signal });
+    case 'assertServerChecks':
+      return checkServer(driver, step, { privacy, signal });
     case 'assertBack':
       return checkBack(driver, step, { privacy, signal });
     case 'assertCalm':
