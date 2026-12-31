@@ -73,6 +73,14 @@ runs:
       with:
         path: ${{ runner.temp }}/iphone.tar.zst
         key: ${{ steps.iphone.outputs.name }}
+    - name: Look whether this branch has run an iPhone before
+      id: before
+      if: steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true' && !(github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+      continue-on-error: true
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/iphone-ran
+        key: ran-${{ steps.iphone.outputs.name }}
     - name: Start the iPhone
       if: inputs.target == 'ios'
       shell: bash
@@ -93,8 +101,9 @@ runs:
         MAX_FAILURES: ${{ inputs.max-failures }}
         RETRIES: ${{ inputs.retries }}
         OPEN_SIMULATOR_ALL_SERVICES: ${{ inputs.all-services }}
-        # Only on the default branch: all branches get what is kept there, while what another one keeps is for itself.
-        OPEN_SIMULATOR_KEEP: ${{ steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch) && format('{0}/iphone/data', runner.temp) || '' }}
+        # All branches get what the default branch keeps, while what another one keeps is for itself.
+        # So another branch keeps one in its second run only: many have just one, and it would only take longer.
+        OPEN_SIMULATOR_KEEP: ${{ steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch || steps.before.outputs.cache-hit == 'true') && format('{0}/iphone/data', runner.temp) || '' }}
         OPEN_SIMULATOR_ANNOTATE: '1'
       run: >-
         node "$GITHUB_ACTION_PATH/bin/open-simulator.js" run --target="$TARGET" --device="$DEVICE" --engine="$ENGINE"
@@ -134,3 +143,16 @@ runs:
       with:
         path: ${{ runner.temp }}/iphone.tar.zst
         key: ${{ steps.iphone.outputs.name }}
+    - name: Remember that this branch has run an iPhone
+      id: ran
+      if: always() && steps.before.outcome == 'success' && steps.before.outputs.cache-hit != 'true'
+      continue-on-error: true
+      shell: bash
+      run: date > "$RUNNER_TEMP/iphone-ran" && echo "done=true" >> "$GITHUB_OUTPUT"
+    - name: Keep that for the next run
+      if: always() && steps.ran.outputs.done
+      continue-on-error: true
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/iphone-ran
+        key: ran-${{ steps.iphone.outputs.name }}
