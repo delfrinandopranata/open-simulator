@@ -3259,6 +3259,9 @@
       "then": {
        "type": "object",
        "properties": {
+        "tap": {
+         "$ref": "#/definitions/assertHandlesErrors.tap"
+        },
         "except": {
          "$ref": "#/definitions/except"
         }
@@ -3318,8 +3321,8 @@
       }
      },
      "assertNoLeak": {
-      "description": "Repeat steps and fail if the page keeps more memory each time",
-      "markdownDescription": "Repeat steps and fail if the page keeps more memory each time.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Repeat steps and fail if the page or the app keeps more memory each time",
+      "markdownDescription": "Repeat steps and fail if the page or the app keeps more memory each time.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -6561,6 +6564,10 @@
    "items": {
     "$ref": "#/definitions/switching"
    }
+  },
+  "assertHandlesErrors.tap": {
+   "$ref": "#/definitions/elementOrPoint",
+   "description": "The button that sends something, whose request fails"
   },
   "assertNoLeak.times": {
    "type": "integer",

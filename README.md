@@ -139,7 +139,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether a page comes back when people reload it | `assertReloads` for an address that only works from inside the app, or that leads to the start page |
 | Whether the dark design is complete | `assertDark` finds a white card, menu or field that stays bright |
 | Whether a page fits every screen | `assertFits: { widths: all }` lays it out from the smallest phone to a desktop |
-| What happens when the server fails | `assertHandlesErrors` lets each request for data fail once, to find pages that stay empty, load forever or say nothing |
+| What happens when the server fails | `assertHandlesErrors` lets each request for data fail once, to find pages that stay empty, load forever or say nothing. With `tap: Send` it finds forms that lose what people typed when sending fails |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
 | Mails that the app sends | [`mail`](docs/how-to/test-mails.md) takes them without a mail service, `openMail` shows one, and the flow taps "Confirm" or reads the code |
 | The same start every time | [`request`](docs/how-to/prepare-data.md) asks your server to reset its data or to make an order, and later steps use its number |
@@ -165,7 +165,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |
 | Whether it is light | `assertLight` for pages that load too much, pictures far larger than they show, and text that travels without compression |
 | Whether it reacts quickly | `assertReacts` for taps and keys after which nothing happens for too long, with the script that is to blame, also after `cpu: slow` |
-| Whether it stays quick | `assertNoLeak` for web apps that keep more in memory each time a dialog or a screen opens |
+| Whether it stays quick | `assertNoLeak` for web and Android apps that keep more in memory each time a dialog or a screen opens |
 | Whether a program's mistakes show | `assertCleanText` for "Hello undefined", `NaN`, `{{name}}` and "CafÃ©" |
 | Whether forms are easy to fill in | `assertFields` for fields that make an iPhone zoom in, bring up the wrong keyboard, keep password managers out or refuse a paste |
 | Whether it is translated | `assertTranslated` switches the language, and lists the buttons, hints and sentences that stayed in the first one |

@@ -90,7 +90,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"assertTranslated":[{"tap":"Deutsch"}]} (does these steps, which switch the language, and lists the texts that nobody translated; in phone apps [{"language":"de-DE"},{"launch":"com.example.app"}]; also takes "except", as {"steps":[...],"except":"Ada"}), \
 "assertFields" (browser: no field makes an iPhone zoom in, brings up the wrong keyboard, keeps password managers and codes from messages out, or refuses a paste; also takes "except"), \
 "assertReloads" (browser: opens the address of the open page again in a tab of its own, and fails if people get a 404, another address or a page without its heading and words; also takes "except"), \
-"assertHandlesErrors" (browser: opens the page again with each of its requests for data answered by 500, and fails if it stays empty, loads forever or silently leaves something out; also takes "except"), \
+"assertHandlesErrors" (browser: opens the page again with each of its requests for data answered by 500, and fails if it stays empty, loads forever or silently leaves something out; also takes "except"; with {"tap":"Send"} it taps that button instead, answers what it sends by 500 without reaching the server, and fails if the page says nothing, moves on, loses what was filled in or keeps the button off), \
 "assertSecure" (browser: no sign-in cookie that scripts can read or that travels without encryption, no password in an address, nothing loaded or sent over http://; also takes "except"), \
 {"assertEscapes":{"into":"Comment","steps":[{"tap":"Send"}]}} (browser: types a harmless tag, quotes and an ampersand, does the steps, and fails if the page takes them for HTML or shows codes such as &amp;), \
 {"assertSendsOnce":"Place order"} (browser: taps the button twice before the server answers, and fails if the order goes out twice; the first one is really sent; use it in place of the tap), \
@@ -98,7 +98,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertKeyboard" (browser: Tab reaches every control, leaves it again and shows where it is; also takes "except"), \
 "assertFast" (browser and Android; browser: the largest part of the page showed within 2.5 seconds, and nothing jumped while it loaded; {"assertFast":"4s"} allows more time; Android: the app started within 5 seconds, or 2 if it was still in memory; put it after launch), \
 {"assertBack":[{"tap":"Shoes"}]} (browser: does these steps, goes back, and fails if the address, the place in a list or what was filled in is not as before; scroll down first), \
-{"assertNoLeak":[{"tap":"Open"},{"tap":"Close"}]} (browser, Chromium: repeats steps that end where they began, and names what the page keeps in memory each time), \
+{"assertNoLeak":[{"tap":"Open"},{"tap":"Close"}]} (Android and Chromium: repeats steps that end where they began, and names what the app or the page keeps in memory each time), \
 {"screenshot":"name"}, \
 "tree", \
 {"run":"login.yaml"} (the steps of that file), \

@@ -58,7 +58,7 @@ To get one report instead of three, add a job that waits for them:
         with: { name: report, path: open-simulator-out }
 ```
 
-`merge` puts all flows on one page and into one `junit.xml`. It fails if a flow failed, and also if a part is missing, for example because its machine stopped, so that a run that is not whole never looks green.
+`merge` puts all flows on one page and into one `junit.xml`. It fails if a flow failed, and also if a part is missing, for example because its machine stopped, so that a run that is not whole never looks green. `junit.xml` then holds a failed test for that part, for CI servers that read only this file.
 
 ## In GitLab, Jenkins and others
 

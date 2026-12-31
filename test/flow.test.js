@@ -263,7 +263,7 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'android', steps: parseFlow([{ network: 'slow' }]).steps }), /step 1: network: slow works in browsers only/);
   check({ target: 'browser', steps: parseFlow([{ network: 'slow' }]).steps })();
   assert.deepEqual(parseFlow([{ assertNoLeak: ['back'] }]).steps, [{ action: 'assertNoLeak', steps: [{ action: 'back' }], times: 5 }]);
-  assert.throws(check({ target: 'ios', steps: parseFlow([{ assertNoLeak: ['back'] }]).steps }), /assertNoLeak works on browser only/);
+  assert.throws(check({ target: 'ios', steps: parseFlow([{ assertNoLeak: ['back'] }]).steps }), /assertNoLeak works on browser and android only/);
   assert.throws(check({ target: 'ios', steps: parseFlow([{ assertTranslated: [{ hover: 'Deutsch' }] }]).steps }), /hover works on browser only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ vision: 'no red' }]).steps }), /vision works on browser only/);
   for (const target of ['browser', 'android']) check({ target, steps: parseFlow(['assertFast', { assertFast: '4s' }]).steps })();

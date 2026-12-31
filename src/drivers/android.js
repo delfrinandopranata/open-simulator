@@ -18,6 +18,7 @@ import { isOverPage, isWhen, pickerOn, setPicker } from './android-dates.js';
 import { openEmulator } from './android-emulator.js';
 import { ScreenReader } from './android-reader.js';
 import { isRightToLeft, isWholeSlider, pictureOf, placeOf, pointOf, shareIn, shareOf, sliderAt, supportsRtl } from './android-slider.js';
+import { readHeap } from './heap.js';
 import { paleInk } from './ink.js';
 import { readPicture } from '../picture.js';
 import { hardToHit } from './taps.js';
@@ -66,6 +67,9 @@ const SLOW_PATIENCE = 30_000;
 const END_TIMEOUT = 20_000;
 const CALL_TIMEOUT = 15_000;
 const TURN_TIMEOUT = 5_000;
+/** How long a screen that closed may take to go, and how long Android may write down the memory of an app. */
+const CLOSE_TIME = 1_000;
+const DUMP_TIMEOUT = 2 * 60_000;
 /** Apps draw themselves again after a change between light and dark. */
 const REDRAW_TIME = 1_000;
 /** Android takes a fingerprint only with a PIN. Nobody has to know this one: the flow answers with the finger. */
@@ -1163,6 +1167,29 @@ export class AndroidDriver {
     const { errors, last } = errorsInLogcat(stdout, { apps, after: this.#checkedUntil });
     this.#checkedUntil = last;
     return errors;
+  }
+
+  /** What the app keeps in memory, once Android took away what nobody needs. */
+  async memory() {
+    if (!this.#app) throw new Error('this flow has not opened an app yet. Put this step after launch');
+    const pid = await this.#pid(this.#app);
+    if (!pid) throw new Error(`${this.#app} is not running`);
+    // Android lets go of a closed screen only some moments after the next one is there.
+    await sleep(CLOSE_TIME);
+    const there = `/data/local/tmp/open-simulator-${process.pid}.hprof`;
+    const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
+    try {
+      const { stdout, stderr } = await this.shell(`am dumpheap -g ${pid} ${there}`, { check: false, timeout: DUMP_TIMEOUT });
+      const said = `${stdout}\n${stderr}`;
+      if (/not debuggable/i.test(said)) throw new UsageError(`a real phone shows what ${this.#app} keeps in memory only if the app is a build for development. Use one, or an emulator`);
+      const file = join(dir, 'memory');
+      const { code } = await this.adb(['pull', there, file], { check: false, timeout: DUMP_TIMEOUT });
+      if (code) throw new Error(`Android did not show the memory of ${this.#app}: ${said.trim() || 'it gave no reason'}`);
+      return { since: pid, ...readHeap(await readFile(file)) };
+    } finally {
+      await this.shell(`rm -f ${there}`, { check: false });
+      await rm(dir, { recursive: true, force: true });
+    }
   }
 
   /** The last lines that the app logged, also after it closed. */

@@ -60,6 +60,16 @@
                 <data android:scheme="sample-reminders" />
             </intent-filter>
         </activity>
+        <activity android:name=".Main$Shop" android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="sample-shop" />
+            </intent-filter>
+        </activity>
+        <activity android:name=".Main$Help" />
+        <activity android:name=".Main$Cart" />
         <activity android:name=".Main$Slow" android:exported="true">
             <intent-filter>
                 <action android:name="android.intent.action.VIEW" />
