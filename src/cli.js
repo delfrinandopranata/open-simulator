@@ -21,13 +21,14 @@ import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js
 import { doctor, init, setupBrowser } from './setup.js';
 import { prove } from './proof.js';
 import { MOST_PAGES } from './check.js';
+import { taggedAs, tagsOf } from './tags.js';
 import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 import { addTries, clearTries, keepTry, unsteady } from './tries.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -230,6 +231,7 @@ async function command(argv) {
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
   for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
   if (opt.pages !== undefined && name !== 'check') throw new UsageError('--pages works with the command check only');
   if (opt.known !== undefined && !['explore', 'check'].includes(name)) throw new UsageError('--known works with the commands check and explore only');
   if (opt.known !== undefined && !/\.txt$/i.test(opt.known)) throw new UsageError('--known needs the list of known problems, a txt file such as known-problems.txt');
@@ -239,6 +241,7 @@ async function command(argv) {
   if (retries && times > 1) throw new UsageError('--repeat asks how often a flow fails, and --retries passes over that. Leave out one of them');
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
   shareOf([], opt.shard); // Checks it before anything is read.
+  const isWanted = taggedAs(opt.tag);
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
@@ -299,9 +302,16 @@ async function command(argv) {
     let serials;
     const labels = foldersFor(flowArgs.map((from, i) => labelOf(String(from), i)));
     const checked = [];
+    const tags = new Set();
+    const wanted = [];
     for (const [i, from] of flowArgs.entries()) {
       try {
         const found = await requestsOf(from);
+        const own = tagsOf(found[0].flow.tags);
+        for (const tag of own) tags.add(tag);
+        // What does not run needs no secrets and no files either.
+        if (!isWanted(own)) continue;
+        wanted.push(labels[i]);
         if (isRun) {
           checkOpens(found[0].chosen.target, found[0].flow.steps);
           checkSecrets(found[0].flow.steps);
@@ -319,6 +329,8 @@ async function command(argv) {
         throw err;
       }
     }
+    if (!wanted.length) throw new UsageError(`no flow fits --tag "${opt.tag}". ${tags.size ? `The tags here are ${[...tags].sort().join(', ')}` : 'None has tags. Write them at the top of a flow, such as tags: [smoke]'}`);
+    if (opt.tag) log(`Tag ${opt.tag}: ${wanted.length} of ${flowArgs.length} ${flowArgs.length === 1 ? 'flow' : 'flows'}: ${wanted.join(', ')}`);
     const phone = atOnce > 1 && opt.serial !== 'any' && checked.find((each) => each.chosen.target !== 'browser');
     if (phone) throw new UsageError(`--parallel works with browsers only, and ${phone.name} runs on ${phone.chosen.target}. New phones run one after the other, because one keeps a computer busy. Connected ones share the flows with --serial any`);
     const usual = checked.find((each) => each.usual)?.usual;
@@ -338,7 +350,7 @@ async function command(argv) {
       several,
       part: opt.shard && { shard: opt.shard, times, planned: all.length * times, flows: repeated(share, times) },
       // What the runs are, to count them.
-      noun: times > 1 ? 'runs' : checked.length === flowArgs.length ? 'flows' : manyFlows ? 'runs' : 'devices',
+      noun: times > 1 ? 'runs' : checked.length === wanted.length ? 'flows' : manyFlows ? 'runs' : 'devices',
     };
   };
 

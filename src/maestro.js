@@ -323,7 +323,7 @@ function readFlow(text, at) {
   const { appId = at.appId, url = at.url, name } = fill({ appId: header.appId, url: header.url, name: header.name }, env);
   const inside = { ...at, env, appId, url, cleared: false, path: (file) => resolve(at.dir, file), file: (file) => relative(process.cwd(), resolve(at.dir, file)) };
   const steps = [header.onFlowStart, commands, header.onFlowComplete].flatMap((list) => stepsOf(list ?? [], inside));
-  return { ...(name && { name: String(name) }), target: url ? 'browser' : /^com\.apple\./.test(appId) ? 'ios' : 'android', steps };
+  return { ...(name && { name: String(name) }), ...(header.tags?.length && { tags: header.tags }), target: url ? 'browser' : /^com\.apple\./.test(appId) ? 'ios' : 'android', steps };
 }
 
 /** A Maestro flow as JSON of ours, with the files it runs. Every other text stays as it is. `dir` is the folder of the file. */

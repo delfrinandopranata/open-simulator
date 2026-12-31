@@ -608,6 +608,58 @@ async function checkKeeps(driver, { after, except }, { privacy, signal }) {
   return notes.length ? { text: notes.join('; ') } : {};
 }
 
+/** Sends a form that is filled in wrongly, and fails if people do not learn what is wrong, or have to type all again. */
+async function checkExplains(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { fields, refused, isNew, isGone, messages = [], earlier = [], marked = [], emptied = [], focused } = await driver.tryForm(x, y, { timeout });
+  if (!fields) throw new Error(`no field belongs to ${describe(step)}. Name the button that sends a form`);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  if (isGone && !refused) throw new Error(`the page took the form, so it had nothing to explain. Leave a field empty or fill in something wrong before this step`);
+  const inSight = messages.filter(({ side }) => !side);
+  const lines = refused
+    ? [refused.isHidden && `the browser refuses the form because of ${say(refused.text)}, which is hidden, so it says nothing and the button seems to be broken. Take "required" off fields that do not show`]
+    : [
+        !messages.length && !earlier.length && (marked.length ? `it marks ${marked.slice(0, MAX_MISFITS).map(say).join(', ')}, but no text says what is wrong` : `nothing says what is wrong. ${whyNothing(found)}`),
+        messages.length > 0 && !inSight.length && `${say(messages[0].text)} is ${messages[0].side} the edge of the screen, so nobody sees it. Move the focus to the first field that is wrong`,
+        // A new page is read from its start.
+        messages.length > 0 && !isNew && !messages.some(({ isHeard }) => isHeard) && (focused
+          ? `the focus goes to ${say(focused)}, but screen readers do not say ${say(messages[0].text)} there. Point aria-describedby of the field at it`
+          : `screen readers do not say ${say(messages[0].text)}. Move the focus to the first field that is wrong, or give the message role="alert"`),
+        ...messages.filter(({ field, isTied }) => field && !isTied && field !== focused).slice(0, MAX_MISFITS).map(({ text, field }) => `a screen reader at the field ${say(field)} does not say ${say(text)}. Point aria-describedby of the field at it`),
+      ];
+  lines.push(...emptied.slice(0, MAX_MISFITS).map((label) => `${say(label)} is empty again, so people have to fill it in once more`));
+  const problems = lines.filter((line) => line && !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the form that ${describe(step)} sends does not explain to everybody what is wrong:\n${problems.join('\n')}`);
+  const [first] = refused ? [refused.message] : [...messages.map(({ text }) => text), ...earlier];
+  return { text: `${refused ? 'the browser' : 'the page'} says ${first ? say(first) : 'what is wrong'}` };
+}
+
+/** Opens a dialog, and fails if people without a mouse cannot use it, or if a part of it is out of reach. */
+async function checkDialog(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const seen = await driver.tryDialog(x, y, { timeout });
+  if (!seen) throw new Error(`no dialog opened after a tap on ${describe(step)}. ${whyNothing(found)}`);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const { isDialog, isModal, name, heading, lost, start, scrolls, leaves, closes, end } = seen;
+  const lines = [
+    !isDialog && 'screen readers do not know that it is a dialog. Use <dialog> with showModal(), or role="dialog" and aria-modal="true"',
+    isDialog && !name && `it has no name that a screen reader could say. ${heading ? `Point aria-labelledby at its heading ${say(heading)}` : 'Give it an aria-label'}`,
+    start.place !== 'in' && 'the focus does not go into it, so the keyboard stays on the page behind it',
+    leaves && `Tab leaves it for ${say(leaves)} on the page behind it`,
+    ...lost.slice(0, MAX_MISFITS).map(({ text, side }) => `${say(text)} is ${side} the edge of the screen, and nothing there scrolls. Give the dialog max-height: 100dvh and overflow: auto`),
+    scrolls && 'the page behind it scrolls. Give the page overflow: hidden while the dialog is open',
+    !closes && 'Escape does not close it',
+    closes && !end.back && !end.isGone && `once it is closed, the focus is ${end.place === 'nowhere' ? 'lost' : `on ${say(end.text)}`} and not back on ${describe(step)}`,
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the dialog that ${describe(step)} opens does not work for everybody:\n${problems.join('\n')}`);
+  return { text: `${isModal ? 'a dialog' : 'a box beside the page'}${name && !privacy.screenHidden ? ` called "${cutText(privacy.clean(name))}"` : ''} opened${closes ? ' and closed' : ''}` };
+}
+
 /** Fails if texts are cut off or lie over each other once they are longer, or spaced wider. */
 async function checkRoom(driver, { longer, except }, { privacy }) {
   const nameOf = ({ text, name }) => (privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(text))}" in ${privacy.clean(name)}`);
@@ -768,9 +820,9 @@ async function checkLeaks(driver, { except }, { privacy }) {
 
 /** Fails if apps such as WhatsApp would show little or nothing of the page to somebody who gets its address. */
 async function checkPreview(driver, { except }, { privacy }) {
-  const { problems: all, tags, size } = await driver.preview();
+  const { problems: all, tags, size, isPrivate } = await driver.preview();
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`somebody who gets this address sees no good preview of the page:\n${privacy.clean(problems).join('\n')}`);
+  if (problems.length) throw Object.assign(new Error(`somebody who gets this address sees no good preview of the page:\n${privacy.clean(problems).join('\n')}`), { isPrivate });
   if (!tags) return {};
   const words = [tags.title, tags.description].filter(Boolean).map((text) => `"${cutText(privacy.clean(text))}"`).join(', ');
   return { text: `shows ${[words, size && `a picture of ${size}`].filter(Boolean).join(', ')}` };
@@ -778,9 +830,9 @@ async function checkPreview(driver, { except }, { privacy }) {
 
 /** Fails if something keeps the page out of search engines. */
 async function checkFindable(driver, { except }, { privacy }) {
-  const { problems: all, title } = await driver.findable();
+  const { problems: all, title, isPrivate } = await driver.findable();
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`search engines do not find this page as they should:\n${privacy.clean(problems).join('\n')}`);
+  if (problems.length) throw Object.assign(new Error(`search engines do not find this page as they should:\n${privacy.clean(problems).join('\n')}`), { isPrivate });
   return title ? { text: `listed as "${cutText(privacy.clean(title))}"` } : {};
 }
 
@@ -1953,6 +2005,10 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertExplains':
+      return checkExplains(driver, step, { privacy, signal });
+    case 'assertDialog':
+      return checkDialog(driver, step, { privacy, signal });
     case 'assertRoom':
       return checkRoom(driver, step, { privacy });
     case 'assertLatestWins':

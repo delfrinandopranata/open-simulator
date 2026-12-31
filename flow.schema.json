@@ -30,6 +30,29 @@
     "description": {
      "type": "string"
     },
+    "tags": {
+     "anyOf": [
+      {
+       "type": [
+        "string",
+        "number"
+       ],
+       "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ],
+        "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+       },
+       "minItems": 1
+      }
+     ],
+     "description": "Words to choose flows by, such as smoke for run --tag smoke"
+    },
     "target": {
      "enum": [
       "android",
@@ -99,6 +122,29 @@
       },
       "description": {
        "type": "string"
+      },
+      "tags": {
+       "anyOf": [
+        {
+         "type": [
+          "string",
+          "number"
+         ],
+         "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ],
+          "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+         },
+         "minItems": 1
+        }
+       ],
+       "description": "Words to choose flows by, such as smoke for run --tag smoke"
       },
       "target": {
        "enum": [
@@ -3236,6 +3282,130 @@
       },
       "else": {
        "type": "null"
+      }
+     },
+     "assertDialog": {
+      "description": "Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit",
+      "markdownDescription": "Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
+     "assertExplains": {
+      "description": "Send a form that is filled in wrongly, and fail if people do not learn what is wrong",
+      "markdownDescription": "Send a form that is filled in wrongly, and fail if people do not learn what is wrong.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
       }
      },
      "assertFields": {

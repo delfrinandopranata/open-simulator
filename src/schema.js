@@ -59,6 +59,8 @@ const ABOUT = {
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
+  assertDialog: 'Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit',
+  assertExplains: 'Send a form that is filled in wrongly, and fail if people do not learn what is wrong',
   assertRoom: 'Fail if texts are cut off once they are longer, as in a translation, or spaced wider',
   assertLatestWins: 'Let the answer to the first of these steps arrive last, and fail if the page then shows it',
   assertTranslated: 'Do the steps that switch the language, and fail if texts stay in the old one',
@@ -337,6 +339,7 @@ const element = (names) => objectOr({ type: 'object', properties: fieldsOf('tap'
 const FLOW_KINDS = {
   name: about({ type: 'string' }, 'The name of the flow in reports'),
   description: { type: 'string' },
+  tags: about(orList({ type: ['string', 'number'], pattern: '^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$' }), 'Words to choose flows by, such as smoke for run --tag smoke'),
   target: about(oneOf(TARGETS), 'Where the flow runs'),
   device: about(orList(WORDS), 'The device, such as iPhone 17 or Pixel 9, or a list of them'),
   engine: about(oneOf(ENGINES), 'The browser'),

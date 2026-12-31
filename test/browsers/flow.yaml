@@ -302,6 +302,12 @@ steps:
   - mock: { address: shop.example/room, body: '<!doctype html><html lang="en"><title>Room</title><meta name="viewport" content="width=device-width"><h1>Our teas</h1><p>Green tea and black tea</p><button>Order</button>' }
   - open: https://shop.example/room
   - assertRoom
+  - mock: { address: shop.example/dialog, body: '<!doctype html><html lang="en"><title>Dialog</title><meta name="viewport" content="width=device-width"><button onclick="ask.showModal()">Settings</button><dialog id="ask" aria-label="Settings"><button>Save</button></dialog>' }
+  - open: https://shop.example/dialog
+  - assertDialog: Settings
+  - mock: { address: shop.example/join, body: '<!doctype html><html lang="en"><title>Join</title><meta name="viewport" content="width=device-width"><form novalidate onsubmit="wrong.textContent = `Write your name`; return false"><label>Name <input></label><p id="wrong" role="alert"></p><button>Join</button></form>' }
+  - open: https://shop.example/join
+  - assertExplains: Join
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me
