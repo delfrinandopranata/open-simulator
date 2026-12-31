@@ -51,7 +51,10 @@ export function formNow({ at, before }) {
     for (let inner; (inner = opener?.shadowRoot?.elementFromPoint(...at)) && inner !== opener; ) opener = inner;
     opener = opener?.closest('button, a[href], input, [role=button]') ?? opener;
     let form = opener?.form ?? opener;
-    while (form && !fields.some((el) => el !== opener && holds(form, el))) form = above(form);
+    // Without a <form>, a box to tick can stand right beside the button, such as "Show password". The fields to write in are what counts.
+    const isBox = (el) => /^(checkbox|radio)$/.test(el.type ?? '') || el.matches('[role=checkbox], [role=radiogroup]');
+    const counts = opener?.form || fields.every(isBox) ? () => true : (el) => !isBox(el);
+    while (form && !fields.some((el) => el !== opener && counts(el) && holds(form, el))) form = above(form);
     fields = fields.filter((el) => form && holds(form, el));
   }
   const count = {};

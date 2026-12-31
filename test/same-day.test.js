@@ -32,6 +32,8 @@ const day = "const day = new Date('2027-03-01'), show = (id, text) => document.g
 const pages = {
   '/west': `<p id="a"></p><p id="b"></p><script>${day} show('a', 'Born ' + day.toLocaleDateString('en-US')); show('b', day.toLocaleDateString('en-US', { timeZone: 'UTC', dateStyle: 'long' }));</script>`,
   '/east': `<input type="date"><script>document.querySelector('input').value = new Date(2027, 2, 1).toISOString().slice(0, 10);</script>`,
+  '/slow': `<p>Tea 1</p><p id="a"></p><p id="b"></p><p id="c"></p><script>${day} setTimeout(() => { show('a', day.toLocaleDateString('en-US')); show('b', '2 cups'); show('c', '3 cups'); }, 1500);</script>`,
+  '/steps': `<p id="a"></p><button onclick="a.textContent = '4 cups'">More</button>`,
   '/good': `<p id="a"></p><script>${day} fetch('/data').then(() => show('a', new Date(2027, 2, 1).toLocaleDateString('en-US')));</script>`,
 };
 before(async () => {
@@ -63,6 +65,15 @@ test('a page with the same date everywhere passes, and keeps its own time zone',
   const before = await zone();
   assert.equal((await run('assertSameDay')).text, 'compared 1 text with a number in three time zones');
   assert.equal(await zone(), before);
+});
+
+test('an app that takes long to start is waited for, and one that needs steps is named', async () => {
+  await run({ open: `${base}/slow` });
+  await run({ waitFor: '3 cups' });
+  await assert.rejects(run('assertSameDay'), /"3\/1\/2027" shows as "2\/28\/2027" west/);
+  await run({ open: `${base}/steps` });
+  await run({ tap: 'More' });
+  assert.match((await run('assertSameDay')).text, /^compared 0 texts .*\. This page shows 1, but not when it is opened anew$/);
 });
 
 test('after a timezone step, it says that it needs none', async () => {

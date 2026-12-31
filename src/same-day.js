@@ -26,8 +26,11 @@ export const textsOf = () => {
   return { texts: texts.filter((text) => /\d/.test(text)), language: document.documentElement.lang || navigator.language, today: Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate()) };
 };
 
-/** Open the page in this new tab and return what it says once nothing changes any more. */
-export async function readIn(tab, address) {
+/**
+ * Open the page in this new tab and return what it says once nothing changes any more. An app can show its name for a while
+ * and ask for nothing meanwhile, so one that says less than half of the `usual` number of texts gets all the time there is.
+ */
+export async function readIn(tab, address, usual) {
   const open = new Set();
   tab.on('request', (request) => open.add(request));
   for (const end of ['requestfinished', 'requestfailed']) tab.on(end, (request) => open.delete(request));
@@ -39,7 +42,8 @@ export async function readIn(tab, address) {
     const seen = await tab.evaluate(textsOf).catch(() => undefined); // it can lead to another page
     const now = JSON.stringify(seen);
     if (now !== last || open.size) [last, since] = [now, Date.now()];
-    if (seen && (Date.now() - since >= QUIET_TIME || Date.now() > until)) return seen;
+    const isWhole = seen && seen.texts.length >= usual / 2;
+    if (seen && ((isWhole && Date.now() - since >= QUIET_TIME) || Date.now() > until)) return seen;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
 }

@@ -610,7 +610,7 @@ async function checkKeeps(driver, { after, except }, { privacy, signal }) {
 
 /** Sends a form that is filled in wrongly, and fails if people do not learn what is wrong, or have to type all again. */
 async function checkExplains(driver, step, { privacy, signal }) {
-  const timeout = step.timeout ?? driver.patience;
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
   const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
   const { x, y } = await approach(driver, step, found);
   const { fields, refused, isNew, isGone, messages = [], earlier = [], marked = [], emptied = [], focused } = await driver.tryForm(x, y, { timeout });
@@ -638,7 +638,7 @@ async function checkExplains(driver, step, { privacy, signal }) {
 
 /** Opens a dialog, and fails if people without a mouse cannot use it, or if a part of it is out of reach. */
 async function checkDialog(driver, step, { privacy, signal }) {
-  const timeout = step.timeout ?? driver.patience;
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
   const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
   const { x, y } = await approach(driver, step, found);
   const seen = await driver.tryDialog(x, y, { timeout });
@@ -894,11 +894,11 @@ async function checkOffline(driver, { except }, { privacy }) {
 
 /** Fails if dates of the page show a day too early in some places. */
 async function checkSameDay(driver, { except }, { privacy }) {
-  const { dates, read } = await driver.shiftedDays();
+  const { dates, read, usual } = await driver.shiftedDays();
   const say = (text) => (privacy.screenHidden ? 'a date' : `"${cutText(privacy.clean(text))}"`);
   const lines = [...new Set(dates.map(({ place, shows, instead }) => `${say(instead)} shows as ${say(shows)} ${place === 'behind' ? 'west' : 'east'} of Greenwich`))];
   const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
-  if (!problems.length) return { text: `compared ${read} ${read === 1 ? 'text' : 'texts'} with a number in three time zones` };
+  if (!problems.length) return { text: `compared ${read} ${read === 1 ? 'text' : 'texts'} with a number in three time zones${read < usual / 2 ? `. This page shows ${usual}, but not when it is opened anew` : ''}` };
   const advice = [
     problems.some((line) => / west of Greenwich$/.test(line)) && "West: new Date('2026-12-31') is midnight in Greenwich, which is still the day before in America. Format such a date with timeZone: 'UTC'",
     problems.some((line) => / east of Greenwich$/.test(line)) && 'East: toISOString() turns midnight in Europe, Africa and Asia into the day before. Build the text from getFullYear(), getMonth() and getDate()',

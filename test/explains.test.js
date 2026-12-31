@@ -32,6 +32,8 @@ before(async () => {
   server = createServer((req, res) => {
     const { searchParams, pathname } = new URL(req.url, base);
     const name = pathname === '/keeps' ? (searchParams.get('name') ?? '') : '';
+    if (pathname === '/refuse') return res.writeHead(422).end();
+    if (pathname === '/broken') return res.writeHead(500).end();
     res.setHeader('content-type', 'text/html').end(page(`<form><label>Name <input name="name" value="${name}"></label>${searchParams.has('mail') ? '<p>This field is required</p>' : ''}<label>Mail <input name="mail"></label><button>Sign up</button></form>`));
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -100,4 +102,28 @@ test('a form that is taken, or a button without one, is no answer', async () => 
   await assert.rejects(run({ assertExplains: 'Sign up' }), /the page took the form/);
   await driver.open(inPage('<button>Sign up</button>'));
   await assert.rejects(run({ assertExplains: 'Sign up' }), /no field belongs to "Sign up"/);
+});
+
+test('without a <form>, a box to tick beside the button is not the whole form', async () => {
+  const loose = checked().replace(/<form novalidate>/, '<div>').replace('<button>Sign up</button></form>', '<div><label><input type="checkbox"> Remember me</label><button id="go">Sign up</button></div></div>')
+    .replace("document.querySelector('form').onsubmit", 'go.onclick').replace("mail.setAttribute('aria-describedby', 'error');", '').replace('mail.focus();', '');
+  const message = await check(inPage(loose));
+  assert.match(message, /a screen reader at the field "Mail" does not say/);
+  assert.doesNotMatch(message, /Remember me/);
+});
+
+test('the refusal of the server is no error for assertNoErrors, but a server that breaks is one', async () => {
+  const asks = (path) => checked().replace('e.preventDefault();', `e.preventDefault(); fetch('${path}');`);
+  for (const [path, isFine] of [['/refuse', true], ['/broken', false]]) {
+    await driver.open(base);
+    await run('assertNoErrors').catch(() => {}); // the picture of the tab, which this server does not have
+    await driver.page.setContent(page(asks(path)));
+    await run({ assertExplains: 'Sign up' });
+    if (isFine) await run('assertNoErrors');
+    else await assert.rejects(run('assertNoErrors'), /broken answered 500/);
+  }
+});
+
+test('without a timeout of its own, the step gives up as well', { timeout: 60_000 }, async () => {
+  assert.match(await check(inPage('<label>Name <input></label><button>Sign up</button>')), /nothing says what is wrong/);
 });

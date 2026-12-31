@@ -16,7 +16,7 @@ import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
 import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
-import { readIn, shiftedDays, ZONES } from '../same-day.js';
+import { readIn, shiftedDays, textsOf, ZONES } from '../same-day.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { isRisky, judgeLinks } from '../links.js';
@@ -2270,6 +2270,7 @@ export class BrowserDriver {
     const before = await page.evaluate(formNow, { at: [x, y] });
     if (!before.fields.length) return { fields: 0 };
     const state = await page.evaluateHandle(hearRefusals, [x, y]);
+    const errors = this.#errors.length;
     await this.tap(x, y);
     const until = Date.now() + timeout;
     let last;
@@ -2285,6 +2286,8 @@ export class BrowserDriver {
       if ((isAtRest && hasSaid) || Date.now() > until + (hasSaid ? ANSWER_TIME : 0)) {
         const isNew = !(await state.evaluate(() => true).catch(() => false));
         await state.dispose().catch(() => {});
+        // The server refuses such a form with a code such as 401 or 422, as it should. That is no error of the page.
+        this.#errors.push(...this.#errors.splice(errors).filter((text) => !/ answered 4\d\d\b/.test(text)));
         return { fields: before.fields.length, refused, isNew, ...answer };
       }
       await sleep(100);
@@ -2647,6 +2650,7 @@ export class BrowserDriver {
     const address = this.page.url();
     if (!/^https?:/.test(address)) throw new Error('only a page that a server sends can be opened again. Start your app, and open its address');
     const kept = await this.#keptInTab();
+    const usual = (await this.#answerOf((page) => page.evaluate(textsOf))).texts.length;
     return this.#aside(async (inTab) => {
       const seen = [];
       // One after another, because all tabs of a phone share one process, and that has one time zone.
@@ -2655,12 +2659,13 @@ export class BrowserDriver {
         const session = await this.context.newCDPSession(tab);
         await session.send('Emulation.setTimezoneOverride', { timezoneId });
         try {
-          return await readIn(tab, address);
+          // Where the first tab stays short, as at a sign-in, the others need not wait for more.
+          return await readIn(tab, address, seen[0]?.texts.length < usual / 2 ? 0 : usual);
         } finally {
           await session.send('Emulation.setTimezoneOverride', { timezoneId: '' }).catch(() => {});
         }
       }));
-      return { dates: shiftedDays(seen), read: seen[1].texts.length };
+      return { dates: shiftedDays(seen), read: seen[1].texts.length, usual };
     });
   }
 
