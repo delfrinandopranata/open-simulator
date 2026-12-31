@@ -69,6 +69,8 @@ export class AxeServer {
 const SMALLEST = { width: 60, height: 40 };
 /** The clock and the battery belong to iOS, and change while nothing happens in the app. */
 const STATUS_BAR = 54;
+/** A list puts empty backgrounds into each row, and a row with a name that takes a tap is the app's own up to this height. */
+const TALLEST_ROW = 120;
 // A question takes about 0.07 seconds on a free cloud Mac, so the first pass is coarse: nothing to tap is lower than this.
 const ROW = 44;
 const COLUMNS = [0.1, 0.3, 0.5, 0.7, 0.9];
@@ -166,7 +168,9 @@ export async function inSightNear(tree, element, ask) {
 function emptyGroups(root) {
   const screen = root.frame;
   const groups = new Map();
+  const inRows = new Set(all(root).filter((n) => CONTROL.test(n.type) && n.AXLabel && n.frame?.height <= TALLEST_ROW).flatMap(all));
   for (const node of all(root)) {
+    if (inRows.has(node)) continue;
     if (node.children?.length || node.type !== 'Group' || node.AXLabel || node.AXValue || !node.frame) continue;
     const [x, y] = [Math.max(node.frame.x, 0), Math.max(node.frame.y, 0)];
     const width = Math.min(node.frame.x + node.frame.width, screen.width) - x;

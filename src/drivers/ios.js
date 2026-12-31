@@ -1283,10 +1283,7 @@ export class IosDriver {
     if (!app) throw new Error('push needs app, or a launch step before it');
     // A busy Mac takes a while to leave an app after `home`. Until then iOS hands the message to the app instead of
     // showing it, as it does for the app in front.
-    if (this.#app?.behind && this.#app.name === app) {
-      const isLeft = async () => isSystem(await this.#ownElements().catch(() => []));
-      for (const until = Date.now() + Math.min(MOVE_TIME, this.patienceToMove); !(await isLeft()) && Date.now() < until; ) await sleep(200);
-    }
+    if (this.#app?.behind && this.#app.name === app) await this.#isLeft(Math.min(MOVE_TIME, this.patienceToMove));
     const alert = title === undefined ? { body } : { title: String(title), body };
     await this.simctl(['push', this.udid, app, '-'], { input: JSON.stringify({ ...data, aps: { alert, sound: 'default' } }) });
   }
@@ -1425,8 +1422,27 @@ export class IosDriver {
   }
 
   async home() {
-    await this.axe(['button', 'home']);
+    for (let attempt = 1; ; attempt++) {
+      try {
+        await this.axe(['button', 'home']);
+        break;
+      } catch (err) {
+        // On a busy Mac, axe can stop although the button was pressed, so the screen has to tell. On the home screen,
+        // pressing it again does no harm.
+        if (!CUT_SHORT.test(err.message) && !BLOCKED.test(err.message)) throw err;
+        if (await this.#isLeft(this.patienceToMove)) break;
+        if (attempt === 2) throw err;
+      }
+    }
     if (this.#app) this.#app.behind = true;
+  }
+
+  /** Whether the home screen comes to the front within that time. */
+  async #isLeft(patience) {
+    for (const until = Date.now() + patience; ; await sleep(200)) {
+      if (isSystem(await this.#ownElements().catch(() => []))) return true;
+      if (Date.now() >= until) return false;
+    }
   }
 
   async screenSize() {
