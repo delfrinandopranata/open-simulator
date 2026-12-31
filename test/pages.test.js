@@ -19,12 +19,12 @@ const paged = (query) => {
   const rows = NAMES.slice(from, from + 10);
   const isLast = from + 10 >= NAMES.length;
   if (query.has('numbers')) return page(`<table>${rows.map(row).join('')}</table><p>${[1, 2, 3].map((n) => (n === at ? `<b>${n}</b>` : `<a href="?numbers&page=${n}">${n}</a>`)).join(' ')}</p>`);
-  const next = !isLast || query.has('open') ? `<a href="?${new URLSearchParams({ ...Object.fromEntries(query), page: at + 1 })}">Next</a>` : '<span>Next</span>';
+  const next = !isLast || query.has('open') ? `<a href="?slip=${slip}${query.has('open') ? '&open' : ''}&page=${at + 1}">Next</a>` : '<span>Next</span>';
   return page(`<table><tr><th>Name</th><th>Price</th></tr>${rows.length ? rows.map(row).join('') : '<tr><td colspan="2">No teas</td></tr>'}</table><p>${from + 1}–${Math.min(from + 10, NAMES.length)} of ${NAMES.length}</p>${next}`);
 };
 /** A list in a script: \`skip\` entries are lost between two pages, \`end\` is what the button does on the last page. */
 const scripted = (query) => page(`<ul id="teas"></ul><p id="says"></p><button id="more">${query.get('grows') ? 'Load more' : 'Next'}</button><script>
-  const names = ${JSON.stringify(query.has('alike') ? NAMES.map((_, i) => `Tea for ${i % 3}`) : NAMES)}, grows = ${query.has('grows')}, step = 10 + ${Number(query.get('skip') ?? 0)}, end = '${query.get('end') ?? 'off'}';
+  const names = ${JSON.stringify(query.has('alike') ? NAMES.map((_, i) => `Tea for ${i % 3}`) : NAMES)}, grows = ${query.has('grows')}, step = 10 + ${Number(query.get('skip') ?? 0)}, end = '${['gone', 'still', 'again'].find((end) => end === query.get('end')) ?? 'off'}';
   let from = 0;
   const draw = () => {
     const rows = names.slice(from, from + 10).map((name) => '<li><b>' + name + '</b> <i>new</i></li>').join('');
