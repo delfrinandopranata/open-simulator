@@ -1013,6 +1013,12 @@
         "file": {
          "$ref": "#/definitions/compare.file"
         },
+        "of": {
+         "$ref": "#/definitions/of"
+        },
+        "whole": {
+         "$ref": "#/definitions/whole"
+        },
         "allow": {
          "$ref": "#/definitions/allow"
         },
@@ -7796,6 +7802,16 @@
   "compare.file": {
    "type": "string",
    "pattern": "\\.([pP][nN][gG])$"
+  },
+  "of": {
+   "$ref": "#/definitions/element",
+   "description": "Compare only this part of the screen"
+  },
+  "whole": {
+   "enum": [
+    true
+   ],
+   "description": "Compare the whole page, also what lies below the screen"
   },
   "compare.except": {
    "anyOf": [

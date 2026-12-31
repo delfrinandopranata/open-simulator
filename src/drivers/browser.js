@@ -58,7 +58,7 @@ import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
 import { atStop, focusAgain, unreachable } from './keyboard.js';
-import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, staysInPlace, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 import { written } from './written.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
@@ -274,6 +274,8 @@ const LINK_TIME = 15_000;
 const PRESS_STARTS = 50;
 /** How long a button can look pressed after a tap, in milliseconds. A page may hold it longer, and is not waited for. */
 const PRESSED_TIME = 500;
+/** The longest page that fits into one picture, in pixels. Chromium draws a longer one wrong. */
+const MAX_PAGE = 16_000;
 /** Runs in the page: a browser draws a tapped button as pressed for a moment, also when the page has answered already. */
 async function untilReleased(most) {
   const until = performance.now() + most;
@@ -2222,6 +2224,35 @@ export class BrowserDriver {
       await page.evaluate(untilReleased, PRESSED_TIME).catch(() => {}); // a page that is just changing has no such button
       return page.screenshot({ scale: tapScale ? 'css' : 'device', timeout: 0 });
     });
+  }
+
+  /**
+   * The whole page as one picture, also what lies below the screen. `boxesIn` picks boxes from the elements in sight, and they come back
+   * by their place in the page, whose width goes along. With `looks`, the page is gone through first, which also loads what waits for that.
+   */
+  async wholePage(boxesIn, { looks, signal } = {}) {
+    const sizeOf = () => this.#answerOf((page) => page.evaluate(() => ({ width: innerWidth, height: document.scrollingElement.scrollHeight, view: innerHeight, x: scrollX, y: scrollY })));
+    const goTo = (x, y) => this.#answerOf((page) => page.evaluate(([left, top]) => (scrollTo({ left, top, behavior: 'instant' }), new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(scrollY))))), [x, y]));
+    let size = await sizeOf();
+    const { x, y: start } = size;
+    const boxes = [];
+    for (let y = 0; looks && y < Math.min(size.height, MAX_PAGE); y += size.view) {
+      await sleep(0, signal);
+      const top = await goTo(0, y);
+      const found = boxesIn(await this.elements());
+      // What stays in its place while the page scrolls is in the picture once, where it is at the top.
+      const stays = y && found.length ? await this.#answerOf((page) => page.evaluate(staysInPlace, found)) : [];
+      boxes.push(...found.filter((_, i) => !stays[i]).map((box) => ({ ...box, y: box.y + top })));
+      size = await sizeOf();
+    }
+    if (size.height > MAX_PAGE) throw new Error(`the page is ${size.height} pixels long, and a picture has room for ${MAX_PAGE}. Compare parts of it with of, such as of: { id: prices }`);
+    await goTo(0, 0);
+    try {
+      const png = await this.#answerOf((page) => page.screenshot({ fullPage: true, scale: 'css', timeout: 0 }));
+      return { png, boxes, width: png.readUInt32BE(16) };
+    } finally {
+      await goTo(x, start);
+    }
   }
 
   async elements() {

@@ -48,6 +48,19 @@ The report shows the screen as it is now, the saved picture, and what changed, i
 - If it is a mistake, repair the page and run the flow again.
 - If you wanted the change, run it with `--update-pictures`. It replaces only the pictures that differ, so that the pull request shows the old and the new look of each.
 
+## Compare a part, or the whole page
+
+A picture of the screen fails for a change anywhere on it. `of` compares one part, and `whole` all of a page, also what lies below the screen:
+
+```yaml
+steps:
+  - open: http://localhost:3000/tea
+  - compare: { file: shots/price-table.png, of: { id: prices } }
+  - compare: { file: shots/tea-page.png, whole: true }
+```
+
+`of` finds the part as `tap` does, by a text, an `id` or `has`. It works in apps too, and `whole` in browsers only. Both go together with `except`.
+
 ## Leave out what always changes
 
 A date, an ad or the picture of a person differs each time. Name such parts with `except`:

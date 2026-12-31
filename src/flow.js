@@ -174,7 +174,7 @@ export const FIELDS = {
   upload: [...TARGET, 'file'],
   download: [...TARGET, 'contains'],
   addMedia: ['file'],
-  compare: ['file', 'allow', 'except', 'timeout'],
+  compare: ['file', 'of', 'whole', 'allow', 'except', 'timeout'],
   camera: ['file'],
   microphone: ['file'],
   key: ['key'],
@@ -346,6 +346,7 @@ const BROWSER_ONLY = {
   cpu: [],
   vision: [],
   open: ['user', 'secret'],
+  compare: ['whole'],
 };
 const NOT_ON_IOS = { network: [], assertFast: [], assertNoLeak: [] };
 const APPS_ONLY = { assertKeeps: [], assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
@@ -661,6 +662,13 @@ export function normalizeStep(step, index = 0) {
   if (action === 'compare') {
     if (!/\.png$/i.test(params.file)) fail('compare needs the saved picture: a png file');
     if (params.allow !== undefined && !(Number.isFinite(params.allow) && params.allow >= 0 && params.allow < 100)) fail('allow must be the percentage of the screen that may differ, such as 0.5');
+    if (params.whole !== undefined && params.whole !== true) fail('whole must be true, or be left out');
+    if (params.whole && params.of !== undefined) fail('whole is the whole page and of a part of the screen, so leave out one of them');
+    if (params.of !== undefined) {
+      if (!((isText(params.of) && String(params.of).trim()) || (isObject(params.of) && !['x', 'y', 'timeout', 'optional'].some((name) => name in params.of)))) fail('of must be the text of the part to compare, or {id: ...}');
+      const { action: _, ...part } = normalizeStep({ tap: params.of }, index);
+      params.of = part;
+    }
     if (params.except !== undefined) {
       const parts = [params.except].flat();
       const isPart = (value) => (isText(value) && String(value).trim()) || (isObject(value) && !['x', 'y', 'timeout', 'optional'].some((name) => name in value));

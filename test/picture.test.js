@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
 import { pngOf } from '../src/film.js';
-import { differences, leaveOut, markDifferences, readPicture } from '../src/picture.js';
+import { cutOut, differences, enlarged, leaveOut, markDifferences, readPicture } from '../src/picture.js';
 
 const chunk = (type, data) => {
   const head = Buffer.alloc(8);
@@ -106,4 +106,14 @@ test('what changed is red in a frame on the pale picture, and nothing else is', 
   assert.deepEqual(at(marked, 27, 30), [255, 255, 255]);
   assert.deepEqual(at(marked, 21, 30), [255, 255, 255]);
   assert.ok(!markDifferences(old, old).pixels.includes(214));
+});
+
+test('a part is cut out at the edge of the picture, and a picture grows without moving', () => {
+  const picture = plainPicture(10, 8, [0, 0, 0]);
+  picture.pixels.fill(255, (3 * 10 + 4) * 3, (3 * 10 + 5) * 3);
+  const part = cutOut(picture, { x: 3.4, y: 2.2, width: 100, height: 3 });
+  assert.deepEqual([part.width, part.height], [7, 3]);
+  assert.deepEqual([at(part, 1, 1), at(part, 0, 1), at(part, 1, 2)], [[255, 255, 255], [0, 0, 0], [0, 0, 0]]);
+  const large = enlarged(part, 9, 4);
+  assert.deepEqual([at(large, 1, 1), at(large, 0, 0), at(large, 8, 0), at(large, 0, 3)], [[255, 255, 255], [0, 0, 0], [255, 255, 255], [255, 255, 255]]);
 });
