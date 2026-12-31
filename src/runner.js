@@ -12,6 +12,7 @@ import { mostSaid, wayOf } from './failures.js';
 import { filmOf } from './film.js';
 import { orderOf } from './order.js';
 import { judgePages } from './pages.js';
+import { foundLines, moreOf, NOWHERE, saysNothingFound, waysToWrite } from './search.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { judgeEchoes, probeOf } from './echo.js';
 import { sleep } from './exec.js';
@@ -653,6 +654,68 @@ async function checkSorting(driver, step, { privacy, signal }) {
   if (problems.length) throw new Error(`the column ${describe(step)} does not sort as it should:\n${problems.join('\n')}`);
   const both = orders.some(({ up }) => up) && orders.some(({ down }) => down);
   return { text: `${taps.at(-1).values.length} rows in order${both ? ', both ways' : ''}` };
+}
+
+/** How long a search field may wait for the end of the typing before it searches, in milliseconds. */
+const SEARCH_DELAY = 1_000;
+
+/** Searches for something in the ways that people write it, for something that is nowhere, and for a bracket. */
+async function checkSearch(driver, { text, into, timeout, except }, { privacy, signal }) {
+  const start = driver.page.url();
+  const before = await driver.linesAtRest();
+  let needsEnter = false;
+  let isOpen = false;
+  /** Type into the field, search, and tell what the page shows then. */
+  const search = async (typed) => {
+    if (needsEnter) {
+      await driver.open(start);
+      isOpen = false;
+    }
+    const isKept = isOpen && (await driver.clear({ toType: true, text: typed }).then(() => true, () => false));
+    if (isKept) await driver.type(typed);
+    else await runStep(driver, { action: 'type', text: typed, into, reveal: true, ...(timeout !== undefined && { timeout }) }, { signal });
+    isOpen = true;
+    if (needsEnter) await driver.key('enter');
+    return driver.linesAtRest({ least: SEARCH_DELAY });
+  };
+  const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let hits = await search(text);
+  if (isSame(hits, before)) {
+    needsEnter = true;
+    await driver.key('enter');
+    hits = await driver.linesAtRest({ least: SEARCH_DELAY });
+    if (isSame(hits, before)) throw new Error(`nothing changes when "${text}" is typed into ${describe(into)}, and nothing after the Enter key`);
+  }
+  const nowhere = await search(NOWHERE);
+  const found = foundLines(text, hits, nowhere);
+  if (!found.length) throw new Error(`the search does not find "${text}", or shows the same for anything else. Name something that it finds`);
+  const say = (line) => (privacy.screenHidden ? 'an entry' : `"${cutText(privacy.clean(line))}"`);
+  const lines = [];
+  for (const { typed, how } of waysToWrite(text)) {
+    const shown = moreOf(found, await search(typed), nowhere);
+    const missing = found.filter((line) => !shown.includes(line));
+    if (missing.length === found.length) lines.push(`"${text}" is not found ${how}`);
+    else if (missing.length) lines.push(`"${text}" ${how} finds ${found.length - missing.length} of ${count(found.length, 'entry', 'entries')}, and not ${say(missing[0])}`);
+  }
+  let empty = before;
+  if (!needsEnter) {
+    await driver.clear();
+    const now = await driver.linesAtRest({ least: SEARCH_DELAY });
+    empty = now; // a site can keep the search of the last visit, and `before` shows that one then
+    const hidden = before.filter((line) => !nowhere.includes(line));
+    // What counts or tells the time is another one now.
+    const lost = hidden.filter((line) => !now.includes(line) && !/^\W*\d/.test(line));
+    const left = moreOf(found, now, before);
+    // A short message that went by meanwhile is no entry.
+    if (lost.length && lost.length >= hidden.length / 2) lines.push(`when the field is empty again, ${say(lost[0])}${lost.length > 1 ? ` and ${lost.length - 1} more` : ''} from before the search ${lost.length > 1 ? 'do' : 'does'} not come back`);
+    else if (left.length) lines.push(`when the field is empty again, ${say(left[0])} still shows as a result`);
+  }
+  if (!saysNothingFound(nowhere, [empty, hits])) lines.push('nothing says so when there is no result');
+  const error = await driver.errorDuring(() => search('('));
+  if (error) lines.push(`"(" breaks the search: ${privacy.clean(error)}`);
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the search in ${describe(into)} is not right:\n${problems.join('\n')}`);
+  return { text: `finds ${count(found.length, 'entry', 'entries')} for "${text}" in ${count(waysToWrite(text).length + 1, 'way')} of writing it` };
 }
 
 const PAGE_CHANGE_TIME = 3_000;
@@ -2108,6 +2171,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertSearch':
+      return checkSearch(driver, step, { privacy, signal });
     case 'assertPages':
       return checkPages(driver, step, { privacy, signal });
     case 'assertSorts':

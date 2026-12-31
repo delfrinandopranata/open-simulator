@@ -95,3 +95,15 @@ export function toTheEnd() {
   for (const el of within(document)) if (el.scrollHeight > el.clientHeight + 1 && isLarge(el) && /auto|scroll/.test(getComputedStyle(el).overflowY)) el.scrollTo({ top: el.scrollHeight, behavior: 'instant' });
   scrollTo({ top: document.documentElement.scrollHeight, behavior: 'instant' });
 }
+
+/** All texts that the page shows, one for each line. What stands in fields is not among them. */
+export function linesNow() {
+  const texts = [];
+  const read = (root) => {
+    for (const el of root.children) if (el.innerText && el.checkVisibility?.({ visibilityProperty: true })) texts.push(el.innerText);
+  };
+  read(document.body ? { children: [document.body] } : { children: [] });
+  const roots = (root) => [...root.querySelectorAll('*')].flatMap((el) => (el.shadowRoot ? [el.shadowRoot, ...roots(el.shadowRoot)] : []));
+  for (const root of roots(document)) read(root);
+  return texts.join('\n').split('\n').map((line) => line.replace(/\s+/g, ' ').trim()).filter(Boolean);
+}
