@@ -57,7 +57,7 @@ const COMMANDS = {
   run: {
     usage: 'run <flow>...',
     what: 'Run one or more flows on this machine',
-    more: `${FLOW}\n${FOLDER}`,
+    more: `${FLOW}\n${FOLDER}\nIn a project with open-simulator.yaml, run alone takes the flows and the options from there.`,
     examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --retries 2', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --tag smoke', 'run flows --start "npm run dev"', 'run flows --base-url https://preview.example.com', 'run flows --failed', 'run flow.yaml --watch', 'run flows --serial all --allow-physical', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
     options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'retries', 'parallel', 'shard', 'tag', 'failed', 'max-failures', 'start', 'base-url', 'json', 'api', 'serial', 'allow-physical', 'watch'],
     page: 'steps',
