@@ -53,6 +53,7 @@ import android.widget.SeekBar;
 import android.widget.Spinner;
 import android.widget.Switch;
 import android.widget.TextView;
+import android.widget.Toast;
 import java.io.IOException;
 import java.io.InputStream;
 import java.util.ArrayList;
@@ -419,6 +420,7 @@ public class Main extends Activity {
             page.addView(button("Open help", () -> startActivity(new Intent(this, Help.class))));
             page.addView(button("Open cart", () -> startActivity(new Intent(this, Cart.class))));
             page.addView(button("Read news", () -> kept.add(new News())));
+            page.addView(button("Add to cart", () -> Toast.makeText(this, "Tea is in your cart", Toast.LENGTH_LONG).show()));
             page.addView(button("Take picture", () -> kept.add(android.graphics.Bitmap.createBitmap(50, 50, android.graphics.Bitmap.Config.ARGB_8888))));
             setContentView(page);
         }

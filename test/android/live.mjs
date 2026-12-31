@@ -112,6 +112,7 @@ every app on the phone can start dev.opensimulator.sample.Main$Sync, which works
   assert.match(unknown.steps[0].error, /no app here opens this link/);
 
   const there = (name, words) => [{ tap: name }, see(words), 'back', see('Open cart')];
+  await passes('toast', [{ open: 'sample-shop://now' }, { tap: 'Add to cart' }, { waitFor: 'Tea is in your cart' }, { assertNotVisible: { text: 'Tea is in your cart', timeout: SLOW } }, 'back']);
   const tidy = await passes('no-leak', [{ open: 'sample-shop://now' }, { assertNoLeak: { steps: there('Open help', 'How to use it'), times: 3 } }]);
   assert.equal(tidy.steps[1].output, 'nothing stays in memory after 3 times');
   const kept = await flow('leak', [{ open: 'sample-shop://now' }, { assertNoLeak: { steps: [{ tap: 'Read news' }, { tap: 'Take picture' }, ...there('Open cart', 'The cart is empty')], times: 3 } }]);

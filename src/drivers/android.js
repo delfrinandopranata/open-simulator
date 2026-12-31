@@ -24,6 +24,7 @@ import { readHeap } from './heap.js';
 import { paleInk } from './ink.js';
 import { readPicture } from '../picture.js';
 import { hardToHit } from './taps.js';
+import { readToasts, TOASTS } from './toasts.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
@@ -1723,6 +1724,11 @@ export class AndroidDriver {
 
   async elements() {
     return parseUiAutomator((this.#screen = await this.#dump()));
+  }
+
+  /** The short message that shows over the app, if there is one. */
+  async toasts() {
+    return readToasts((await this.shell(TOASTS, { check: false })).stdout);
   }
 
   /** What shows and what can be tapped, for `explore`. `isOwn` tells whether it is a screen of the app or a question about its permissions. */
