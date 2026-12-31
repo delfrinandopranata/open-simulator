@@ -76,3 +76,7 @@ test('a button that nobody can reach on a small screen is named, unless the dial
 test('without a dialog, the step says so', async () => {
   assert.match(await check('<button>Settings</button>', { text: 'Settings', timeout: '500ms' }), /^no dialog opened after a tap on "Settings"/);
 });
+
+test('without a timeout of its own, the step gives up as well', { timeout: 60_000 }, async () => {
+  assert.match(await check('<button>Settings</button>'), /^no dialog opened after a tap on "Settings"/);
+});

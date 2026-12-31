@@ -559,7 +559,7 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
 
 /** Sends a form that is filled in wrongly, and fails if people do not learn what is wrong, or have to type all again. */
 async function checkExplains(driver, step, { privacy, signal }) {
-  const timeout = step.timeout ?? driver.patience;
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
   const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
   const { x, y } = await approach(driver, step, found);
   const { fields, refused, isNew, isGone, messages = [], earlier = [], marked = [], emptied = [], focused } = await driver.tryForm(x, y, { timeout });
@@ -587,7 +587,7 @@ async function checkExplains(driver, step, { privacy, signal }) {
 
 /** Opens a dialog, and fails if people without a mouse cannot use it, or if a part of it is out of reach. */
 async function checkDialog(driver, step, { privacy, signal }) {
-  const timeout = step.timeout ?? driver.patience;
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
   const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
   const { x, y } = await approach(driver, step, found);
   const seen = await driver.tryDialog(x, y, { timeout });

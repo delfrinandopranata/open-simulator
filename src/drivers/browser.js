@@ -2270,6 +2270,7 @@ export class BrowserDriver {
     const before = await page.evaluate(formNow, { at: [x, y] });
     if (!before.fields.length) return { fields: 0 };
     const state = await page.evaluateHandle(hearRefusals, [x, y]);
+    const errors = this.#errors.length;
     await this.tap(x, y);
     const until = Date.now() + timeout;
     let last;
@@ -2285,6 +2286,8 @@ export class BrowserDriver {
       if ((isAtRest && hasSaid) || Date.now() > until + (hasSaid ? ANSWER_TIME : 0)) {
         const isNew = !(await state.evaluate(() => true).catch(() => false));
         await state.dispose().catch(() => {});
+        // The server refuses such a form with a code such as 401 or 422, as it should. That is no error of the page.
+        this.#errors.push(...this.#errors.splice(errors).filter((text) => !/ answered 4\d\d\b/.test(text)));
         return { fields: before.fields.length, refused, isNew, ...answer };
       }
       await sleep(100);
