@@ -3,7 +3,6 @@ import { readFile, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { help } from '../src/help.js';
-import { flowSchema } from '../src/schema.js';
 import { REPO, STABLE_REF } from './config.mjs';
 import { gitIn, ROOT, sha256 } from './tools.mjs';
 import { compareVersions, parseVersion } from './version.mjs';
@@ -32,8 +31,12 @@ export async function generate(dir = ROOT, ref = STABLE_REF) {
   // The page about the command line shows what the program itself prints.
   if (wanted[HELP_PAGE]) wanted[HELP_PAGE] = wanted[HELP_PAGE].replace(/```\n[^]*?\n```/, () => `\`\`\`\n${help()}\n\`\`\``);
 
-  // Editors load it from the address that it names.
-  wanted[SCHEMA_FILE] = `${JSON.stringify(flowSchema(), null, 1)}\n`;
+  // Editors load it from the address that it names. It needs the packages, and the jobs of the maintenance that may
+  // write have none. A test keeps an outdated one from main, so there is nothing to repair in it.
+  const schema = await import('../src/schema.js').catch((err) => {
+    if (err.code !== 'ERR_MODULE_NOT_FOUND') throw err;
+  });
+  if (schema) wanted[SCHEMA_FILE] = `${JSON.stringify(schema.flowSchema(), null, 1)}\n`;
 
   // `init --upgrade` recognizes the untouched templates of every published version.
   const setup = await read('src/setup.js');

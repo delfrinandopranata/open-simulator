@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { spawnSync } from 'node:child_process';
+import { cpSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { test } from 'node:test';
+import { pathToFileURL } from 'node:url';
 import { parse } from 'yaml';
 import { FREE_RUNNERS } from '../src/targets.js';
 import { MAIN, REPO, STABLE_CHECKS } from '../automation/config.mjs';
@@ -485,6 +488,13 @@ test('two starts on one day do the work once, and a skipped start is made up for
   assert.ok(after.length && after.every((s) => s.if === "steps.due.outputs.due == 'true'"));
 });
 
+test('the maintenance looks whether it is due, and repairs generated files, before any package is installed', () => {
+  const dir = mkdtempSync(join(tmpdir(), 'os-due-'));
+  for (const name of ['automation', 'src', 'package.json']) cpSync(join(root, name), join(dir, name), { recursive: true });
+  const { status, stderr } = spawnSync(process.execPath, ['--input-type=module', '-e', `const at = ${JSON.stringify(pathToFileURL(join(dir, 'automation/')).href)}; await import(at + 'maintain.mjs'); const { generate } = await import(at + 'generate.mjs'); await generate(${JSON.stringify(root)})`], { encoding: 'utf8' });
+  assert.equal(status, 0, stderr);
+});
+
 test('the watchdog fails loudly when GitHub does not answer', async () => {
   const calls = [];
   const call = async (method) => {
@@ -594,6 +604,11 @@ test('workflows are free, pinned, read-only by default and never see pull reques
   assert.equal(parse(readFileSync(join(folder, 'maintain.yml'), 'utf8')).jobs.merge.permissions.statuses, 'write', 'the merge puts its test results on the commit');
   assert.match(readFileSync(join(root, 'action.yml'), 'utf8'), /upload-artifact@[\da-f]{40}/);
   const verify = parse(readFileSync(join(folder, 'verify.yml'), 'utf8')).jobs;
+  // A required check that is skipped counts as passed on GitHub, so it has to run and fail when a part does.
+  assert.equal(verify.unit.needs, 'tests');
+  assert.match(verify.unit.if, /^always\(\)/);
+  assert.deepEqual(verify.unit.strategy.matrix.node, verify.tests.strategy.matrix.node);
+  assert.equal(verify.tests.steps.at(-1).run, `node --test --test-shard="$PART/${verify.tests.strategy.matrix.part.length}" test/*.test.js`);
   const names = [...verify.unit.strategy.matrix.node.map((n) => `unit (Node ${n})`), 'consumer', ...verify.simulator.strategy.matrix.include.map((i) => i.name)];
   assert.deepEqual(names.sort(), [...STABLE_CHECKS].sort());
 });

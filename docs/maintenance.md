@@ -14,7 +14,7 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 | [Container image](../.github/workflows/image.yml) | After every Release and Maintenance run | Puts the newest version on GitHub Packages, if it is not there yet | The package |
 | [Container image test](../.github/workflows/image-test.yml) | Pull requests that change the image | Builds and uses the image on Intel and Arm machines | Nothing |
 | [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
-| [Verify](../.github/workflows/verify.yml) | Called by CI, Release and Maintenance | The shared tests: Node 20 and the current LTS, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
+| [Verify](../.github/workflows/verify.yml) | Called by CI, Release and Maintenance | The shared tests: Node 20 and the current LTS, each on two machines that share the test files, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
 | [open-simulator](../.github/workflows/open-simulator.yml) | Started by hand, or by the `cloud` command | One flow in the cloud. It is also the template that `init` gives to users | Nothing |
 
 GitHub often starts scheduled runs late, the first one by almost 7 hours, and may skip one. So there are two starts a day; the second ends at once when a cycle of the same UTC day is done. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.
@@ -115,7 +115,7 @@ Anybody can open issues and pull requests. These settings protect the repository
 | Actions > General | The tests of somebody's first pull request wait until a maintainer has looked at it and presses **Approve and run**. Workflows can only read unless a job asks for more, and actions have to be pinned to a full commit id |
 | Advanced Security | Private reports, alerts and pull requests for dependencies with known problems, no pushes that contain secrets, and CodeQL for JavaScript and the workflows |
 
-Nobody is exempt from the two rules, not even the owner or the automation. When a job in `verify.yml` gets another name, change the name in the rule too, or no pull request can merge. A repair by Maintenance starts no CI, so its merge job writes the results of its own tests on the commit.
+Nobody is exempt from the two rules, not even the owner or the automation. When a job in `verify.yml` gets another name, change the name in the rule too, or no pull request can merge. `unit` only says whether both parts of the tests passed; when they get too slow again, add a part to `tests`, and no name in the rule changes. A repair by Maintenance starts no CI, so its merge job writes the results of its own tests on the commit.
 
 Before you press **Approve and run**, read the changes to `.github/`, `automation/`, `package.json` and the tests: that code runs on GitHub's machine, without secrets and without write access.
 
