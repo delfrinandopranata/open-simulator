@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
+import { DATA_KINDS } from './copes.js';
 import { SUGGESTED } from './suggest.js';
 import { isNamed, PLACES, recall, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
@@ -122,6 +123,7 @@ export const ACTIONS = {
   assertFields: null,
   assertTyping: null,
   assertHandlesErrors: null,
+  assertCopes: 'with',
   assertKeyboard: null,
   assertFast: 'within',
   assertKeeps: 'after',
@@ -257,6 +259,7 @@ export const FIELDS = {
   assertFields: ['except'],
   assertTyping: ['except'],
   assertHandlesErrors: ['tap', 'answer', 'except'],
+  assertCopes: ['with', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
   assertKeeps: ['after', 'except'],
@@ -310,6 +313,7 @@ const BROWSER_ONLY = {
   assertFields: [],
   assertTyping: [],
   assertHandlesErrors: [],
+  assertCopes: [],
   assertLatestWins: [],
   assertRoom: [],
   assertDialog: [],
@@ -743,6 +747,11 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
+  } else if (action === 'assertCopes') {
+    if (params.with !== undefined) {
+      params.with = [params.with].flat();
+      if (!params.with.length || !params.with.every((kind) => DATA_KINDS.includes(kind))) fail(`with must be ${DATA_KINDS.join(', ')}, or a list of them`);
+    }
   } else if (action === 'assertHandlesErrors') {
     const { answer } = params;
     if (answer !== undefined && answer !== NO_ANSWER && !(Number.isInteger(answer) && answer >= 400 && answer <= 599)) fail('answer must be a number from 400 to 599, such as 401, or none for a connection that is gone');

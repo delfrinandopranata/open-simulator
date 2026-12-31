@@ -321,6 +321,12 @@ steps:
   - open: https://shop.example/note
   - assertTyping
   - suggest
+  # A list that comes from a server, which can be empty or hold long names one day.
+  - mock: { address: shop.example/api/teas, body: [{ name: Assam }, { name: Sencha }, { name: Rooibos }] }
+  - mock: { address: shop.example/list, body: '<!doctype html><html lang="en"><title>List</title><meta name="viewport" content="width=device-width"><h1>Teas</h1><ul></ul><script>fetch("/api/teas").then((answer) => answer.json()).then((teas) => { document.querySelector("ul").innerHTML = teas.map((tea) => "<li>" + tea.name + "</li>").join("") || "No teas yet"; });</script>' }
+  - open: https://shop.example/list
+  - assertVisible: Rooibos
+  - assertCopes
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me

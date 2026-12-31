@@ -39,8 +39,11 @@ async function fail(route, answer = BROKEN) {
   await route.fulfill({ status: answer, contentType: 'application/json', headers, body: JSON.stringify({ error: STATUS_CODES[answer] ?? 'Error' }) });
 }
 
-/** Open the page in this new tab, let the request with this name fail, and watch until the page rests. */
-export async function watchLoad(tab, address, failing, answer) {
+/**
+ * Open the page in this new tab, let the request with this name fail, and watch until the page rests. `prepare` can answer requests in
+ * another way before that, and `finish` looks at the page once it rests.
+ */
+export async function watchLoad(tab, address, failing, answer, { prepare, finish } = {}) {
   const asked = new Map();
   const seen = new Set();
   const errors = [];
@@ -51,6 +54,7 @@ export async function watchLoad(tab, address, failing, answer) {
     if (nameOf(route.request()) !== failing || !isData(route.request())) return route.fallback();
     await fail(route, answer);
   });
+  await prepare?.(tab);
   tab.on('request', (request) => {
     last = Date.now();
     if (!isData(request)) return;
@@ -84,7 +88,8 @@ export async function watchLoad(tab, address, failing, answer) {
     if (passed > (loads || isEmpty ? RETRY_TIME : REST_TIME)) break;
     await new Promise((resolve) => setTimeout(resolve, 100));
   }
-  return { asked: [...asked.keys()], lines: now.lines, isEmpty: !now.lines.length && !now.pictures, loads, seen, spoke, errors };
+  const more = await finish?.(tab);
+  return { ...more, asked: [...asked.keys()], lines: now.lines, isEmpty: !now.lines.length && !now.pictures, loads, seen, spoke, errors };
 }
 
 /** Whether a page asks its server for data with this, and not a service that counts visits. */
