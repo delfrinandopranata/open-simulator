@@ -101,3 +101,11 @@ test('a form that is taken, or a button without one, is no answer', async () => 
   await driver.open(inPage('<button>Sign up</button>'));
   await assert.rejects(run({ assertExplains: 'Sign up' }), /no field belongs to "Sign up"/);
 });
+
+test('without a <form>, a box to tick beside the button is not the whole form', async () => {
+  const loose = checked().replace(/<form novalidate>/, '<div>').replace('<button>Sign up</button></form>', '<div><label><input type="checkbox"> Remember me</label><button id="go">Sign up</button></div></div>')
+    .replace("document.querySelector('form').onsubmit", 'go.onclick').replace("mail.setAttribute('aria-describedby', 'error');", '').replace('mail.focus();', '');
+  const message = await check(inPage(loose));
+  assert.match(message, /a screen reader at the field "Mail" does not say/);
+  assert.doesNotMatch(message, /Remember me/);
+});
