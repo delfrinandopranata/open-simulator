@@ -5,7 +5,7 @@ import { readPicture } from './picture.js';
 /** The files that `compare` steps of this report saved. */
 export const savedIn = (report) => (report.steps ?? []).filter((s) => s.action === 'compare' && /^(saved|replaced) /.test(s.output ?? '')).map((s) => s.file);
 
-const ASKS_FOR_ONE = /^there is no picture |% of the screen differs from | pixels and the screen /;
+const ASKS_FOR_ONE = /^there is no picture |% of the (screen|page|part) differs from | pixels and the (screen|page|part) /;
 
 /**
  * Save the pictures of a run on another machine here: those that its `compare` steps saved there, and those that one missed or found different.

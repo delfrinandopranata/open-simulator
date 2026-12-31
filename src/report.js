@@ -51,7 +51,7 @@ export function nextAction(report) {
   if (/put a scrollTo step first/.test(error)) return 'Add a scrollTo step with the same text before this one.';
   if (/not on screen/.test(error)) return 'Compare the text with "On screen at the end". Fix the text or id, or raise the timeout of this step if the app is slow.';
   if (/^no such file: /.test(error)) return 'Fix the path, which starts at the folder where you run the command, and build the page first if it is a build result.';
-  if (/of the screen differs from/.test(error)) return 'Look at "What changed" below this step. Repair the app, leave a part that always changes out with except, or run the flow with --update-pictures if the change is meant.';
+  if (/of the (screen|page|part) differs from|pixels and the (page|part) /.test(error)) return 'Look at "What changed" below this step. Repair the app, leave a part that always changes out with except, or run the flow with --update-pictures if the change is meant.';
   if (/^the address does not hold/.test(error)) return 'Compare the two addresses. The last screenshot shows the page that opened instead.';
   if (/not found after/.test(error)) return 'Compare the text with "On screen at the end", or set direction to down to look above.';
   if (/matches \d+ elements/.test(error)) return 'Add an id to this step, or near with a text beside or above the element, or tap by x and y, so that only one element fits.';

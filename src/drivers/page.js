@@ -852,6 +852,16 @@ function reveal(at, wanted) {
     .some(({ el }) => show(el));
 }
 
+/** Whether what is in the middle of each box stays in its place while the page scrolls, such as a bar at the top. */
+export function staysInPlace(boxes) {
+  return boxes.map(({ x, y, width, height }) => {
+    for (let e = document.elementFromPoint(x + width / 2, y + height / 2); e; e = e.parentElement ?? e.getRootNode().host) {
+      if (/fixed|sticky/.test(getComputedStyle(e).position)) return true;
+    }
+    return false;
+  });
+}
+
 /** Scroll to an element that no swipe over the middle of the screen reaches, also in a frame. With `onlyAsk`, the page stays where it is, and the answer is whether scrolling helps, with `enabled` to one that takes a tap. */
 export async function revealIn(frame, wanted) {
   const root = await frame.evaluateHandle(() => document);

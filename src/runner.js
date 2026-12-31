@@ -23,7 +23,7 @@ import { judgeLight, sizeOf } from './light.js';
 import { isFor, millisecondsOf, normalizeStep, STATES } from './flow.js';
 import { hasMoved, placeDiffers } from './place.js';
 import { chooseOnPhone } from './phone-select.js';
-import { differences, leaveOut, markDifferences, readPicture } from './picture.js';
+import { cutOut, differences, enlarged, leaveOut, markDifferences, readPicture } from './picture.js';
 import { secretsIn } from './leaks.js';
 import { ageOf, keepSession, keysIn, readSession } from './sessions.js';
 import { HIDDEN, passwordsIn, Privacy, readSecret, secretOf } from './redact.js';
@@ -1555,36 +1555,44 @@ async function waitForSent(driver, { address, method, contains, count, timeout =
   }
 }
 
-/** Where the parts are that a comparison leaves out, in pixels of a picture that is `pixels` wide. One that is not there needs no place. */
-async function partsLeftOut(driver, except, pixels) {
-  const { width } = await driver.screenSize();
-  const scale = pixels / width;
-  const elements = await driver.elements();
+/** The boxes of what a comparison leaves out. One that is not there needs no place. */
+const boxesOf = (elements, except = []) => except.flatMap((part) => matchElements(elements, part)).map(({ x, y, width, height }) => ({ x, y, width, height }));
+
+/** What `compare` looks at: the screen, one part of it or the whole page, as a picture without what is left out. `png` is its file. */
+async function pictureFor(driver, { of, whole, except }, { timeout, signal, isFirst }) {
+  const page = whole && (await driver.wholePage((elements) => boxesOf(elements, except), { looks: isFirst || Boolean(except), signal }));
+  // First, because it waits until the part is there.
+  const part = of && (await waitForElement(driver, { ...of, action: 'compare' }, { timeout, signal })).found;
+  const png = page ? page.png : await driver.screenshot();
+  let picture = readPicture(png, 'the screenshot');
+  if (!of && !except) return { picture, png: () => png };
+  const scale = picture.width / (page?.width ?? (await driver.screenSize()).width);
+  const inPixels = ({ x, y, width, height }, more = 0) => ({ x: x * scale - more, y: y * scale - more, width: width * scale + 2 * more, height: height * scale + 2 * more });
   // The edges of letters reach a little over their box.
-  return except.flatMap((part) => matchElements(elements, part)).map((e) => ({ x: e.x * scale - 2, y: e.y * scale - 2, width: e.width * scale + 4, height: e.height * scale + 4 }));
+  if (except) leaveOut(picture, (page ? page.boxes : boxesOf(await driver.elements(), except)).map((box) => inPixels(box, 2)));
+  if (part) picture = cutOut(picture, inPixels(part));
+  return { picture, png: () => pngOf(picture) };
 }
 
 /**
  * Compare the screen with a saved picture, until they are the same. Without that picture, take the one to save.
  * With `update`, save it when it is missing or the screen differs. `isWritten` says that the path is the one in the flow, and holds no text from the screen.
  */
-async function compareScreen(driver, { file, allow = ALLOWED, except, timeout = COMPARE_TIMEOUT }, { signal, update, isWritten }) {
+async function compareScreen(driver, { file, allow = ALLOWED, except, of, whole, timeout = COMPARE_TIMEOUT }, { signal, update, isWritten }) {
   const hidden = privacyOf(driver).screenHidden;
   const old = existsSync(file) && (await readFile(file));
   const saved = old && readPicture(old, file);
   if (!saved && hidden) throw new Error(`there is no picture ${file}, and the screen is ${SCREEN_HIDDEN}`);
-  if (except && driver.showsRoom) throw new Error('except does not work here, because the picture shows a room around the app');
+  if ((except || of) && driver.showsRoom) throw new Error(`${of ? 'of' : 'except'} does not work here, because the picture shows a room around the app`);
   await driver.steadyStatusBar?.();
   const options = { except: Boolean(except) };
   const isSize = (a, b) => a.width === b.width && a.height === b.height;
+  const what = whole ? 'page' : of ? 'part' : 'screen';
   const deadline = Date.now() + timeout;
   let before;
   for (;;) {
-    const taken = await driver.screenshot();
-    const now = readPicture(taken, 'the screenshot');
-    if (except) leaveOut(now, await partsLeftOut(driver, except, now.width));
     // The picture to save shows what was left out, so that a longer date tomorrow does not count either.
-    const png = () => (except ? pngOf(now) : taken);
+    const { picture: now, png } = await pictureFor(driver, { of, whole, except }, { timeout: Math.max(deadline - Date.now(), 0), signal, isFirst: !before });
     const fail = (why, pictures) => {
       throw Object.assign(new Error(why), hidden ? {} : { png: png(), pictures });
     };
@@ -1602,15 +1610,21 @@ async function compareScreen(driver, { file, allow = ALLOWED, except, timeout = 
         await writeFile(file, png());
         return { text: saved ? `replaced ${file}: ${share ? `${share} of it was different` : `it had ${saved.width} x ${saved.height} pixels`}` : `saved ${file}`, png: png() };
       }
-      if (late) fail(`the screen does not come to rest within ${timeout / 1000}s, so ${file} was not saved. Leave out what moves with except, such as except: { id: clock }`);
+      if (late) fail(`the ${what} does not come to rest within ${timeout / 1000}s, so ${file} was not saved. Leave out what moves with except, such as except: { id: clock }`);
     } else if (!saved) {
       if (late || isStill) fail(`there is no picture ${file} yet. If the screenshot of this step looks right, save it there, or run the flow with --update-pictures`);
     } else if (late) {
       const was = { name: 'The saved picture', png: old };
-      if (!found) fail(`${file} has ${saved.width} x ${saved.height} pixels and the screen ${now.width} x ${now.height}. Take the picture with the same device`, [was]);
+      const changed = (a, b) => (hidden ? [] : [{ name: 'What changed, in red', png: pngOf(markDifferences(a, b, options)) }]);
+      if (!found) {
+        const sizes = `${file} has ${saved.width} x ${saved.height} pixels and the ${what} ${now.width} x ${now.height}`;
+        if (what === 'screen' || (whole && saved.width !== now.width)) fail(`${sizes}. Take the picture with the same device`, [was]);
+        const size = [Math.max(saved.width, now.width), Math.max(saved.height, now.height)];
+        fail(`${sizes}. If the change is meant, run the flow with --update-pictures`, [was, ...changed(enlarged(saved, ...size), enlarged(now, ...size))]);
+      }
       const { area } = found;
       const where = hidden ? '' : `, all of it between ${area.left},${area.top} and ${area.right},${area.bottom} in pixels of the picture`;
-      fail(`${share} of the screen differs from ${file}${where}. If the change is meant, replace the picture with the screenshot of this step, or run the flow with --update-pictures`, [was, ...(hidden ? [] : [{ name: 'What changed, in red', png: pngOf(markDifferences(saved, now, options)) }])]);
+      fail(`${share} of the ${what} differs from ${file}${where}. If the change is meant, replace the picture with the screenshot of this step, or run the flow with --update-pictures`, [was, ...changed(saved, now)]);
     }
     before = now;
     await sleep(Math.min(300, Math.max(deadline - Date.now(), 0)), signal);

@@ -196,6 +196,8 @@ const KINDS = {
   'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
   'suggest.without': about(orList({ enum: SUGGESTED }), 'Do not try these steps'),
   'compare.file': file('png'),
+  of: about(PLACE, 'Compare only this part of the screen'),
+  whole: about({ enum: [true] }, 'Compare the whole page, also what lies below the screen'),
   'compare.except': about(orList(PLACE), 'Leave out what holds this text, or {id: ...}, such as a date or an ad'),
   device: WORDS,
   'camera.file': file('png|jpe?g|gif|webp'),

@@ -80,6 +80,23 @@ export function readPicture(png, name) {
   return { width, height, pixels };
 }
 
+/** A part of a picture, as a picture of its own. `box` is in its pixels, and may reach over its edges. */
+export function cutOut(picture, box) {
+  const [left, top] = [Math.max(0, Math.floor(box.x)), Math.max(0, Math.floor(box.y))];
+  const width = Math.max(1, Math.min(picture.width - left, Math.round(box.width)));
+  const height = Math.max(1, Math.min(picture.height - top, Math.round(box.height)));
+  const pixels = Buffer.alloc(width * height * 3);
+  for (let y = 0; y < height; y++) picture.pixels.copy(pixels, y * width * 3, ((top + y) * picture.width + left) * 3, ((top + y) * picture.width + left + width) * 3);
+  return { width, height, pixels };
+}
+
+/** The same picture with white to the right of it and below, up to this size. */
+export function enlarged(picture, width, height) {
+  const pixels = Buffer.alloc(width * height * 3, 255);
+  for (let y = 0; y < picture.height; y++) picture.pixels.copy(pixels, y * width * 3, y * picture.width * 3, (y + 1) * picture.width * 3);
+  return { width, height, pixels };
+}
+
 /** Color the parts of a picture that a comparison leaves out. `boxes` are in its pixels, and may reach over its edges. */
 export function leaveOut(picture, boxes) {
   for (const { x, y, width, height } of boxes) {
