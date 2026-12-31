@@ -172,6 +172,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether everybody can use it | `assertLabels` and `assertScreenReader` for people who hear a page, `assertContrast` for words that are too pale, `assertLinksShow` for links that only their color tells from the text, `assertFits` for pages that scroll sideways or cut words off, `assertTapSize` for buttons too small for a finger, `assertKeyboard` for people without a mouse |
 | Whether dialogs work for everybody | `assertDialog` opens one and tells if the keyboard gets lost behind it, the page scrolls under it, a button is off the screen or Escape does nothing |
 | Whether forms say what is wrong | `assertExplains` sends a form that is filled in wrongly and tells if nobody sees or hears why, or if it is empty again |
+| Whether people can type in peace | `assertTyping` types into every field and tells if the focus is gone after a letter, the cursor jumps to the end or letters get lost |
 | Whether tables sort correctly | `assertSorts` taps the head of a column and tells if 10 comes before 9, dates are sorted as text or small letters come after all capitals |
 | Whether lists are complete | `assertPages` goes through a list with "Next", "Load more" or by scrolling, and tells if entries come twice, if some never show or if the last page leads nowhere |
 | Whether the search finds everything | `assertSearch` searches in small letters, with a space after the word and without accents, for something that is not there and for a bracket, and tells what goes wrong |

@@ -30,6 +30,8 @@ import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
+import { fieldNow, focusField, typingFields } from './typing.js';
+import { judgeTyped, jumped, sampleFor } from '../typing.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { columnNow, headAt } from './column.js';
@@ -296,6 +298,8 @@ const DIALOG_STOPS = 60;
 /** For `assertExplains`: how long the answer to a form has to stay the same, and how long that may take, in milliseconds. */
 const ANSWER_REST = 400;
 const ANSWER_TIME = 5_000;
+/** For `assertTyping`: how long a page has to handle a letter, in milliseconds. */
+const LETTER_TIME = 40;
 /** For `assertPages`: how long a page that shows no entries has to stay so, and how long one may load, in milliseconds. */
 const EMPTY_REST = 1_200;
 const PAGE_TIME = 15_000;
@@ -2334,6 +2338,73 @@ export class BrowserDriver {
       page.off('response', onAnswer);
     }
     return error;
+  }
+
+  /**
+   * Type into the text fields of the page, letter by letter, and once more in the middle. Resolves to how many there were and to what
+   * went wrong. What stood in them before is typed in again afterwards.
+   */
+  async tryTyping({ most }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(typingFields);
+    const found = [];
+    try {
+      const all = await fields.evaluate((list) => list.map(({ el: _, ...one }) => one));
+      let tried = 0;
+      for (const [i, field] of all.entries()) {
+        // What somebody formatted in an editor would be plain afterwards.
+        if (tried === most || (field.isEditor && field.before)) continue;
+        const at = (behind) => page.evaluate(focusField, { fields, i, behind });
+        const look = () => page.evaluate(fieldNow, { fields, i });
+        const type = async (text) => {
+          for (const [n, letter] of [...text].entries()) {
+            await page.keyboard.press(letter === ' ' ? 'Space' : letter);
+            await sleep(LETTER_TIME);
+            const now = await look();
+            if (!now.hasFocus) return { ...now, lostAt: n + 1 };
+          }
+          const now = await look();
+          if (now.value) return now;
+          await sleep(ANSWER_REST); // a busy page can take a moment longer
+          return look();
+        };
+        let kind = field;
+        let sample = sampleFor(kind);
+        if (!sample || !(await at())) continue;
+        tried += 1;
+        let first = await type(sample.first);
+        if (!first.lostAt && !first.value && !kind.isNumber) {
+          // Some take digits only and do not say so.
+          kind = { ...field, isNumber: true };
+          sample = sampleFor(kind);
+          await at();
+          first = await type(sample.first);
+          if (!first.value) kind = field;
+        }
+        // Boxes for one letter of a code each pass the focus on.
+        const judge = () => (first.isPassedOn ? undefined : judgeTyped({ ...first, first: sample.first, after: first.value, isNumber: kind.isNumber }));
+        let why = judge();
+        if (why && !first.lostAt) {
+          await sleep(ANSWER_REST);
+          first = await look();
+          why = judge();
+        }
+        if (!why && !first.isPassedOn && sample.middle && first.value) {
+          const how = await at(true);
+          if (how === 'keys') for (const key of ['Home', 'ArrowRight']) await page.keyboard.press(key);
+          const second = how ? await type(sample.middle) : first;
+          if (jumped({ after: first.value, middle: sample.middle, then: second.value })) why = `the cursor jumps to the end when somebody types in the middle, so "${sample.middle}" behind the first letter of "${first.value}" gives "${second.value}"`;
+        }
+        if (why) found.push({ text: field.text, tag: field.tag, why });
+        if (await at()) {
+          await page.keyboard.press('Delete');
+          if (field.before) await page.keyboard.insertText(field.before);
+        }
+      }
+      return { tried, found };
+    } finally {
+      await fields.dispose().catch(() => {}); // what was typed can have led to another page
+    }
   }
 
   /**

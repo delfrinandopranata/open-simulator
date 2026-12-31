@@ -317,6 +317,9 @@ steps:
   - mock: { address: shop.example/find, body: '<!doctype html><html lang="en"><title>Find teas</title><meta name="viewport" content="width=device-width"><label>Find <input oninput="const typed = this.value.trim().toLowerCase(); rows.innerHTML = [`Mint`, `Jasmine`].filter((name) => name.toLowerCase().includes(typed)).map((name) => `<li>` + name + `</li>`).join(``) || `No teas`"></label><ul id="rows"><li>Mint</li><li>Jasmine</li></ul>' }
   - open: https://shop.example/find
   - assertSearch: { text: Jasmine, into: Find }
+  - mock: { address: shop.example/note, body: '<!doctype html><html lang="en"><title>Note</title><meta name="viewport" content="width=device-width"><label>Note <input></label><label>Mail <input type="email" value="ada@shop.example"></label><label>Text <textarea></textarea></label>' }
+  - open: https://shop.example/note
+  - assertTyping
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me

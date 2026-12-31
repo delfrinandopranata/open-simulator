@@ -487,6 +487,18 @@ async function checkFields(driver, { except }, { privacy, signal, since }) {
   throw new Error(`${count} fields hard to fill in:\n${lines.slice(0, MAX_AWKWARD).join('\n')}${lines.length > MAX_AWKWARD ? `\n... and ${lines.length - MAX_AWKWARD} more` : ''}`);
 }
 
+const MOST_TYPED = 20;
+
+/** Types into the fields of the page, and fails if letters, the focus or the place of the cursor get lost. */
+async function checkTyping(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a form can still be on its way
+  const { tried, found } = await driver.tryTyping({ most: MOST_TYPED });
+  if (!tried) throw new Error('there is no text field to type into. Open the form before this step');
+  const lines = found.map(({ text, tag, why }) => `field ${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}" ` : ''}${privacy.clean(tag)}: ${why}`).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`typing does not work as it should:\n${lines.join('\n')}`);
+  return { text: `typed into ${count(tried, 'field')}` };
+}
+
 /** Fails if a text shows what only a program should see, such as "Hello undefined" or "{{name}}". */
 async function checkText(driver, step, { privacy, signal, since }) {
   const until = fadedAt(since);
@@ -2189,6 +2201,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkKeeps(driver, step, { privacy, signal });
     case 'assertTranslated':
       return checkTranslation(driver, step, { privacy, signal });
+    case 'assertTyping':
+      return checkTyping(driver, step, { privacy });
     case 'assertFields':
       return checkFields(driver, step, { privacy, signal, since });
     case 'assertKeyboard':
