@@ -151,6 +151,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | What belongs to the device | `biometrics`, `push`, `assertNotified`, `sms`, `camera`, `addMedia` |
 | One page, in every respect | [`check`](docs/how-to/check-a-page.md) runs more than 20 checks at once, from speed and contrast to links, keys and printing |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself, lists what is broken, saves a flow that repeats each problem, and can fail for new ones only |
+| A first test for a page | [`suggest`](docs/how-to/write-a-test-from-a-page.md) tries its search, tables, lists, dialogs and forms, says what does not work, and writes the flow |
 | That a repair works | [`proof`](docs/how-to/prove-a-repair.md) puts the run that failed and the run that passes side by side, for a pull request |
 | Whether Back leads back | `assertBack` for a list that starts at its top again, a filter that is empty, or a dialog that closes the whole app |
 | Whether links work | `assertLinks` for links that lead to a missing page, a site that is gone, `localhost`, or a part that the page does not have |

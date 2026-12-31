@@ -76,7 +76,7 @@ async function flowsIn(args) {
   return all;
 }
 
-/** The steps with `explore` or `check` at the end, if it is not one of them. For an address alone, it stands in place of the list of what shows. */
+/** The steps with `explore`, `check` or `suggest` at the end, if it is not one of them. For an address alone, it stands in place of the list of what shows. */
 function endingWith(action, steps) {
   if (steps.some((step) => step.action === action)) return steps;
   return [...steps.filter((step, i) => step.action !== 'tree' || i < steps.length - 1), normalizeStep(action)];
@@ -248,21 +248,21 @@ async function command(argv) {
     return EXIT.ok;
   }
   if (!isCommand(name)) throw unknownCommand(name);
-  if (extra.length && !['run', 'explore', 'check', 'validate', 'proof', 'merge'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  if (extra.length && !['run', 'explore', 'check', 'suggest', 'validate', 'proof', 'merge'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
   if (name === 'demo') {
     if (arg) throw new UsageError(`demo takes no flow. For your own: ${PROGRAM} run ${arg}`);
     if ((opt.target ?? 'browser') !== 'browser') throw new UsageError('demo runs in a browser only, on any device of list-devices --target browser');
   }
-  const flowArgs = ['run', 'explore', 'check', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
+  const flowArgs = ['run', 'explore', 'check', 'suggest', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
-  const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
+  const isRun = ['demo', 'run', 'explore', 'check', 'suggest'].includes(name);
   for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
   if (opt['base-url'] !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--base-url works with the commands run, explore and check only');
   const baseUrl = opt['base-url'] && baseUrlOf(opt['base-url']);
   const replaced = new Set();
-  if (opt.start !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--start works with the commands run, explore and check only');
+  if (opt.start !== undefined && !['run', 'explore', 'check', 'suggest'].includes(name)) throw new UsageError('--start works with the commands run, explore, check and suggest only');
   if (opt.pages !== undefined && name !== 'check') throw new UsageError('--pages works with the command check only');
   if (opt.known !== undefined && !['explore', 'check'].includes(name)) throw new UsageError('--known works with the commands check and explore only');
   if (opt.known !== undefined && !/\.txt$/i.test(opt.known)) throw new UsageError('--known needs the list of known problems, a txt file such as known-problems.txt');
@@ -314,7 +314,7 @@ async function command(argv) {
       if (!replaced.has(site)) log(`Testing ${baseUrl} instead of ${site}`);
       replaced.add(site);
     }
-    if (['explore', 'check'].includes(name)) flow.steps = endingWith(name, flow.steps);
+    if (['explore', 'check', 'suggest'].includes(name)) flow.steps = endingWith(name, flow.steps);
     if (opt.pages !== undefined) flow.steps = flow.steps.map((step) => (step.action === 'check' ? { ...step, pages } : step));
     if (opt.known !== undefined) flow.steps = flow.steps.map((step) => (step.action === name ? { ...step, known: opt.known } : step));
     if (opt.film) flow.film = true;
@@ -517,6 +517,7 @@ async function command(argv) {
     case 'demo':
     case 'explore':
     case 'check':
+    case 'suggest':
     case 'run': {
       const { checked, needs, several, noun, part } = await requests();
       if (!checked.length) {

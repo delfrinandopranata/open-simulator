@@ -11,6 +11,7 @@ import {
   KEPT_AFTER, NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
+import { SUGGESTED } from './suggest.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
 import { CPU_SPEEDS, FORGETS } from './flow.js';
@@ -88,6 +89,7 @@ const ABOUT = {
   doubleTap: 'Tap something twice',
   download: 'Tap a button and check the file that comes',
   drag: 'Drag something onto something else',
+  suggest: 'Try the steps that fit what is on the page, and write a flow with them',
   explore: 'Go through the app by itself and list what is broken',
   fold: 'Close or open a foldable phone',
   forget: 'End the sign-in, or empty all that sites keep in the browser',
@@ -185,6 +187,7 @@ const KINDS = {
   'check.pages': about(whole(1, MOST_PAGES), 'How many pages of the site to check, from the open one on'),
   pages: about(whole(2, MOST_PAGES), 'How many pages of the list to go through at most, 10 if not given'),
   'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
+  'suggest.without': about(orList({ enum: SUGGESTED }), 'Do not try these steps'),
   'compare.file': file('png'),
   device: WORDS,
   'camera.file': file('png|jpe?g|gif|webp'),

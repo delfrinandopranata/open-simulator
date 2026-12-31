@@ -100,7 +100,7 @@ test('run --start runs the flows against the server, and shows its words when on
   assert.match(bad.stdout, /1 of 2 flows passed/);
   assert.match(bad.stdout, /The last that your server wrote:\nthe shop is open/);
   assert.equal(await answers(port), 'nothing');
-  assert.match(run('validate', 'good.yaml').stderr, /--start works with the commands run, explore and check only/);
+  assert.match(run('validate', 'good.yaml').stderr, /--start works with the commands run, explore, check and suggest only/);
 
   const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
   assert.match(step.run, / --start="\$START" /);

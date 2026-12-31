@@ -41,8 +41,8 @@ export function foundLines(text, lines, nowhere) {
   return moreOf([...new Set(lines)].filter((line) => base(line).includes(term) && !isEcho(line)), lines, nowhere);
 }
 
-/** Whether the page says something when nothing is found: a line that is on it neither before nor when something is. */
-export const saysNothingFound = (nowhere, others) => {
-  const known = new Set(others.flat());
-  return nowhere.some((line) => !known.has(line));
-};
+/**
+ * Whether the page says something when nothing is found: a line that does not show when something is, and is not always there. It can be there
+ * `before`, from the search of the last visit, or stay when the field is `empty` again, but not both.
+ */
+export const saysNothingFound = (nowhere, { before, empty, hits }) => nowhere.some((line) => !hits.includes(line) && !(before.includes(line) && empty.includes(line)));

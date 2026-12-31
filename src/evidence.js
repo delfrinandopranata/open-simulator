@@ -6,8 +6,8 @@ const MAX_FILES = 600;
 const MAX_FILE = 25 * 1024 * 1024;
 const MAX_TOTAL = 200 * 1024 * 1024;
 const REPORT_FILES = ['report.json', 'report.md', 'index.html'];
-/** What `explore` calls the flows that repeat its problems. */
-export const FLOW_FILE = /^problem-\d{1,4}\.yaml$/;
+/** What `explore` calls the flows that repeat its problems, and `suggest` those that it writes. */
+export const FLOW_FILE = /^(problem-\d{1,4}|suggested(-\d{1,3})?)\.yaml$/;
 /** What `explore` found, one problem in each line, to save for its `known`. */
 export const PROBLEMS_FILE = 'problems.txt';
 const isPng = (data) => data.length > 8 && Buffer.from(data.subarray(0, 8)).equals(Buffer.from('\x89PNG\r\n\x1a\n', 'latin1'));

@@ -320,6 +320,7 @@ steps:
   - mock: { address: shop.example/note, body: '<!doctype html><html lang="en"><title>Note</title><meta name="viewport" content="width=device-width"><label>Note <input></label><label>Mail <input type="email" value="ada@shop.example"></label><label>Text <textarea></textarea></label>' }
   - open: https://shop.example/note
   - assertTyping
+  - suggest
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me
