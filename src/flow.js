@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { CHECK_NAMES } from './check.js';
+import { CHECK_NAMES, MOST_PAGES } from './check.js';
 import { isNamed, PLACES, recall, ROLES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
@@ -85,6 +85,7 @@ export const ACTIONS = {
   assertNoSecrets: null,
   assertSecure: null,
   assertEscapes: 'into',
+  assertSendsOnce: 'text',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -106,6 +107,7 @@ export const ACTIONS = {
   check: null,
   assertTapSize: 'min',
   assertTranslated: 'steps',
+  assertLatestWins: 'steps',
   assertFields: null,
   assertHandlesErrors: null,
   assertKeyboard: null,
@@ -208,6 +210,7 @@ export const FIELDS = {
   assertNoSecrets: ['except'],
   assertSecure: ['except'],
   assertEscapes: ['into', 'steps'],
+  assertSendsOnce: [...TARGET, 'timeout'],
   assertPreview: ['except'],
   assertPrints: ['except'],
   assertReacts: ['within'],
@@ -225,12 +228,13 @@ export const FIELDS = {
   assertLinksShow: ['except'],
   assertScreenReader: ['except'],
   assertFits: ['except'],
-  check: ['without', 'except'],
+  check: ['pages', 'without', 'except', 'known'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
+  assertLatestWins: ['steps', 'except'],
   assertFields: ['except'],
-  assertHandlesErrors: ['except'],
+  assertHandlesErrors: ['tap', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
   assertNoLeak: ['steps', 'times'],
@@ -268,6 +272,7 @@ const BROWSER_ONLY = {
   assertShared: [],
   assertSecure: [],
   assertEscapes: [],
+  assertSendsOnce: [],
   assertBack: [],
   assertCalm: [],
   assertPreview: [],
@@ -282,17 +287,18 @@ const BROWSER_ONLY = {
   assertFits: [],
   assertFields: [],
   assertHandlesErrors: [],
+  assertLatestWins: [],
   assertKeyboard: [],
-  assertNoLeak: [],
   assertLinksShow: [],
   assertScreenReader: [],
   assertFast: ['jumps'],
+  check: ['pages'],
   prefers: [],
   cpu: [],
   vision: [],
   open: ['user', 'secret'],
 };
-const NOT_ON_IOS = { network: [], assertFast: [] };
+const NOT_ON_IOS = { network: [], assertFast: [], assertNoLeak: [] };
 const APPS_ONLY = { assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -331,6 +337,8 @@ export const MAX_RETRIES = 10;
 const MAX_NAME = 30;
 /** What `assertNoLeak` can repeat: what stays on the page, and needs no text that has to be kept secret. */
 export const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
+/** What `assertLatestWins` can do twice, so that the second makes the first one old. */
+export const REPLACING = [...REPEATABLE, 'type'];
 /** What `assertTranslated` can do to switch the language. */
 export const SWITCHING = [...REPEATABLE, 'open', 'reload', 'language', 'launch', 'home'];
 /** Fewer rounds could grow by chance. */
@@ -698,6 +706,10 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
+  } else if (action === 'assertHandlesErrors' && params.tap !== undefined) {
+    if (!isText(params.tap) && !isObject(params.tap)) fail('tap must be the button that sends something, such as assertHandlesErrors: { tap: Send }');
+    const { action: _, ...button } = normalizeStep({ tap: params.tap }, index);
+    params.tap = button;
   } else if (action === 'assertEscapes') {
     if (!isText(params.into) && !isObject(params.into)) fail('assertEscapes needs the field to type into, such as assertEscapes: { into: Comment, steps: [{ tap: Send }] }');
     const { action: _, ...field } = normalizeStep({ tap: params.into }, index);
@@ -707,6 +719,16 @@ export function normalizeStep(step, index = 0) {
       if (isRun(step)) fail('assertEscapes cannot take run. Write its steps in the list');
       const inner = normalizeStep(step, i);
       if (!REPEATABLE.includes(inner.action)) fail(`assertEscapes cannot take ${inner.action}. Fill in the other fields before it. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
+  } else if (action === 'assertLatestWins') {
+    const example = 'such as [{ type: { text: tea, into: Search } }, { type: { text: coffee, into: Search } }]';
+    if (!Array.isArray(params.steps) || params.steps.length < 2) fail(`assertLatestWins needs two steps, where the second replaces what the first asks for, ${example}`);
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertLatestWins cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPLACING.includes(inner.action)) fail(`assertLatestWins cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      if (inner.secret || inner.codeFrom) fail('assertLatestWins cannot type a secret');
       return inner;
     });
   } else if (action === 'assertTranslated') {
@@ -811,6 +833,7 @@ export function normalizeStep(step, index = 0) {
     if (params.times !== undefined && !(Number.isInteger(params.times) && params.times >= 1)) fail('times in mock must be a whole number from 1 up');
     if (!params.off && [params.status, params.body, params.file, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or file, or a delay for the answer of the server, or off: true for the real server');
   }
+  if (action === 'check' && params.pages !== undefined && !(Number.isInteger(params.pages) && params.pages >= 1 && params.pages <= MOST_PAGES)) fail(`pages must be a whole number from 1 to ${MOST_PAGES}`);
   if (action === 'check' && params.without !== undefined) {
     params.without = [params.without].flat();
     const unknown = params.without.find((name) => !CHECK_NAMES.includes(name));

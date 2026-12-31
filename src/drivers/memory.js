@@ -1,4 +1,4 @@
-/** What a page keeps in memory although it is done with it. Only Chromium tells, over its own protocol. */
+/** What a page keeps in memory although it is done with it. Only Chromium tells, over its own protocol. For Android apps, see heap.js. */
 
 /** Runs in the page: how many nodes it shows, and from when it is. */
 function shown() {
@@ -70,7 +70,7 @@ const HEAP_NOISE = 50_000;
 /** What grew in every round, from the first sample to the last. */
 export function leaksIn(samples) {
   const each = (kind) =>
-    Object.keys(samples.at(-1)[kind])
+    Object.keys(samples.at(-1)[kind] ?? {})
       .map((name) => ({ name, more: growth(samples.map((sample) => sample[kind][name] ?? 0)) }))
       .filter(({ more }) => more > 0)
       .sort((a, b) => b.more - a.more);
@@ -81,6 +81,10 @@ export function leaksIn(samples) {
     nodes: growth(samples.map((sample) => sample.offPage)),
     parts: each('parts'),
     listeners: each('listeners'),
+    // The next ones only a phone app has.
+    screens: each('screens'),
+    pictures: each('pictures')[0]?.more ?? 0,
+    objects: each('objects'),
     // A page that gets longer needs more memory for that alone.
     bytes: bytes >= HEAP_NOISE && !longer ? bytes : 0,
   };

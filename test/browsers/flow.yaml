@@ -271,6 +271,33 @@ steps:
         <!doctype html><title>Comments</title><input aria-label="Comment"><button onclick="list.textContent = document.querySelector('input').value">Send</button><p id="list"></p>
   - open: https://shop.example/comments
   - assertEscapes: { into: Comment, steps: [{ tap: Send }] }
+  - mock: { address: shop.example/order, body: "Thank you" }
+  - mock:
+      address: shop.example/basket
+      body: |
+        <!doctype html><title>Basket</title><meta name="viewport" content="width=device-width"><form method="post" action="/order" onsubmit="setTimeout(() => { pay.disabled = true; })"><button id="pay">Pay</button></form>
+  - open: https://shop.example/basket
+  - assertSendsOnce: Pay
+  - assertVisible: Thank you
+  - mock:
+      address: shop.example/newsletter
+      body: |
+        <!doctype html><title>Newsletter</title><meta name="viewport" content="width=device-width"><input id="mail" aria-label="Email"><button onclick="join()">Join</button><p id="note"></p>
+        <script>const join = async () => { const answer = await fetch('/join', { method: 'POST', body: mail.value }); note.textContent = answer.ok ? 'Joined' : 'Please try again' }</script>
+  - open: https://shop.example/newsletter
+  - type: { text: ann@shop.example, into: Email }
+  - assertHandlesErrors: { tap: Join }
+  - assertVisible: Please try again
+  - mock: { address: shop.example/find/tea, body: "Green tea" }
+  - mock: { address: shop.example/find/coffee, body: "Black coffee" }
+  - mock:
+      address: shop.example/search
+      body: |
+        <!doctype html><title>Search</title><meta name="viewport" content="width=device-width"><button onclick="find('tea')">Tea</button> <button onclick="find('coffee')">Coffee</button><p id="list"></p>
+        <script>let newest; const find = async (word) => { newest = word; const found = await (await fetch('/find/' + word)).text(); if (newest === word) list.textContent = found }</script>
+  - open: https://shop.example/search
+  - assertLatestWins: [{ tap: Tea }, { tap: Coffee }]
+  - assertVisible: Black coffee
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me
@@ -306,3 +333,15 @@ steps:
   - forget: everything
   - tap: Who
   - assertVisible: Signed out 0
+  # The first script of a new tab already sees dark mode, in each browser.
+  - mock:
+      address: shop.example/theme
+      body: |
+        <!doctype html><meta name="viewport" content="width=device-width"><p id="saw"></p><a href="/theme/tab" target="_blank">New tab</a>
+        <script>saw.textContent = 'Started ' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')</script>
+  - open: https://shop.example/theme
+  - appearance: dark
+  - assertVisible: Started light
+  - tap: New tab
+  - assertAddress: /theme/tab
+  - assertVisible: Started dark

@@ -91,6 +91,7 @@ test('mistakes are refused before anything starts', () => {
     ['- explore: { screens: 0 }', /screens must be a whole number from 1 to 200/],
     ['- explore: { time: 20m }', /explore needs milliseconds from 0 to 600000 for time/],
     ['- check: { without: assertVisible }', /without must be one of the checks, or a list of them, not "assertVisible"\. They are assertFast/],
+    ['- check: { pages: 0 }', /pages must be a whole number from 1 to 100/],
     ['- check: { without: [] }', /without must be one of the checks/],
     ['- explore: { except: [] }', /except must be a part of the problems/],
     ['- assertFits: { except: [] }', /except must be a part of the lines/],
@@ -130,6 +131,7 @@ test('mistakes are refused before anything starts', () => {
     ['- assertPrints: { except: [] }', /except must be a part of the lines/],
     ['- assertEscapes: {}', /assertEscapes needs/],
     ['- assertEscapes: { into: Comment, steps: [{ type: hello }] }', /assertEscapes cannot take type\. Fill in the other fields before it/],
+    ['- assertSendsOnce', /assertSendsOnce needs/],
     ['- assertBack: []', /assertBack needs the steps that lead away/],
     ['- assertBack: [{ tap: Shoes }, back]', /assertBack cannot take back\. It goes back by itself/],
     ['- assertBack: [{ swipe: up }]', /needs a step that leads away/],
@@ -257,7 +259,7 @@ test('the target, its options and the steps must fit together', () => {
   assert.throws(check({ target: 'android', steps: parseFlow([{ network: 'slow' }]).steps }), /step 1: network: slow works in browsers only/);
   check({ target: 'browser', steps: parseFlow([{ network: 'slow' }]).steps })();
   assert.deepEqual(parseFlow([{ assertNoLeak: ['back'] }]).steps, [{ action: 'assertNoLeak', steps: [{ action: 'back' }], times: 5 }]);
-  assert.throws(check({ target: 'ios', steps: parseFlow([{ assertNoLeak: ['back'] }]).steps }), /assertNoLeak works on browser only/);
+  assert.throws(check({ target: 'ios', steps: parseFlow([{ assertNoLeak: ['back'] }]).steps }), /assertNoLeak works on browser and android only/);
   assert.throws(check({ target: 'ios', steps: parseFlow([{ assertTranslated: [{ hover: 'Deutsch' }] }]).steps }), /hover works on browser only/);
   assert.throws(check({ target: 'android', steps: parseFlow([{ vision: 'no red' }]).steps }), /vision works on browser only/);
   for (const target of ['browser', 'android']) check({ target, steps: parseFlow(['assertFast', { assertFast: '4s' }]).steps })();

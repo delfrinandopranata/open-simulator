@@ -8,9 +8,9 @@
  */
 import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
-import { CHECK_NAMES } from './check.js';
+import { CHECK_NAMES, MOST_PAGES } from './check.js';
 import { ROLES } from './elements.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
@@ -44,7 +44,7 @@ const ABOUT = {
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertMailed: 'Wait until the app sent a mail with this text',
   assertNoErrors: 'Fail if a script broke, a request failed or a phone app logged an error',
-  assertNoLeak: 'Repeat steps and fail if the page keeps more memory each time',
+  assertNoLeak: 'Repeat steps and fail if the page or the app keeps more memory each time',
   assertNoTracking: 'Fail if the page tells services that follow visitors about them',
   assertNoSecrets: 'Fail if the page or the app holds a key that only a server may know',
   assertNotVisible: 'Wait until this does not show',
@@ -55,9 +55,11 @@ const ABOUT = {
   assertScreenReader: 'Fail if screen readers miss something, such as a picture without a description',
   assertSecure: 'Fail if the page makes it easy to take over an account',
   assertEscapes: 'Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes',
+  assertSendsOnce: 'Tap a button twice, and fail if what it sends goes out twice',
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
+  assertLatestWins: 'Let the answer to the first of these steps arrive last, and fail if the page then shows it',
   assertTranslated: 'Do the steps that switch the language, and fail if texts stay in the old one',
   assertVisible: 'Wait until this shows',
   assertWorksOffline: 'Fail if the web app does not open without a network',
@@ -172,6 +174,7 @@ const KINDS = {
   ended: FLAG,
   exact: about(FLAG, 'Only this very text, with the same capital letters'),
   except: about(orList(WORDS), 'Pass over what holds this text, or one of a list'),
+  pages: about(whole(1, MOST_PAGES), 'How many pages of the site to check, from the open one on'),
   'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
   'compare.file': file('png'),
   device: WORDS,
@@ -246,7 +249,9 @@ const KINDS = {
   times: whole(1),
   'assertEscapes.steps': { type: 'array', items: ref('repeatable') },
   'assertBack.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
+  'assertLatestWins.steps': { type: 'array', minItems: 2, items: ref('replacing') },
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,
   to: about(ref('elementOrPoint'), 'Where to drop it'),
@@ -351,6 +356,7 @@ export function flowSchema() {
     definitions: {
       step: stepOf(Object.keys(ACTIONS), { run: RUN }),
       repeatable: stepOf(REPEATABLE),
+      replacing: stepOf(REPLACING),
       switching: stepOf(SWITCHING),
       mark: element(['text', 'id', 'exact', 'matches', 'idMatches']),
       element: element(parts),

@@ -83,6 +83,9 @@ const memoryOf = (driver) => {
   return memories.get(key);
 };
 
+/** The list of known problems of a step, and its lines if the file is there. */
+const knownOf = async ({ known }) => known && { file: known, lines: existsSync(known) ? (await readFile(known, 'utf8')).split('\n') : undefined };
+
 /** Fails if the page makes it easy to take over an account or to read along. */
 async function checkSecure(driver, { except }, { privacy }) {
   const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
@@ -108,6 +111,17 @@ async function checkEscapes(driver, { into, steps }, { privacy, signal }) {
   if (seen.problems.length) throw new Error(`the page does not show what people write as they wrote it:\n${seen.problems.map((line) => privacy.clean(line)).join('\n')}`);
   const where = seen.shows ? undefined : `what was typed shows ${seen.showsInField ? 'only in a field' : 'nowhere on this page'}. Add the steps that lead to where people read it, such as steps: [{ tap: Send }]`;
   return { text: [missing, where].filter(Boolean).join('; ') || undefined };
+}
+
+/** Taps a button twice and fails if what it sends goes out twice. */
+async function checkSendsOnce(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { sent, again, isThere } = await driver.tapTwice(x, y);
+  const list = (all) => privacy.clean([...new Set(all)].join(', '));
+  if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
+  if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. Fill in what the page needs before this step`);
+  return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
 }
 
 /** Goes somewhere and back, and fails if people do not land where they were. */
@@ -155,9 +169,9 @@ async function checkCalm(driver, { except }, { privacy }) {
 }
 
 /** Fails if words are too pale for their background. Those in the same two colors share a line, as one change mends them all. */
-async function checkContrast(driver, step, { privacy, signal }) {
+async function checkContrast(driver, step, { privacy, signal, since }) {
   const line = (e) => `"${e.text}" ${e.words} on ${e.ground}`;
-  const until = Date.now() + FADE_TIME;
+  const until = fadedAt(since);
   let pale;
   let unclear;
   for (;;) {
@@ -185,8 +199,8 @@ async function checkContrast(driver, step, { privacy, signal }) {
 }
 
 /** Fails if people who hear the page with a screen reader miss something that others see. */
-async function checkScreenReader(driver, step, { privacy, signal }) {
-  const until = Date.now() + FADE_TIME;
+async function checkScreenReader(driver, step, { privacy, signal, since }) {
+  const until = fadedAt(since);
   let missed;
   for (;;) {
     const { page, found } = await driver.unheard();
@@ -202,9 +216,9 @@ async function checkScreenReader(driver, step, { privacy, signal }) {
 }
 
 /** Fails if links inside a text look like the words around them, but for their color. Those in the same two colors share a line. */
-async function checkLinkLooks(driver, step, { privacy, signal }) {
+async function checkLinkLooks(driver, step, { privacy, signal, since }) {
   const line = (e) => `"${e.text}" ${e.link} beside ${e.words}`;
-  const until = Date.now() + FADE_TIME;
+  const until = fadedAt(since);
   let plain;
   for (;;) {
     plain = (await driver.plainLinks()).filter((e) => !step.except?.some((text) => line(e).includes(text)));
@@ -228,8 +242,8 @@ async function checkLinkLooks(driver, step, { privacy, signal }) {
 }
 
 /** Fails if the page is wider than the screen, shows as a small desktop page on a phone, or cuts something off at an edge. */
-async function checkFit(driver, step, { privacy, signal }) {
-  const until = Date.now() + FADE_TIME;
+async function checkFit(driver, step, { privacy, signal, since }) {
+  const until = fadedAt(since);
   const place = (e) => ` at ${Math.round(e.at.x)},${Math.round(e.at.y)}`;
   const { width: screen } = await driver.screenSize();
   const subject = (e, text) => `${e.name}${text ? ` "${text}"` : ''}`;
@@ -419,9 +433,9 @@ const CLOSING_TIME = 300;
 /** How often to look again at a field that moves. One that never comes to rest gets its tap all the same. */
 const MAX_SLIDES = 20;
 /** Fails if buttons or links are too small to hit with a finger, or too close to others. */
-async function checkTapSize(driver, step, { privacy, signal }) {
+async function checkTapSize(driver, step, { privacy, signal, since }) {
   const nameOf = ({ kind, text, tag }, clean = (words) => words) => `${kind} ${text ? `"${clean(text)}"` : clean(tag)}`;
-  const until = Date.now() + FADE_TIME;
+  const until = fadedAt(since);
   let small;
   for (;;) {
     small = (await driver.small(step.min)).filter((e) => !step.except?.some((text) => nameOf(e).includes(text) || e.tag.includes(text)));
@@ -439,9 +453,9 @@ async function checkTapSize(driver, step, { privacy, signal }) {
 }
 
 /** Fails if fields are harder to fill in than they need to be. */
-async function checkFields(driver, { except }, { privacy, signal }) {
+async function checkFields(driver, { except }, { privacy, signal, since }) {
   const lineOf = ({ text, tag, why }) => `field ${text ? `"${text}" ` : ''}${tag}: ${why}`;
-  const until = Date.now() + FADE_TIME;
+  const until = fadedAt(since);
   let awkward;
   for (;;) {
     awkward = (await driver.awkward()).filter((e) => !except?.some((part) => lineOf(e).includes(part)));
@@ -459,8 +473,8 @@ async function checkFields(driver, { except }, { privacy, signal }) {
 }
 
 /** Fails if a text shows what only a program should see, such as "Hello undefined" or "{{name}}". */
-async function checkText(driver, step, { privacy, signal }) {
-  const until = Date.now() + FADE_TIME;
+async function checkText(driver, step, { privacy, signal, since }) {
+  const until = fadedAt(since);
   let slips;
   for (;;) {
     slips = (await slipsOn(driver)).filter((e) => !step.except?.some((text) => e.text.includes(text) || e.place?.includes(text)));
@@ -535,6 +549,25 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
     );
   }
   return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
+}
+
+/** Lets the answer to the first step arrive last, and fails if the page then shows it in place of the newer one. */
+async function checkLatest(driver, { steps, except }, { privacy, signal }) {
+  const [first, ...later] = steps;
+  const doing = (list, name) => () => doInner(driver, list, name, { privacy, signal });
+  const { held, came = [], went = [], isCancelled, isOneByOne, hasLeft } = await driver.answerLate(doing([first], 'the first step'), doing(later, 'the later steps'));
+  if (!held.length) throw new Error('the first step asked the server for nothing, so no answer could come late. Use steps that load something, such as two searches or two filters');
+  if (hasLeft) throw new Error('these steps lead to another page, where an old answer can do no harm. Use steps that stay on the page');
+  const what = privacy.clean(held.length > 1 ? `${held[0]} and ${held.length - 1} more` : held[0]);
+  if (isCancelled) return { text: `the page gave up ${what} when it no longer needed it` };
+  if (isOneByOne) return { text: 'the page asks for the next only once it has the answer before' };
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const shown = came.filter((line) => !passes(line));
+  const lost = went.filter((line) => !passes(line));
+  if (!shown.length && !lost.length) return { text: `the late answer to ${what} changed nothing` };
+  const list = (lines) => (privacy.screenHidden ? 'something else' : `${lines.slice(0, MAX_UNSURE).map((line) => `"${cutText(privacy.clean(line))}"`).join(', ')}${lines.length > MAX_UNSURE ? ` and ${lines.length - MAX_UNSURE} more` : ''}`);
+  const change = [shown.length && `it now shows ${list(shown)}`, lost.length && `${shown.length ? 'and' : 'it'} no longer shows ${list(lost)}`].filter(Boolean).join(', ');
+  throw new Error(`an old answer replaces the new one. The answer to ${what}, from the first step, came last, and ${change}. Cancel the older request with an AbortController, or drop an answer when a newer request has begun`);
 }
 
 /** Fails if the largest part of a page shows late, or if the page jumps while it loads. */
@@ -668,8 +701,8 @@ async function checkFindable(driver, { except }, { privacy }) {
 }
 
 /** Fails if the page told others about its visitor, or marked them to know them again. */
-async function checkTracking(driver, { except }, { privacy }) {
-  const { lines, denied } = await driver.tracking();
+async function checkTracking(driver, { except }, { privacy, since }) {
+  const { lines, denied } = await driver.tracking(since);
   const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) {
     const who = problems.length === 1 ? 'a service follows' : `${problems.length} services follow`;
@@ -687,12 +720,26 @@ async function checkInstallable(driver, { except }, { privacy }) {
 }
 
 /** Fails if the page stays empty, loads forever or says nothing when one of its requests for data fails. */
-async function checkFailures(driver, { except }, { privacy }) {
+async function checkFailures(driver, { except, tap }, { privacy, signal }) {
+  if (tap) return checkRefusal(driver, tap, { except, privacy, signal });
   const { problems: all, tried, more } = await driver.failures();
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`the page does not cope with ${problems.length === 1 ? 'a request that fails' : `${problems.length} requests that fail`}:\n${privacy.clean(problems).join('\n')}`);
   if (!tried) return { text: 'the page asks for no data while it loads' };
   return { text: `let ${tried} ${tried === 1 ? 'request' : 'requests'} fail${more > 0 ? `; ${more} more were not tried` : ''}` };
+}
+
+/** Taps a button whose request fails, and fails if people do not learn that, lose what they typed or cannot try again. */
+async function checkRefusal(driver, target, { except, privacy, signal }) {
+  const { found } = await waitForElement(driver, target, { timeout: target.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, target, found);
+  const { failed, isPlain, said, spoke, problems: all } = await driver.tapFailing(x, y);
+  if (isPlain) return { text: `not checked: the form of ${describe(target)} works without a script, so people see the error page of your server. Nothing was sent` };
+  if (!failed.length) throw new Error(`a tap on ${describe(target)} asked the server for nothing, so nothing could fail. Fill in what the page needs before this step`);
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the page does not cope when ${privacy.clean(failed.join(', '))} fails after a tap on ${describe(target)}:\n${privacy.clean(problems).join('\n')}`);
+  const words = said.length ? `: "${privacy.screenHidden ? 'a text' : cutText(privacy.clean(said[0]))}"` : spoke ? ' in a dialog' : '';
+  return { text: `let ${privacy.clean(failed.join(', '))} fail${words && `, and the page says so${words}`}` };
 }
 
 /** Fails if the web app does not open, or misses something, without a network. */
@@ -720,6 +767,7 @@ async function checkLinks(driver, { except }, { privacy }) {
 
 /** Repeats steps, and fails if the page keeps more in memory after each time. */
 async function checkMemory(driver, { steps, times }, { privacy, signal }) {
+  const inApp = driver.target !== 'browser';
   const round = (name) => doInner(driver, steps, name, { privacy, signal });
   // The first times fill what a page needs only once, such as its pictures and code that loads late.
   for (let i = 1; i <= WARM_UPS; i++) await round(`warming up, time ${i}`);
@@ -727,19 +775,32 @@ async function checkMemory(driver, { steps, times }, { privacy, signal }) {
   for (let i = 1; i <= times; i++) {
     await round(`time ${i} of ${times}`);
     samples.push(await driver.memory());
-    if (samples.at(-1).since !== samples[0].since) throw new Error('these steps load another page, which empties the memory. Use steps that stay on the page, such as opening and closing a dialog');
+    if (samples.at(-1).since !== samples[0].since) {
+      if (inApp) throw new Error('the app was started again during these steps, which empties the memory. Use steps that stay in the app, such as opening a screen and going back');
+      throw new Error('these steps load another page, which empties the memory. Use steps that stay on the page, such as opening and closing a dialog');
+    }
   }
-  const { nodes, parts, listeners, bytes, longer } = leaksIn(samples);
+  const { nodes, parts, listeners, bytes, longer, screens, pictures, objects } = leaksIn(samples);
+  const total = (list) => list.reduce((sum, { more }) => sum + more, 0);
+  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const list = (found) => names(found, ({ name, more }) => `${more} x ${privacy.clean(name)}`);
+  const own = objects.filter(({ name }) => !NOT_OF_THE_APP.test(name));
   const names = (list, say) => `${list.slice(0, MAX_LEAKS).map(say).join(', ')}${list.length > MAX_LEAKS ? `, and ${list.length - MAX_LEAKS} more` : ''}`;
   const lines = [
-    nodes && `${nodes} ${nodes === 1 ? 'node' : 'nodes'} that the page no longer shows${parts.length ? `: ${names(parts, ({ name, more }) => `${more} x ${privacy.clean(name)}`)}` : ''}`,
-    listeners.length && `listeners that nobody removes: ${names(listeners, ({ name, more }) => `${more} x ${privacy.clean(name)}`)}`,
-    bytes && `${Math.round(bytes / 1000)} kB of data`,
+    screens.length && `${plural(total(screens), 'screen')} that ${total(screens) === 1 ? 'is' : 'are'} closed: ${list(screens)}`,
+    ...screens.slice(0, MAX_HOLDERS).map(({ name }) => samples.at(-1).holders?.[name]).filter(Boolean).map((way) => `   kept by ${privacy.clean(way)}`),
+    nodes && `${plural(nodes, inApp ? 'view' : 'node')} that ${inApp ? 'no screen shows' : 'the page no longer shows'}${parts.length ? `: ${list(parts)}` : ''}`,
+    listeners.length && `listeners that nobody removes: ${list(listeners)}`,
+    pictures && plural(pictures, 'picture'),
+    bytes && `${Math.round(bytes / 1000)} kB of data${own.length ? `, with ${list(own)}` : ''}`,
   ].filter(Boolean);
+  if (lines.length && inApp) {
+    throw new Error(`the app keeps more in memory each time, in all of ${times} times:\n${lines.join('\n')}\nLet go of it when the screen closes, for example in onDestroy, and take it out of static fields, lists, caches and listeners`);
+  }
   if (lines.length) {
     throw new Error(`the page keeps more in memory each time, in all of ${times} times:\n${lines.join('\n')}\nLet go of it at the end of these steps, for example with removeEventListener or clearInterval, and take it out of lists and caches`);
   }
-  return { text: `nothing stays in memory after ${times} times${longer ? `. The page itself gets longer, by ${longer} ${longer === 1 ? 'node' : 'nodes'} each time` : ''}` };
+  return { text: `nothing stays in memory after ${times} times${longer ? `. The ${inApp ? 'screen' : 'page'} itself gets longer, by ${plural(longer, inApp ? 'view' : 'node')} each time` : ''}` };
 }
 
 /** Fails if an app takes too long to start, which is until it says that it is ready, or else until its first picture. */
@@ -790,6 +851,10 @@ const SWITCH_TIME = 5_000;
 const MAX_UNSURE = 5;
 /** How long `assertCleanText`, `assertContrast`, `assertFields`, `assertFits` and `assertTapSize` give what is just loading, fading or sliding in, in milliseconds, and how much they show. */
 const FADE_TIME = 2_000;
+/** What they give it when the screen had that long before, as in `check`: one picture of a carousel fades into the next. */
+const TURN_TIME = 700;
+/** When what is just fading in has to be there. `since` is when somebody began to look at this screen, if that was before this step. */
+const fadedAt = (since) => (since ? Math.max(since + FADE_TIME, Date.now() + TURN_TIME) : Date.now() + FADE_TIME);
 const MAX_PALE = 20;
 const MAX_MISFITS = 20;
 const MAX_SMALL = 20;
@@ -816,6 +881,9 @@ const MAX_WORDS = 60;
 /** How often `assertNoLeak` does its steps before it measures, and how many names it shows. */
 const WARM_UPS = 2;
 const MAX_LEAKS = 8;
+const MAX_HOLDERS = 3;
+/** Classes that every Android app has, which say nothing about where its own code keeps something. */
+const NOT_OF_THE_APP = /^(?:android|androidx|com\.android|dalvik|java|javax|jdk|kotlin|kotlinx|libcore|sun)\.|\[\]$|^a class without/;
 /** How many missing files `assertWorksOffline` names. */
 const MAX_MISSING = 20;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
@@ -1329,7 +1397,7 @@ async function measure(driver, png) {
 }
 
 /** Run one normalized step. Returns `{text?, png?}`. */
-export async function runStep(driver, given, { signal } = {}) {
+export async function runStep(driver, given, { signal, since } = {}) {
   const step = await placed(driver, recall(given, memoryOf(driver)));
   const privacy = privacyOf(driver);
   if (driver.person && !driver.hasOpened && !BEFORE_OPEN.includes(step.action)) throw new Error(`${driver.person} has not opened a page yet. Put an open step after the person step`);
@@ -1734,7 +1802,7 @@ export async function runStep(driver, given, { signal } = {}) {
       return {};
     case 'assertNoErrors': {
       // What the last step started can still go wrong.
-      await sleep(ERRORS_SETTLE, signal);
+      await sleep(Math.max(0, (since ?? Date.now()) + ERRORS_SETTLE - Date.now()), signal);
       const errors = [...new Set(await driver.takeErrors())].filter((line) => !step.except?.some((text) => line.includes(text)));
       if (!errors.length) return {};
       const host = driver.target === 'browser' ? 'page' : 'app';
@@ -1746,11 +1814,11 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertLinks':
       return checkLinks(driver, step, { privacy });
     case 'assertNoTracking':
-      return checkTracking(driver, step, { privacy });
+      return checkTracking(driver, step, { privacy, since });
     case 'assertInstallable':
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
-      return checkFailures(driver, step, { privacy });
+      return checkFailures(driver, step, { privacy, signal });
     case 'assertWorksOffline':
       return checkOffline(driver, step, { privacy });
     case 'assertFindable':
@@ -1767,40 +1835,46 @@ export async function runStep(driver, given, { signal } = {}) {
       throw new Error(`${count} no name that a screen reader could say:\n${privacy.clean(unnamed.slice(0, MAX_UNNAMED)).join('\n')}${more}\nGive each ${driver.nameWith}`);
     }
     case 'assertCleanText':
-      return checkText(driver, step, { privacy, signal });
+      return checkText(driver, step, { privacy, signal, since });
     case 'assertEscapes':
       return checkEscapes(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
+    case 'assertSendsOnce':
+      return checkSendsOnce(driver, step, { privacy, signal });
     case 'assertBack':
       return checkBack(driver, step, { privacy, signal });
     case 'assertCalm':
       return checkCalm(driver, step, { privacy });
     case 'assertContrast':
-      return checkContrast(driver, step, { privacy, signal });
+      return checkContrast(driver, step, { privacy, signal, since });
     case 'assertScreenReader':
-      return checkScreenReader(driver, step, { privacy, signal });
+      return checkScreenReader(driver, step, { privacy, signal, since });
     case 'assertLinksShow':
-      return checkLinkLooks(driver, step, { privacy, signal });
+      return checkLinkLooks(driver, step, { privacy, signal, since });
     case 'check':
-      return checkAll(step, {
-        run: (action, except) => runStep(driver, { ...normalizeStep(action), ...(except && { except }) }, { signal }),
+      return checkAll({ ...step, known: await knownOf(step) }, {
+        run: (action, except, since) => runStep(driver, { ...normalizeStep(action), ...(except && { except }) }, { signal, since }),
         has: (what) => driver.has(what),
         canRun: (action) => isFor(driver.target, action),
+        here: async () => driver.page.url().split('#')[0],
+        links: () => driver.sitePages(),
+        mapped: () => driver.mappedPages(),
+        open: (address) => driver.open(address),
         signal,
       });
-    case 'explore': {
-      const known = step.known && { file: step.known, lines: existsSync(step.known) ? (await readFile(step.known, 'utf8')).split('\n') : undefined };
-      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known }, { privacy, signal });
-    }
+    case 'explore':
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known: await knownOf(step) }, { privacy, signal });
     case 'assertFits':
-      return checkFit(driver, step, { privacy, signal });
+      return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
-      return checkTapSize(driver, step, { privacy, signal });
+      return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertLatestWins':
+      return checkLatest(driver, step, { privacy, signal });
     case 'assertTranslated':
       return checkTranslation(driver, step, { privacy, signal });
     case 'assertFields':
-      return checkFields(driver, step, { privacy, signal });
+      return checkFields(driver, step, { privacy, signal, since });
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
     case 'assertPrints':

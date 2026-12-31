@@ -20,12 +20,13 @@ import { cell, timeSpent, writeOverview } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { prove } from './proof.js';
+import { MOST_PAGES } from './check.js';
 import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'shard', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'pages', 'known', 'shard', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -228,6 +229,10 @@ async function command(argv) {
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
   for (const only of ['repeat', 'parallel', 'shard', 'failed', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  if (opt.pages !== undefined && name !== 'check') throw new UsageError('--pages works with the command check only');
+  if (opt.known !== undefined && !['explore', 'check'].includes(name)) throw new UsageError('--known works with the commands check and explore only');
+  if (opt.known !== undefined && !/\.txt$/i.test(opt.known)) throw new UsageError('--known needs the list of known problems, a txt file such as known-problems.txt');
+  const pages = countOf('pages', opt.pages, { most: MOST_PAGES, example: 20 });
   const times = countOf('repeat', opt.repeat, { most: 100, example: 10 });
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
   shareOf([], opt.shard); // Checks it before anything is read.
@@ -266,6 +271,8 @@ async function command(argv) {
     const source = ['explore', 'check'].includes(name) && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
     const flow = parseFlow(source);
     if (['explore', 'check'].includes(name)) flow.steps = endingWith(name, flow.steps);
+    if (opt.pages !== undefined) flow.steps = flow.steps.map((step) => (step.action === 'check' ? { ...step, pages } : step));
+    if (opt.known !== undefined) flow.steps = flow.steps.map((step) => (step.action === name ? { ...step, known: opt.known } : step));
     if (opt.film) flow.film = true;
     const engine = opt.engine ?? flow.engine;
     const saved = await savedDevice();
@@ -389,7 +396,12 @@ async function command(argv) {
         log(`${result}. Report: ${join(outDir, 'index.html')}`);
         for (const line of gone) log(`❌ ${line}`);
         const flows = repeats > 1 ? judge(done) : undefined;
-        await writeJunit(outDir, runs.map((run) => ({ name: run.name, folder: run.name, report: run.report })));
+        // A CI server that reads only this file must not take a run that is not whole for a good one.
+        const never = (message) => ({ ok: false, error: { message } });
+        await writeJunit(outDir, [
+          ...runs.map((run) => ({ name: run.name, folder: run.name, report: run.report ?? never('Its machine stopped before this one ended') })),
+          ...missing.map((part, i) => ({ name: `Part ${part} of ${parts}`, report: never(gone[i]) })),
+        ]);
         await writeOverview(outDir, { flows: done, planned, noun, repeats: [...gone.map((verdict) => ({ verdict, reasons: [] })), ...(flows ?? []).map(inWords)] });
         if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `### open-simulator: ${cell(result)}\n\n${gone.map((line) => `❌ ${line}\n\n`).join('')}`);
         print({ ok, version: VERSION, planned, ...(missing.length && { missing }), ...(flows && { repeats: flows }), flows: runs.map((run) => ({ flow: run.name, folder: join(outDir, run.name), ...(run.report ?? { ok: false, state: 'missing' }) })) });
