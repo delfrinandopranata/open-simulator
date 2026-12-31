@@ -118,7 +118,7 @@ export function paleWords(isFrame) {
     return false;
   };
   const isOff = (el) => {
-    for (let box = el; box; box = above(box)) if (box.matches(':disabled, [aria-disabled="true"], [inert]')) return true;
+    for (let box = el; box; box = above(box)) if (box.matches(':disabled, [aria-disabled="true"], [inert], a.disabled, [role=button].disabled')) return true;
     const label = el.closest('label');
     return Boolean(label?.control?.matches(':disabled, [aria-disabled="true"]'));
   };

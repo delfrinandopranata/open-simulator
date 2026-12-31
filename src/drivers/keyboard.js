@@ -34,7 +34,16 @@ export function unreachable() {
   }));
   const addresses = new Set([...stops].map((el) => el.href).filter(Boolean));
 
+  /** The part of a drawn scrollbar that a mouse drags. The keyboard scrolls what lies beside it. */
+  const isScrollbar = (el) => /scrollbar|\bps__(rail|thumb)/i.test(el.getAttribute('class') ?? '') && !words(el.textContent);
+  /** An arrow that opens and closes the same as the button beside it, and that the page left out of the order on purpose. */
+  const isTwin = (el) => {
+    const open = el.getAttribute('aria-expanded');
+    return open !== null && el.getAttribute('tabindex') === '-1' && [...(el.parentElement?.children ?? [])].some((other) => other !== el && other.getAttribute('aria-expanded') === open && leadsTo.has(other));
+  };
+
   const isReached = (el) => {
+    if (isScrollbar(el) || isTwin(el)) return true;
     if (leadsTo.has(el) || closest(el, (at) => stops.has(at))) return true;
     if (el.href && addresses.has(el.href)) return true;
     const label = el.closest('label');

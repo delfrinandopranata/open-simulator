@@ -22,3 +22,16 @@ test('words that scroll sideways are judged on the box around them', async () =>
     await driver.stop();
   }
 });
+
+test('a button that is switched off by its class alone may be pale', async () => {
+  const driver = await createDriver('browser', { device: 'Desktop Chrome' });
+  const link = (name) => `<a href="#" class="${name}" style="display: inline-block; background: #dddddd; color: #bbbbbb">Deploy</a>`;
+  try {
+    await driver.open(page(link('button disabled')));
+    assert.deepEqual(await driver.pale(), { found: [], unclear: 0 });
+    await driver.open(page(link('button')));
+    assert.equal((await driver.pale()).found.length, 1);
+  } finally {
+    await driver.stop();
+  }
+});

@@ -8,7 +8,7 @@ import { checkAll } from './check.js';
 import { explore } from './explore.js';
 import { some } from './findings.js';
 import { exploreApp } from './explore-app.js';
-import { wayOf } from './failures.js';
+import { mostSaid, wayOf } from './failures.js';
 import { filmOf } from './film.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { judgeEchoes, probeOf } from './echo.js';
@@ -115,6 +115,9 @@ async function checkEscapes(driver, { into, steps }, { privacy, signal }) {
   return { text: [missing, where].filter(Boolean).join('; ') || undefined };
 }
 
+/** Why a tap that should send something may have done nothing. */
+const whyNothing = (found) => (found.coveredBy ? `It is covered by ${found.coveredBy}` : found.states?.includes('disabled') || found.disabled ? 'It is disabled' : 'Fill in what the page needs before this step');
+
 /** Taps a button twice and fails if what it sends goes out twice. */
 async function checkSendsOnce(driver, step, { privacy, signal }) {
   const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
@@ -122,7 +125,7 @@ async function checkSendsOnce(driver, step, { privacy, signal }) {
   const { sent, again, isThere } = await driver.tapTwice(x, y);
   const list = (all) => privacy.clean([...new Set(all)].join(', '));
   if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
-  if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. Fill in what the page needs before this step`);
+  if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. ${whyNothing(found)}`);
   return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
 }
 
@@ -737,10 +740,10 @@ async function checkRefusal(driver, target, { except, answer, privacy, signal })
   const { x, y } = await approach(driver, target, found);
   const { failed, isPlain, said, spoke, leadsTo, problems: all } = await driver.tapFailing(x, y, answer);
   if (isPlain) return { text: `not checked: the form of ${describe(target)} works without a script, so people see the error page of your server. Nothing was sent` };
-  if (!failed.length) throw new Error(`a tap on ${describe(target)} asked the server for nothing, so nothing could fail. Fill in what the page needs before this step`);
+  if (!failed.length) throw new Error(`a tap on ${describe(target)} asked the server for nothing, so nothing could fail. ${whyNothing(found)}`);
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`the page does not cope when ${privacy.clean(failed.join(', '))} fails${wayOf(answer)} after a tap on ${describe(target)}:\n${privacy.clean(problems).join('\n')}`);
-  const words = said.length ? `: "${privacy.screenHidden ? 'a text' : cutText(privacy.clean(said[0]))}"` : spoke ? ' in a dialog' : '';
+  const words = said.length ? `: "${privacy.screenHidden ? 'a text' : cutText(privacy.clean(mostSaid(said)))}"` : spoke ? ' in a dialog' : '';
   return { text: `let ${privacy.clean(failed.join(', '))} fail${wayOf(answer)}${leadsTo ? `, and the page goes on to ${privacy.clean(leadsTo)}` : words && `, and the page says so${words}`}` };
 }
 
