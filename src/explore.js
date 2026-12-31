@@ -289,7 +289,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     const notes = driver.takeNotes();
     if (after.look === before.look && driver.tabs() === tabsBefore) {
       for (const text of driver.takeErrors()) report(privacy.screenHidden ? 'the page had an error' : text, where, 'assertNoErrors');
-      const didNothing = after.scroll === at.scroll && after.drawn === before.drawn && !nowHeld.length && !notes.length && driver.sent().length === sentBefore && !/checkbox|radio|switch|option/.test(control.kind);
+      const didNothing = after.scroll === at.scroll && after.drawn === before.drawn && !after.controls.find((each) => each.key === control.key)?.isRefused && !nowHeld.length && !notes.length && driver.sent().length === sentBefore && !/checkbox|radio|switch|option/.test(control.kind);
       if (didNothing) silent.push(way(where));
       here = { address, path: pathKey(path), look: before.look, state: { ...before, drawn: after.drawn } };
       return;
@@ -388,7 +388,7 @@ export async function untilStill(look, { time, pause, isBusy = () => false }) {
   for (;;) {
     await sleep(pause);
     const now = await look();
-    if ((now.look === last.look && !now.isBlocked && !isBusy()) || Date.now() > until) return now;
+    if ((now.look === last.look && !now.isBlocked && !now.isMoving && !isBusy()) || Date.now() > until) return now;
     last = now;
   }
 }
