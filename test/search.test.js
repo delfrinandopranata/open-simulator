@@ -19,10 +19,10 @@ const NAMES = ['Green tea', 'Jasmine tea', 'Rosé', 'Coffee'];
 const RIGHT = "const fold = (s) => s.normalize('NFD').replace(/\\p{M}/gu, '').toLowerCase().trim(); return fold(name).includes(fold(typed));";
 const head = '<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Teas</title><h1>Tea shop</h1>';
 /** Searches while somebody types, after a short rest. `fits` is the script that compares, `none` what shows without a result. */
-const live = ({ fits = RIGHT, none = 'No teas', clear = '' } = {}) => `data:text/html;charset=utf-8,${encodeURIComponent(`${head}<input type="search" placeholder="Search"><ul></ul><script>
+const live = ({ fits = RIGHT, none = 'No teas', clear = '' } = {}) => `data:text/html;charset=utf-8,${encodeURIComponent(`${head}<input type="search" placeholder="Search"><ul data-none="${none}"></ul><script>
   const names = ${JSON.stringify(NAMES)}, fits = (name, typed) => { ${fits} };
   const list = document.querySelector('ul'), field = document.querySelector('input');
-  const draw = () => { ${clear} const found = names.filter((name) => fits(name, field.value)); list.innerHTML = found.map((name) => '<li>' + name + '</li>').join('') || ${JSON.stringify(none)}; };
+  const draw = () => { ${clear} const found = names.filter((name) => fits(name, field.value)); list.innerHTML = found.map((name) => '<li>' + name + '</li>').join('') || list.dataset.none; };
   let timer;
   field.oninput = () => { clearTimeout(timer); timer = setTimeout(draw, 300); };
   draw();
