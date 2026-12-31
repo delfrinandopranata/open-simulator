@@ -10,6 +10,7 @@ import { some } from './findings.js';
 import { exploreApp } from './explore-app.js';
 import { mostSaid, wayOf } from './failures.js';
 import { filmOf } from './film.js';
+import { orderOf } from './order.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { judgeEchoes, probeOf } from './echo.js';
 import { sleep } from './exec.js';
@@ -606,6 +607,44 @@ async function checkKeeps(driver, { after, except }, { privacy, signal }) {
   }
   if (problems.length) throw new Error(`the app loses what the person did ${problems.join('\nand ')}`);
   return notes.length ? { text: notes.join('; ') } : {};
+}
+
+/** What to do about a column in the wrong order. */
+const ORDER_ADVICE = {
+  text: { numbers: 'It is sorted as text. Compare the numbers themselves', dates: 'It is sorted as text. Compare the dates themselves' },
+  units: { numbers: 'The units are left out. Compare the full amounts' },
+  capitals: { texts: 'Capital letters come before all others, or letters with an accent after them. Compare with localeCompare()' },
+};
+const SORT_TIME = 3_000;
+
+/** Taps the head of a column, and fails if the column is not in order then. */
+async function checkSorting(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const judge = (look) => orderOf(look.values, look.language);
+  const isDone = (looks) => {
+    const orders = looks.slice(1).map(judge);
+    return orders.some(({ tooFew, why }, i) => tooFew || (why && looks[i + 1].says)) || (orders.some(({ up }) => up) && orders.some(({ down }) => down));
+  };
+  const looks = await driver.trySorting(x, y, { timeout: step.timeout ?? SORT_TIME, isDone });
+  if (!looks) throw new Error(`${describe(step)} is not the head of a column of a table. Name one, a <th> or an element with role="columnheader"`);
+  const say = (text) => (privacy.screenHidden ? 'one value' : `"${cutText(privacy.clean(text))}"`);
+  const taps = looks.slice(1);
+  const orders = taps.map(judge);
+  if (orders.some(({ tooFew }) => tooFew)) throw new Error(`the column ${describe(step)} shows fewer than three different values, which are always in some order. Open a page with more rows before this step`);
+  const isSame = taps.every((look) => JSON.stringify(look.values) === JSON.stringify(looks[0].values));
+  const sorted = orders.filter(({ up, down }) => up || down);
+  // A third tap often takes the order away again, and then the head does not say that there is one.
+  const wrong = orders.find(({ why }, i) => why && taps[i].says) ?? (sorted.length ? undefined : orders.find(({ why }) => why));
+  const lines = [
+    isSame && !sorted.length && 'nothing moves after a tap on it',
+    !(isSame && !sorted.length) && wrong && (wrong.why === 'empty' ? 'empty cells stand between the others. Put them all at the end' : [`${say(wrong.pair[0])} stands right above ${say(wrong.pair[1])}`, ORDER_ADVICE[wrong.why]?.[wrong.kind]].filter(Boolean).join('. ')),
+    sorted.length > 0 && !taps.some(({ says }) => says) && 'screen readers do not say that it is sorted. Give its head aria-sort="ascending" or "descending"',
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the column ${describe(step)} does not sort as it should:\n${problems.join('\n')}`);
+  const both = orders.some(({ up }) => up) && orders.some(({ down }) => down);
+  return { text: `${taps.at(-1).values.length} rows in order${both ? ', both ways' : ''}` };
 }
 
 /** Sends a form that is filled in wrongly, and fails if people do not learn what is wrong, or have to type all again. */
@@ -2022,6 +2061,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertSorts':
+      return checkSorting(driver, step, { privacy, signal });
     case 'assertExplains':
       return checkExplains(driver, step, { privacy, signal });
     case 'assertDialog':

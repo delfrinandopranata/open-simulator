@@ -32,6 +32,7 @@ import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
+import { columnNow, headAt } from './column.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
@@ -2256,6 +2257,42 @@ export class BrowserDriver {
       // In Safari a tap gives a button no focus, so nothing can give it back.
       if (this.engine === 'webkit' && result.end?.place === 'nowhere') result.end.back = true;
       return result;
+    } finally {
+      await state.dispose().catch(() => {}); // the tap can have led to another page
+    }
+  }
+
+  /**
+   * Tap the head of a column three times, or until `isDone` likes what the taps before did, and tell what the column shows after each.
+   * Resolves to nothing if there is no such head.
+   */
+  async trySorting(x, y, { timeout, isDone }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(headAt, [x, y]);
+    try {
+      const looks = [await state.evaluate(columnNow)];
+      if (!looks[0]) return undefined;
+      while (looks.length < 4 && !isDone(looks)) {
+        const before = JSON.stringify([looks.at(-1).values, looks.at(-1).says]);
+        await this.tap(...(looks.length > 1 ? looks.at(-1).place : [x, y]));
+        const until = Date.now() + timeout;
+        let last;
+        let since = 0;
+        for (;;) {
+          const look = await state.evaluate(columnNow);
+          const now = JSON.stringify([look?.values, look?.says]);
+          if (now !== last) [last, since] = [now, Date.now()];
+          // While the server sorts, some tables are empty for a moment.
+          const isAtRest = look?.values.length && !this.loading() && Date.now() - since >= ANSWER_REST;
+          if (look && ((isAtRest && now !== before) || Date.now() > until)) {
+            looks.push(look);
+            break;
+          }
+          if (Date.now() > until) return looks;
+          await sleep(100);
+        }
+      }
+      return looks;
     } finally {
       await state.dispose().catch(() => {}); // the tap can have led to another page
     }

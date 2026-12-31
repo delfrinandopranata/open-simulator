@@ -308,6 +308,9 @@ steps:
   - mock: { address: shop.example/join, body: '<!doctype html><html lang="en"><title>Join</title><meta name="viewport" content="width=device-width"><form novalidate onsubmit="wrong.textContent = `Write your name`; return false"><label>Name <input></label><p id="wrong" role="alert"></p><button>Join</button></form>' }
   - open: https://shop.example/join
   - assertExplains: Join
+  - mock: { address: shop.example/teas, body: '<!doctype html><html lang="en"><title>Teas</title><meta name="viewport" content="width=device-width"><table><thead><tr><th onclick="const up = this.ariaSort !== `ascending`; this.setAttribute(`aria-sort`, up ? `ascending` : `descending`); rows.append(...[...rows.children].sort((a, b) => (a.textContent - b.textContent) * (up ? 1 : -1)))">Price</th></tr></thead><tbody id="rows"><tr><td>10</td></tr><tr><td>9</td></tr><tr><td>100</td></tr></tbody></table>' }
+  - open: https://shop.example/teas
+  - assertSorts: Price
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me

@@ -52,7 +52,7 @@ const DAY = 86_400_000;
 const plain = (text) => text.toLowerCase().replace(/\.$/, '');
 
 /** The names of the months in these languages, each with its number from 0. */
-function monthsIn(languages) {
+export function monthsIn(languages) {
   const months = new Map();
   for (const language of languages) for (const style of ['long', 'short']) for (const day of [undefined, 'numeric']) for (let i = 0; i < 12; i++) {
     let name;
@@ -67,29 +67,26 @@ function monthsIn(languages) {
   return months;
 }
 
-/** The days that a text can mean. 03/04/2026 is one in March and one in April. */
-function daysIn(text, months) {
-  const days = [];
-  const add = (year, month, day) => {
-    const time = Date.UTC(year < 100 ? 2000 + year : year, month, day);
-    if (new Date(time).getUTCDate() === day) days.push(time);
+/** The day that a text names, or nothing. 03/04/2026 is in April if the day comes first, `dmy`, and in March if the month does, `mdy`. */
+export function dayAs(text, months, way) {
+  const day = (year, month, date) => {
+    const time = Date.UTC(year < 100 ? 2000 + year : year, month, date);
+    return new Date(time).getUTCDate() === date && month < 12 ? time : undefined;
   };
   const numbers = text.match(/(?<!\d)(\d{1,4})\s?[./\-年]\s?(\d{1,2})\s?[./\-月]\s?(\d{1,4})(?!\d)/);
   if (numbers) {
     const [a, b, c] = numbers.slice(1).map(Number);
-    if (a > 31) add(a, b - 1, c);
-    else {
-      if (b <= 12) add(c, b - 1, a);
-      if (a <= 12) add(c, a - 1, b);
-    }
-    return days;
+    if (a > 31) return day(a, b - 1, c);
+    return way === 'dmy' ? day(c, b - 1, a) : day(c, a - 1, b);
   }
   const month = (text.match(/\p{L}+/gu) ?? []).map((word) => months.get(plain(word))).find((found) => found !== undefined);
-  const day = text.match(/(?<!\d)(\d{1,2})(?!\d)/);
-  if (month === undefined || !day) return days;
-  add(Number(text.match(/(?<!\d)\d{4}(?!\d)/)?.[0] ?? 2024), month, Number(day[1]));
-  return days;
+  const date = text.match(/(?<!\d)(\d{1,2})(?!\d)/);
+  if (month === undefined || !date) return undefined;
+  return day(Number(text.match(/(?<!\d)\d{4}(?!\d)/)?.[0] ?? 2024), month, Number(date[1]));
 }
+
+/** All days that a text can mean. */
+const daysIn = (text, months) => ['dmy', 'mdy'].map((way) => dayAs(text, months, way)).filter((day) => day !== undefined);
 
 /** Those of `first` that are not in `second`, where each counts as often as it is there. */
 const without = (first, second) => {
