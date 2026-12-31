@@ -1,7 +1,7 @@
 import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
-import { CHECK_NAMES } from './check.js';
+import { CHECK_NAMES, MOST_PAGES } from './check.js';
 import { isNamed, PLACES, recall, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
@@ -85,6 +85,7 @@ export const ACTIONS = {
   assertNoSecrets: null,
   assertSecure: null,
   assertEscapes: 'into',
+  assertSendsOnce: 'text',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -208,6 +209,7 @@ export const FIELDS = {
   assertNoSecrets: ['except'],
   assertSecure: ['except'],
   assertEscapes: ['into', 'steps'],
+  assertSendsOnce: [...TARGET, 'timeout'],
   assertPreview: ['except'],
   assertPrints: ['except'],
   assertReacts: ['within'],
@@ -225,7 +227,7 @@ export const FIELDS = {
   assertLinksShow: ['except'],
   assertScreenReader: ['except'],
   assertFits: ['except'],
-  check: ['without', 'except'],
+  check: ['pages', 'without', 'except', 'known'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
@@ -268,6 +270,7 @@ const BROWSER_ONLY = {
   assertShared: [],
   assertSecure: [],
   assertEscapes: [],
+  assertSendsOnce: [],
   assertBack: [],
   assertCalm: [],
   assertPreview: [],
@@ -283,16 +286,16 @@ const BROWSER_ONLY = {
   assertFields: [],
   assertHandlesErrors: [],
   assertKeyboard: [],
-  assertNoLeak: [],
   assertLinksShow: [],
   assertScreenReader: [],
   assertFast: ['jumps'],
+  check: ['pages'],
   prefers: [],
   cpu: [],
   vision: [],
   open: ['user', 'secret'],
 };
-const NOT_ON_IOS = { network: [], assertFast: [] };
+const NOT_ON_IOS = { network: [], assertFast: [], assertNoLeak: [] };
 const APPS_ONLY = { assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
@@ -809,6 +812,7 @@ export function normalizeStep(step, index = 0) {
     if (params.times !== undefined && !(Number.isInteger(params.times) && params.times >= 1)) fail('times in mock must be a whole number from 1 up');
     if (!params.off && [params.status, params.body, params.file, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or file, or a delay for the answer of the server, or off: true for the real server');
   }
+  if (action === 'check' && params.pages !== undefined && !(Number.isInteger(params.pages) && params.pages >= 1 && params.pages <= MOST_PAGES)) fail(`pages must be a whole number from 1 to ${MOST_PAGES}`);
   if (action === 'check' && params.without !== undefined) {
     params.without = [params.without].flat();
     const unknown = params.without.find((name) => !CHECK_NAMES.includes(name));

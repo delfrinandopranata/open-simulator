@@ -82,6 +82,9 @@ const memoryOf = (driver) => {
   return memories.get(key);
 };
 
+/** The list of known problems of a step, and its lines if the file is there. */
+const knownOf = async ({ known }) => known && { file: known, lines: existsSync(known) ? (await readFile(known, 'utf8')).split('\n') : undefined };
+
 /** Fails if the page makes it easy to take over an account or to read along. */
 async function checkSecure(driver, { except }, { privacy }) {
   const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
@@ -107,6 +110,17 @@ async function checkEscapes(driver, { into, steps }, { privacy, signal }) {
   if (seen.problems.length) throw new Error(`the page does not show what people write as they wrote it:\n${seen.problems.map((line) => privacy.clean(line)).join('\n')}`);
   const where = seen.shows ? undefined : `what was typed shows ${seen.showsInField ? 'only in a field' : 'nowhere on this page'}. Add the steps that lead to where people read it, such as steps: [{ tap: Send }]`;
   return { text: [missing, where].filter(Boolean).join('; ') || undefined };
+}
+
+/** Taps a button twice and fails if what it sends goes out twice. */
+async function checkSendsOnce(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { sent, again, isThere } = await driver.tapTwice(x, y);
+  const list = (all) => privacy.clean([...new Set(all)].join(', '));
+  if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
+  if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. Fill in what the page needs before this step`);
+  return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
 }
 
 /** Goes somewhere and back, and fails if people do not land where they were. */
@@ -719,6 +733,7 @@ async function checkLinks(driver, { except }, { privacy }) {
 
 /** Repeats steps, and fails if the page keeps more in memory after each time. */
 async function checkMemory(driver, { steps, times }, { privacy, signal }) {
+  const inApp = driver.target !== 'browser';
   const round = (name) => doInner(driver, steps, name, { privacy, signal });
   // The first times fill what a page needs only once, such as its pictures and code that loads late.
   for (let i = 1; i <= WARM_UPS; i++) await round(`warming up, time ${i}`);
@@ -726,19 +741,32 @@ async function checkMemory(driver, { steps, times }, { privacy, signal }) {
   for (let i = 1; i <= times; i++) {
     await round(`time ${i} of ${times}`);
     samples.push(await driver.memory());
-    if (samples.at(-1).since !== samples[0].since) throw new Error('these steps load another page, which empties the memory. Use steps that stay on the page, such as opening and closing a dialog');
+    if (samples.at(-1).since !== samples[0].since) {
+      if (inApp) throw new Error('the app was started again during these steps, which empties the memory. Use steps that stay in the app, such as opening a screen and going back');
+      throw new Error('these steps load another page, which empties the memory. Use steps that stay on the page, such as opening and closing a dialog');
+    }
   }
-  const { nodes, parts, listeners, bytes, longer } = leaksIn(samples);
+  const { nodes, parts, listeners, bytes, longer, screens, pictures, objects } = leaksIn(samples);
+  const total = (list) => list.reduce((sum, { more }) => sum + more, 0);
+  const plural = (n, one) => `${n} ${one}${n === 1 ? '' : 's'}`;
+  const list = (found) => names(found, ({ name, more }) => `${more} x ${privacy.clean(name)}`);
+  const own = objects.filter(({ name }) => !NOT_OF_THE_APP.test(name));
   const names = (list, say) => `${list.slice(0, MAX_LEAKS).map(say).join(', ')}${list.length > MAX_LEAKS ? `, and ${list.length - MAX_LEAKS} more` : ''}`;
   const lines = [
-    nodes && `${nodes} ${nodes === 1 ? 'node' : 'nodes'} that the page no longer shows${parts.length ? `: ${names(parts, ({ name, more }) => `${more} x ${privacy.clean(name)}`)}` : ''}`,
-    listeners.length && `listeners that nobody removes: ${names(listeners, ({ name, more }) => `${more} x ${privacy.clean(name)}`)}`,
-    bytes && `${Math.round(bytes / 1000)} kB of data`,
+    screens.length && `${plural(total(screens), 'screen')} that ${total(screens) === 1 ? 'is' : 'are'} closed: ${list(screens)}`,
+    ...screens.slice(0, MAX_HOLDERS).map(({ name }) => samples.at(-1).holders?.[name]).filter(Boolean).map((way) => `   kept by ${privacy.clean(way)}`),
+    nodes && `${plural(nodes, inApp ? 'view' : 'node')} that ${inApp ? 'no screen shows' : 'the page no longer shows'}${parts.length ? `: ${list(parts)}` : ''}`,
+    listeners.length && `listeners that nobody removes: ${list(listeners)}`,
+    pictures && plural(pictures, 'picture'),
+    bytes && `${Math.round(bytes / 1000)} kB of data${own.length ? `, with ${list(own)}` : ''}`,
   ].filter(Boolean);
+  if (lines.length && inApp) {
+    throw new Error(`the app keeps more in memory each time, in all of ${times} times:\n${lines.join('\n')}\nLet go of it when the screen closes, for example in onDestroy, and take it out of static fields, lists, caches and listeners`);
+  }
   if (lines.length) {
     throw new Error(`the page keeps more in memory each time, in all of ${times} times:\n${lines.join('\n')}\nLet go of it at the end of these steps, for example with removeEventListener or clearInterval, and take it out of lists and caches`);
   }
-  return { text: `nothing stays in memory after ${times} times${longer ? `. The page itself gets longer, by ${longer} ${longer === 1 ? 'node' : 'nodes'} each time` : ''}` };
+  return { text: `nothing stays in memory after ${times} times${longer ? `. The ${inApp ? 'screen' : 'page'} itself gets longer, by ${plural(longer, inApp ? 'view' : 'node')} each time` : ''}` };
 }
 
 /** Fails if an app takes too long to start, which is until it says that it is ready, or else until its first picture. */
@@ -815,6 +843,9 @@ const MAX_WORDS = 60;
 /** How often `assertNoLeak` does its steps before it measures, and how many names it shows. */
 const WARM_UPS = 2;
 const MAX_LEAKS = 8;
+const MAX_HOLDERS = 3;
+/** Classes that every Android app has, which say nothing about where its own code keeps something. */
+const NOT_OF_THE_APP = /^(?:android|androidx|com\.android|dalvik|java|javax|jdk|kotlin|kotlinx|libcore|sun)\.|\[\]$|^a class without/;
 /** How many missing files `assertWorksOffline` names. */
 const MAX_MISSING = 20;
 /** For `compare`: the percentage of the screen that may differ, and how long the screen has to become the same, in milliseconds. */
@@ -1771,6 +1802,8 @@ export async function runStep(driver, given, { signal } = {}) {
       return checkEscapes(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
+    case 'assertSendsOnce':
+      return checkSendsOnce(driver, step, { privacy, signal });
     case 'assertBack':
       return checkBack(driver, step, { privacy, signal });
     case 'assertCalm':
@@ -1782,16 +1815,18 @@ export async function runStep(driver, given, { signal } = {}) {
     case 'assertLinksShow':
       return checkLinkLooks(driver, step, { privacy, signal });
     case 'check':
-      return checkAll(step, {
+      return checkAll({ ...step, known: await knownOf(step) }, {
         run: (action, except) => runStep(driver, { ...normalizeStep(action), ...(except && { except }) }, { signal }),
         has: (what) => driver.has(what),
         canRun: (action) => isFor(driver.target, action),
+        here: async () => driver.page.url().split('#')[0],
+        links: () => driver.sitePages(),
+        mapped: () => driver.mappedPages(),
+        open: (address) => driver.open(address),
         signal,
       });
-    case 'explore': {
-      const known = step.known && { file: step.known, lines: existsSync(step.known) ? (await readFile(step.known, 'utf8')).split('\n') : undefined };
-      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known }, { privacy, signal });
-    }
+    case 'explore':
+      return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known: await knownOf(step) }, { privacy, signal });
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal });
     case 'assertTapSize':

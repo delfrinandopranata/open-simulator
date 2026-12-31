@@ -17,10 +17,11 @@ import { AT_ONCE, MOST_TRIED, judgeFailure, watchLoad } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
-import { judgeLinks } from '../links.js';
+import { isRisky, judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
 import { echoes } from './echo.js';
+import { isSending, sameness } from '../twice.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -30,6 +31,7 @@ import { awkwardFields } from './fields.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
 import { paperLosses, sheetOf } from './paper.js';
+import { mappedPages } from '../sitemap.js';
 import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
@@ -82,6 +84,10 @@ const CONTROLS = ['button', 'link', 'textbox', 'searchbox', 'combobox', 'checkbo
 const STOP_TIMEOUT = 5_000;
 /** How long a tap waits at most for the new tab that it opened, in milliseconds. */
 const TAB_TIME = 10_000;
+/** For `assertSendsOnce`, in milliseconds: how long after the first tap the second one comes, how long the page has to send something, and how long to look for a second time. */
+const TWICE_GAP = 150;
+const SENDING_TIME = 3_000;
+const TWICE_TIME = 700;
 /** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
 const FOCUS_TIME = 1_500;
 /** How long a script that has just arrived may need to run. */
@@ -253,6 +259,10 @@ async function untilReleased(most) {
 }
 
 const placeIn = (address) => new URL(address).host + new URL(address).pathname.replace(/\/$/, '');
+/** Files that a link can open and that are no pages. */
+const NO_PAGE = /\.(pdf|zip|gz|tgz|dmg|exe|apk|docx?|xlsx?|pptx?|csv|json|xml|rss|atom|txt|ics|png|jpe?g|gif|svg|webp|avif|ico|mp[34]|webm|js|css)$/i;
+/** Whether a link leads to a page that can be opened without ending a session or changing something. */
+const isPage = (link) => !NO_PAGE.test(new URL(link.address).pathname) && !isRisky(link);
 const isSamePlace = (one, other) => placeIn(one) === placeIn(other);
 
 /** How long `assertNoSecrets` waits until nothing loads any more, and then for the text of each answer, in milliseconds. */
@@ -858,20 +868,86 @@ export class BrowserDriver {
     return true;
   }
 
+  /** Where a click or a touch at this place of the page goes. */
+  async #spotOf(page, x, y) {
+    if (!this.profile.hasTouch) return { x, y };
+    // Safari's engine shows a page made for desktops smaller on a phone. It counts a touch on the glass, but the mouse on the page.
+    const { scale, left, top } = this.engine === 'webkit' ? await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })) : { ...(await this.#glass(page)), scale: 1 };
+    return { x: (x - left) * scale, y: (y - top) * scale };
+  }
+
+  /** One click, or one touch on a phone. */
+  #press(page, spot) {
+    return this.profile.hasTouch ? page.touchscreen.tap(spot.x, spot.y) : page.mouse.click(spot.x, spot.y);
+  }
+
   async tap(x, y) {
     // Asked before, because a page can move when a field gets the focus. Then something else lies there.
     const page = this.#pages.at(-1);
     const onSlider = page && (await Promise.race([focusSlider(page.mainFrame(), { x, y }, { isQuestion: true }).catch(() => {}), sleep(REACTION_TIME)]));
-    await this.#input(async (page) => {
-      if (!this.profile.hasTouch) return page.mouse.click(x, y);
-      // Safari's engine shows a page made for desktops smaller on a phone. It counts a touch on the glass, but the mouse on the page.
-      const { scale, left, top } = this.engine === 'webkit' ? await page.evaluate(() => ({ scale: visualViewport.scale, left: visualViewport.offsetLeft, top: visualViewport.offsetTop })) : { ...(await this.#glass(page)), scale: 1 };
-      await page.touchscreen.tap((x - left) * scale, (y - top) * scale);
-    });
+    await this.#input(async (page) => this.#press(page, await this.#spotOf(page, x, y)));
     await this.#react();
     this.#tapped = { x, y, onSlider: onSlider !== false };
     this.#listAt = { x, y };
     this.#keyWaits = this.#touchedAt + KEY_FOCUS_TIME;
+  }
+
+  /**
+   * Tap something twice, as impatient people do, before the server has answered. The answer to the first tap waits meanwhile, and
+   * what the second one sends again never reaches the server. Resolves to what was sent, and to what was sent `again`.
+   */
+  async tapTwice(x, y) {
+    const { page } = this;
+    const sent = [];
+    const again = [];
+    let isOver = false;
+    let isLeaving = false;
+    let release;
+    const gate = new Promise((resolve) => { release = resolve; });
+    const watch = async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      const one = { method: request.method(), address: request.url(), type: request.resourceType(), contentType: headers['content-type'], body: request.postDataBuffer()?.toString('latin1') ?? '' };
+      if (isOver || !isSending(one)) return route.fallback();
+      const what = { same: sameness(one), key: headers['idempotency-key'], short: `${one.method} ${readable(one.address)}` };
+      const first = sent.find(({ same }) => same === what.same);
+      // With the same key, the server knows that it is the same order.
+      if (first && !(what.key && what.key === first.key)) {
+        again.push(what.short);
+        return route.abort('aborted');
+      }
+      if (!first) sent.push(what);
+      if (request.isNavigationRequest()) isLeaving = true;
+      await gate;
+      return route.fallback();
+    };
+    // A page can give up a request that waits.
+    const handler = (route) => watch(route).catch(() => {});
+    await page.route('**/*', handler);
+    try {
+      const target = await page.evaluateHandle(([left, top]) => document.elementFromPoint(left, top), [x, y]);
+      const spot = await this.#spotOf(page, x, y);
+      await this.#input((tab) => this.#press(tab, spot));
+      await sleep(TWICE_GAP);
+      // Something else can lie there by now, such as the button of a question that opened.
+      // While a form is on its way, the page answers no questions, and still takes taps.
+      const isThere = isLeaving || await target.evaluate((el, [left, top]) => {
+        const now = document.elementFromPoint(left, top);
+        return Boolean(now && el && (el === now || el.contains(now) || now.contains(el) || (now.localName === el.localName && now.textContent === el.textContent)));
+      }, [x, y]).catch(() => false);
+      if (isThere) await this.#input((tab) => this.#press(tab, spot));
+      for (const started = Date.now(); !sent.length && Date.now() - started < SENDING_TIME; ) await sleep(50);
+      if (sent.length) await sleep(TWICE_TIME);
+      release();
+      // Some pages keep the second one until the first is answered.
+      if (sent.length && !again.length) await sleep(TWICE_TIME);
+      return { sent: sent.map(({ short }) => short), again, isThere };
+    } finally {
+      isOver = true;
+      release();
+      await this.#react();
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
   }
 
   /** The options of the list that the last tap opened. It is the browser's own, so no page shows them. */
@@ -2362,6 +2438,25 @@ export class BrowserDriver {
     });
   }
 
+  /** The pages of this site that the links of the open page lead to, without those that could end a session or change something. */
+  async sitePages() {
+    const all = await this.#answerOf((page) => page.locator('a[href]:not([download])').evaluateAll((links) => links.filter((el) => typeof el.href === 'string' && el.origin === location.origin && /^https?:/.test(el.href))
+      .map((el) => ({ address: el.href.split('#')[0], name: (el.innerText || el.getAttribute('aria-label') || el.title || '').trim() }))));
+    return [...new Set(all.filter(isPage).map(({ address }) => address))];
+  }
+
+  /** The pages that the map of this site names, also those that no link leads to. */
+  async mappedPages() {
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) return [];
+    const { ask, leave } = await this.#stranger();
+    try {
+      return (await mappedPages(address, { ask, isLocal })).filter((page) => isPage({ address: page, name: '' }));
+    } finally {
+      await leave();
+    }
+  }
+
   /** Whether the open page has a manifest, or a service worker. */
   async has(what) {
     return this.#answerOf((page) => page.evaluate(async (name) => (name === 'manifest' ? Boolean(document.querySelector('link[rel~="manifest" i][href]')) : Boolean(await navigator.serviceWorker?.getRegistration().catch(() => undefined))), what));
@@ -2418,10 +2513,10 @@ export class BrowserDriver {
         try {
           part = decodeURIComponent(part);
         } catch {} // it stays as it is written
-        // Some apps keep their page behind the #, as in #/shop. The top of a page needs no id.
+        // Some apps keep their page behind the #, as in #/shop. The top of a page needs no id, and #0 is a known way to go nowhere.
         // One that opens a menu or a panel, as in Bootstrap, goes nowhere. Its address can name anything.
         const isSwitch = el.matches('[data-bs-toggle], [data-toggle], [role=button], [role=tab], [role=menuitem], [aria-haspopup]:not([aria-haspopup=false]), [aria-expanded]');
-        const isPart = !isSwitch && place === here && /^[^/!:]/.test(part) && part.toLowerCase() !== 'top';
+        const isPart = !isSwitch && place === here && /^[^/!:]/.test(part) && !/^(top|0)$/i.test(part);
         const isThere = !isPart || el.getRootNode().getElementById?.(part) || document.getElementById(part) || document.getElementsByName(part).length;
         const words = (el.innerText || el.textContent || '').trim() || el.getAttribute('aria-label') || el.title || el.alt || el.querySelector('img')?.alt || el.getAttribute('href');
         return { address: el.href, name: words.replace(/\s+/g, ' ').slice(0, 60), ...(!isThere && { lost: part }) };

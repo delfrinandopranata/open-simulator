@@ -74,6 +74,7 @@ if (args[0] === '-s') {
   else if (command === 'date +%s') console.log(state.now ?? '');
   else if (command.startsWith('logcat -d -v threadtime')) console.log(state.log ?? '');
   else if (command.startsWith('logcat')) console.log('--------- beginning of main\\nI/App     : ' + command);
+  else if (command.startsWith('am dumpheap') && !state.heap) console.error('java.lang.SecurityException: Process not debuggable: ProcessRecord'), process.exit(255);
   else if (command.startsWith('pidof')) console.log(state.pid ?? '');
   else if (command.startsWith('dumpsys package')) console.log(state.package ?? '');
   else if (command.startsWith('pm clear')) console.log(state.clear ?? 'Success');
@@ -114,6 +115,7 @@ if (args[0] === '-s') {
   else if (state.shade && command.startsWith('uiautomator')) console.log(state.shown);
   else if (state.shade && command.startsWith('input tap')) (state.tapped = command), (state.shade = false);
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
+  else if (args[2] === 'pull' && state.heap) fs.writeFileSync(args[4], Buffer.concat([Buffer.from('JAVA PROFILE 1.0.3\\0'), Buffer.from([0, 0, 0, 4]), Buffer.alloc(8)]));
   else if (args[2] === 'pull') fs.copyFileSync(state.archives[args[3]], args[4]);
   else if (command.startsWith('pm path')) console.log(Object.keys(state.archives ?? {}).map((p) => 'package:' + p).join('\\n'));
   else if (args[2] === 'push') state.pushed = args[4];
@@ -305,6 +307,36 @@ test('assertNoSecrets looks into every archive of the app that the flow opened',
   assert.equal((await runStep(driver, { action: 'assertNoSecrets', except: ['classes.dex'] })).text, 'looked at 2 files; passed over 1 for except');
   await setState({ devices: phones(), front: 'com.example/.Main' });
   await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /com\.example is not installed/);
+});
+
+test('assertNoLeak names what an Android app keeps each time, and says why it cannot look', async () => {
+  const driver = new AndroidDriver();
+  let round = 0;
+  let sample;
+  Object.assign(driver, { back: async () => round++, memory: async () => ({ since: '7', bytes: 1000, onPage: 5, offPage: 0, screens: {}, parts: {}, pictures: { all: 0 }, objects: {}, ...sample(round) }) });
+  const check = async () => (await runStep(driver, normalizeStep({ assertNoLeak: { steps: ['back'], times: 3 } }))).text;
+  sample = () => ({ screens: { 'com.example.Cart': 1 } });
+  assert.equal(await check(), 'nothing stays in memory after 3 times', 'what stays once is no leak');
+  sample = (n) => ({ onPage: 5 + n, bytes: n * 90_000 });
+  assert.equal(await check(), 'nothing stays in memory after 3 times. The screen itself gets longer, by 1 view each time');
+  sample = (n) => ({ screens: { 'com.example.Cart': n, 'com.example.Tea': 2 * n }, holders: { 'com.example.Tea': 'Shop.kept > Tea' }, offPage: n, parts: { 'android.widget.TextView': n }, pictures: { all: n }, bytes: n * 90_000, objects: { 'com.example.News': n, 'java.lang.String': 9 * n } });
+  await assert.rejects(check(), { message: 'the app keeps more in memory each time, in all of 3 times:\n3 screens that are closed: 2 x com.example.Tea, 1 x com.example.Cart\n   kept by Shop.kept > Tea\n1 view that no screen shows: 1 x android.widget.TextView\n1 picture\n90 kB of data, with 1 x com.example.News\nLet go of it when the screen closes, for example in onDestroy, and take it out of static fields, lists, caches and listeners' });
+  sample = (n) => ({ since: String(n) });
+  await assert.rejects(check(), /the app was started again during these steps/);
+});
+
+test('the memory of an Android app is read from a file on the phone, which goes away again', async () => {
+  const driver = await onEmulator({ front: 'com.example/.Main', pid: '77', heap: true });
+  await assert.rejects(driver.memory(), /has not opened an app yet/);
+  await driver.launch('com.example');
+  assert.deepEqual((({ since, bytes }) => ({ since, bytes }))(await driver.memory()), { since: '77', bytes: 0 });
+  const said = (await calls()).map((args) => args.slice(2).join(' '));
+  const file = said.find((line) => line.includes('am dumpheap')).match(/am dumpheap -g 77 (\S+)/)[1];
+  assert.ok(said.some((line) => line === `shell rm -f ${file}`));
+  await change({ heap: false });
+  await assert.rejects(driver.memory(), /^UsageError: a real phone shows what com\.example keeps in memory only if the app is a build for development/);
+  await change({ pid: '' });
+  await assert.rejects(driver.memory(), /com\.example is not running/);
 });
 
 test('assertFast tells how long an Android app took to start', async () => {

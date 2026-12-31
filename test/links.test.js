@@ -51,7 +51,7 @@ test('a link that opens a menu may name anything', async () => {
   const driver = await createDriver('browser', { device: 'Pixel 9' });
   try {
     await driver.page.setContent(`<title>Tea</title><a href="#menu" data-bs-toggle="dropdown">Shop</a> <a href="#more" role="button" aria-expanded="false">More</a>
-      <a href="#prices">Prices</a> <h2 id="teas">Teas</h2><a href="#teas">Teas</a>`);
+      <a href="#prices">Prices</a> <h2 id="teas">Teas</h2><a href="#teas">Teas</a> <a href="#0">Like</a>`);
     assert.deepEqual((await driver.deadLinks()).problems, ['"Prices" leads to #prices, and nothing on this page has that id']);
   } finally {
     await driver.stop();
