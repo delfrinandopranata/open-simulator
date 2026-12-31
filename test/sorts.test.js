@@ -87,6 +87,8 @@ test('a table that sorts wrongly fails and says what to change', async () => {
 
 test('without a column to sort, the step says so', async () => {
   assert.match(await check(table({ compare: '() => 0' }), { text: 'Price', timeout: '500ms' }), /nothing moves after a tap on it/);
+  const inOrder = '<!doctype html><html lang="en"><table><tr><th>Price<tr><td>1<tr><td>2<tr><td>3</table>';
+  assert.match(await check(`data:text/html,${inOrder}`, { text: 'Price', timeout: '500ms' }), /nothing moves after a tap on it$/);
   assert.match(await check('data:text/html,<button>Price</button>', 'Price'), /not the head of a column/);
   assert.match(await check('data:text/html,<table><tr><th>Price<tr><td>1<tr><td>2</table>', { text: 'Price', timeout: '500ms' }), /fewer than three different values/);
 });

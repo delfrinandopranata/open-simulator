@@ -627,7 +627,7 @@ async function checkSorting(driver, step, { privacy, signal }) {
     return orders.some(({ tooFew, why }, i) => tooFew || (why && looks[i + 1].says)) || (orders.some(({ up }) => up) && orders.some(({ down }) => down));
   };
   const looks = await driver.trySorting(x, y, { timeout: step.timeout ?? SORT_TIME, isDone });
-  if (!looks) throw new Error(`${describe(step)} is not the head of a column of a table. Name one, a <th> or an element with role="columnheader"`);
+  if (!looks) throw new Error(`${describe(step)} is not the head of a column of a table that the browser knows as one, so screen readers do not know it either. Name a <th> or an element with role="columnheader"`);
   const say = (text) => (privacy.screenHidden ? 'one value' : `"${cutText(privacy.clean(text))}"`);
   const taps = looks.slice(1);
   const orders = taps.map(judge);
@@ -636,10 +636,12 @@ async function checkSorting(driver, step, { privacy, signal }) {
   const sorted = orders.filter(({ up, down }) => up || down);
   // A third tap often takes the order away again, and then the head does not say that there is one.
   const wrong = orders.find(({ why }, i) => why && taps[i].says) ?? (sorted.length ? undefined : orders.find(({ why }) => why));
+  // A column that was in order before stays so when a tap does something else, such as opening a menu.
+  const isStill = isSame && !(sorted.length && taps.some(({ says }) => says));
   const lines = [
-    isSame && !sorted.length && 'nothing moves after a tap on it',
-    !(isSame && !sorted.length) && wrong && (wrong.why === 'empty' ? 'empty cells stand between the others. Put them all at the end' : [`${say(wrong.pair[0])} stands right above ${say(wrong.pair[1])}`, ORDER_ADVICE[wrong.why]?.[wrong.kind]].filter(Boolean).join('. ')),
-    sorted.length > 0 && !taps.some(({ says }) => says) && 'screen readers do not say that it is sorted. Give its head aria-sort="ascending" or "descending"',
+    isStill && 'nothing moves after a tap on it',
+    !isStill && wrong && (wrong.why === 'empty' ? 'empty cells stand between the others. Put them all at the end' : [`${say(wrong.pair[0])} stands right above ${say(wrong.pair[1])}`, ORDER_ADVICE[wrong.why]?.[wrong.kind]].filter(Boolean).join('. ')),
+    !isStill && sorted.length > 0 && !taps.some(({ says }) => says) && 'screen readers do not say that it is sorted. Give its head aria-sort="ascending" or "descending"',
   ].filter(Boolean);
   const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`the column ${describe(step)} does not sort as it should:\n${problems.join('\n')}`);
