@@ -90,6 +90,7 @@ export const ACTIONS = {
   assertSecure: null,
   assertEscapes: 'into',
   assertSendsOnce: 'text',
+  assertServerChecks: 'text',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -229,6 +230,7 @@ export const FIELDS = {
   assertSecure: ['except'],
   assertEscapes: ['into', 'steps'],
   assertSendsOnce: [...TARGET, 'timeout'],
+  assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
   assertPreview: ['except'],
   assertPrints: ['except'],
   assertReacts: ['within'],
@@ -304,6 +306,7 @@ const BROWSER_ONLY = {
   assertShared: [],
   assertEscapes: [],
   assertSendsOnce: [],
+  assertServerChecks: [],
   assertBack: [],
   assertCalm: [],
   assertPreview: [],
@@ -629,6 +632,11 @@ export function normalizeStep(step, index = 0) {
     const { action: _, ...field } = normalizeStep({ tap: into }, index);
     params.into = field;
   } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');
+  if (action === 'assertServerChecks') {
+    const isValue = (value) => ['string', 'number', 'boolean'].includes(typeof value);
+    if (params.with !== undefined && !(isObject(params.with) && Object.keys(params.with).length && Object.values(params.with).every((value) => (Array.isArray(value) ? value.length && value.every(isValue) : isValue(value))))) fail('with must name fields and the wrong values for them, such as with: { Quantity: -1 }');
+    if (params.to !== undefined && !(isText(params.to) && String(params.to).trim())) fail('to must be a part of the address of your server, such as to: api.example.com');
+  }
   if (action === 'upload') {
     const files = [params.file].flat();
     if (!files.length || !files.every((file) => typeof file === 'string' && file.trim())) fail('upload needs file, and the text or id of the button');

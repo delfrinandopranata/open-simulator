@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
@@ -27,6 +28,8 @@ import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
 import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
+import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
+import { rulesOf } from './rules.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -1023,6 +1026,74 @@ export class BrowserDriver {
       await this.#react();
       await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
     }
+  }
+
+  /**
+   * Tap a button that sends a form. Before that goes out, its server gets the same with one wrong value at a time, `with` more of them by the
+   * names of their fields, and `to` a server of another site if the form goes there. Resolves to what the server did with each.
+   */
+  async tapWrong(x, y, { with: given, to }) {
+    const { page } = this;
+    const { fields, unknown } = await page.evaluate(rulesOf, { at: [x, y], given });
+    const rules = fields.flatMap(({ wrong, ...field }) => wrong.map((one) => ({ ...field, right: field.value, ...one })));
+    const found = { fields: fields.length, unknown, rules: rules.length, tried: [], strangers: [], unsent: [], left: 0, right: { error: 'no answer came' } };
+    if (!fields.length || unknown.length || !rules.length) return found;
+    let request;
+    let settle;
+    const settled = new Promise((resolve) => { settle = resolve; });
+    const { send, leave } = await this.#stranger();
+    const tryAll = async (asked, body) => {
+      const { 'content-length': _, ...headers } = await asked.allHeaders();
+      const tries = rules.map((rule) => ({ ...rule, parts: partsFor({ ...rule, value: rule.right }, body.parts) }));
+      found.unsent = [...new Set(tries.filter(({ parts }) => !parts.length).map(({ label }) => label))];
+      const sendable = tries.filter(({ parts }) => parts.length);
+      found.left = Math.max(0, sendable.length - MOST_WRONG);
+      for (const one of sendable.slice(0, MOST_WRONG)) {
+        // With the same key, the server would only repeat its last answer.
+        const own = Object.fromEntries(Object.entries(headers).filter(([name]) => !name.startsWith(':')).map(([name, value]) => [name, name === 'idempotency-key' ? randomUUID() : value]));
+        const answer = await send(asked.url(), { method: asked.method(), headers: own, body: body.write(new Map(one.parts.map((part) => [part, one.value]))) });
+        found.tried.push({ ...one, answer });
+        if (answer.status === 429) break;
+      }
+    };
+    const watch = async (route) => {
+      const asked = route.request();
+      const address = asked.url();
+      if (request || !/^https?:/.test(address) || trackerOf(address) || !changesServer(asked)) return route.fallback();
+      const body = readBody(asked.postDataBuffer() ?? '', asked.headers()['content-type']);
+      if (!body || !fields.some((field) => field.value && partsFor(field, body.parts).length)) return route.fallback();
+      if (!isSameSite(address, page.url()) && !(to && address.includes(to))) {
+        found.strangers.push(new URL(address).host);
+        return route.fallback();
+      }
+      request = asked;
+      found.sent = `${asked.method()} ${readable(address)}`;
+      found.isMocked = this.#mocks.some((mock) => mock.isOwn && mock.left && decoded(address).includes(mock.address) && (!mock.method || mock.method === asked.method()));
+      // Whatever goes wrong here, the form of the flow still has to go out. It does so when this function ends.
+      if (!found.isMocked) await tryAll(asked, body).catch(() => {});
+      settle();
+      return route.fallback();
+    };
+    const handler = (route) => watch(route).catch(() => {}); // a page can give up a request that waits
+    await page.route('**/*', handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      for (const started = Date.now(); !request && Date.now() - started < SENDING_TIME; ) await sleep(50);
+      if (request) {
+        await settled;
+        const response = await Promise.race([request.response(), new Promise((resolve) => setTimeout(resolve, STRANGER_TIME).unref())]).catch(() => undefined);
+        const isPlain = response && (response.status() < 300 || response.status() >= 400);
+        if (response) found.right = { status: response.status(), location: response.headers().location, text: isPlain ? await response.text().catch(() => '') : '' };
+      }
+      await this.#react();
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await leave();
+    }
+    const { right } = found;
+    found.isTaken = hasTaken(right);
+    found.tried = found.tried.map(({ answer, ...one }) => ({ ...one, status: answer.status, verdict: found.isTaken ? judgeAnswer(answer, right, one) : 'unclear' }));
+    return found;
   }
 
   /** The options of the list that the last tap opened. It is the browser's own, so no page shows them. */
@@ -2723,7 +2794,16 @@ export class BrowserDriver {
         return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.(get|post): /, '') };
       }
     };
-    return { ask, leave: () => stranger.dispose() };
+    /** Send exactly this, and follow no redirect. */
+    const send = async (to, { method, headers, body }) => {
+      try {
+        const answer = await stranger.fetch(to, { method, headers, data: body, maxRedirects: 0 });
+        return { status: answer.status(), location: answer.headers().location, text: await answer.text() };
+      } catch (err) {
+        return { error: err.message.split('\n')[0] };
+      }
+    };
+    return { ask, send, leave: () => stranger.dispose() };
   }
 
   /** What other apps show of this page. They ask the server for it as strangers: without cookies, and without running scripts. */
