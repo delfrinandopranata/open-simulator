@@ -1,5 +1,6 @@
 /** What a page does when one of its requests for data fails, for the step `assertHandlesErrors`. */
 import { STATUS_CODES } from 'node:http';
+import { untilGone } from './drivers/gone.js';
 import { NO_ANSWER } from './flow.js';
 import { trackerOf } from './tracking.js';
 
@@ -50,10 +51,10 @@ export async function watchLoad(tab, address, failing, answer, { prepare, finish
   let last = Date.now();
   let open = 0;
   let spoke = false;
-  if (failing) await tab.route((url) => url.href.split(/[?#]/)[0] === failing.slice(failing.indexOf(' ') + 1), async (route) => {
+  if (failing) await tab.route((url) => url.href.split(/[?#]/)[0] === failing.slice(failing.indexOf(' ') + 1), untilGone(async (route) => {
     if (nameOf(route.request()) !== failing || !isData(route.request())) return route.fallback();
     await fail(route, answer);
-  });
+  }));
   await prepare?.(tab);
   tab.on('request', (request) => {
     last = Date.now();

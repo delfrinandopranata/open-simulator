@@ -54,6 +54,7 @@ import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
 import { speed } from './speed.js';
+import { untilGone } from './gone.js';
 import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
@@ -1593,7 +1594,7 @@ export class BrowserDriver {
   /** Take every request first, for the answers of `mock` and for a slow network. */
   async #takeRequests() {
     await this.context.unrouteAll();
-    await this.context.route('**/*', async (route) => {
+    await this.context.route('**/*', untilGone(async (route) => {
       if (this.#isCut) return route.abort('internetdisconnected');
       const request = route.request();
       const address = decoded(request.url());
@@ -1628,7 +1629,7 @@ export class BrowserDriver {
         return route.fulfill({ status: 204, headers });
       }
       await send(route.fulfill({ status: mock.status, body: mock.body, contentType: mock.contentType, headers }));
-    });
+    }));
   }
 
   /** Leave a cookie or an entry of `localStorage` for a site, as if the browser had been there before. */

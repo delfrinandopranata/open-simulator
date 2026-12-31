@@ -1,4 +1,5 @@
 /** How a page looks when its server sends other data than today: empty lists, long names, values that are missing. For the step `assertCopes`. */
+import { untilGone } from './drivers/gone.js';
 import { isData, nameOf } from './failures.js';
 import { slipsIn } from './slips.js';
 
@@ -157,12 +158,12 @@ export class Answers {
         if (key !== change.key && less !== JSON.stringify(data)) bodies.set(key, less);
       }
     }
-    await tab.route('**/*', async (route) => {
+    await tab.route('**/*', untilGone(async (route) => {
       const request = route.request();
       const body = isData(request) && bodies.get(this.#keyOf(request));
       if (!body) return route.fallback();
       const origin = (await request.headerValue('origin')) ?? '*';
       return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': origin, ...(origin !== '*' && { 'access-control-allow-credentials': 'true' }) }, body });
-    });
+    }));
   }
 }
