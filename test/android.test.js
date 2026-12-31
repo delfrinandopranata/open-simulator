@@ -115,7 +115,7 @@ if (args[0] === '-s') {
   else if (state.shade && command.startsWith('uiautomator')) console.log(state.shown);
   else if (state.shade && command.startsWith('input tap')) (state.tapped = command), (state.shade = false);
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
-  else if (args[2] === 'pull' && state.heap) fs.writeFileSync(args[4], Buffer.concat([Buffer.from('JAVA PROFILE 1.0.3\\0'), Buffer.from([0, 0, 0, 4]), Buffer.alloc(8)]));
+  else if (args[2] === 'pull' && state.heap && !state.broken) fs.writeFileSync(args[4], Buffer.concat([Buffer.from('JAVA PROFILE 1.0.3\\0'), Buffer.from([0, 0, 0, 4]), Buffer.alloc(8)]));
   else if (args[2] === 'pull' && state.broken) {
     state.broken--;
     save();
@@ -355,6 +355,10 @@ test('the memory of an Android app is read from a file on the phone, which goes 
   const said = (await calls()).map((args) => args.slice(2).join(' '));
   const file = said.find((line) => line.includes('am dumpheap')).match(/am dumpheap -g 77 (\S+)/)[1];
   assert.ok(said.some((line) => line === `shell rm -f ${file}`));
+  await change({ broken: 2 });
+  assert.equal((await driver.memory()).bytes, 0, 'a copy that breaks off is made again');
+  await change({ broken: 3 });
+  await assert.rejects(driver.memory(), /^Error: Android did not show the memory of com\.example: \S+\.hprof could not be copied from the device in 3 tries: \[ {2}1%\] \S+\.hprof\. Before that it said: nothing$/);
   await change({ heap: false });
   await assert.rejects(driver.memory(), /^UsageError: a real phone shows what com\.example keeps in memory only if the app is a build for development/);
   await change({ pid: '' });

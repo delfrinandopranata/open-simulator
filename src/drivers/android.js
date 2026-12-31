@@ -1213,8 +1213,9 @@ export class AndroidDriver {
       const said = `${stdout}\n${stderr}`;
       if (/not debuggable/i.test(said)) throw new UsageError(`a real phone shows what ${this.#app} keeps in memory only if the app is a build for development. Use one, or an emulator`);
       const file = join(dir, 'memory');
-      const { code } = await this.adb(['pull', there, file], { check: false, timeout: DUMP_TIMEOUT });
-      if (code) throw new Error(`Android did not show the memory of ${this.#app}: ${said.trim() || 'it gave no reason'}`);
+      await this.#copy(there, file).catch((error) => {
+        throw new Error(`Android did not show the memory of ${this.#app}: ${error.message}. Before that it said: ${said.trim() || 'nothing'}`);
+      });
       return { since: pid, ...readHeap(await readFile(file)) };
     } finally {
       await this.shell(`rm -f ${there}`, { check: false });
