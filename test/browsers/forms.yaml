@@ -11,6 +11,9 @@ steps:
   - type: { text: Kiel, into: City }
   - assertNoOverwrite: Save
   - assertVisible: Somebody else changed this
+  - open: http://127.0.0.1:4173/teas
+  - assertDeletes: { text: Delete, near: Green tea }
+  - assertVisible: Assam
   - open: http://127.0.0.1:4173/order
   - type: { text: Ada Lee, into: Name }
   - upload: { text: Picture, file: test/fixtures/photo.png }

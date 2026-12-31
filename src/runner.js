@@ -275,6 +275,82 @@ async function checkOverwrites(driver, step, { privacy, signal }) {
   return { text: `${kept}. ${changed.length ? `The later change was not saved${silent}` : 'This flow changed nothing in the form'}${sent ? '' : `. ${button} sent nothing to a server`}` };
 }
 
+/** What a page offers to somebody who deleted something by mistake. */
+const UNDO = /(?<!\p{L})(undo|restore|put back|rückgängig|wiederherstellen|annuler|restaurer|deshacer|restaurar|desfazer|annulla|ripristina|ongedaan|urungkan|batalkan|отменить|восстановить)(?!\p{L})|元に戻す|撤销|撤銷|恢复|실행 취소/iu;
+/** How long a page that offers an undo can wait before it tells the server, in milliseconds. */
+const UNDO_TIME = 12_000;
+
+/** Deletes something, and fails if the page neither asks nor offers an undo, or if it is there again once the page is opened anew. */
+async function checkDeletes(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const button = describe(step);
+  const words = (text) => String(text).replace(/\s+/g, ' ').trim().toLowerCase();
+  const gone = words(step.gone);
+  const thing = privacy.screenHidden ? 'it' : `"${cutText(privacy.clean(String(step.gone).trim()))}"`;
+  const timesIn = ({ text }) => words(text).split(gone).length - 1;
+  const linesIn = ({ texts }) => texts.filter((text) => words(text) === gone).length;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const address = driver.page.url();
+  const first = await driver.fieldsNow();
+  if (!timesIn(first)) throw new Error(`${thing} is not on this page, so nobody could tell whether it goes away. Name a text of what ${button} deletes: gone: Green tea`);
+  /** How many `times` a second tab shows it, once its page no longer changes, and the address where that `landed`. */
+  const inNewTab = () => driver.beside(async () => {
+    await driver.open(address);
+    if (step.steps) await doInner(driver, step.steps, 'in the second tab', { privacy, signal });
+    let last;
+    let same = 0;
+    for (const until = Date.now() + SAVED_TIME; ; await sleep(400, signal)) {
+      const seen = await driver.fieldsNow();
+      const times = timesIn(seen);
+      same = seen.text === last && !driver.loading() ? same + 1 : 0;
+      // A list that has not come yet does not show it either, so an absence takes a longer look.
+      if (same >= (times ? 1 : 4) || Date.now() > until) return { times, landed: driver.page.url() };
+      last = seen.text;
+    }
+  });
+  const before = await inNewTab();
+  if (!before.times) throw new Error(`a second tab at the same address does not show ${thing}, so nobody could tell whether it comes back. Add the steps that lead to it, such as steps: [{ tap: Archive }]`);
+
+  let answer = { sent: 0, refused: [] };
+  const take = ({ sent, refused }) => { answer = { sent: answer.sent + sent, refused: [...answer.refused, ...refused] }; };
+  const isLess = async () => driver.page.url() === address && linesIn(await driver.fieldsNow()) < linesIn(first);
+  let asked = await driver.sayingYes(async () => take(await driver.tapSaving(x, y, { timeout }))) > 0;
+  const hasUndo = async () => {
+    const { text } = await driver.fieldsNow();
+    return UNDO.test(text) && !UNDO.test(first.text);
+  };
+  let canUndo = await hasUndo();
+  if (!asked && !answer.sent && !canUndo) {
+    const question = await driver.yesButton(found.text, [x, y]);
+    if (question.asks || question.place || step.confirm || !(await isLess())) {
+      if (step.confirm) take(await driver.whileSaving(() => runStep(driver, { action: 'tap', field: 'text', ...step.confirm }, { signal }), { timeout }));
+      else if (question.place) take(await driver.tapSaving(...question.place, { timeout }));
+      else if (question.asks) throw new Error(`the page asks something after ${button}, and none of its buttons is clearly the yes. Name it: confirm: Yes, delete it`);
+      else throw new Error(`nothing happened after a tap on ${button}. If it shows a button to confirm that, name it: confirm: Yes`);
+      asked = true;
+      canUndo = await hasUndo();
+    }
+  }
+  if (answer.refused.length) throw new Error(`the server did not delete ${thing}: ${privacy.clean(answer.refused.join(', '))}`);
+  // With an undo, some pages tell the server only once that is over.
+  if (!answer.sent && canUndo) take(await driver.whileSaving(() => {}, { timeout, within: UNDO_TIME }));
+
+  const problems = [];
+  if (!asked && !canUndo) problems.push(`one tap on ${button} deletes ${thing} at once: the page neither asks nor offers an undo`);
+  if (driver.page.url() === address && linesIn(first)) {
+    const until = Date.now() + SAVED_TIME / 2;
+    while (!(await isLess()) && Date.now() < until) await sleep(250, signal);
+    if (!(await isLess()) && driver.page.url() === address) problems.push(`the page still shows ${thing} after that`);
+  }
+  const after = await inNewTab();
+  // The page of a thing that is gone often leads to another one, which can still name it, as in a list of what was done.
+  if (after.landed === before.landed && after.times >= before.times) problems.push(`${thing} is there again when the page is opened anew${answer.sent ? '' : ': nothing was sent to a server'}`);
+  const lines = problems.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`deleting with ${button} goes wrong:\n${lines.join('\n')}`);
+  return { text: `${thing} is gone, also when the page is opened anew. ${asked ? 'The page asked first' : canUndo ? 'The page offers an undo' : 'The page did not ask'}${answer.sent ? '' : '. Nothing was sent to a server, so it is gone in this browser only'}` };
+}
+
 /** Sends a form with one wrong value at a time, and fails if the server takes what the page would refuse. */
 async function checkServer(driver, step, { privacy, signal }) {
   const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
@@ -2486,6 +2562,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSaves(driver, step, { privacy, signal });
     case 'assertNoOverwrite':
       return checkOverwrites(driver, step, { privacy, signal });
+    case 'assertDeletes':
+      return checkDeletes(driver, step, { privacy, signal });
     case 'assertServerChecks':
       return checkServer(driver, step, { privacy, signal });
     case 'assertBack':

@@ -30,7 +30,7 @@ import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
 import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
 import { chosenFiles, rulesOf } from './rules.js';
-import { savedFields } from './saved-fields.js';
+import { savedFields, yesButton } from './saved-fields.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -393,6 +393,7 @@ export class BrowserDriver {
   answerPatience = 60_000;
   #pages = [];
   #mayConflict = false;
+  #questions = 0;
   #ownTabs = new WeakSet();
   /** Whether a step opens tabs of its own, for `#aside`. They are not for the flow, and what goes wrong now is no fault of its page. */
   #isAside = false;
@@ -749,6 +750,7 @@ export class BrowserDriver {
   async #answer(dialog) {
     // Leaving a page is what the flow asked for.
     if (dialog.type() === 'beforeunload') return dialog.accept();
+    this.#questions++;
     const accept = this.dialogAnswer === 'accept';
     this.#note(`the page showed the ${dialog.type()} "${dialog.message()}", answered with ${accept ? 'accept' : 'dismiss'}`);
     return accept ? dialog.accept(dialog.type() === 'prompt' ? dialog.defaultValue() : undefined) : dialog.dismiss();
@@ -1054,13 +1056,36 @@ export class BrowserDriver {
     }
   }
 
+  /** Whether the page asks before it deletes something, and where its button for yes is. */
+  async yesButton(name, at) {
+    return this.#answerOf((page) => page.evaluate(yesButton, { name, at }));
+  }
+
+  /** Say yes to the questions of the browser's own that come meanwhile. Resolves to how many there were. */
+  async sayingYes(work) {
+    const { dialogAnswer } = this;
+    this.dialogAnswer = 'accept';
+    const before = this.#questions;
+    try {
+      await work();
+      return this.#questions - before;
+    } finally {
+      this.dialogAnswer = dialogAnswer;
+    }
+  }
+
   /** What stands in the fields of this page, or of the form that the button at this place sends. */
   async fieldsNow(at, { show } = {}) {
     return this.#answerOf((page) => page.evaluate(savedFields, { at, show }));
   }
 
   /** Tap a button that saves something, and wait for the answers to what it sends. Resolves to what was `sent`, and what a server `refused`. */
-  async tapSaving(x, y, { timeout, mayConflict = false }) {
+  async tapSaving(x, y, how) {
+    return this.whileSaving(() => this.tap(x, y), how);
+  }
+
+  /** Do something that saves, and wait for the answers to what it sends. `within` is how long it may take to send something. */
+  async whileSaving(work, { timeout, mayConflict = false, within = SENDING_TIME }) {
     const { page } = this;
     this.#mayConflict = mayConflict;
     const sent = [];
@@ -1069,8 +1094,8 @@ export class BrowserDriver {
     };
     page.on('request', watch);
     try {
-      await this.tap(x, y);
-      for (const started = Date.now(); !sent.length && Date.now() - started < SENDING_TIME; ) await sleep(50);
+      await work();
+      for (const started = Date.now(); !sent.length && Date.now() - started < within; ) await sleep(50);
       const refused = [];
       // Some forms save one thing after the other.
       for (let i = 0, until = Date.now() + timeout; i < sent.length && Date.now() < until; i++) {
