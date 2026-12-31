@@ -2362,9 +2362,9 @@ export class BrowserDriver {
   }
 
   /** Who followed the visitor since the flow began. Such scripts often load last, so this waits until the page asks for nothing more. */
-  async tracking() {
+  async tracking(since) {
     const started = Date.now();
-    while (Date.now() - Math.max(started, this.#requestAt) < QUIET_TIME && Date.now() - started < MAX_QUIET_WAIT) await sleep(100);
+    while (Date.now() - Math.max(since ?? started, this.#requestAt) < QUIET_TIME && Date.now() - started < MAX_QUIET_WAIT) await sleep(100);
     const stored = await this.#answerOf((page) => page.evaluate(() => {
       try {
         return Object.keys(localStorage);
