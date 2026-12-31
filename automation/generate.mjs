@@ -44,8 +44,10 @@ export async function generate(dir = ROOT, ref = STABLE_REF) {
   const known = setup.match(list)?.[1].match(/[\da-f]{64}/g);
   if (!known) throw new Error('src/setup.js has no list of earlier templates');
   const tags = (await git('tag', '--list', 'v*.*.*')).split('\n').filter(parseVersion).sort(compareVersions);
-  for (const tag of tags) {
-    const hash = sha256(`${await git('show', `${tag}:templates/open-simulator.yml`)}\n`);
+  // Most versions have the same template, so one question for all of them, and one for each that differs.
+  const blobs = tags.length ? (await git('rev-parse', ...tags.map((tag) => `${tag}:templates/open-simulator.yml`))).split('\n') : [];
+  for (const blob of new Set(blobs)) {
+    const hash = sha256(`${await git('show', blob)}\n`);
     if (hash !== sha256(template) && !known.includes(hash)) known.push(hash);
   }
   const lines = known.map((h) => `  '${h}',\n`).join('');

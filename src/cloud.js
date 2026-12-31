@@ -218,6 +218,14 @@ export async function startCloudRun({ target, flow, device, engine, app, runner,
 /** Whether the caller gave up waiting, rather than decided against the run. */
 export const stoppedWaiting = (signal) => Boolean(signal?.aborted) && /timed? ?out|SIGTERM|SIGHUP/i.test(String(signal.reason?.message ?? signal.reason));
 
+/** Stop the machines of these runs. Best effort: one that GitHub does not list yet, or that has ended, is passed over. */
+export async function cancelCloudRuns(repo, ids) {
+  const since = new Date(Math.min(...ids.map((id) => parseInt(id.slice(0, 8), 16) * 1000)) - 10 * 60_000).toISOString().replace(/\.\d+/, '');
+  const runs = await list(`repos/${repo}/actions/runs?created=${encodeURIComponent(`>=${since}`)}`, 'workflow_runs');
+  const ours = runs.filter((r) => r.status !== 'completed' && (r.path === undefined || r.path.split('@')[0] === `.github/workflows/${WORKFLOW}`) && (r.display_title ?? '').split(/\s+/).some((word) => ids.includes(word)));
+  await Promise.all(ours.map((r) => github('POST', `repos/${repo}/actions/runs/${r.id}/cancel`).catch(() => {})));
+}
+
 /** What an unfinished run is doing now. */
 async function describeProgress(repo, run, signal) {
   if (!run) return 'GitHub has not listed it yet';
