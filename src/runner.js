@@ -291,6 +291,10 @@ const visibleTexts = (elements, privacy) => {
 /** Off, but maybe only for a moment: by its own word, while a menu opens, or a label for a file whose field is not there yet. */
 const saysOff = (e, action) => Boolean(e.asleep || (e.loose && action === 'upload') || e.states?.includes('disabled'));
 
+/** The steps that only read, and so find the short messages of Android too. Nobody can tap those. */
+const READS = new Set(['waitFor', 'assertVisible', 'remember']);
+const toastsLike = async (driver, selector) => (driver.toasts && !PLACES.some((place) => selector[place]) && !selector.near && !selector.id && !selector.idMatches ? matchElements(await driver.toasts(), selector) : []);
+
 async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
   const started = Date.now();
   let moves = 0;
@@ -301,7 +305,8 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     // A slow Mac can take minutes for one look. What it shows is then too old to be the last word.
     const late = Date.now() - started >= timeout;
     const elements = await driver.elements();
-    const fits = matchElements(elements, selector);
+    let fits = matchElements(elements, selector);
+    if (!fits.length && READS.has(selector.action)) fits = await toastsLike(driver, selector);
     const matches = distinctMatches(/^(tap|doubleTap|longPress|hover|drag|select)$/.test(selector.action) ? forTaps(fits) : fits);
     // Of several, one that reacts. A disabled button often wakes up a moment later.
     let found = (toTap && (matches.find((e) => !e.disabled && !saysOff(e, selector.action)) ?? matches.find((e) => !e.disabled))) || matches[0];
@@ -1125,7 +1130,9 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
 
 async function waitForGone(driver, selector, { timeout = 3_000, signal }) {
   const deadline = Date.now() + timeout;
-  while (matchElements(await driver.elements(), selector).length) {
+  // "Milk deleted" may show for some seconds after "Milk" is gone.
+  const isToast = async () => (await toastsLike(driver, selector)).some(({ text }) => plain(text) === plain(selector.text ?? '') || selector.matches);
+  while (matchElements(await driver.elements(), selector).length || (await isToast())) {
     if (Date.now() >= deadline) throw new Error(`${describe(selector)} is still on screen`);
     await sleep(500, signal);
   }

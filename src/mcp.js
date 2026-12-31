@@ -50,7 +50,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 {"location":{"route":["-6.2, 106.8","-6.21, 106.82"],"speed":"40 km/h"}} (moves along these places, and ends on arrival), \
 {"wait":500}, \
 {"waitFor":"Welcome"},
-{"assertVisible":"Welcome"}, \
+{"assertVisible":"Welcome"} (on Android also a toast, right after the tap that brings it up), \
 {"assertVisible":{"text":"Newsletter","state":"checked"}} (or "not checked", "selected", "disabled", "enabled"; iOS says "selected" of tabs only; browser also "expanded", "collapsed", "pressed"), \
 {"assertVisible":{"id":"result","count":3}} (exactly so many show on the screen), \
 {"assertNotVisible":"Error"}, \
