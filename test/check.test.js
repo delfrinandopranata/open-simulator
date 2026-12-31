@@ -9,12 +9,13 @@ import { createDriver } from '../src/drivers/index.js';
 import { UsageError } from '../src/errors.js';
 import { compareKnown } from '../src/findings.js';
 import { isFor, normalizeStep } from '../src/flow.js';
+import { isBehindSignIn } from '../src/preview.js';
 import { runStep } from '../src/runner.js';
 
 test('every check needs no settings, and an app gets those that it has', () => {
   for (const name of CHECK_NAMES) assert.equal(normalizeStep(name).action, name);
   assert.ok(CHECK_NAMES.every((name) => isFor('browser', name)));
-  assert.deepEqual(CHECK_NAMES.filter((name) => isFor('ios', name)), ['assertNoErrors', 'assertCleanText', 'assertLabels', 'assertContrast', 'assertTapSize', 'assertNoSecrets']);
+  assert.deepEqual(CHECK_NAMES.filter((name) => isFor('ios', name)), ['assertNoErrors', 'assertLight', 'assertCleanText', 'assertLabels', 'assertContrast', 'assertTapSize', 'assertSecure', 'assertNoSecrets']);
 });
 
 test('what fails is listed by topic, and what cannot be checked is named', async () => {
@@ -35,6 +36,32 @@ not for this page or device: assertFast, assertPrints, assertInstallable`);
   assert.ok(asked.every(([, except]) => except[0] === 'ads'));
   delete results.assertLinks;
   assert.deepEqual(await checkAll({ without }, tools), { text: 'passed: assertLinks, assertKeyboard\nnot for this page or device: assertFast, assertPrints, assertInstallable' });
+});
+
+test('a page for people who signed in needs no search engine and no preview', async () => {
+  for (const [stranger, isPrivate] of [[{ status: 401 }, true], [{ status: 403 }, true], [{ status: 404 }, false], [{ status: 200, leadsTo: 'http://localhost/admin/login/?next=/' }, true], [{ status: 200, leadsTo: 'http://localhost/users/sign_in' }, true], [{ status: 200, leadsTo: 'http://localhost/en/' }, false], [{ status: 200, leadsTo: 'http://localhost/blog/design-in-tea' }, false]]) {
+    assert.equal(isBehindSignIn(stranger), isPrivate, JSON.stringify(stranger));
+  }
+  const server = createServer((req, res) => {
+    const isIn = /in=1/.test(req.headers.cookie ?? '');
+    if (req.url === '/orders' && !isIn) return res.writeHead(302, { location: '/login' }).end();
+    return res.writeHead(200, { 'content-type': 'text/html', ...(req.url === '/start' && { 'set-cookie': 'in=1; HttpOnly' }) }).end('<!doctype html><html lang="en"><meta name="viewport" content="width=device-width"><title>Orders</title><h1>Orders</h1>');
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  const driver = await createDriver('browser', { device: 'Pixel 9' });
+  const run = (step) => runStep(driver, normalizeStep(step));
+  try {
+    const base = `http://127.0.0.1:${server.address().port}`;
+    await run({ open: `${base}/start` });
+    await run({ open: `${base}/orders` });
+    const without = CHECK_NAMES.filter((name) => !['assertFindable', 'assertPreview', 'assertFits'].includes(name));
+    assert.deepEqual((await run({ check: { without } })).text, 'passed: assertFits\nnot for this page or device: assertFindable, assertPreview');
+    await assert.rejects(run('assertFindable'), /leads somebody who is not signed in/);
+  } finally {
+    await driver.stop();
+    server.closeAllConnections();
+    server.close();
+  }
 });
 
 test('a real page is checked in one go', async () => {

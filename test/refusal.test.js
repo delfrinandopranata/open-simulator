@@ -2,6 +2,7 @@ import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { test } from 'node:test';
 import { createDriver } from '../src/drivers/index.js';
+import { mostSaid } from '../src/failures.js';
 import { normalizeStep } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
 
@@ -17,9 +18,11 @@ const FILES = {
   '/stuck': page(`send.disabled = true; const answer = await post(); if (!answer.ok) { note.textContent = 'Sorry'; return; } send.disabled = false;`),
   '/moves': page(`await post(); location.href = '/thanks';`),
   '/hash': page(`await post(); note.textContent = 'Thank you'; location.hash = '#/thanks';`),
+  '/unheard': page(`const answer = await post(); note.textContent = answer.ok ? 'Thank you' : 'Try again';`),
   '/thanks': '<!doctype html><title>Tea</title><p>Thank you',
   '/plain': '<!doctype html><title>Tea</title><form method="post" action="/api/orders"><button>Send</button></form>',
   '/nothing': page(''),
+  '/off': '<!doctype html><title>Tea</title><button aria-disabled="true">Send</button><p>Tea',
 };
 
 test('a tap whose request fails', async () => {
@@ -63,6 +66,13 @@ test('a tap whose request fails', async () => {
     await fails('/hash', `the page goes on to ${base}/hash#/thanks as if it had worked`);
     assert.match((await failing('/plain')).text, /^not checked: the form of "Send" works without a script/);
     await assert.rejects(failing('/nothing'), /a tap on "Send" asked the server for nothing/);
+    await run({ open: `${base}/off` });
+    await assert.rejects(run({ assertHandlesErrors: { tap: { text: 'Send', timeout: 500 } } }), /disabled/);
+    // A connection that is gone brings no answer at all, and fetch throws.
+    assert.match((await failing('/unheard')).text, /says so: "Try again"$/);
+    await assert.rejects(failing('/unheard', { answer: 'none' }), { message: `the page does not cope when POST ${base}/api/orders fails without an answer after a tap on "Send":\nthe page does not say that it did not work` });
+    // Who is no longer signed in may land on another page.
+    assert.deepEqual(await failing('/moves', { answer: 401 }), { text: `let POST ${base}/api/orders fail with 401, and the page goes on to ${base}/thanks` });
     assert.equal(orders.length, 1);
   } finally {
     await driver.stop();
@@ -71,7 +81,14 @@ test('a tap whose request fails', async () => {
   }
 });
 
+test('the line that tells of the failure is the one that is shown', () => {
+  assert.equal(mostSaid(['Clear', 'Server response', 'Undocumented', 'Error: Internal Server Error', 'Another line that is longer than all others']), 'Error: Internal Server Error');
+  assert.equal(mostSaid(['OK', 'Your order is still here']), 'Your order is still here');
+});
+
 test('the step takes a button', () => {
   assert.deepEqual(normalizeStep({ assertHandlesErrors: { tap: { id: 'send' } } }).tap, { id: 'send' });
   assert.throws(() => normalizeStep({ assertHandlesErrors: { tap: ['Send'] } }), /tap must be the button/);
+  assert.equal(normalizeStep({ assertHandlesErrors: { answer: 429 } }).answer, 429);
+  for (const answer of [200, 'gone']) assert.throws(() => normalizeStep({ assertHandlesErrors: { answer } }), /answer must be a number from 400 to 599/);
 });

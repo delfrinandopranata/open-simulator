@@ -16,10 +16,15 @@ javac --release 17 -cp "$platform" -d "$work/classes" "$app/Main.java"
 for key in key other; do
   keytool -genkeypair -keystore "$work/$key" -storepass android -alias key -dname CN=sample -keyalg RSA -validity 30 2>/dev/null
 done
+# A picture with more dots than any phone shows, and the same file twice
+mkdir -p "$work/assets/old"
+node "$(dirname "$0")/heavy-picture.mjs" "$work/assets/wall.png"
+head -c 20000 /dev/urandom > "$work/assets/stock.bin"
+cp "$work/assets/stock.bin" "$work/assets/old/stock.bin"
 make() { # make <version> <key> <out.apk>
   rm -f "$work/app.apk"
   "$tools/aapt2" link -I "$platform" --manifest "$app/AndroidManifest.xml" --min-sdk-version 26 --target-sdk-version 34 --version-code "$1" --version-name "$1.0" -o "$work/app.apk"
-  (cd "$work" && zip -q app.apk classes.dex)
+  (cd "$work" && zip -q app.apk classes.dex && zip -qr -n .png app.apk assets)
   "$tools/zipalign" -f 4 "$work/app.apk" "$work/aligned.apk"
   "$tools/apksigner" sign --ks "$work/$2" --ks-pass pass:android --out "$3" "$work/aligned.apk"
 }

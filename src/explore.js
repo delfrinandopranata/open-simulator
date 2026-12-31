@@ -108,8 +108,12 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
    * The steps that show a problem again. What follows ? in an address can be private, so such a page is reached the way
    * that led to it, `via`, or not at all.
    */
-  const repeat = ({ address, path = [], via }, check) => {
+  const repeat = ({ address, path = [], via, isOpened }, check) => {
     const taps = tapsAlong(path);
+    if (isOpened) {
+      const start = via && repeat(via);
+      return taps && start ? [...start, ...taps, ...(check ? [check] : [])] : null;
+    }
     const isPrivate = new URL(address).search && pageOf(address) !== pageOf(home.address);
     const start = isPrivate ? via && repeat(via) : [{ open: address }];
     return taps && start ? [...start, ...taps, ...(check ? [check] : [])] : null;
@@ -136,7 +140,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
   };
 
   /** Look at what shows now: remember its links and buttons, and check it. `before` holds the keys that were there without the last tap. */
-  const study = async (state, where, before = new Set(), errors = driver.takeErrors()) => {
+  const study = async (state, where, before = new Set(), errors = driver.takeErrors(), { goesOn = true } = {}) => {
     for (const control of state.controls) control.says = control.label;
     markAmbiguous(state.controls);
     for (const text of errors) report(privacy.screenHidden ? 'the page had an error' : text, where, 'assertNoErrors');
@@ -149,13 +153,14 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     }
     for (const line of await driver.unnamed()) report(`no name for screen readers: ${line}`, where, 'assertLabels');
     for (const { text, part, why } of await slipsOn(driver)) report(privacy.screenHidden ? why : `"${around(text, part)}" shows: ${why}`, where, 'assertCleanText');
+    if (!goesOn) return;
     const isDeep = (where.path?.length ?? 0) >= MAX_DEPTH;
     const form = where.path?.at(-1)?.kind === 'form' && where.path.at(-1).key;
     for (const each of state.forms) {
       const name = `${shapeOf(where.address)}|${each.key}|${each.names}`;
       if (before.has(each.key) || each.isCovered || isDeep || seenControls.has(name)) continue;
       seenControls.set(name, 1);
-      taps.push({ address: where.address, path: where.path ?? [], via: where.via, control: each });
+      taps.push({ address: where.address, path: where.path ?? [], via: where.via, isOpened: where.isOpened, control: each });
     }
     for (const control of state.controls) {
       // What belongs to a form that was just filled in now does something else.
@@ -178,7 +183,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
         const everywhere = control.key.replace(/\|\d+$/, '');
         const isNew = !seenControls.has(everywhere);
         seenControls.set(everywhere, 1);
-        (isNew || isReady ? taps : later).push({ address: where.address, path: where.path ?? [], via: where.via, control });
+        (isNew || isReady ? taps : later).push({ address: where.address, path: where.path ?? [], via: where.via, isOpened: where.isOpened, control });
       }
     }
   };
@@ -247,19 +252,26 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     return done;
   };
 
-  const press = async ({ address, path, via, control }) => {
+  /** Open the page of `where` and tap along its path. A window that the page opened itself may talk to that page, so it is opened the same way. */
+  const reach = async ({ address, path = [], via, isOpened }) => {
+    let state = isOpened ? await reach(via) : await goTo(address);
+    for (const each of path) {
+      // A question about cookies comes only once. Then it is not in the way any more.
+      if (await act(each)) state = await settle();
+    }
+    return state;
+  };
+
+  const press = async ({ address, path, via, isOpened, control }) => {
     let before;
     if (here?.address === address && here.path === pathKey(path)) before = here.state;
     else {
-      before = await goTo(address);
-      for (const each of path) {
-        // A question about cookies comes only once. Then it is not in the way any more.
-        if (await act(each)) before = await settle();
-      }
+      before = await reach({ address, path, via, isOpened });
       driver.takeErrors(); // known from the first time
     }
     here = undefined;
-    const where = { address, path: [...path, control], via };
+    const tabsBefore = driver.tabs();
+    const where = { address, path: [...path, control], via, isOpened };
     const sentBefore = driver.sent().length;
     const heldBefore = driver.heldBack().length;
     const at = await act(control);
@@ -275,14 +287,18 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
       driver.takeErrors();
     }
     const notes = driver.takeNotes();
-    if (after.look === before.look && driver.tabs() === 1) {
+    if (after.look === before.look && driver.tabs() === tabsBefore) {
       for (const text of driver.takeErrors()) report(privacy.screenHidden ? 'the page had an error' : text, where, 'assertNoErrors');
-      const didNothing = after.scroll === at.scroll && !nowHeld.length && !notes.length && driver.sent().length === sentBefore && !/checkbox|radio|switch|option/.test(control.kind);
+      const didNothing = after.scroll === at.scroll && after.drawn === before.drawn && !after.controls.find((each) => each.key === control.key)?.isRefused && !nowHeld.length && !notes.length && driver.sent().length === sentBefore && !/checkbox|radio|switch|option/.test(control.kind);
       if (didNothing) silent.push(way(where));
-      here = { address, path: pathKey(path), look: before.look, state: before };
+      here = { address, path: pathKey(path), look: before.look, state: { ...before, drawn: after.drawn } };
       return;
     }
     const end = pageOf(after.address);
+    if (origin(end) === origin(home.address) && (await driver.keepLanguage(language))) {
+      // The same page in other words. The buttons still to come have those of the first language, so that one is back from here on.
+      return void (await study(after, where, undefined, undefined, { goesOn: false }));
+    }
     if (origin(end) !== origin(home.address)) {
       driver.takeErrors(); // of another site
       return void outside.add(end);
@@ -295,7 +311,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
       if (visited.size < screens) {
         known.add(end);
         visited.set(end, visited.size);
-        await study(after, { address: end, via: where });
+        await study(after, { address: end, via: where, isOpened: after.isOpened });
         await picture(end);
         return;
       }
@@ -304,6 +320,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
     await study(after, where, new Set([...before.controls, ...before.forms].filter((each) => !each.isCovered).map((each) => each.key)));
   };
 
+  const language = await driver.languageKept();
   // What the page already showed belongs to the first screen.
   await driver.holdBack(!send);
   let isCut = false;
@@ -330,7 +347,7 @@ export async function explore(driver, { screens = DEFAULTS.screens, time = DEFAU
         } catch (err) {
           check();
           here = undefined;
-          report(`the page broke off: ${err.message.split('\n')[0]}`, { address: next.address, path: [...next.path, next.control], via: next.via }, 'assertNoErrors');
+          report(`the page broke off: ${err.message.split('\n')[0]}`, { address: next.address, path: [...next.path, next.control], via: next.via, isOpened: next.isOpened }, 'assertNoErrors');
         }
       }
     }
@@ -371,7 +388,7 @@ export async function untilStill(look, { time, pause, isBusy = () => false }) {
   for (;;) {
     await sleep(pause);
     const now = await look();
-    if ((now.look === last.look && !now.isBlocked && !isBusy()) || Date.now() > until) return now;
+    if ((now.look === last.look && !now.isBlocked && !now.isMoving && !isBusy()) || Date.now() > until) return now;
     last = now;
   }
 }

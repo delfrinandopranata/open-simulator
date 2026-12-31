@@ -4,6 +4,8 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { errorsInIosLog, IOS_ERRORS } from '../app-errors.js';
 import { filesOfBundle } from '../app-files.js';
+import { weighBundle } from '../app-light.js';
+import { judgeIosApp } from '../app-secure.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
@@ -20,7 +22,7 @@ import { notificationsOf, openNote } from './ios-notifications.js';
 import { paleInk } from './ink.js';
 import { readPicture } from '../picture.js';
 import { hardToHit } from './taps.js';
-import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
+import { folderOf, isOn, keepIphone, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
 // Without the services that no app needs, a start takes about 3 minutes. A new iOS may miss one of them and hang.
@@ -465,10 +467,13 @@ export class IosDriver {
     const started = Date.now();
     try {
       await this.#boot(this.quietTimeout);
+      await this.#timed('keepMs', () => this.#keep());
     } catch (err) {
       if (this.#stopped) throw err;
       this.timings.failedStartMs = Date.now() - started;
       await this.simctl(['shutdown', this.udid], { check: false });
+      // The files that an earlier run kept can be the reason.
+      if (process.env.OPEN_SIMULATOR_KEPT === this.udid) await this.simctl(['erase', this.udid]);
       await switchOnServices(this.udid, this.services);
       await this.#boot(BOOT_TIMEOUT);
     }
@@ -478,6 +483,17 @@ export class IosDriver {
     await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout }));
     await this.#timed('homeScreenMs', () => this.#waitForHome(timeout));
     this.quick = true;
+  }
+
+  /** Keep the iPhone as it is after its first start, for the next runs. It has to be off for that, or its files do not fit together. */
+  async #keep() {
+    const { OPEN_SIMULATOR_KEEP: keep, OPEN_SIMULATOR_STARTED: started } = process.env;
+    if (!keep || started !== this.udid) return;
+    delete process.env.OPEN_SIMULATOR_KEEP;
+    await this.simctl(['shutdown', this.udid]);
+    await keepIphone(this.udid, keep).catch(() => {}); // the next run starts as slowly as this one, and that is all
+    await this.simctl(['bootstatus', this.udid, '-b'], { timeout: BOOT_TIMEOUT });
+    await this.#waitForHome(BOOT_TIMEOUT);
   }
 
   /** iOS reports that it booted while it is still too busy to open apps. Its home screen shows when it is ready. */
@@ -544,7 +560,7 @@ export class IosDriver {
 
   /** The folder of the simulator's own files. */
   get #data() {
-    return join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data');
+    return join(folderOf(this.udid), 'data');
   }
 
   /** Read or change what the simulator notes about the permissions of its apps. */
@@ -649,11 +665,30 @@ export class IosDriver {
 
   /** The files of the app that is tested, as anybody who has the app can read them. */
   async *received() {
+    yield* filesOfBundle(await this.#folderOfApp());
+  }
+
+  async #folderOfApp() {
     const app = this.#last?.name ?? this.#installedApp;
     if (!app) throw new Error('this flow has not opened an app yet. Put a launch step first');
     const { stdout } = await this.simctl(['get_app_container', this.udid, app, 'app'], { check: false });
     if (!stdout.trim()) throw new Error(`${app} is not installed`);
-    yield* filesOfBundle(stdout.trim());
+    return stdout.trim();
+  }
+
+  /** The files of the app that is tested with their sizes, and the dots of the screen, which has three for each point. */
+  async appWeight() {
+    const files = await weighBundle(await this.#folderOfApp());
+    const { width, height } = await this.screenSize();
+    return { files, screen: [width * 3, height * 3] };
+  }
+
+  /** What in the settings of the app opens it to others. */
+  async insecure() {
+    const file = join(await this.#folderOfApp(), 'Info.plist');
+    // An app without this setting may use encrypted connections only.
+    const { code, stdout } = await exec('plutil', ['-extract', 'NSAppTransportSecurity', 'json', '-o', '-', file], { check: false });
+    return judgeIosApp(code === 0 ? JSON.parse(stdout) : {});
   }
 
   /** What a Flutter app is launched with to draw fewer pictures. Without a graphics card, it is too busy with them to answer. */
@@ -884,11 +919,7 @@ export class IosDriver {
       // Past the end does no harm, and gets there for sure.
       const more = percent === 0 || percent === 100 ? KNOB_WIDTH : DRAG_START;
       const to = Math.min(width - 1, Math.max(1, from + missing + Math.sign(missing) * more));
-      try {
-        await this.axe(['drag', '--hold', '0.2', '--start-x', from.toFixed(1), '--start-y', String(y), '--end-x', to.toFixed(1), '--end-y', String(y)]);
-      } catch (err) {
-        if (!CUT_SHORT.test(err.message)) throw err; // the next look tells how far it got
-      }
+      await this.#cutShort(['drag', '--hold', '0.2', '--start-x', from.toFixed(1), '--start-y', String(y), '--end-x', to.toFixed(1), '--end-y', String(y)]);
     }
   }
 
@@ -913,9 +944,7 @@ export class IosDriver {
       const missing = (percent / 100 - now.at) * (end - start);
       const to = Math.min(width - 1, Math.max(1, from + missing + Math.sign(missing) * lost));
       const { at } = now;
-      await this.axe(['drag', '--hold', '0.2', '--start-x', from.toFixed(1), '--start-y', now.y.toFixed(1), '--end-x', to.toFixed(1), '--end-y', now.y.toFixed(1)]).catch((err) => {
-        if (!CUT_SHORT.test(err.message)) throw err; // the next look tells where it got to
-      });
+      await this.#cutShort(['drag', '--hold', '0.2', '--start-x', from.toFixed(1), '--start-y', now.y.toFixed(1), '--end-x', to.toFixed(1), '--end-y', now.y.toFixed(1)]);
       for (const until = Date.now() + Math.min(SLIDE_TIME, this.patienceToMove); (now = await this.#flutterSlider(tapped)).at === at && Date.now() < until; ) await sleep(300);
       // Where people read from right to left, the knob stands on the other side, and iOS does not tell.
       if (now.at === at) {
@@ -934,9 +963,7 @@ export class IosDriver {
     for (let attempt = 1; Math.round(now.at * 100) !== Math.round(percent); attempt++) {
       if (attempt === 5) throw new Error(`the slider stops at ${Math.round(now.at * 100)}%, not at ${percent}%. One with steps stops at its steps only`);
       const before = now.at;
-      await this.#touch(['tap', '-x', x.toFixed(1), '-y', now.y.toFixed(1)]).catch((err) => {
-        if (!CUT_SHORT.test(err.message)) throw err; // the next look tells where it got to
-      });
+      await this.#cutShort(['tap', '-x', x.toFixed(1), '-y', now.y.toFixed(1)]);
       for (const until = Date.now() + Math.min(SLIDE_TIME, this.patienceToMove); (now = await read()).at === before && Date.now() < until; ) await sleep(300);
       x += (percent / 100 - now.at) * (now.end - now.start);
       x = Math.min(track.x + track.width - 1, Math.max(track.x + 1, x));
@@ -957,9 +984,7 @@ export class IosDriver {
       const before = value;
       // A busy Mac can lose a tap, also when axe reports success. The same tap again does no harm.
       for (let attempt = 1; attempt <= 2 && value === before; attempt++) {
-        await this.#touch(['tap', '-x', x.toFixed(1), '-y', y.toFixed(1)]).catch((err) => {
-          if (!CUT_SHORT.test(err.message)) throw err; // the next look tells where it got to
-        });
+        await this.#cutShort(['tap', '-x', x.toFixed(1), '-y', y.toFixed(1)]);
         for (const until = Date.now() + Math.min(SLIDE_TIME, this.patienceToMove); (value = await read()) === before && Date.now() < until; ) await sleep(300);
       }
       return value;
@@ -1038,8 +1063,12 @@ export class IosDriver {
 
   /** A touch after which the next look tells how far it got. */
   async #cutShort(args) {
-    await this.axe(args).catch((err) => {
-      if (!CUT_SHORT.test(err.message)) throw err;
+    const before = this.#seen;
+    await this.axe(args).catch(async (err) => {
+      const blocked = BLOCKED.test(err.message);
+      if (!blocked && !CUT_SHORT.test(err.message)) throw err;
+      // A finger that is released late moves the screen late, and the next touch must not mix with it.
+      if (blocked && before) await this.#changed(before, BLOCKED_SETTLE_TIME);
     });
   }
 
@@ -1068,9 +1097,7 @@ export class IosDriver {
           Math.abs(rows) <= ROWS_TO_TAP
             ? ['tap', '-x', String(middle.x), '-y', String(middle.y + rows * WHEEL_ROW)]
             : ['drag', '--hold', '0.2', '--start-x', String(middle.x), '--start-y', String(start), '--end-x', String(middle.x), '--end-y', String(end)];
-        await this.axe(touch).catch((err) => {
-          if (!CUT_SHORT.test(err.message)) throw err; // the next look tells how far it got
-        });
+        await this.#cutShort(touch);
         row = await this.#rowAtRest(read, before);
         // A date that the app does not allow turns back.
         stuck = Math.abs(missing(row)) < Math.abs(rows) ? 0 : stuck + 1;

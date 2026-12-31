@@ -33,7 +33,7 @@ export const repeated = (runs, times) =>
   times === 1 ? runs : runs.flatMap((run) => Array.from({ length: times }, (_, i) => ({ ...run, of: run.name, name: `${run.name}-run-${String(i + 1).padStart(String(times).length, '0')}` })));
 
 /** Why a run failed. Two runs failed alike if only numbers differ, such as a time or a place. */
-function failureOf(report) {
+export function failureOf(report) {
   const step = report.steps?.findLast((s) => !s.ok && !s.retried);
   const error = (step?.error ?? report.startError ?? report.error?.message ?? 'the flow did not finish').split('\n')[0];
   return { ...(step && { step: report.failedStep, action: step.action }), error };

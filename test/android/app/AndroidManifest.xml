@@ -9,7 +9,7 @@
     <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-feature android:name="android.hardware.telephony" android:required="false" />
-    <application android:label="Sample" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
+    <application android:label="Sample" android:usesCleartextTraffic="true" android:theme="@android:style/Theme.DeviceDefault.Light.NoActionBar">
         <activity android:name=".Main" android:exported="true" android:launchMode="singleTop">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
@@ -100,5 +100,7 @@
                 <category android:name="android.intent.category.LEANBACK_LAUNCHER" />
             </intent-filter>
         </activity>
+        <!-- Never started: assertSecure has to find that every app could. -->
+        <service android:name=".Main$Sync" android:exported="true" />
     </application>
 </manifest>

@@ -136,9 +136,16 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | What a person does | `tap`, `type`, `select`, `swipe`, `drag`, `zoom`, `upload` |
 | What shows, and what was sent | `assertVisible`, `assertAddress`, `assertSent`, `assertNoErrors`, `compare` with a saved picture |
 | Impatient people | `doubleTap` on "Pay", then `assertSent` with `count: 1`, to find orders that go out twice |
-| What happens when the server fails | `assertHandlesErrors` lets each request for data fail once, to find pages that stay empty, load forever or say nothing. With `tap: Send` it finds forms that lose what people typed when sending fails |
+| What happens when the server fails | `assertHandlesErrors` lets each request for data fail once, to find pages that stay empty, load forever or say nothing. With `tap: Send` it finds forms that lose what people typed when sending fails, and `answer: none` does the same for a lost connection |
+| Whether people see only what is theirs | `assertPrivate: Order 1042` asks your server for that text as another person of the flow and as somebody who is not signed in, to find orders that open for everybody who knows the address |
+| Whether signing out really does | `assertSignsOut` signs out with your steps, then finds private data that Back still shows, a session that the server still accepts, or a key that stays in the browser |
+| Whether the page asks too often | `assertAsksOnce` finds data that is asked for twice, and lists that send a request for each of their entries |
+| Whether the page copes with other data | `assertCopes` opens it again with empty lists and very long names, to find pages that break, run over their edge or do not say that there is nothing |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
 | Mails that the app sends | [`mail`](docs/how-to/test-mails.md) takes them without a mail service, `openMail` shows one, and the flow taps "Confirm" or reads the code |
+| Your app on this computer | [`--start "npm run dev"`](docs/how-to/start-your-server.md) starts your server, waits until it answers, and stops it after the run |
+| A preview or staging site | [`--base-url https://preview.example.com`](docs/how-to/test-a-preview.md) runs the same flows there |
+| A whole project | [`open-simulator.yaml`](docs/how-to/save-settings.md) holds the flows and options, so that `run` alone starts the server and runs all of them |
 | The same start every time | [`request`](docs/how-to/prepare-data.md) asks your server to reset its data or to make an order, and later steps use its number |
 | A two-step sign-in | [`codeFrom`](docs/how-to/pass-a-two-step-sign-in.md) types the code that an authenticator app would show, in a browser, on Android and on iOS |
 | One sign-in for many flows | [`saveSession`](docs/how-to/sign-in-once.md) keeps it on your computer, outside the project and the report, and `useSession` starts the next flows signed in |
@@ -149,6 +156,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | What belongs to the device | `biometrics`, `push`, `assertNotified`, `sms`, `camera`, `addMedia` |
 | One page, in every respect | [`check`](docs/how-to/check-a-page.md) runs more than 20 checks at once, from speed and contrast to links, keys and printing |
 | Everything, without writing a test | [`explore`](docs/how-to/explore-a-web-app.md) goes through a web app or a phone app by itself, lists what is broken, saves a flow that repeats each problem, and can fail for new ones only |
+| A first test for a page | [`suggest`](docs/how-to/write-a-test-from-a-page.md) tries its search, tables, lists, dialogs and forms, says what does not work, and writes the flow |
 | That a repair works | [`proof`](docs/how-to/prove-a-repair.md) puts the run that failed and the run that passes side by side, for a pull request |
 | Whether Back leads back | `assertBack` for a list that starts at its top again, a filter that is empty, or a dialog that closes the whole app |
 | Whether links work | `assertLinks` for links that lead to a missing page, a site that is gone, `localhost`, or a part that the page does not have |
@@ -160,18 +168,27 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether it is safe | `assertNoSecrets` for keys of Stripe, OpenAI, Supabase and others that a page or a phone app gives to everybody by mistake |
 | Whether it respects a "No" | `assertNoTracking` for Google Analytics, Meta Pixel, Hotjar and others that start before a visitor agreed to cookies, or although they refused |
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |
-| Whether it is light | `assertLight` for pages that load too much, pictures far larger than they show, and text that travels without compression |
+| Whether it is light | `assertLight` for pages that load too much, pictures far larger than they show, and text that travels without compression, and for files that a phone app holds twice |
 | Whether it reacts quickly | `assertReacts` for taps and keys after which nothing happens for too long, with the script that is to blame, also after `cpu: slow` |
+| Whether an app forgets | `assertKeeps` for what somebody typed or ticked, once the phone was turned or Android ended the app in the background |
 | Whether it stays quick | `assertNoLeak` for web and Android apps that keep more in memory each time a dialog or a screen opens |
 | Whether a program's mistakes show | `assertCleanText` for "Hello undefined", `NaN`, `{{name}}` and "CafÃ©" |
 | Whether forms are easy to fill in | `assertFields` for fields that make an iPhone zoom in, bring up the wrong keyboard, keep password managers out or refuse a paste |
 | Whether it is translated | `assertTranslated` switches the language, and lists the buttons, hints and sentences that stayed in the first one |
+| Whether a translation will fit | `assertRoom` makes all texts longer and spaces them wider, and lists those that are then cut off or lie over others |
 | Whether everybody can use it | `assertLabels` and `assertScreenReader` for people who hear a page, `assertContrast` for words that are too pale, `assertLinksShow` for links that only their color tells from the text, `assertFits` for pages that scroll sideways or cut words off, `assertTapSize` for buttons too small for a finger, `assertKeyboard` for people without a mouse |
+| Whether dialogs work for everybody | `assertDialog` opens one and tells if the keyboard gets lost behind it, the page scrolls under it, a button is off the screen or Escape does nothing |
+| Whether forms say what is wrong | `assertExplains` sends a form that is filled in wrongly and tells if nobody sees or hears why, or if it is empty again |
+| Whether people can type in peace | `assertTyping` types into every field and tells if the focus is gone after a letter, the cursor jumps to the end or letters get lost |
+| Whether tables sort correctly | `assertSorts` taps the head of a column and tells if 10 comes before 9, dates are sorted as text or small letters come after all capitals |
+| Whether lists are complete | `assertPages` goes through a list with "Next", "Load more" or by scrolling, and tells if entries come twice, if some never show or if the last page leads nowhere |
+| Whether the search finds everything | `assertSearch` searches in small letters, with a space after the word and without accents, for something that is not there and for a bracket, and tells what goes wrong |
+| Whether a date is the same everywhere | `assertSameDay` opens the page in three time zones and names birthdays, due dates and others that show a day too early |
 | Whether nobody gets dizzy | `assertCalm` for carousels, decorations and videos that move on although a person asked their device for less motion |
 | Whether a comment can carry a script | `assertEscapes` types a harmless tag and quotes, and tells if the page takes them for HTML or shows `&amp;` to people |
 | Whether an impatient person orders twice | `assertSendsOnce` taps a button twice before the server answers, and tells if the order goes out twice |
 | Whether an old answer replaces a new one | `assertLatestWins` lets the answer to the first of two searches or filters arrive last, and tells if the page then shows it |
-| Whether an account is safe | `assertSecure` for sign-in cookies that scripts can read, passwords in addresses and what travels without encryption |
+| Whether an account is safe | `assertSecure` for sign-in cookies that scripts can read, passwords in addresses and what travels without encryption, and for settings that leave a phone app open |
 
 [All steps](docs/reference/steps.md), and which simulator has them. Files written for [Maestro](docs/how-to/run-maestro-tests.md) and recordings of [Chrome](docs/how-to/run-a-chrome-recording.md) and [Playwright](docs/how-to/run-a-playwright-recording.md) run as they are. Your editor can [complete and check the steps](docs/reference/steps.md#let-your-editor-check-a-flow) while you type.
 

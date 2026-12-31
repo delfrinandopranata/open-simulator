@@ -61,7 +61,7 @@ the cookie session looks like a sign-in and lacks HttpOnly, so that any script i
 a password stands in an address, as password in ${base}/bad. Servers write addresses into their logs. Send it with POST`);
       return true;
     });
-    assert.deepEqual(await run({ assertSecure: { except: ['cookie session', 'a password'] } }), {});
+    assert.deepEqual(await run({ assertSecure: { except: ['cookie session', 'a password'] } }), { text: 'passed over 2 for except' });
   } finally {
     await driver.stop();
     server.close();

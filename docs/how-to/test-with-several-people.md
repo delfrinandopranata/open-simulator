@@ -55,4 +55,27 @@ steps:
   - assertNotVisible: Delete project
 ```
 
+## Check that people see only what is theirs
+
+A button that is hidden still leaves the address. Name a text that only one person may see, and let the step ask your server for it as the others:
+
+```yaml
+steps:
+  - person: Ben
+  - run: shared/login-ben.yaml
+  - person: Ada
+  - run: shared/login-ada.yaml
+  - open: http://localhost:3000/orders/1042
+  - assertPrivate: Order for Ada Lee
+```
+
+```
+❌ assertPrivate: "Order for Ada Lee" is not private:
+the server gives it to Ben, who asks for GET http://localhost:3000/api/orders/1042
+http://localhost:3000/orders/1042 shows it to Ben
+Check on the server whose it is each time somebody asks
+```
+
+It also asks as somebody who is not signed in. Take a text that your server sends as it is, such as a name.
+
 It works in browsers, with up to 5 people. [Limits](../reference/limits.md) says what differs from people at two computers.

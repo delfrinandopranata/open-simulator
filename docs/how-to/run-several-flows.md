@@ -8,7 +8,26 @@ Run several flows with one command:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows
 ```
 
-`flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, where `index.html` shows them all, and a flow that fails, or whose simulator does not start, does not stop the next. Add `--parallel 4` to run four at the same time, as [below](#save-time). `validate` takes several flows too, and `flow: flows` works in the [GitHub action](../reference/github-action.md).
+`flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, where `index.html` shows them all, those that did not pass first. The summary of a GitHub job has the same order. A flow that fails, or whose simulator does not start, does not stop the next. Add `--parallel 4` to run four at the same time, as [below](#save-time). `validate` takes several flows too, and `flow: flows` works in the [GitHub action](../reference/github-action.md).
+
+## Choose flows by tag
+
+Give flows tags, for example to run only the most important ones after each change, and all of them at night:
+
+```yaml
+target: browser
+tags: [smoke, checkout]
+steps:
+  - open: http://localhost:3000
+```
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --tag smoke
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --tag "smoke, checkout"
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --tag "not slow"
+```
+
+The second runs the flows with at least one of the two tags, and the third those without `slow`. Both can stand together: `--tag "smoke, not slow"`. Capital letters make no difference. If no flow is left, the command fails and names the tags that there are, so that a typing mistake never looks like a passed run. `--shard`, `--failed` and the others then choose among these flows. `validate flows --tag smoke` only lists them. The tags of [Maestro tests](run-maestro-tests.md) work too.
 
 ## Share steps between flows
 
@@ -141,6 +160,24 @@ Each run gets a new simulator and a report of its own. The end says how many pas
 
 The command fails if one of the runs fails. A flow that fails once in ten runs still passes ten of them a third of the time, so take 30 to be more sure. It works with several flows and devices too, on this computer; the `cloud` command runs a flow once.
 
+## Run a failed flow again
+
+On a shared machine, a flow can fail because the network or the computer was slow for a moment. Let it have another try:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --retries 2
+```
+
+A flow that fails then runs again from its first step, up to twice, each time on a new simulator. If it passes, the command passes too, but the end and the report still name the flow, with the reason why it failed before:
+
+```text
+✅ 5 of 5 flows passed. Report: open-simulator-out/index.html
+🔁 checkout is not reliable: it passed only on try 2
+   try 1, step 4, tap: "Pay" is covered by div#banner
+```
+
+The report of each failed try is kept in `try-1`, `try-2` and so on, in the folder of the flow. Look at them: the reason can be a mistake in your app that only some people meet. A flow is not run again when that cannot help, such as when a browser is not installed. What the failed try changed on your server stays there, such as an order that it placed, so a flow should work from there too. Up to 5 are possible. To find out how often a flow fails, use [`--repeat`](#find-out-whether-a-flow-passes-every-time) instead; the two do not go together.
+
 ## Save time
 
 Browser flows mostly wait for pages, so a computer can run several at once:
@@ -149,6 +186,14 @@ Browser flows mostly wait for pages, so a computer can run several at once:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows --parallel 4
 npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --repeat 30 --parallel 4
 ```
+
+When something basic is broken, such as the sign-in, every flow fails, and each phone takes its minutes. Stop once a few have failed:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --max-failures 3
+```
+
+Those that are running still end, and `junit.xml` lists the others as skipped. A flow that passes on a later try of `--retries` does not count. With `--repeat 50 --max-failures 1`, a flow runs until it fails for the first time. With `--shard`, each machine counts its own.
 
 Several machines can share a folder of flows, also on phones. Each runs its own part, here the first of three:
 
@@ -176,6 +221,6 @@ While you work on a page or on a flow, let it run again after each change:
 npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --watch
 ```
 
-It watches the folder you start it in, with the folders inside it, and those of the flows. Folders of tools such as `node_modules`, folders whose names begin with a dot, databases and logs do not count, and neither does a file that changes during three runs in a row. A change during a run starts the next one when it ends. Ctrl-C stops it. It does not start or build your app: keep the server of your project running beside it.
+It watches the folder you start it in, with the folders inside it, and those of the flows. Folders of tools such as `node_modules`, folders whose names begin with a dot, databases and logs do not count, and neither does a file that changes during three runs in a row. A change during a run starts the next one when it ends. Ctrl-C stops it. It does not start or build your app: keep the server of your project running beside it, or let [`--start`](start-your-server.md) start it for each run.
 
 With `--parallel`, what a flow says appears when it has ended, so that the lines do not mix. The flows share your server: two that change the same cart or account at the same time can disturb each other, so give each an account of its own. If flows fail only with `--parallel`, the computer may be too busy; take a lower number. Phones run one after the other, because one keeps a computer busy.

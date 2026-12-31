@@ -6,7 +6,7 @@ const ENTRY = 0x02014b50;
 const END_SIZE = 22 + 0xffff;
 
 /**
- * The files in a zip archive, such as an Android app, as `{name, read}`.
+ * The files in a zip archive, such as an Android app, as `{name, size, sum, read}`: `size` is how much it takes in the archive, and `sum` the same for the same content.
  * The size that an archive names can be wrong on purpose, so `most` bytes is all that `read` unpacks.
  */
 export function filesInZip(data, most) {
@@ -27,7 +27,8 @@ export function filesInZip(data, most) {
       if (method !== 8) throw new Error(`${name} is packed in an unknown way`);
       return inflateRawSync(content, { maxOutputLength: most });
     };
-    if (!name.endsWith('/')) files.push({ name, read });
+    const sum = `${data.readUInt32LE(at + 16)}-${data.readUInt32LE(at + 24)}`;
+    if (!name.endsWith('/')) files.push({ name, size: packed, sum, read });
     at += 46 + nameLength + extra + comment;
   }
   return files;

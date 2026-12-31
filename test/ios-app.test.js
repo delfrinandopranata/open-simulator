@@ -149,6 +149,11 @@ test('assertNoSecrets looks into the files of the app that the flow opened', asy
   await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /has not opened an app yet/);
   await driver.launch('com.example.demo');
   await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /^Error: the app gives a secret key to everybody who has it:\na database password in DB, postgres:\/\/\.\.\., from main\.jsbundle\n/);
+  driver.screenSize = async () => ({ width: 402, height: 874 });
+  assert.deepEqual((await driver.appWeight()).screen, [1206, 2622]);
+  await writeFile(join(folder, 'copy.jsbundle'), '//'.repeat(9_000));
+  await writeFile(join(folder, 'main.jsbundle'), '//'.repeat(9_000));
+  await assert.rejects(runStep(driver, normalizeStep('assertLight')), /^Error: the app is heavier than it has to be:\n(copy|main)\.jsbundle is also there as (copy|main)\.jsbundle\. Keeping one of them would save 18 KB$/);
 });
 
 test('the last words of the app are used before macOS writes a crash report', async () => {
@@ -181,6 +186,22 @@ test('errors that an iPhone app only wrote to the log fail assertNoErrors, once'
   await assert.rejects(check(), { message: 'the app had an error:\nno tea left' });
   await check();
   assert.ok((await readFile(join(dir, 'calls.txt'), 'utf8')).includes(`(processIdentifier == ${app.pid}) AND (senderImagePath`));
+  await driver.stop();
+});
+
+test('assertSecure reads the settings of an iPhone app', async () => {
+  const driver = newDriver();
+  await assert.rejects(driver.insecure(), /has not opened an app yet/);
+  await driver.launch('com.example.demo');
+  await assert.rejects(driver.insecure(), /com\.example\.demo is not installed/);
+  process.env.FAKE_CONTAINER = '/apps/Demo.app';
+  // An app that does not have the setting.
+  const plutil = (body) => writeFile(join(dir, 'plutil'), `#!${process.execPath}\n${body}`);
+  await plutil('process.exit(1)');
+  assert.deepEqual(await runStep(driver, normalizeStep('assertSecure')), {});
+  await plutil(`if (process.argv.slice(2).join(' ') === '-extract NSAppTransportSecurity json -o - /apps/Demo.app/Info.plist') console.log('{"NSAllowsArbitraryLoads":true}')`);
+  await assert.rejects(runStep(driver, normalizeStep('assertSecure')), /^Error: the app is not as safe as it could be:\nthe app may send data without encryption to anywhere \(NSAllowsArbitraryLoads\)/);
+  assert.deepEqual(await runStep(driver, normalizeStep({ assertSecure: { except: 'NSAllows' } })), { text: 'passed over 1 for except' });
   await driver.stop();
 });
 

@@ -30,6 +30,29 @@
     "description": {
      "type": "string"
     },
+    "tags": {
+     "anyOf": [
+      {
+       "type": [
+        "string",
+        "number"
+       ],
+       "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+      },
+      {
+       "type": "array",
+       "items": {
+        "type": [
+         "string",
+         "number"
+        ],
+        "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+       },
+       "minItems": 1
+      }
+     ],
+     "description": "Words to choose flows by, such as smoke for run --tag smoke"
+    },
     "target": {
      "enum": [
       "android",
@@ -99,6 +122,29 @@
       },
       "description": {
        "type": "string"
+      },
+      "tags": {
+       "anyOf": [
+        {
+         "type": [
+          "string",
+          "number"
+         ],
+         "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+        },
+        {
+         "type": "array",
+         "items": {
+          "type": [
+           "string",
+           "number"
+          ],
+          "pattern": "^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$"
+         },
+         "minItems": 1
+        }
+       ],
+       "description": "Words to choose flows by, such as smoke for run --tag smoke"
       },
       "target": {
        "enum": [
@@ -2677,8 +2723,8 @@
       }
      },
      "assertSecure": {
-      "description": "Fail if the page makes it easy to take over an account",
-      "markdownDescription": "Fail if the page makes it easy to take over an account.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if the page or the app makes it easy to take over an account or to read along",
+      "markdownDescription": "Fail if the page or the app makes it easy to take over an account or to read along.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -2848,8 +2894,8 @@
       }
      },
      "assertLight": {
-      "description": "Fail if the page makes people load too much",
-      "markdownDescription": "Fail if the page makes people load too much.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if the page or the app is heavier than it has to be",
+      "markdownDescription": "Fail if the page or the app is heavier than it has to be.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -2955,6 +3001,25 @@
      "assertWorksOffline": {
       "description": "Fail if the web app does not open without a network",
       "markdownDescription": "Fail if the web app does not open without a network.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
+     "assertSameDay": {
+      "description": "Fail if a date shows a day too early in some time zones",
+      "markdownDescription": "Fail if a date shows a day too early in some time zones.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -3168,7 +3233,7 @@
        "type": "object",
        "properties": {
         "pages": {
-         "$ref": "#/definitions/pages"
+         "$ref": "#/definitions/check.pages"
         },
         "without": {
          "$ref": "#/definitions/check.without"
@@ -3178,6 +3243,28 @@
         },
         "known": {
          "$ref": "#/definitions/known"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
+     "suggest": {
+      "description": "Try the steps that fit what is on the page, and write a flow with them",
+      "markdownDescription": "Try the steps that fit what is on the page, and write a flow with them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "send": {
+         "$ref": "#/definitions/send"
+        },
+        "without": {
+         "$ref": "#/definitions/suggest.without"
         }
        },
        "additionalProperties": false
@@ -3267,9 +3354,344 @@
        "$ref": "#/definitions/assertLatestWins.steps"
       }
      },
+     "assertRoom": {
+      "description": "Fail if texts are cut off once they are longer, as in a translation, or spaced wider",
+      "markdownDescription": "Fail if texts are cut off once they are longer, as in a translation, or spaced wider.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "longer": {
+         "$ref": "#/definitions/assertRoom.longer"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
+     "assertDialog": {
+      "description": "Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit",
+      "markdownDescription": "Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
+     "assertExplains": {
+      "description": "Send a form that is filled in wrongly, and fail if people do not learn what is wrong",
+      "markdownDescription": "Send a form that is filled in wrongly, and fail if people do not learn what is wrong.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
+     "assertSorts": {
+      "description": "Tap the head of a table column, and fail if the column is not in order then",
+      "markdownDescription": "Tap the head of a table column, and fail if the column is not in order then.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
+     "assertPages": {
+      "description": "Go through a list page by page, and fail if entries come twice or never",
+      "markdownDescription": "Go through a list page by page, and fail if entries come twice or never.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "role": {
+         "$ref": "#/definitions/role"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "pages": {
+         "$ref": "#/definitions/pages"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "assertSearch": {
+      "description": "Search for something in several ways, and fail if a field does not find it in all of them",
+      "markdownDescription": "Search for something in several ways, and fail if a field does not find it in all of them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "type": "object",
+      "properties": {
+       "text": {
+        "$ref": "#/definitions/text"
+       },
+       "into": {
+        "$ref": "#/definitions/into"
+       },
+       "timeout": {
+        "$ref": "#/definitions/timeout"
+       },
+       "except": {
+        "$ref": "#/definitions/except"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "text",
+       "into"
+      ],
+      "minProperties": 1
+     },
      "assertFields": {
       "description": "Fail if a form makes phones show the wrong keyboard or fill in nothing",
       "markdownDescription": "Fail if a form makes phones show the wrong keyboard or fill in nothing.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
+     "assertTyping": {
+      "description": "Fail if a field loses letters, the focus or the place of the cursor while somebody types",
+      "markdownDescription": "Fail if a field loses letters, the focus or the place of the cursor while somebody types.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -3298,6 +3720,9 @@
         "tap": {
          "$ref": "#/definitions/assertHandlesErrors.tap"
         },
+        "answer": {
+         "$ref": "#/definitions/assertHandlesErrors.answer"
+        },
         "except": {
          "$ref": "#/definitions/except"
         }
@@ -3306,6 +3731,109 @@
       },
       "else": {
        "type": "null"
+      }
+     },
+     "assertCopes": {
+      "description": "Fail if the page breaks when the server sends empty lists or long texts",
+      "markdownDescription": "Fail if the page breaks when the server sends empty lists or long texts.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "with": {
+         "$ref": "#/definitions/assertCopes.with"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/assertCopes.with"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
+     "assertAsksOnce": {
+      "description": "Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself",
+      "markdownDescription": "Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
+     "assertSignsOut": {
+      "description": "Do the steps that sign out, and fail if private data can still be seen",
+      "markdownDescription": "Do the steps that sign out, and fail if private data can still be seen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertSignsOut.steps"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "steps"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/assertSignsOut.steps"
+      }
+     },
+     "assertPrivate": {
+      "description": "Fail if other people of the flow, or somebody who is not signed in, get this text from the server",
+      "markdownDescription": "Fail if other people of the flow, or somebody who is not signed in, get this text from the server.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "from": {
+         "$ref": "#/definitions/assertPrivate.from"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "text"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
       }
      },
      "assertKeyboard": {
@@ -3355,6 +3883,30 @@
         }
        ]
       }
+     },
+     "assertKeeps": {
+      "description": "Fail if the app loses what was typed when the phone turns or Android ends the app",
+      "markdownDescription": "Fail if the app loses what was typed when the phone turns or Android ends the app.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "anyOf": [
+       {
+        "$ref": "#/definitions/assertKeeps.after"
+       },
+       {
+        "type": "null"
+       },
+       {
+        "type": "object",
+        "properties": {
+         "after": {
+          "$ref": "#/definitions/assertKeeps.after"
+         },
+         "except": {
+          "$ref": "#/definitions/except"
+         }
+        },
+        "additionalProperties": false
+       }
+      ]
      },
      "assertNoLeak": {
       "description": "Repeat steps and fail if the page or the app keeps more memory each time",
@@ -3557,6 +4109,7 @@
      "assertNoTracking",
      "assertInstallable",
      "assertWorksOffline",
+     "assertSameDay",
      "assertLabels",
      "assertCleanText",
      "assertCalm",
@@ -3566,11 +4119,18 @@
      "assertFits",
      "explore",
      "check",
+     "suggest",
      "assertTapSize",
+     "assertRoom",
+     "assertPages",
      "assertFields",
+     "assertTyping",
      "assertHandlesErrors",
+     "assertCopes",
+     "assertAsksOnce",
      "assertKeyboard",
      "assertFast",
+     "assertKeeps",
      "screenshot",
      "tree",
      "logs"
@@ -7169,11 +7729,17 @@
    ],
    "description": "Pass over what holds this text, or one of a list"
   },
-  "pages": {
+  "check.pages": {
    "type": "integer",
    "minimum": 1,
    "maximum": 100,
    "description": "How many pages of the site to check, from the open one on"
+  },
+  "pages": {
+   "type": "integer",
+   "minimum": 2,
+   "maximum": 100,
+   "description": "How many pages of the list to go through at most, 10 if not given"
   },
   "check.without": {
    "anyOf": [
@@ -7237,6 +7803,39 @@
     }
    ],
    "description": "Leave out these checks"
+  },
+  "suggest.without": {
+   "anyOf": [
+    {
+     "enum": [
+      "assertSearch",
+      "assertSorts",
+      "assertPages",
+      "assertBack",
+      "assertDialog",
+      "assertSameDay",
+      "assertTyping",
+      "assertExplains"
+     ]
+    },
+    {
+     "type": "array",
+     "items": {
+      "enum": [
+       "assertSearch",
+       "assertSorts",
+       "assertPages",
+       "assertBack",
+       "assertDialog",
+       "assertSameDay",
+       "assertTyping",
+       "assertExplains"
+      ]
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "Do not try these steps"
   },
   "compare.file": {
    "type": "string",
@@ -7463,6 +8062,12 @@
   "near": {
    "$ref": "#/definitions/mark",
    "description": "Of several, the one beside or below this text"
+  },
+  "assertKeeps.after": {
+   "enum": [
+    "turned",
+    "ended"
+   ]
   },
   "network.state": {
    "enum": [
@@ -7742,6 +8347,12 @@
     "$ref": "#/definitions/repeatable"
    }
   },
+  "assertRoom.longer": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 200,
+   "description": "By how many percent the texts grow, 35 if left out. 0 only spaces them wider"
+  },
   "assertLatestWins.steps": {
    "type": "array",
    "minItems": 2,
@@ -7755,6 +8366,66 @@
    "items": {
     "$ref": "#/definitions/switching"
    }
+  },
+  "assertPrivate.from": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "Other people of this flow, by their names. Without this, all of them"
+  },
+  "assertSignsOut.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/repeatable"
+   }
+  },
+  "assertCopes.with": {
+   "anyOf": [
+    {
+     "enum": [
+      "empty",
+      "long",
+      "missing"
+     ]
+    },
+    {
+     "type": "array",
+     "items": {
+      "enum": [
+       "empty",
+       "long",
+       "missing"
+      ]
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "What the data is: empty lists, long texts, or a value that is missing. Without this, the first two"
+  },
+  "assertHandlesErrors.answer": {
+   "anyOf": [
+    {
+     "type": "integer",
+     "minimum": 400,
+     "maximum": 599
+    },
+    {
+     "const": "none"
+    }
+   ],
+   "description": "What the browser answers in place of the server: 500, another code, or none for a connection that is gone"
   },
   "assertHandlesErrors.tap": {
    "$ref": "#/definitions/elementOrPoint",

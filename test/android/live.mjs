@@ -71,6 +71,16 @@ try {
   assert.match(leaky.steps[0].error, /^the app gives a secret key to everybody who has it:\na database password, postgres:\/\/\.\.\., from classes\.dex\n/);
   await passes('secrets-allowed', [{ assertNoSecrets: { except: 'classes.dex' } }]);
 
+  const unsafe = await flow('unsafe', ['assertSecure']);
+  assert.equal(unsafe.steps[0].error, `the app is not as safe as it could be:
+the app may send data without encryption to anywhere (android:usesCleartextTraffic), so that others in the same Wi-Fi can read along and change it
+every app on the phone can start dev.opensimulator.sample.Main$Sync, which works in the background (android:exported). Set it to false, or name a permission`);
+
+  const heavy = await flow('heavy', ['assertLight']);
+  assert.match(heavy.steps[0].error, /^the app is heavier than it has to be:\nassets\/(old\/)?stock\.bin is also there as assets\/(old\/)?stock\.bin\. Keeping one of them would save 20 KB\nassets\/wall\.png is 6000 x 6000, and the whole screen has \d+ x \d+\. A smaller one would save about \d\.\d MB, and up to 1\d\d\.\d MB of memory while it shows$/);
+  const light = await passes('light-enough', [{ assertLight: { max: '1MB', except: ['stock.bin', 'wall.png'] } }]);
+  assert.match(light.steps[0].output, /^\d+ KB in \d+ files$/);
+
   await passes('long-press', [{ tap: 'Hold me' }, { assertVisible: 'Hold me' }, { longPress: 'Hold me' }, see('Held')]);
 
   const is = (text, state) => ({ assertVisible: { text, state, timeout: SLOW } });
@@ -102,6 +112,7 @@ try {
   assert.match(unknown.steps[0].error, /no app here opens this link/);
 
   const there = (name, words) => [{ tap: name }, see(words), 'back', see('Open cart')];
+  await passes('toast', [{ open: 'sample-shop://now' }, { tap: 'Add to cart' }, { waitFor: 'Tea is in your cart' }, { assertNotVisible: { text: 'Tea is in your cart', timeout: SLOW } }, 'back']);
   const tidy = await passes('no-leak', [{ open: 'sample-shop://now' }, { assertNoLeak: { steps: there('Open help', 'How to use it'), times: 3 } }]);
   assert.equal(tidy.steps[1].output, 'nothing stays in memory after 3 times');
   const kept = await flow('leak', [{ open: 'sample-shop://now' }, { assertNoLeak: { steps: [{ tap: 'Read news' }, { tap: 'Take picture' }, ...there('Open cart', 'The cart is empty')], times: 3 } }]);
@@ -209,7 +220,10 @@ env: { NAME: Ada }
     // The app does not save what the fingers did, but Android tells it that this is no new visit.
     { background: { ended: true } }, see('Zoom: none'), { assertVisible: 'Visits: 1' },
   ]);
-  await passes('copy', [{ tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
+  const forgets = await flow('forgets', [{ tap: 'Your name' }, { type: { text: 'Eve', reveal: true } }, { tap: 'Newsletter' }, { assertVisible: { text: 'Newsletter', state: 'checked' } }, 'assertKeeps']);
+  assert.equal(forgets.steps.at(-1).error, 'the app loses what the person did once the phone was turned and turned back:\n"Eve" is gone from its field, which shows "Your name"');
+  await passes('keeps', [{ assertVisible: { text: 'Newsletter', state: 'checked' } }, 'assertKeeps', { tap: 'Your name' }, { type: { text: 'Eve', reveal: true } }, { assertKeeps: { after: 'ended', except: 'Eve' } }]);
+  await passes('copy', [{ launch: { app: APP, fresh: true } }, see('Visits: 1'), { tap: 'Copy code' }, { assertCopied: 'SAVE20 for Zoë' }]);
   await passes('paste', [{ clipboard: 'CODE9 für Ann' }, { longPress: 'Copy code' }, see('Pasted CODE9 für Ann'), { clipboard: 'SAVE20 for Zoë' }]);
   const slip = await flow('clean-text', ['assertCleanText', { clipboard: 'NaN' }, { longPress: 'Pasted CODE9 für Ann' }, see('Pasted NaN'), 'assertCleanText']);
   assert.match(slip.steps.at(-1).error, /^1 text shows what only a program should see:\n"Pasted NaN" at \d+,\d+: a value is missing, "NaN"$/);

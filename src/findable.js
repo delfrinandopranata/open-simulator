@@ -1,5 +1,5 @@
 /** What keeps a page out of search engines, for the step `assertFindable`. */
-import { fieldsOf, LEFT_OVER, tagsIn, tidy } from './preview.js';
+import { fieldsOf, isBehindSignIn, LEFT_OVER, tagsIn, tidy } from './preview.js';
 
 const ROBOT = 'googlebot';
 /** How many maps of a site are looked at. */
@@ -83,8 +83,9 @@ function signsOf(html) {
  * once its scripts have run, which Google looks at too. `ask` resolves to `{status, error}` for an address.
  */
 export async function judgeFindable({ page, status, leadsTo, html, written, header, robots }, { ask, isLocal }) {
-  if (leadsTo) return { problems: [`the page leads somebody who is not signed in to ${leadsTo}, so search engines see only that one`] };
-  if (status !== 200) return { problems: [`the page answers ${status} to somebody who is not signed in, so search engines leave it out`] };
+  const isPrivate = isBehindSignIn({ status, leadsTo });
+  if (leadsTo) return { isPrivate, problems: [`the page leads somebody who is not signed in to ${leadsTo}, so search engines see only that one`] };
+  if (status !== 200) return { isPrivate, problems: [`the page answers ${status} to somebody who is not signed in, so search engines leave it out`] };
   const problems = [];
   const here = new URL(page);
   const sent = signsOf(html);

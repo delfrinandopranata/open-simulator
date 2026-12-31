@@ -60,7 +60,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 check sign-in.yaml
 
 ## Leave something out
 
-Write the step into the flow to choose. A page that only signed-in people see needs no search engine, for example:
+Write the step into the flow to choose. A page for the people of one company needs no search engine, for example:
 
 ```yaml
 steps:
@@ -70,7 +70,7 @@ steps:
       except: [chat-widget]
 ```
 
-`without` leaves out whole checks. `except` passes over single lines that hold a text.
+A page that sends strangers to a page to sign in, or answers them with 401 or 403, needs neither. There, `check` leaves out `assertFindable` and `assertPreview` by itself, and says so in the line "not for this page or device". `without` leaves out whole checks. `except` passes over single lines that hold a text.
 
 ## Fail only when something new breaks
 
@@ -86,5 +86,6 @@ Where a check shows only a part of a long list, its last line says how many more
 
 ## Go on from here
 
+- [Write a test from a page](write-a-test-from-a-page.md) tries its search, tables, dialogs and forms.
 - [Find what is broken without writing a test](explore-a-web-app.md) goes through all pages, with fewer checks on each.
 - [Test in GitHub Actions](test-in-github-actions.md) runs a flow with `check` for every pull request.

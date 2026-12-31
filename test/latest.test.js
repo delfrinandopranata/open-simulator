@@ -12,6 +12,9 @@ const page = (script) => `<!doctype html><title>Shop</title><h1>Shop</h1><label>
 const FILES = {
   '/race': page(`setInterval(() => { clock.textContent = Math.round(performance.now() / 100) + ' seconds'; }, 100); const find = async (word) => { list.textContent = await get(word); };
     let timer; q.oninput = () => { clearTimeout(timer); timer = setTimeout(() => find(q.value), 200); };`),
+  // Its own data comes slowly, and belongs to no step.
+  '/opens': page(`const own = document.body.appendChild(document.createElement('p')); fetch('/api/own').then((answer) => answer.text()).then((text) => { own.textContent = text; });
+    let newest; const find = async (word) => { newest = word; const found = await get(word); if (newest === word) list.textContent = found; };`),
   '/drops': page('let newest; const find = async (word) => { newest = word; const found = await get(word); if (newest === word) list.textContent = found; };'),
   '/cancels': page('let control; const find = async (word) => { control?.abort(); control = new AbortController(); list.textContent = await get(word, { signal: control.signal }).catch(() => list.textContent); };'),
   '/queue': page('let last = Promise.resolve(); const find = (word) => { last = last.then(async () => { list.textContent = await get(word); }); };'),
@@ -25,6 +28,7 @@ test('the answer to the first step comes last', async () => {
   const server = createServer((req, res) => {
     const { pathname, searchParams } = new URL(req.url, 'http://localhost');
     const file = pathname === '/api/find' ? `Results for ${searchParams.get('q')}` : FILES[pathname];
+    if (pathname === '/api/own') return void setTimeout(() => res.end('Our teas'), 1_500);
     res.writeHead(file ? 200 : 404, { 'content-type': 'text/html' }).end(file);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
@@ -42,6 +46,7 @@ test('the answer to the first step comes last', async () => {
     assert.match((await on('/race', { steps: TAPS, except: 'Results for' })).text, /changed nothing$/);
     assert.deepEqual(await on('/drops'), { text: `the late answer to GET ${base}/api/find changed nothing` });
     await run({ assertVisible: 'Results for coffee' });
+    assert.match((await on('/opens')).text, /find changed nothing$/);
     assert.deepEqual(await on('/cancels'), { text: `the page gave up GET ${base}/api/find when it no longer needed it` });
     assert.deepEqual(await on('/queue'), { text: 'the page asks for the next only once it has the answer before' });
     await run({ assertVisible: 'Results for coffee' });

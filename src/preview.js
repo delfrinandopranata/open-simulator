@@ -130,13 +130,17 @@ function pictureProblem({ status, error, data }) {
   return undefined;
 }
 
+/** Whether a stranger only gets to the page to sign in, so that the page is for those who have done so. */
+export const isBehindSignIn = ({ status, leadsTo }) => status === 401 || status === 403 || (leadsTo !== undefined && /(^|[^a-z])((log|sign)[_-]?(in|on)|auth(orize|entication)?|sso|sessions?)([^a-z]|$)/i.test(new URL(leadsTo).pathname));
+
 /**
  * What is wrong with the preview of a page, a line for each, and what it shows.
  * `written` is what the page itself says once its scripts have run, to tell what only they add.
  */
 export async function judgePreview({ status, leadsTo, html, written }, load) {
-  if (leadsTo) return { problems: [`the page leads somebody who is not signed in to ${leadsTo}, so the preview is of that one`] };
-  if (status !== 200) return { problems: [`the page answers ${status} to somebody who is not signed in, so there is nothing to show`] };
+  const isPrivate = isBehindSignIn({ status, leadsTo });
+  if (leadsTo) return { isPrivate, problems: [`the page leads somebody who is not signed in to ${leadsTo}, so the preview is of that one`] };
+  if (status !== 200) return { isPrivate, problems: [`the page answers ${status} to somebody who is not signed in, so there is nothing to show`] };
   const tags = tagsOf(html);
   const later = tagsOf(written);
   const problems = [];

@@ -52,6 +52,7 @@ onFlowStart:
 - launchApp: { permissions: { all: deny, medialibrary: allow, location: inuse, camera: unset, speech: allow } }
 `.replaceAll('\\$', '$'), dir));
   assert.equal(flow.name, 'Sign in');
+  assert.deepEqual(flow.tags, ['smoke']);
   assert.equal(flow.target, 'android');
   const next = { visible: { matches: 'Next' } };
   assert.deepEqual(flow.steps, [

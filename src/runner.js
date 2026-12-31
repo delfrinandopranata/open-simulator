@@ -3,16 +3,22 @@ import { stringify } from 'yaml';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
-import { CancelledError } from './errors.js';
+import { CancelledError, UsageError } from './errors.js';
 import { checkAll } from './check.js';
 import { explore } from './explore.js';
-import { some } from './findings.js';
+import { count, some } from './findings.js';
 import { exploreApp } from './explore-app.js';
+import { USUAL_KINDS } from './copes.js';
+import { mostSaid, wayOf } from './failures.js';
 import { filmOf } from './film.js';
+import { orderOf } from './order.js';
+import { judgePages } from './pages.js';
+import { foundLines, moreOf, NOWHERE, saysNothingFound, waysToWrite } from './search.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { judgeEchoes, probeOf } from './echo.js';
 import { sleep } from './exec.js';
 import { isLocal } from './drivers/address.js';
+import { judgeAppLight } from './app-light.js';
 import { judgeLight, sizeOf } from './light.js';
 import { isFor, millisecondsOf, normalizeStep, STATES } from './flow.js';
 import { hasMoved, placeDiffers } from './place.js';
@@ -29,7 +35,9 @@ import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
+import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
+import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
 const DEFAULT_TIMEOUT = 15_000;
@@ -88,9 +96,11 @@ const knownOf = async ({ known }) => known && { file: known, lines: existsSync(k
 
 /** Fails if the page makes it easy to take over an account or to read along. */
 async function checkSecure(driver, { except }, { privacy }) {
-  const problems = (await driver.insecure()).filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`the page is not as safe as it could be:\n${privacy.clean(problems).join('\n')}`);
-  return {};
+  const { problems: all, note } = await driver.insecure();
+  const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the ${driver.target === 'browser' ? 'page' : 'app'} is not as safe as it could be:\n${privacy.clean(problems).join('\n')}`);
+  const text = [note, problems.length < all.length && `passed over ${all.length - problems.length} for except`].filter(Boolean).join('; ');
+  return text ? { text } : {};
 }
 
 /** Types a tag, quotes and an ampersand, and fails if the page takes them for HTML or shows them as codes. */
@@ -113,6 +123,9 @@ async function checkEscapes(driver, { into, steps }, { privacy, signal }) {
   return { text: [missing, where].filter(Boolean).join('; ') || undefined };
 }
 
+/** Why a tap that should send something may have done nothing. */
+const whyNothing = (found) => (found.coveredBy ? `It is covered by ${found.coveredBy}` : found.states?.includes('disabled') || found.disabled ? 'It is disabled' : 'Fill in what the page needs before this step');
+
 /** Taps a button twice and fails if what it sends goes out twice. */
 async function checkSendsOnce(driver, step, { privacy, signal }) {
   const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
@@ -120,7 +133,7 @@ async function checkSendsOnce(driver, step, { privacy, signal }) {
   const { sent, again, isThere } = await driver.tapTwice(x, y);
   const list = (all) => privacy.clean([...new Set(all)].join(', '));
   if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
-  if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. Fill in what the page needs before this step`);
+  if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. ${whyNothing(found)}`);
   return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
 }
 
@@ -241,28 +254,30 @@ async function checkLinkLooks(driver, step, { privacy, signal, since }) {
   throw new Error(`${count} hard to tell from the words around:\n${lines.slice(0, MAX_PALE).join('\n')}${rest}\nUnderline the links. People who do not see the colors well cannot find them otherwise`);
 }
 
+/** What sticks out of the page or is cut off, in a line. */
+function misfitLine(e, text) {
+  const place = ` at ${Math.round(e.at?.x)},${Math.round(e.at?.y)}`;
+  const subject = `${e.name}${text ? ` "${text}"` : ''}`;
+  if (e.kind === 'small') {
+    const why = e.hasLine ? 'its <meta name="viewport"> does not say width=device-width' : 'it has no <meta name="viewport" content="width=device-width">';
+    return `the page is made for a desktop and shows small on this phone, because ${why}`;
+  }
+  if (e.kind === 'wide') return `${e.name ? `${subject}${place}` : 'the page'} is ${Math.round(e.width)} wide and sticks out by ${Math.ceil(e.by)}, so the page scrolls sideways`;
+  return `${subject}${place} is cut off on the ${e.side}, ${Math.ceil(e.by)} of ${Math.round(e.width)}`;
+}
+
 /** Fails if the page is wider than the screen, shows as a small desktop page on a phone, or cuts something off at an edge. */
 async function checkFit(driver, step, { privacy, signal, since }) {
   const until = fadedAt(since);
-  const place = (e) => ` at ${Math.round(e.at.x)},${Math.round(e.at.y)}`;
   const { width: screen } = await driver.screenSize();
-  const subject = (e, text) => `${e.name}${text ? ` "${text}"` : ''}`;
-  const line = (e, text) => {
-    if (e.kind === 'small') {
-      const why = e.hasLine ? 'its <meta name="viewport"> does not say width=device-width' : 'it has no <meta name="viewport" content="width=device-width">';
-      return `the page is made for a desktop and shows small on this phone, because ${why}`;
-    }
-    if (e.kind === 'wide') return `${e.name ? `${subject(e, text)}${place(e)}` : 'the page'} is ${Math.round(e.width)} wide and sticks out by ${Math.ceil(e.by)}, so the page scrolls sideways`;
-    return `${subject(e, text)}${place(e)} is cut off on the ${e.side}, ${Math.ceil(e.by)} of ${Math.round(e.width)}`;
-  };
   let wrong;
   for (;;) {
-    wrong = (await driver.misfits()).filter((e) => !step.except?.some((text) => line(e, e.text).includes(text)));
+    wrong = (await driver.misfits()).filter((e) => !step.except?.some((text) => misfitLine(e, e.text).includes(text)));
     if (!wrong.length) return {};
     if (Date.now() > until) break;
     await sleep(200, signal);
   }
-  const lines = wrong.slice(0, MAX_MISFITS).map((e) => line(e, privacy.screenHidden ? '' : cutText(privacy.clean(e.text ?? ''))));
+  const lines = wrong.slice(0, MAX_MISFITS).map((e) => misfitLine(e, privacy.screenHidden ? '' : cutText(privacy.clean(e.text ?? ''))));
   const rest = wrong.length > MAX_MISFITS ? `\n... and ${wrong.length - MAX_MISFITS} more` : '';
   throw new Error(`the page does not fit a screen ${screen} wide:\n${lines.join('\n')}${rest}`);
 }
@@ -284,6 +299,10 @@ const visibleTexts = (elements, privacy) => {
 /** Off, but maybe only for a moment: by its own word, while a menu opens, or a label for a file whose field is not there yet. */
 const saysOff = (e, action) => Boolean(e.asleep || (e.loose && action === 'upload') || e.states?.includes('disabled'));
 
+/** The steps that only read, and so find the short messages of Android too. Nobody can tap those. */
+const READS = new Set(['waitFor', 'assertVisible', 'remember']);
+const toastsLike = async (driver, selector) => (driver.toasts && !PLACES.some((place) => selector[place]) && !selector.near && !selector.id && !selector.idMatches ? matchElements(await driver.toasts(), selector) : []);
+
 async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, signal, toTap = false }) {
   const started = Date.now();
   let moves = 0;
@@ -294,7 +313,8 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
     // A slow Mac can take minutes for one look. What it shows is then too old to be the last word.
     const late = Date.now() - started >= timeout;
     const elements = await driver.elements();
-    const fits = matchElements(elements, selector);
+    let fits = matchElements(elements, selector);
+    if (!fits.length && READS.has(selector.action)) fits = await toastsLike(driver, selector);
     const matches = distinctMatches(/^(tap|doubleTap|longPress|hover|drag|select)$/.test(selector.action) ? forTaps(fits) : fits);
     // Of several, one that reacts. A disabled button often wakes up a moment later.
     let found = (toTap && (matches.find((e) => !e.disabled && !saysOff(e, selector.action)) ?? matches.find((e) => !e.disabled))) || matches[0];
@@ -472,6 +492,18 @@ async function checkFields(driver, { except }, { privacy, signal, since }) {
   throw new Error(`${count} fields hard to fill in:\n${lines.slice(0, MAX_AWKWARD).join('\n')}${lines.length > MAX_AWKWARD ? `\n... and ${lines.length - MAX_AWKWARD} more` : ''}`);
 }
 
+const MOST_TYPED = 20;
+
+/** Types into the fields of the page, and fails if letters, the focus or the place of the cursor get lost. */
+async function checkTyping(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a form can still be on its way
+  const { tried, found } = await driver.tryTyping({ most: MOST_TYPED });
+  if (!tried) throw new Error('there is no text field to type into. Open the form before this step');
+  const lines = found.map(({ text, tag, why }) => `field ${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}" ` : ''}${privacy.clean(tag)}: ${why}`).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`typing does not work as it should:\n${lines.join('\n')}`);
+  return { text: `typed into ${count(tried, 'field')}` };
+}
+
 /** Fails if a text shows what only a program should see, such as "Hello undefined" or "{{name}}". */
 async function checkText(driver, step, { privacy, signal, since }) {
   const until = fadedAt(since);
@@ -551,6 +583,295 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
   return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
 }
 
+/** How long an app may take to bring back what it showed, in milliseconds. */
+const KEEP_TIME = 10_000;
+
+/** Fails if an app loses what a person did when the phone is turned, or when Android ends the app in the background. */
+async function checkKeeps(driver, { after, except }, { privacy, signal }) {
+  if (after === 'ended' && driver.target !== 'android') throw new Error('assertKeeps: ended is for Android only. Use assertKeeps: turned');
+  const before = await driver.elements();
+  if (!before.some((e) => e.text)) throw new Error('there is nothing on the screen that could be lost. Put this step after the ones that open it and fill it in');
+  // A text that is kept out of the report would be dots only, which tell nobody what is meant.
+  const quote = (text) => (privacy.screenHidden || !text || privacy.clean(text) !== text ? undefined : `"${cutText(text)}"`);
+  const say = {
+    screen: (_, now) => `another screen shows: ${visibleTexts(now, privacy)}`,
+    typed: ({ text, now }) => `${quote(text) ?? 'a text'} is gone from its field${quote(now) ? `, which shows ${quote(now)}` : ''}`,
+    ticked: ({ text, state, now }) => `${quote(text) ?? 'a box'} was ${state} and is ${now}`,
+  };
+  const notes = [];
+  const ways = {
+    turned: async () => {
+      const { width, height } = await driver.screenSize();
+      const [now, other] = width > height ? ['landscape', 'portrait'] : ['portrait', 'landscape'];
+      try {
+        if (!(await driver.rotate(other))) notes.push('this screen does not turn');
+      } finally {
+        await driver.rotate(now);
+      }
+    },
+    ended: () => driver.background(1_000, { ended: true, signal }),
+  };
+  const words = { turned: 'once the phone was turned and turned back', ended: 'once Android had ended the app in the background' };
+  const done = after ? [after] : driver.target === 'android' ? ['turned', 'ended'] : ['turned'];
+  const problems = [];
+  for (const way of done) {
+    const known = await driver.elements(); // what the way before lost is not lost again
+    await ways[way]();
+    const until = Date.now() + Math.max(KEEP_TIME, driver.patience ?? 0);
+    let now;
+    let found;
+    do {
+      await sleep(300, signal);
+      now = await driver.elements();
+      found = lost(known, now).map((one) => ({ ...one, line: say[one.kind](one, now) })).filter(({ line }) => !except?.some((part) => line.includes(part)));
+    } while (found.length && Date.now() < until);
+    if (!found.length) continue;
+    problems.push(`${words[way]}:\n${found.map(({ line }) => line).join('\n')}`);
+    if (found[0].kind === 'screen') break; // nothing is left to compare
+  }
+  if (problems.length) throw new Error(`the app loses what the person did ${problems.join('\nand ')}`);
+  return notes.length ? { text: notes.join('; ') } : {};
+}
+
+/** What to do about a column in the wrong order. */
+const ORDER_ADVICE = {
+  text: { numbers: 'It is sorted as text. Compare the numbers themselves', dates: 'It is sorted as text. Compare the dates themselves' },
+  units: { numbers: 'The units are left out. Compare the full amounts' },
+  capitals: { texts: 'Capital letters come before all others, or letters with an accent after them. Compare with localeCompare()' },
+};
+const SORT_TIME = 3_000;
+
+/** Taps the head of a column, and fails if the column is not in order then. */
+async function checkSorting(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const judge = (look) => orderOf(look.values, look.language);
+  const isDone = (looks) => {
+    const orders = looks.slice(1).map(judge);
+    return orders.some(({ tooFew, why }, i) => tooFew || (why && looks[i + 1].says)) || (orders.some(({ up }) => up) && orders.some(({ down }) => down));
+  };
+  const looks = await driver.trySorting(x, y, { timeout: step.timeout ?? SORT_TIME, isDone });
+  if (!looks) throw new Error(`${describe(step)} is not the head of a column of a table that the browser knows as one, so screen readers do not know it either. Name a <th> or an element with role="columnheader"`);
+  const say = (text) => (privacy.screenHidden ? 'one value' : `"${cutText(privacy.clean(text))}"`);
+  const taps = looks.slice(1);
+  const orders = taps.map(judge);
+  if (orders.some(({ tooFew }) => tooFew)) throw new Error(`the column ${describe(step)} shows fewer than three different values, which are always in some order. Open a page with more rows before this step`);
+  const isSame = taps.every((look) => JSON.stringify(look.values) === JSON.stringify(looks[0].values));
+  const sorted = orders.filter(({ up, down }) => up || down);
+  // A third tap often takes the order away again, and then the head does not say that there is one.
+  const wrong = orders.find(({ why }, i) => why && taps[i].says) ?? (sorted.length ? undefined : orders.find(({ why }) => why));
+  // A column that was in order before stays so when a tap does something else, such as opening a menu.
+  const isStill = isSame && !(sorted.length && taps.some(({ says }) => says));
+  const lines = [
+    isStill && 'nothing moves after a tap on it',
+    !isStill && wrong && (wrong.why === 'empty' ? 'empty cells stand between the others. Put them all at the end' : [`${say(wrong.pair[0])} stands right above ${say(wrong.pair[1])}`, ORDER_ADVICE[wrong.why]?.[wrong.kind]].filter(Boolean).join('. ')),
+    !isStill && sorted.length > 0 && !taps.some(({ says }) => says) && 'screen readers do not say that it is sorted. Give its head aria-sort="ascending" or "descending"',
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the column ${describe(step)} does not sort as it should:\n${problems.join('\n')}`);
+  const both = orders.some(({ up }) => up) && orders.some(({ down }) => down);
+  return { text: `${taps.at(-1).values.length} rows in order${both ? ', both ways' : ''}` };
+}
+
+/** How long a search field may wait for the end of the typing before it searches, in milliseconds. */
+const SEARCH_DELAY = 1_000;
+
+/** Searches for something in the ways that people write it, for something that is nowhere, and for a bracket. */
+async function checkSearch(driver, { text, into, timeout, except }, { privacy, signal }) {
+  const start = driver.page.url();
+  const before = await driver.linesAtRest();
+  let needsEnter = false;
+  let isOpen = false;
+  /** Type into the field, search, and tell what the page shows then. */
+  const search = async (typed) => {
+    if (needsEnter) {
+      await driver.open(start);
+      isOpen = false;
+    }
+    const isKept = isOpen && (await driver.clear({ toType: true, text: typed }).then(() => true, () => false));
+    if (isKept) await driver.type(typed);
+    else await runStep(driver, { action: 'type', text: typed, into, reveal: true, ...(timeout !== undefined && { timeout }) }, { signal });
+    isOpen = true;
+    if (needsEnter) await driver.key('enter');
+    return driver.linesAtRest({ least: SEARCH_DELAY });
+  };
+  const isSame = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+  let hits = await search(text);
+  if (isSame(hits, before)) {
+    needsEnter = true;
+    await driver.key('enter');
+    hits = await driver.linesAtRest({ least: SEARCH_DELAY });
+    if (isSame(hits, before)) throw new Error(`nothing changes when "${text}" is typed into ${describe(into)}, and nothing after the Enter key`);
+  }
+  const nowhere = await search(NOWHERE);
+  const found = foundLines(text, hits, nowhere);
+  if (!found.length) throw new Error(`the search does not find "${text}", or shows the same for anything else. Name something that it finds`);
+  const say = (line) => (privacy.screenHidden ? 'an entry' : `"${cutText(privacy.clean(line))}"`);
+  const lines = [];
+  for (const { typed, how } of waysToWrite(text)) {
+    const shown = moreOf(found, await search(typed), nowhere);
+    const missing = found.filter((line) => !shown.includes(line));
+    if (missing.length === found.length) lines.push(`"${text}" is not found ${how}`);
+    else if (missing.length) lines.push(`"${text}" ${how} finds ${found.length - missing.length} of ${count(found.length, 'entry', 'entries')}, and not ${say(missing[0])}`);
+  }
+  let empty = before;
+  if (!needsEnter) {
+    await driver.clear();
+    const now = await driver.linesAtRest({ least: SEARCH_DELAY });
+    empty = now; // a site can keep the search of the last visit, and `before` shows that one then
+    const hidden = before.filter((line) => !nowhere.includes(line));
+    // What counts or tells the time is another one now.
+    const lost = hidden.filter((line) => !now.includes(line) && !/^\W*\d/.test(line));
+    const left = moreOf(found, now, before);
+    // A short message that went by meanwhile is no entry.
+    if (lost.length && lost.length >= hidden.length / 2) lines.push(`when the field is empty again, ${say(lost[0])}${lost.length > 1 ? ` and ${lost.length - 1} more` : ''} from before the search ${lost.length > 1 ? 'do' : 'does'} not come back`);
+    else if (left.length) lines.push(`when the field is empty again, ${say(left[0])} still shows as a result`);
+  }
+  if (!saysNothingFound(nowhere, { before, empty, hits })) lines.push('nothing says so when there is no result');
+  const error = await driver.errorDuring(() => search('('));
+  if (error) lines.push(`"(" breaks the search: ${privacy.clean(error)}`);
+  // Some pages keep the search for the next visit.
+  if (await driver.clear().then(() => true, () => false)) {
+    if (needsEnter) await driver.key('enter');
+    await driver.linesAtRest({ least: SEARCH_DELAY });
+  }
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the search in ${describe(into)} is not right:\n${problems.join('\n')}`);
+  return { text: `finds ${count(found.length, 'entry', 'entries')} for "${text}" in ${count(waysToWrite(text).length + 1, 'way')} of writing it` };
+}
+
+const PAGE_CHANGE_TIME = 3_000;
+const MOST_LIST_PAGES = 10;
+
+/** Tries the steps that fit what is on the page, and says which of them could be a test from now on. */
+async function suggest(driver, step, { signal }) {
+  await driver.holdBack(!step.send);
+  try {
+    return await suggestSteps(step, {
+      address: driver.page.url(),
+      look: () => driver.whatIsHere(),
+      open: (address) =>
+        driver.letThrough(async () => {
+          for (const one of opening(address)) await runStep(driver, normalizeStep(one), { signal });
+          await driver.linesAtRest();
+        }),
+      run: (one) => runStep(driver, normalizeStep(one), { signal }),
+      heldBack: () => driver.heldBack().length,
+      signal,
+    });
+  } finally {
+    await driver.holdBack(false).catch(() => {});
+  }
+}
+
+/** Goes through a list, and fails if entries come twice or never, or if its button leads nowhere. */
+async function checkPages(driver, step, { privacy, signal }) {
+  let point;
+  if (isNamed(step)) {
+    const { action: _, pages: __, except: ___, timeout: ____, ...target } = step;
+    // It mostly stands below the list.
+    if (!matchElements(await driver.elements(), step).length) await runStep(driver, { ...target, action: 'scrollTo' }, { signal });
+    const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+    const { x, y } = await approach(driver, step, found);
+    point = [x, y];
+  }
+  const { looks, end } = await driver.turnPages(point, { timeout: step.timeout ?? PAGE_CHANGE_TIME, most: step.pages ?? MOST_LIST_PAGES });
+  if (!looks.length) throw new Error(point ? `no list changes after a tap on ${describe(step)}` : 'no list gets longer at the end of the page. If a button leads to more entries, name it, as in assertPages: Next');
+  if (!looks[0].entries.length) throw new Error('the list was not found again after its first page');
+  const { twice, shown, total } = judgePages(looks);
+  const say = (text) => (privacy.screenHidden ? 'an entry' : `"${cutText(privacy.clean(text))}"`);
+  const isOver = end !== 'most';
+  const lines = [
+    ...twice.slice(0, MOST_TWICE).map(({ text, pages: [first, again] }) => `${say(text)} stands on page ${first} and again on page ${again}`),
+    twice.length > MOST_TWICE && `${twice.length - MOST_TWICE} more entries come twice`,
+    isOver && total > shown && `the page counts ${total} entries, but only ${shown} different ones show`,
+    end === 'empty' && `after page ${looks.length}, ${describe(step)} leads to a page without entries`,
+    end === 'again' && `after page ${looks.length}, ${describe(step)} leads back to a page that was there before`,
+    end === 'still' && point && `on page ${looks.length}, the last one, ${describe(step)} can still be tapped and nothing changes`,
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const advice = problems.some((line) => / again on page | come twice/.test(line)) ? '\nEntries come twice if the order is not the same for every page, so sort by something that no two share, such as the id, as well. They also do if a new one moves the others on: ask for those after the last one instead of by number' : '';
+    throw new Error(`the list is not right:\n${problems.join('\n')}${advice}`);
+  }
+  return { text: `${count(shown, 'entry', 'entries')} on ${count(looks.length, 'page')}${isOver ? '' : ', and there are more'}` };
+}
+const MOST_TWICE = 5;
+
+/** Sends a form that is filled in wrongly, and fails if people do not learn what is wrong, or have to type all again. */
+async function checkExplains(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { fields, refused, isNew, isGone, messages = [], earlier = [], marked = [], emptied = [], focused } = await driver.tryForm(x, y, { timeout });
+  if (!fields) throw new Error(`no field belongs to ${describe(step)}. Name the button that sends a form`);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  if (isGone && !refused) throw new Error(`the page took the form, so it had nothing to explain. Leave a field empty or fill in something wrong before this step`);
+  const inSight = messages.filter(({ side }) => !side);
+  const lines = refused
+    ? [refused.isHidden && `the browser refuses the form because of ${say(refused.text)}, which is hidden, so it says nothing and the button seems to be broken. Take "required" off fields that do not show`]
+    : [
+        !messages.length && !earlier.length && (marked.length ? `it marks ${marked.slice(0, MAX_MISFITS).map(say).join(', ')}, but no text says what is wrong` : `nothing says what is wrong. ${whyNothing(found)}`),
+        messages.length > 0 && !inSight.length && `${say(messages[0].text)} is ${messages[0].side} the edge of the screen, so nobody sees it. Move the focus to the first field that is wrong`,
+        // A new page is read from its start.
+        messages.length > 0 && !isNew && !messages.some(({ isHeard }) => isHeard) && (focused
+          ? `the focus goes to ${say(focused)}, but screen readers do not say ${say(messages[0].text)} there. Point aria-describedby of the field at it`
+          : `screen readers do not say ${say(messages[0].text)}. Move the focus to the first field that is wrong, or give the message role="alert"`),
+        ...messages.filter(({ field, isTied }) => field && !isTied && field !== focused).slice(0, MAX_MISFITS).map(({ text, field }) => `a screen reader at the field ${say(field)} does not say ${say(text)}. Point aria-describedby of the field at it`),
+      ];
+  lines.push(...emptied.slice(0, MAX_MISFITS).map((label) => `${say(label)} is empty again, so people have to fill it in once more`));
+  const problems = lines.filter((line) => line && !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the form that ${describe(step)} sends does not explain to everybody what is wrong:\n${problems.join('\n')}`);
+  const [first] = refused ? [refused.message] : [...messages.map(({ text }) => text), ...earlier];
+  return { text: `${refused ? 'the browser' : 'the page'} says ${first ? say(first) : 'what is wrong'}` };
+}
+
+/** Opens a dialog, and fails if people without a mouse cannot use it, or if a part of it is out of reach. */
+async function checkDialog(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const seen = await driver.tryDialog(x, y, { timeout });
+  if (!seen) throw new Error(`no dialog opened after a tap on ${describe(step)}. ${whyNothing(found)}`);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const { isDialog, isModal, name, heading, lost, start, scrolls, leaves, closes, end } = seen;
+  const lines = [
+    !isDialog && 'screen readers do not know that it is a dialog. Use <dialog> with showModal(), or role="dialog" and aria-modal="true"',
+    isDialog && !name && `it has no name that a screen reader could say. ${heading ? `Point aria-labelledby at its heading ${say(heading)}` : 'Give it an aria-label'}`,
+    start.place !== 'in' && 'the focus does not go into it, so the keyboard stays on the page behind it',
+    leaves && `Tab leaves it for ${say(leaves)} on the page behind it`,
+    ...lost.slice(0, MAX_MISFITS).map(({ text, side }) => `${say(text)} is ${side} the edge of the screen, and nothing there scrolls. Give the dialog max-height: 100dvh and overflow: auto`),
+    scrolls && 'the page behind it scrolls. Give the page overflow: hidden while the dialog is open',
+    !closes && 'Escape does not close it',
+    closes && !end.back && !end.isGone && `once it is closed, the focus is ${end.place === 'nowhere' ? 'lost' : `on ${say(end.text)}`} and not back on ${describe(step)}`,
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the dialog that ${describe(step)} opens does not work for everybody:\n${problems.join('\n')}`);
+  return { text: `${isModal ? 'a dialog' : 'a box beside the page'}${name && !privacy.screenHidden ? ` called "${cutText(privacy.clean(name))}"` : ''} opened${closes ? ' and closed' : ''}` };
+}
+
+/** Fails if texts are cut off or lie over each other once they are longer, or spaced wider. */
+async function checkRoom(driver, { longer, except }, { privacy }) {
+  const nameOf = ({ text, name }) => (privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(text))}" in ${privacy.clean(name)}`);
+  const ways = [[0, 'spaced as WCAG 1.4.12 allows people to do'], ...(longer ? [[longer, `${longer}% longer, as in a translation`]] : [])];
+  const parts = [];
+  let count = 0;
+  for (const [more, how] of ways) {
+    const { found, count: all, wide } = await driver.cramped(more);
+    count = all;
+    const lines = found.map((e) => {
+      const what = e.kind === 'cut' ? `is cut off by ${e.by}` : `lies over ${privacy.screenHidden ? 'another text' : `"${cutText(privacy.clean(e.other))}"`}`;
+      return `${nameOf(e)} at ${Math.round(e.at.x)},${Math.round(e.at.y)} ${what}`;
+    });
+    if (wide) lines.push(`the page scrolls sideways by ${wide.by}${wide.name ? `, up to ${nameOf(wide)}` : ''}`);
+    const problems = lines.filter((line, i) => !except?.some((part) => line.includes(part) || found[i]?.text.includes(part)));
+    if (problems.length) parts.push(`${how}:\n${problems.slice(0, MAX_MISFITS).join('\n')}${problems.length > MAX_MISFITS ? `\n... and ${problems.length - MAX_MISFITS} more` : ''}`);
+  }
+  if (!count) throw new Error('there is no text on the page. Put this step after open');
+  if (parts.length) throw new Error(`texts have too little room when they are ${parts.join('\nand when they are ')}\nLet boxes grow with their words: min-height in place of height, and no fixed width`);
+  return { text: `${count} ${count === 1 ? 'text has' : 'texts have'} room to grow` };
+}
+
 /** Lets the answer to the first step arrive last, and fails if the page then shows it in place of the newer one. */
 async function checkLatest(driver, { steps, except }, { privacy, signal }) {
   const [first, ...later] = steps;
@@ -598,8 +919,13 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
 }
 
-/** Fails if people have to load too much for the page, on a slow network or a paid one. */
+/** Fails if people have to load too much for the page or the app, on a slow network or a paid one. */
 async function checkWeight(driver, { max, except }, { privacy }) {
+  if (driver.appWeight) {
+    const { total, count, problems } = judgeAppLight(await driver.appWeight(), { max, except, clean: (text) => privacy.clean(text) });
+    if (problems.length) throw new Error(`the app is heavier than it has to be:\n${problems.join('\n')}`);
+    return { text: `${sizeOf(total)} in ${count === 1 ? '1 file' : `${count} files`}` };
+  }
   const { files, unread, pictures } = await driver.weight();
   if (!files.length) throw new Error('the page loaded nothing from a server, so there is nothing to weigh. Put this step after open');
   const { total, count, problems } = judgeLight({ files, pictures }, { max, except, isLocal, clean: (text) => privacy.clean(text.split(/[?#]/)[0]) });
@@ -684,9 +1010,9 @@ async function checkLeaks(driver, { except }, { privacy }) {
 
 /** Fails if apps such as WhatsApp would show little or nothing of the page to somebody who gets its address. */
 async function checkPreview(driver, { except }, { privacy }) {
-  const { problems: all, tags, size } = await driver.preview();
+  const { problems: all, tags, size, isPrivate } = await driver.preview();
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`somebody who gets this address sees no good preview of the page:\n${privacy.clean(problems).join('\n')}`);
+  if (problems.length) throw Object.assign(new Error(`somebody who gets this address sees no good preview of the page:\n${privacy.clean(problems).join('\n')}`), { isPrivate });
   if (!tags) return {};
   const words = [tags.title, tags.description].filter(Boolean).map((text) => `"${cutText(privacy.clean(text))}"`).join(', ');
   return { text: `shows ${[words, size && `a picture of ${size}`].filter(Boolean).join(', ')}` };
@@ -694,9 +1020,9 @@ async function checkPreview(driver, { except }, { privacy }) {
 
 /** Fails if something keeps the page out of search engines. */
 async function checkFindable(driver, { except }, { privacy }) {
-  const { problems: all, title } = await driver.findable();
+  const { problems: all, title, isPrivate } = await driver.findable();
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`search engines do not find this page as they should:\n${privacy.clean(problems).join('\n')}`);
+  if (problems.length) throw Object.assign(new Error(`search engines do not find this page as they should:\n${privacy.clean(problems).join('\n')}`), { isPrivate });
   return title ? { text: `listed as "${cutText(privacy.clean(title))}"` } : {};
 }
 
@@ -720,26 +1046,97 @@ async function checkInstallable(driver, { except }, { privacy }) {
 }
 
 /** Fails if the page stays empty, loads forever or says nothing when one of its requests for data fails. */
-async function checkFailures(driver, { except, tap }, { privacy, signal }) {
-  if (tap) return checkRefusal(driver, tap, { except, privacy, signal });
-  const { problems: all, tried, more } = await driver.failures();
+async function checkFailures(driver, { except, tap, answer }, { privacy, signal }) {
+  if (tap) return checkRefusal(driver, tap, { except, answer, privacy, signal });
+  const { problems: all, tried, more } = await driver.failures(answer);
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`the page does not cope with ${problems.length === 1 ? 'a request that fails' : `${problems.length} requests that fail`}:\n${privacy.clean(problems).join('\n')}`);
   if (!tried) return { text: 'the page asks for no data while it loads' };
-  return { text: `let ${tried} ${tried === 1 ? 'request' : 'requests'} fail${more > 0 ? `; ${more} more were not tried` : ''}` };
+  return { text: `let ${tried} ${tried === 1 ? 'request' : 'requests'} fail${wayOf(answer)}${more > 0 ? `; ${more} more were not tried` : ''}` };
+}
+
+/** Opens the page with other data in its answers, such as empty lists and long names, and fails if it breaks or does not fit any more. */
+async function checkCopes(driver, { with: kinds = USUAL_KINDS, except }, { privacy }) {
+  const { problems: all, tried, more, asked } = await driver.copes(kinds);
+  const say = (text) => (privacy.screenHidden ? '' : cutText(privacy.clean(text ?? '')));
+  const lines = all.map(({ misfit, why, text, error, how, request }) => {
+    const what = misfit ? misfitLine(misfit, say(misfit.text)) : `${why}${text && !privacy.screenHidden && !why.includes(`"${text}"`) ? ` in "${say(text)}"` : ''}${error ? `: ${error}` : ''}`;
+    return `${request} ${how}: ${privacy.clean(what)}`;
+  });
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const rest = problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : '';
+    throw new Error(`the page does not cope with other data than today:\n${privacy.clean(problems.slice(0, MAX_MISSING)).join('\n')}${rest}`);
+  }
+  if (!tried) return { text: asked ? 'the data that this page loads holds no list and no text that it shows' : 'the page asks for no data while it loads' };
+  return { text: `tried ${tried} ${tried === 1 ? 'change' : 'changes'} of its data${more > 0 ? `; ${more} more were not tried` : ''}` };
+}
+
+/** Signs out with these steps, and fails if the next person at this computer, or somebody with the old key, still gets what is private. */
+async function checkSignOut(driver, { steps, except }, { privacy, signal }) {
+  const before = await driver.signedIn();
+  if (!before.session.kept.length) throw new Error('people who are not signed in get the same from your server, so there is nothing to protect here. Sign in first, and open a page that shows something of that person');
+  await doInner(driver, steps, 'signing out', { privacy, signal });
+  const { problems, answered, kept } = await driver.signedOut(before);
+  const says = (text) => (privacy.screenHidden ? 'what is private' : `"${cutText(privacy.clean(text))}"`);
+  const lasting = answered.filter(({ isBrief }) => !isBrief);
+  const all = [
+    ...problems.map(({ where, text, address }) => ({ here: `the page still shows ${says(text)} after signing out`, back: `Back still shows ${says(text)}. Send the page with "Cache-Control: no-store", or ask again who is there when it opens`, again: `${address} still opens and shows ${says(text)}` })[where]),
+    ...lasting.map(({ name }) => `the server still answers ${name} with the old session. End the session on the server too`),
+    ...kept.filter(({ key }) => !key || answered.length).map(({ key, address, in: place }) => (key ? `the key of the session stays in ${place} as "${key}", and still works` : `the browser keeps the answer of ${address} in the cache "${place}"`)),
+  ].map((line) => privacy.clean(line)).filter((line) => !except?.some((part) => line.includes(part)));
+  if (all.length) throw new Error(`signing out leaves the door open:\n${all.slice(0, MAX_MISSING).join('\n')}${all.length > MAX_MISSING ? `\n... and ${all.length - MAX_MISSING} more` : ''}`);
+  const count = before.session.kept.length;
+  return { text: `${count} private ${count === 1 ? 'answer is' : 'answers are'} closed after signing out${answered.length > lasting.length ? '. The old key works for some minutes more, until it ends by itself' : ''}` };
+}
+
+/** Fails if the page asks for the same data twice while it loads, or for each entry of a list by itself. */
+async function checkAsked(driver, { except }, { privacy }) {
+  const { problems: all, doubled, asked } = await driver.asksOften();
+  const problems = all.map(({ kind, name, count, differs }) => privacy.clean(kind === 'twice' ? `${name} is asked ${count === 2 ? 'twice' : `${count} times`} with the same words. Ask once and share the answer` : `${name} and ${count - 1} more differ only in ${differs}, one request for each entry. Let the server send them all in one answer`)).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the page asks its server more often than it has to while it loads:\n${problems.slice(0, MAX_MISSING).join('\n')}${problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : ''}`);
+  const twice = doubled ? `. ${doubled} came twice right after one another, as React's StrictMode does on a development server. Check a build to be sure` : '';
+  return { text: asked ? `${asked} ${asked === 1 ? 'request' : 'requests'} for data${twice}` : 'the page asks for no data while it loads' };
+}
+
+/** How long `assertPrivate` waits for its text to appear, in milliseconds. */
+const SHOW_TIME = 5_000;
+
+/** Fails if other people of the flow, or somebody who is not signed in, get a text that only the person who acts may see. */
+async function checkPrivate(driver, { text: given, from, except }, { privacy, signal }) {
+  const text = String(given).replace(/\s+/g, ' ').trim();
+  const others = driver.company;
+  const people = from ? from.map((name) => {
+    const one = others.find(({ person }) => person.toLowerCase() === String(name).toLowerCase());
+    if (!one) throw new UsageError(`${name} has not opened a page in this flow yet. Sign them in first, with the step person: ${name}`);
+    return one;
+  }) : others;
+  // A page can still wait for its data.
+  const until = Date.now() + SHOW_TIME;
+  const shows = async () => (await driver.elements()).some((e) => e.text?.replace(/\s+/g, ' ').includes(text));
+  while (!(await shows())) {
+    if (Date.now() < until) await sleep(200, signal);
+    else throw new Error(`${privacy.screenHidden ? 'the text' : `"${privacy.clean(text)}"`} is not on this page, so whoever acts now does not get it either. Open the page that shows it`);
+  }
+  const { found, asked } = await driver.whoElseGets(text, people);
+  const problems = found.map(({ who = 'somebody who is not signed in', name, address }) => privacy.clean(name ? `the server gives it to ${who}, who asks for ${name}` : `${address} shows it to ${who}`)).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`${privacy.screenHidden ? 'the text' : `"${privacy.clean(text)}"`} is not private:\n${problems.slice(0, MAX_MISSING).join('\n')}${problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : ''}\nCheck on the server whose it is each time somebody asks`);
+  if (!asked && !people.length) throw new Error('no answer of the server has this text word for word, so nothing could be tried. Name a text that the server sends as it is, such as a name, or let a second person sign in before');
+  const names = ['somebody who is not signed in', ...people.map(({ person }) => person)];
+  return { text: `${asked ? `tried ${asked} ${asked === 1 ? 'request' : 'requests'} as ${privacy.clean(names).join(' and as ')}` : `no answer of the server has it word for word, so only the page was opened as ${privacy.clean(names.slice(1)).join(' and as ')}`}` };
 }
 
 /** Taps a button whose request fails, and fails if people do not learn that, lose what they typed or cannot try again. */
-async function checkRefusal(driver, target, { except, privacy, signal }) {
+async function checkRefusal(driver, target, { except, answer, privacy, signal }) {
   const { found } = await waitForElement(driver, target, { timeout: target.timeout ?? driver.patience, signal, toTap: true });
   const { x, y } = await approach(driver, target, found);
-  const { failed, isPlain, said, spoke, problems: all } = await driver.tapFailing(x, y);
+  const { failed, isPlain, said, spoke, leadsTo, problems: all } = await driver.tapFailing(x, y, answer);
   if (isPlain) return { text: `not checked: the form of ${describe(target)} works without a script, so people see the error page of your server. Nothing was sent` };
-  if (!failed.length) throw new Error(`a tap on ${describe(target)} asked the server for nothing, so nothing could fail. Fill in what the page needs before this step`);
+  if (!failed.length) throw new Error(`a tap on ${describe(target)} asked the server for nothing, so nothing could fail. ${whyNothing(found)}`);
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
-  if (problems.length) throw new Error(`the page does not cope when ${privacy.clean(failed.join(', '))} fails after a tap on ${describe(target)}:\n${privacy.clean(problems).join('\n')}`);
-  const words = said.length ? `: "${privacy.screenHidden ? 'a text' : cutText(privacy.clean(said[0]))}"` : spoke ? ' in a dialog' : '';
-  return { text: `let ${privacy.clean(failed.join(', '))} fail${words && `, and the page says so${words}`}` };
+  if (problems.length) throw new Error(`the page does not cope when ${privacy.clean(failed.join(', '))} fails${wayOf(answer)} after a tap on ${describe(target)}:\n${privacy.clean(problems).join('\n')}`);
+  const words = said.length ? `: "${privacy.screenHidden ? 'a text' : cutText(privacy.clean(mostSaid(said)))}"` : spoke ? ' in a dialog' : '';
+  return { text: `let ${privacy.clean(failed.join(', '))} fail${wayOf(answer)}${leadsTo ? `, and the page goes on to ${privacy.clean(leadsTo)}` : words && `, and the page says so${words}`}` };
 }
 
 /** Fails if the web app does not open, or misses something, without a network. */
@@ -754,6 +1151,21 @@ async function checkOffline(driver, { except }, { privacy }) {
   const data = opened.reduce((sum, page) => sum + (page.data ?? 0), 0);
   if (data) names.push(`${data} ${data === 1 ? 'request' : 'requests'} for data got no answer`);
   return names.length ? { text: privacy.clean(names).join('; ') } : {};
+}
+
+/** Fails if dates of the page show a day too early in some places. */
+async function checkSameDay(driver, { except }, { privacy }) {
+  const { dates, read, usual } = await driver.shiftedDays();
+  const say = (text) => (privacy.screenHidden ? 'a date' : `"${cutText(privacy.clean(text))}"`);
+  const lines = [...new Set(dates.map(({ place, shows, instead }) => `${say(instead)} shows as ${say(shows)} ${place === 'behind' ? 'west' : 'east'} of Greenwich`))];
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (!problems.length) return { text: `compared ${read} ${read === 1 ? 'text' : 'texts'} with a number in three time zones${read < usual / 2 ? `. This page shows ${usual}, but not when it is opened anew` : ''}` };
+  const advice = [
+    problems.some((line) => / west of Greenwich$/.test(line)) && "West: new Date('2026-12-31') is midnight in Greenwich, which is still the day before in America. Format such a date with timeZone: 'UTC'",
+    problems.some((line) => / east of Greenwich$/.test(line)) && 'East: toISOString() turns midnight in Europe, Africa and Asia into the day before. Build the text from getFullYear(), getMonth() and getDate()',
+  ].filter(Boolean);
+  const more = problems.length > MAX_MISFITS ? [`... and ${problems.length - MAX_MISFITS} more`] : [];
+  throw new Error(`${problems.length === 1 ? 'a date shows' : `${problems.length} dates show`} a day too early in some places:\n${[...problems.slice(0, MAX_MISFITS), ...more, ...advice].join('\n')}`);
 }
 
 /** Fails if links of the page lead nowhere. */
@@ -974,7 +1386,9 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
 
 async function waitForGone(driver, selector, { timeout = 3_000, signal }) {
   const deadline = Date.now() + timeout;
-  while (matchElements(await driver.elements(), selector).length) {
+  // "Milk deleted" may show for some seconds after "Milk" is gone.
+  const isToast = async () => (await toastsLike(driver, selector)).some(({ text }) => plain(text) === plain(selector.text ?? '') || selector.matches);
+  while (matchElements(await driver.elements(), selector).length || (await isToast())) {
     if (Date.now() >= deadline) throw new Error(`${describe(selector)} is still on screen`);
     await sleep(500, signal);
   }
@@ -1819,6 +2233,16 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
+    case 'assertCopes':
+      return checkCopes(driver, step, { privacy });
+    case 'assertAsksOnce':
+      return checkAsked(driver, step, { privacy });
+    case 'assertPrivate':
+      return checkPrivate(driver, step, { privacy, signal });
+    case 'assertSignsOut':
+      return checkSignOut(driver, step, { privacy, signal });
+    case 'assertSameDay':
+      return checkSameDay(driver, step, { privacy });
     case 'assertWorksOffline':
       return checkOffline(driver, step, { privacy });
     case 'assertFindable':
@@ -1863,16 +2287,34 @@ export async function runStep(driver, given, { signal, since } = {}) {
         open: (address) => driver.open(address),
         signal,
       });
+    case 'suggest':
+      return suggest(driver, step, { signal });
     case 'explore':
       return (driver.target === 'browser' ? explore : exploreApp)(driver, { ...step, known: await knownOf(step) }, { privacy, signal });
     case 'assertFits':
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertSearch':
+      return checkSearch(driver, step, { privacy, signal });
+    case 'assertPages':
+      return checkPages(driver, step, { privacy, signal });
+    case 'assertSorts':
+      return checkSorting(driver, step, { privacy, signal });
+    case 'assertExplains':
+      return checkExplains(driver, step, { privacy, signal });
+    case 'assertDialog':
+      return checkDialog(driver, step, { privacy, signal });
+    case 'assertRoom':
+      return checkRoom(driver, step, { privacy });
     case 'assertLatestWins':
       return checkLatest(driver, step, { privacy, signal });
+    case 'assertKeeps':
+      return checkKeeps(driver, step, { privacy, signal });
     case 'assertTranslated':
       return checkTranslation(driver, step, { privacy, signal });
+    case 'assertTyping':
+      return checkTyping(driver, step, { privacy });
     case 'assertFields':
       return checkFields(driver, step, { privacy, signal, since });
     case 'assertKeyboard':
@@ -1924,21 +2366,26 @@ const imageName = (i, { name, action }) => `${String(i + 1).padStart(2, '0')}-${
 const FILM = 'film.png';
 const OWN_IMAGE = /^(\d{2,4}-[\w-]*|final)\.png$/;
 
-/** Remove what an earlier run left in this folder, and only that. */
-export async function clearReport(dir) {
+/** The files that a run left in this folder, and only those. */
+export async function reportFiles(dir) {
   let old;
   try {
     old = JSON.parse(await readFile(join(dir, 'report.json'), 'utf8'));
   } catch {
-    return;
+    return [];
   }
-  if (typeof old?.target !== 'string' || !Array.isArray(old.steps)) return;
+  if (typeof old?.target !== 'string' || !Array.isArray(old.steps)) return [];
   const images = [...old.steps.flatMap((s) => [s?.screenshot, ...(Array.isArray(s?.pictures) ? s.pictures.map((p) => p?.screenshot) : [])]), old.finalScreenshot];
   const own = images.filter((name) => typeof name === 'string' && basename(name) === name && OWN_IMAGE.test(name));
   if (old.film === FILM) own.push(FILM);
   if (old.steps.some((s) => s?.problems)) own.push(PROBLEMS_FILE);
   own.push(...old.steps.flatMap((s) => (Array.isArray(s?.flows) ? s.flows.map((f) => f?.file) : [])).filter((file) => FLOW_FILE.test(file)));
-  for (const name of [...own, 'index.html', 'report.md', 'report.json']) await rm(join(dir, name), { force: true });
+  return [...own, 'index.html', 'report.md', 'report.json'];
+}
+
+/** Remove what an earlier run left in this folder. */
+export async function clearReport(dir) {
+  for (const name of await reportFiles(dir)) await rm(join(dir, name), { force: true });
 }
 
 /** A step as the report shows it, without what was typed. */
@@ -1953,18 +2400,30 @@ const NOT_NEEDED = ['open', 'launch', 'tree', 'logs', 'screenshot', 'wait'];
 
 /** A flow that repeats one problem that `explore` found. `before` are the steps ahead of it, such as those that sign in. */
 function repeatFlow(about, before, problem, found) {
+  return flowAfter(about, before, [...problem.split('\n').map((line) => line.trim()), 'It fails as long as the problem is there. Other problems of the same kind in this place count too.'], found, 'the exploring');
+}
+
+/** The flow that `suggest` writes. What does not work yet stands at its end. */
+function suggestedFlow(about, before, { failing, count: all, steps }) {
+  const isAll = failing === all;
+  const remarks = ['What this page can do, tried by open-simulator. Keep the steps that matter to you, and run the flow after each change.'];
+  if (failing) remarks.push(isAll ? 'These steps fail today. Repair the page first.' : `The last ${failing === 1 ? 'step fails' : `${failing} checks fail`} today. Repair the page, or take ${failing === 1 ? 'it' : 'them'} out.`);
+  return flowAfter(about, before, remarks, steps, 'these');
+}
+
+/** A flow with steps from this run ahead of others, and with remarks on top. */
+function flowAfter(about, before, remarks, found, work) {
   const needed = before.filter(({ step }) => !NOT_NEEDED.includes(step.action));
   const start = needed.length > (needed[0]?.step.action === 'install' ? 1 : 0) ? before : needed;
   // What was typed is not in any report, and a condition may not hold again.
   const isWhole = start.every(({ step, shown }) => !step.when && !step.retry && !JSON.stringify(shown).includes(HIDDEN));
   const written = ({ shown: { action, ...params } }) => (Object.keys(params).length ? { [action]: params } : action);
   const first = isWhole ? start : start.filter(({ step }) => step.action === 'install');
-  const remarks = [
-    ...problem.split('\n').map((line) => line.trim()),
-    'It fails as long as the problem is there. Other problems of the same kind in this place count too.',
-    ...(isWhole ? [] : ['Put the steps that come before the exploring at the start, such as those that sign in. A report does not repeat them all.']),
+  const all = [
+    ...remarks,
+    ...(isWhole ? [] : [`Put the steps that come before ${work} at the start, such as those that sign in. A report does not repeat them all.`]),
   ];
-  return `${remarks.map((line) => `# ${line}`).join('\n')}\n${stringify({ ...about, steps: [...first.map(written), ...found] }, { lineWidth: 0 })}`;
+  return `${all.map((line) => `# ${line}`).join('\n')}\n${stringify({ ...about, steps: [...first.map(written), ...found] }, { lineWidth: 0 })}`;
 }
 
 /** In the cloud, say which request this report answers. */
@@ -2009,7 +2468,7 @@ function addNotes(entry, driver, privacy, who = '') {
  * With `film: true` in the flow, the report also gets a film with the screen after each step.
  * `tapScale` asks for a final picture whose pixels are tap positions, where the simulator can draw one.
  */
-export async function runFlow(host, { steps, film: filmed }, { outDir, deviceName = host.target, onStep = () => {}, signal, tapScale } = {}) {
+export async function runFlow(host, { steps, film: filmed }, { outDir, deviceName = host.target, onStep = () => {}, signal, tapScale, places = [] } = {}) {
   await mkdir(outDir, { recursive: true });
   await clearReport(outDir);
   /** Whoever acts now. Only a `person` step changes that. */
@@ -2097,6 +2556,18 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
     return first;
   };
 
+  const filesSoFar = () => report.steps.flatMap((s) => s.flows ?? []).map(({ file }) => file);
+  const aboutRun = () => ({ target: driver.target, ...(deviceName !== driver.target && { device: deviceName }), ...(driver.engine && { engine: driver.engine }) });
+  const before = (i) => flow.steps.slice(0, i).map((s) => ({ step: s, shown: shownStep(s, privacy) }));
+  /** Put the flow that `suggest` made into the report, and say its name. */
+  const addSuggested = (entry, suggested, i) => {
+    const earlier = filesSoFar().filter((file) => file.startsWith('suggested')).length;
+    const file = earlier ? SUGGESTED_FILE.replace('.', `-${earlier + 1}.`) : SUGGESTED_FILE;
+    entry.flows = [{ file, flow: privacy.clean(suggestedFlow(aboutRun(), before(i), suggested)) }];
+    const key = entry.ok ? 'output' : 'error';
+    entry[key] += `\nAs a test: ${file}`;
+  };
+
   /** Who acted before each step, for when it is tried again. */
   const actors = [];
   for (let i = 0; i < flow.steps.length; i++) {
@@ -2108,21 +2579,21 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
     try {
       if (signal?.aborted) throw new CancelledError('cancelled');
       const skip = await skipped(step.when);
-      const { text, png, pictures } = skip ? { text: skip } : await runStep(driver, step, { signal });
+      const { text, png, pictures, flow: suggested } = skip ? { text: skip } : await runStep(driver, step, { signal });
       if (text) entry.output = privacy.clean(text);
       if (png) entry.screenshot = await save(imageName(place, entry), png);
       if (pictures) entry.pictures = await saveAll(place, pictures);
+      if (suggested) addSuggested(entry, suggested, i);
     } catch (err) {
       entry.ok = false;
       entry.error = privacy.clean(String(err?.message ?? err));
       if (err?.png) entry.screenshot = await save(imageName(place, entry), err.png);
       if (err?.pictures) entry.pictures = await saveAll(place, err.pictures);
       if (err?.problems) entry.problems = err.problems;
+      if (err?.flow) addSuggested(entry, err.flow, i);
       if (err?.flows?.length) {
-        const before = flow.steps.slice(0, i).map((s) => ({ step: s, shown: shownStep(s, privacy) }));
-        const about = { target: driver.target, ...(deviceName !== driver.target && { device: deviceName }), ...(driver.engine && { engine: driver.engine }) };
-        const earlier = Math.max(0, ...report.steps.flatMap((s) => s.flows ?? []).map(({ file }) => Number(file.match(/\d+/)[0])));
-        entry.flows = err.flows.map(({ number, problem, steps: found }) => ({ file: `problem-${earlier + number}.yaml`, flow: repeatFlow(about, before, problem, found) }));
+        const earlier = Math.max(0, ...filesSoFar().map((file) => Number(file.match(/^problem-(\d+)/)?.[1] ?? 0)));
+        entry.flows = err.flows.map(({ number, problem, steps: found }) => ({ file: `problem-${earlier + number}.yaml`, flow: repeatFlow(aboutRun(), before(i), problem, found) }));
         entry.error += `\nTo repeat a problem, run its flow: ${some(entry.flows.map(({ file }) => file))}`;
       }
       report.failedStep = place + 1;
@@ -2204,6 +2675,8 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
   }
   report.ok = report.failedStep === undefined;
   report.state = report.ok ? 'passed' : signal?.aborted ? 'cancelled' : 'failed';
+  const failedAt = !report.ok && places[report.failedFlowStep - 1];
+  if (failedAt) report.failedAt = failedAt;
   report.timings = { ...driver.timings, stepsMs, captureMs: Date.now() - captureStarted };
   report.ms = Date.now() - started;
   await writeReport(outDir, report);

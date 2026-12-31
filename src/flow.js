@@ -2,12 +2,16 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
+import { DATA_KINDS } from './copes.js';
+import { SUGGESTED } from './suggest.js';
 import { isNamed, PLACES, recall, ROLES, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
+import { AT, cameFrom, withLines } from './lines.js';
 import { fromOthers } from './others.js';
 import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
+import { tagsOf } from './tags.js';
 import { ANDROID_KEYS, androidProfile, androidSystem, ENGINES, FOLDS, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
 /** Every action a flow can use, with the type of its shorthand value. */
@@ -95,6 +99,7 @@ export const ACTIONS = {
   assertNoTracking: null,
   assertInstallable: null,
   assertWorksOffline: null,
+  assertSameDay: null,
   assertLabels: null,
   assertCleanText: null,
   assertBack: 'steps',
@@ -105,13 +110,26 @@ export const ACTIONS = {
   assertFits: null,
   explore: null,
   check: null,
+  suggest: null,
   assertTapSize: 'min',
   assertTranslated: 'steps',
   assertLatestWins: 'steps',
+  assertRoom: null,
+  assertDialog: 'text',
+  assertExplains: 'text',
+  assertSorts: 'text',
+  assertPages: 'text',
+  assertSearch: 'text',
   assertFields: null,
+  assertTyping: null,
   assertHandlesErrors: null,
+  assertCopes: 'with',
+  assertAsksOnce: null,
+  assertSignsOut: 'steps',
+  assertPrivate: 'text',
   assertKeyboard: null,
   assertFast: 'within',
+  assertKeeps: 'after',
   assertNoLeak: 'steps',
   screenshot: 'name',
   tree: null,
@@ -220,6 +238,7 @@ export const FIELDS = {
   assertNoTracking: ['except'],
   assertInstallable: ['except'],
   assertWorksOffline: ['except'],
+  assertSameDay: ['except'],
   assertLabels: ['except'],
   assertCleanText: ['except'],
   assertBack: ['steps'],
@@ -229,14 +248,27 @@ export const FIELDS = {
   assertScreenReader: ['except'],
   assertFits: ['except'],
   check: ['pages', 'without', 'except', 'known'],
+  suggest: ['send', 'without'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
   assertLatestWins: ['steps', 'except'],
+  assertRoom: ['longer', 'except'],
+  assertDialog: [...TARGET, 'timeout', 'except'],
+  assertExplains: [...TARGET, 'timeout', 'except'],
+  assertSorts: [...TARGET, 'timeout', 'except'],
+  assertSearch: ['text', 'into', 'timeout', 'except'],
+  assertPages: [...TARGET, 'pages', 'timeout', 'except'],
   assertFields: ['except'],
-  assertHandlesErrors: ['tap', 'except'],
+  assertTyping: ['except'],
+  assertHandlesErrors: ['tap', 'answer', 'except'],
+  assertCopes: ['with', 'except'],
+  assertAsksOnce: ['except'],
+  assertSignsOut: ['steps', 'except'],
+  assertPrivate: ['text', 'from', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
+  assertKeeps: ['after', 'except'],
   assertNoLeak: ['steps', 'times'],
   screenshot: ['name'],
   tree: [],
@@ -270,7 +302,6 @@ const BROWSER_ONLY = {
   assertAddress: [],
   assertSent: [],
   assertShared: [],
-  assertSecure: [],
   assertEscapes: [],
   assertSendsOnce: [],
   assertBack: [],
@@ -278,28 +309,40 @@ const BROWSER_ONLY = {
   assertPreview: [],
   assertPrints: [],
   assertReacts: [],
-  assertLight: [],
   assertLinks: [],
   assertFindable: [],
   assertNoTracking: [],
   assertInstallable: [],
   assertWorksOffline: [],
+  assertSameDay: [],
   assertFits: [],
   assertFields: [],
+  assertTyping: [],
   assertHandlesErrors: [],
+  assertCopes: [],
+  assertAsksOnce: [],
+  assertSignsOut: [],
+  assertPrivate: [],
   assertLatestWins: [],
+  assertRoom: [],
+  assertDialog: [],
+  assertExplains: [],
+  assertSorts: [],
+  assertPages: [],
+  assertSearch: [],
   assertKeyboard: [],
   assertLinksShow: [],
   assertScreenReader: [],
   assertFast: ['jumps'],
   check: ['pages'],
+  suggest: [],
   prefers: [],
   cpu: [],
   vision: [],
   open: ['user', 'secret'],
 };
 const NOT_ON_IOS = { network: [], assertFast: [], assertNoLeak: [] };
-const APPS_ONLY = { assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
+const APPS_ONLY = { assertKeeps: [], assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
@@ -308,6 +351,8 @@ const MISSING = {
 /** Whether a target has this step. */
 export const isFor = (target, action) => !MISSING[target].some(([steps]) => steps[action] && !steps[action].length);
 export const ORIENTATIONS = ['portrait', 'landscape'];
+/** What an app has to survive. */
+export const KEPT_AFTER = ['turned', 'ended'];
 export const NETWORK = ['online', 'offline', 'slow'];
 export const PERMISSIONS = ['notifications', 'clipboard', 'passkeys'];
 /** What a control can be. "not selected" and "enabled" hold for whatever does not say the opposite. */
@@ -322,7 +367,7 @@ export const VISIONS = ['no red', 'no green', 'no blue', 'no colors', 'blurred',
 export const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
 export const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 export const TEXT_SIZES = ['normal', 'large', 'largest'];
-export const FLOW_FIELDS = ['name', 'description', 'target', 'device', 'engine', 'api', 'film', 'steps'];
+export const FLOW_FIELDS = ['name', 'description', 'tags', 'target', 'device', 'engine', 'api', 'film', 'steps'];
 export const DIRECTIONS = ['up', 'down', 'left', 'right'];
 export const ZOOMS = ['in', 'out'];
 export const MEDIA = /[^/\\]\.(png|jpe?g|gif|webp|heic|mp4|mov)$/i;
@@ -330,6 +375,8 @@ export const PICTURE = /[^/\\]\.(png|jpe?g|gif|webp)$/i;
 export const SOUND = /[^/\\]\.(wav|mp3|ogg|flac)$/i;
 export const ANSWERS = ['accept', 'dismiss'];
 export const MAX_TIMEOUT = 10 * 60_000;
+/** What `assertHandlesErrors` calls a connection that is gone. */
+export const NO_ANSWER = 'none';
 export const MAX_DELAY = 60_000;
 export const MAX_STEPS = 500;
 const USUAL_SPEED = '50 km/h';
@@ -337,6 +384,8 @@ export const MAX_RETRIES = 10;
 const MAX_NAME = 30;
 /** What `assertNoLeak` can repeat: what stays on the page, and needs no text that has to be kept secret. */
 export const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick', 'drag', 'clear', 'select', 'key', 'swipe', 'zoom', 'scrollTo', 'back', 'wait', 'waitFor', 'assertVisible', 'assertNotVisible'];
+/** By how many percent `assertRoom` makes texts longer: German and French take about a third more than English. */
+export const LONGER = { usual: 35, most: 200 };
 /** What `assertLatestWins` can do twice, so that the second makes the first one old. */
 export const REPLACING = [...REPEATABLE, 'type'];
 /** What `assertTranslated` can do to switch the language. */
@@ -573,10 +622,11 @@ export function normalizeStep(step, index = 0) {
     const { action: _, ...to } = normalizeStep({ tap: params.to }, index);
     params.to = to;
   }
-  if (action === 'type' && params.into !== undefined) {
+  if (action === 'assertSearch' && (!isText(params.text) || !String(params.text).trim() || (!isText(params.into) && !isObject(params.into)))) fail('assertSearch needs text, something that the search finds, and into, the search field, such as assertSearch: { text: Jasmine, into: Search }');
+  if (['type', 'assertSearch'].includes(action) && params.into !== undefined) {
     const { into } = params;
     if (!isText(into) && !isObject(into)) fail('into must be the text of the field, or {id: ...}');
-    if (isObject(into) && ['timeout', 'optional'].some((name) => name in into)) fail('timeout belongs to the type step, not inside into');
+    if (isObject(into) && ['timeout', 'optional'].some((name) => name in into)) fail(`timeout belongs to the ${action} step, not inside into`);
     const { action: _, ...field } = normalizeStep({ tap: into }, index);
     params.into = field;
   } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');
@@ -599,7 +649,7 @@ export function normalizeStep(step, index = 0) {
   if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);
   if (action === 'zoom' && !ZOOMS.includes(params.direction)) fail(`zoom needs direction: ${ZOOMS.join(' or ')}`);
   // Without anything to swipe or zoom, these are for the whole screen.
-  const wholeScreen = ['swipe', 'zoom'].includes(action) && Object.keys(params).length === 1;
+  const wholeScreen = (['swipe', 'zoom'].includes(action) && Object.keys(params).length === 1) || (action === 'assertPages' && !TARGET.some((name) => params[name] !== undefined));
   if (FIELDS[action].includes('exact') && !wholeScreen) {
     const byPoint = params.x !== undefined || params.y !== undefined;
     for (const name of ['text', 'id', 'matches', 'idMatches']) {
@@ -686,6 +736,8 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertFast') {
     const { jumps } = params;
     if (jumps !== undefined && !(Number.isFinite(jumps) && jumps >= 0)) fail('jumps must be a number from 0 up, such as 0.1');
+  } else if (action === 'assertKeeps') {
+    if (params.after !== undefined && !KEPT_AFTER.includes(params.after)) fail(`assertKeeps takes ${KEPT_AFTER.join(' or ')}, or nothing for all that the phone can do`);
   } else if (action === 'assertNoLeak') {
     const { steps, times = ROUNDS.usual } = params;
     if (!Array.isArray(steps) || !steps.length) fail('assertNoLeak needs steps that end where they began, such as [{ tap: Open }, { tap: Close }]');
@@ -706,10 +758,33 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
-  } else if (action === 'assertHandlesErrors' && params.tap !== undefined) {
-    if (!isText(params.tap) && !isObject(params.tap)) fail('tap must be the button that sends something, such as assertHandlesErrors: { tap: Send }');
-    const { action: _, ...button } = normalizeStep({ tap: params.tap }, index);
-    params.tap = button;
+  } else if (action === 'assertPrivate') {
+    if (!isText(params.text) || !String(params.text).trim()) fail('assertPrivate needs a text of the page that only this person may see, such as assertPrivate: Order 1042');
+    if (params.from !== undefined) {
+      params.from = [params.from].flat();
+      if (!params.from.length || !params.from.every(isText)) fail('from must be the name of a person of this flow, such as Ben, or a list of them');
+    }
+  } else if (action === 'assertSignsOut') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertSignsOut needs the steps that sign out, such as [{ tap: Sign out }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertSignsOut cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPEATABLE.includes(inner.action)) fail(`assertSignsOut cannot take ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
+  } else if (action === 'assertCopes') {
+    if (params.with !== undefined) {
+      params.with = [params.with].flat();
+      if (!params.with.length || !params.with.every((kind) => DATA_KINDS.includes(kind))) fail(`with must be ${DATA_KINDS.join(', ')}, or a list of them`);
+    }
+  } else if (action === 'assertHandlesErrors') {
+    const { answer } = params;
+    if (answer !== undefined && answer !== NO_ANSWER && !(Number.isInteger(answer) && answer >= 400 && answer <= 599)) fail('answer must be a number from 400 to 599, such as 401, or none for a connection that is gone');
+    if (params.tap !== undefined) {
+      if (!isText(params.tap) && !isObject(params.tap)) fail('tap must be the button that sends something, such as assertHandlesErrors: { tap: Send }');
+      const { action: _, ...button } = normalizeStep({ tap: params.tap }, index);
+      params.tap = button;
+    }
   } else if (action === 'assertEscapes') {
     if (!isText(params.into) && !isObject(params.into)) fail('assertEscapes needs the field to type into, such as assertEscapes: { into: Comment, steps: [{ tap: Send }] }');
     const { action: _, ...field } = normalizeStep({ tap: params.into }, index);
@@ -721,6 +796,10 @@ export function normalizeStep(step, index = 0) {
       if (!REPEATABLE.includes(inner.action)) fail(`assertEscapes cannot take ${inner.action}. Fill in the other fields before it. It takes ${REPEATABLE.join(', ')}`);
       return inner;
     });
+  } else if (action === 'assertRoom') {
+    const { longer = LONGER.usual } = params;
+    if (!(Number.isInteger(longer) && longer >= 0 && longer <= LONGER.most)) fail(`longer must be a number of percent from 0 to ${LONGER.most}, such as 50`);
+    params.longer = longer;
   } else if (action === 'assertLatestWins') {
     const example = 'such as [{ type: { text: tea, into: Search } }, { type: { text: coffee, into: Search } }]';
     if (!Array.isArray(params.steps) || params.steps.length < 2) fail(`assertLatestWins needs two steps, where the second replaces what the first asks for, ${example}`);
@@ -748,7 +827,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
-  } else if (main && action !== 'background') {
+  } else if (main && !(action === 'assertPages' && wholeScreen) && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
       if (!['screenshot', 'logs', 'assertMailed', 'openMail'].includes(action)) fail(`${action} needs ${main}`);
@@ -833,11 +912,13 @@ export function normalizeStep(step, index = 0) {
     if (params.times !== undefined && !(Number.isInteger(params.times) && params.times >= 1)) fail('times in mock must be a whole number from 1 up');
     if (!params.off && [params.status, params.body, params.file, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or file, or a delay for the answer of the server, or off: true for the real server');
   }
-  if (action === 'check' && params.pages !== undefined && !(Number.isInteger(params.pages) && params.pages >= 1 && params.pages <= MOST_PAGES)) fail(`pages must be a whole number from 1 to ${MOST_PAGES}`);
-  if (action === 'check' && params.without !== undefined) {
+  const fewest = action === 'check' ? 1 : 2;
+  if (params.pages !== undefined && !(Number.isInteger(params.pages) && params.pages >= fewest && params.pages <= MOST_PAGES)) fail(`pages must be a whole number from ${fewest} to ${MOST_PAGES}`);
+  if (params.without !== undefined) {
+    const names = action === 'check' ? CHECK_NAMES : SUGGESTED;
     params.without = [params.without].flat();
-    const unknown = params.without.find((name) => !CHECK_NAMES.includes(name));
-    if (!params.without.length || unknown !== undefined) fail(`without must be one of the checks, or a list of them${unknown === undefined ? '' : `, not ${JSON.stringify(unknown)}`}. They are ${CHECK_NAMES.join(', ')}`);
+    const unknown = params.without.find((name) => !names.includes(name));
+    if (!params.without.length || unknown !== undefined) fail(`without must be one of the checks, or a list of them${unknown === undefined ? '' : `, not ${JSON.stringify(unknown)}`}. They are ${names.join(', ')}`);
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();
@@ -926,6 +1007,7 @@ function readSource(source) {
     throw new UsageError('a flow needs a list of steps, such as: [{"open": "https://example.com"}, {"tap": "Log in"}]');
   }
   checkFields('flow', flow, FLOW_FIELDS, 'a flow');
+  tagsOf(flow.tags); // refuses what is no tag
   if (flow.film !== undefined && typeof flow.film !== 'boolean') throw new UsageError('film must be true or false');
   return flow;
 }
@@ -970,7 +1052,7 @@ function filled(part, values, field) {
     const outer = Object.fromEntries(Object.entries(values).filter(([name]) => !own.has(name)));
     return { run: { ...filled(rest, values), steps: filled(steps, outer) } };
   }
-  if (isObject(part)) return Object.fromEntries(Object.entries(part).map(([name, one]) => [name, filled(one, values, name)]));
+  if (isObject(part)) return { ...Object.fromEntries(Object.entries(part).map(([name, one]) => [name, filled(one, values, name)])), ...(part[AT] && { [AT]: part[AT] }) };
   if (typeof part !== 'string') return part;
   const alone = /^\$\{(\w+)\}$/.exec(part)?.[1];
   if (alone && Object.hasOwn(values, alone) && typeof values[alone] !== 'string') return values[alone];
@@ -992,7 +1074,7 @@ function withFiles(steps, files = []) {
     for (const values of given === undefined ? [{}] : valuesOf(given, fail)) {
       const when = filled(run.when, values);
       if (when !== undefined) conditionOf(when, fail);
-      const inner = stepsOf(run, values, files, fail);
+      const inner = stepsOf(run, values, files, fail, step[AT]);
       if (when === undefined && retry === undefined) all.push(...inner);
       else all.push({ run: { steps: inner, ...(when !== undefined && { when }), ...(retry && { retry }) } });
       if (all.length > MAX_STEPS) throw tooLong();
@@ -1002,7 +1084,7 @@ function withFiles(steps, files = []) {
 }
 
 /** The steps of one `run` step, with its values in them. */
-function stepsOf({ file, steps }, values, files, fail) {
+function stepsOf({ file, steps }, values, files, fail, at) {
   if (steps !== undefined) {
     if (file !== undefined || !Array.isArray(steps) || !steps.length) fail('run takes either a file or a list of steps');
     return withFiles(filled(steps, values), files);
@@ -1012,7 +1094,8 @@ function stepsOf({ file, steps }, values, files, fail) {
   if (files.includes(path)) fail(`${file} runs itself`);
   if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
   try {
-    const inner = withFiles(filled(readSource(fromOthers(readFileSync(path, 'utf8'), dirname(path))).steps, values), [...files, path]);
+    const inner = withFiles(filled(readSource(at ? linesOf(file) : fromOthers(readFileSync(path, 'utf8'), dirname(path))).steps, values), [...files, path]);
+    if (at) return cameFrom(inner, at);
     flat(inner); // a mistake is easier to find by its number in this file
     return inner;
   } catch (err) {
@@ -1034,6 +1117,22 @@ function flat(steps, when = [], retry = []) {
   });
   if (all.length > MAX_STEPS) throw tooLong();
   return all;
+}
+
+/** A flow file with the place of each step in it. */
+function linesOf(file) {
+  const text = readFileSync(file, 'utf8');
+  const ours = fromOthers(text, dirname(file));
+  return withLines(ours, file, ours === text);
+}
+
+/**
+ * Where each step of a flow file is written, as `{file, line, from}`, in the order of `parseFlow`.
+ * `from` is the `run` step that took the file. A file of another tool has no lines.
+ */
+export function placesOf(file) {
+  const all = (steps) => steps.flatMap((step) => (step.run?.steps && !step[AT] ? all(step.run.steps) : [step[AT]]));
+  return all(withFiles(readSource(linesOf(file)).steps));
 }
 
 /** The same flow without the files of `run` steps, as text that a machine without those files can read. */

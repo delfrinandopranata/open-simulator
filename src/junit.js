@@ -28,6 +28,7 @@ function testCase(dir, { name, folder = '', device, report }) {
   const start = `<testcase${attributes({ name, classname: report?.device ?? device ?? 'open-simulator', time: seconds(report?.ms) })}>`;
   if (!report) return `${start}<skipped message="The run ended before it"/></testcase>`;
   const lines = (report.steps ?? []).map((s) => `${s.ok ? '✅' : s.retried ? '🔁' : '❌'} ${summarize(s)} (${(s.ms / 1000).toFixed(1)}s)${(s.notes ?? []).map((n) => `\n  note: ${n}`).join('')}`);
+  for (const [i, { step, action, error }] of (report.earlierTries ?? []).entries()) lines.unshift(`🔁 Try ${i + 1} failed${step ? ` at step ${step}, ${action}` : ''}: ${error}`);
   const screen = report.finalScreenshot && join(dir, folder, report.finalScreenshot);
   if (!report.ok && report.finalElements) lines.push('', 'On screen at the end:', report.finalElements);
   // GitLab and Jenkins show a file that is named like this beside the test.

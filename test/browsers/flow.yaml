@@ -298,6 +298,36 @@ steps:
   - open: https://shop.example/search
   - assertLatestWins: [{ tap: Tea }, { tap: Coffee }]
   - assertVisible: Black coffee
+  # Each browser measures letters in its own way.
+  - mock: { address: shop.example/room, body: '<!doctype html><html lang="en"><title>Room</title><meta name="viewport" content="width=device-width"><h1>Our teas</h1><p>Green tea and black tea</p><button>Order</button>' }
+  - open: https://shop.example/room
+  - assertRoom
+  - mock: { address: shop.example/dialog, body: '<!doctype html><html lang="en"><title>Dialog</title><meta name="viewport" content="width=device-width"><button onclick="ask.showModal()">Settings</button><dialog id="ask" aria-label="Settings"><button>Save</button></dialog>' }
+  - open: https://shop.example/dialog
+  - assertDialog: Settings
+  - mock: { address: shop.example/join, body: '<!doctype html><html lang="en"><title>Join</title><meta name="viewport" content="width=device-width"><form novalidate onsubmit="wrong.textContent = `Write your name`; return false"><label>Name <input></label><p id="wrong" role="alert"></p><button>Join</button></form>' }
+  - open: https://shop.example/join
+  - assertExplains: Join
+  - mock: { address: shop.example/teas, body: '<!doctype html><html lang="en"><title>Teas</title><meta name="viewport" content="width=device-width"><table><thead><tr><th onclick="const up = this.ariaSort !== `ascending`; this.setAttribute(`aria-sort`, up ? `ascending` : `descending`); rows.append(...[...rows.children].sort((a, b) => (a.textContent - b.textContent) * (up ? 1 : -1)))">Price</th></tr></thead><tbody id="rows"><tr><td>10</td></tr><tr><td>9</td></tr><tr><td>100</td></tr></tbody></table>' }
+  - open: https://shop.example/teas
+  - assertSorts: Price
+  - mock: { address: shop.example/all, body: '<!doctype html><html lang="en"><title>All teas</title><meta name="viewport" content="width=device-width"><ul id="rows"><li>Tea 1</li><li>Tea 2</li></ul><p id="says">1-2 of 5</p><button onclick="const from = Number(says.textContent[0]) + 2; rows.innerHTML = [from, from + 1].filter((n) => n < 6).map((n) => `<li>Tea ` + n + `</li>`).join(``); says.textContent = from + `-` + Math.min(from + 1, 5) + ` of 5`; this.disabled = from > 3">Next</button>' }
+  - open: https://shop.example/all
+  - assertPages: Next
+  - mock: { address: shop.example/find, body: '<!doctype html><html lang="en"><title>Find teas</title><meta name="viewport" content="width=device-width"><label>Find <input oninput="const typed = this.value.trim().toLowerCase(); rows.innerHTML = [`Mint`, `Jasmine`].filter((name) => name.toLowerCase().includes(typed)).map((name) => `<li>` + name + `</li>`).join(``) || `No teas`"></label><ul id="rows"><li>Mint</li><li>Jasmine</li></ul>' }
+  - open: https://shop.example/find
+  - assertSearch: { text: Jasmine, into: Find }
+  - mock: { address: shop.example/note, body: '<!doctype html><html lang="en"><title>Note</title><meta name="viewport" content="width=device-width"><label>Note <input></label><label>Mail <input type="email" value="ada@shop.example"></label><label>Text <textarea></textarea></label>' }
+  - open: https://shop.example/note
+  - assertTyping
+  - suggest
+  # A list that comes from a server, which can be empty or hold long names one day.
+  - mock: { address: shop.example/api/teas, body: [{ name: Assam }, { name: Sencha }, { name: Rooibos }] }
+  - mock: { address: shop.example/list, body: '<!doctype html><html lang="en"><title>List</title><meta name="viewport" content="width=device-width"><h1>Teas</h1><ul></ul><script>fetch("/api/teas").then((answer) => answer.json()).then((teas) => { document.querySelector("ul").innerHTML = teas.map((tea) => "<li>" + tea.name + "</li>").join("") || "No teas yet"; });</script>' }
+  - open: https://shop.example/list
+  - assertVisible: Rooibos
+  - assertCopes
+  - assertAsksOnce
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me

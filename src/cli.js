@@ -1,6 +1,6 @@
 import { existsSync, readFileSync, statSync } from 'node:fs';
 import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
-import { basename, dirname, extname, join } from 'node:path';
+import { basename, dirname, extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
 import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
@@ -9,24 +9,31 @@ import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { connectedDevices, usableDevices } from './drivers/android.js';
 import { EXIT, UsageError } from './errors.js';
-import { checkOpens, checkRequest, normalizeStep, parseFlow } from './flow.js';
+import { checkOpens, checkRequest, normalizeStep, parseFlow, placesOf } from './flow.js';
+import { baseUrlOf, movedTo } from './base-url.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
 import { clearJunit, writeJunit } from './junit.js';
 import { clearPart, mergeParts, writePart } from './merge.js';
+import { inFile } from './lines.js';
 import { fromOthers, toYaml } from './others.js';
 import { checkSecrets } from './redact.js';
-import { cell, timeSpent, writeOverview } from './report.js';
+import { cell, timeSpent, writeOverview, writeSummary } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
 import { prove } from './proof.js';
 import { MOST_PAGES } from './check.js';
+import { taggedAs, tagsOf } from './tags.js';
 import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
+import { addTries, clearTries, keepTry, unsteady } from './tries.js';
+import { inOrder, missingIn } from './needs.js';
+import { SETTINGS_FILE, withSettings } from './settings.js';
+import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'parallel', 'pages', 'known', 'shard', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'start', 'base-url', 'max-failures', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -43,6 +50,9 @@ async function demoFlow() {
 
 /** Steps instead of a file name. */
 const INLINE = /^\s*[-[{]|\n/;
+
+/** A file with steps, whose lines a report can name. */
+const FLOW_FILE = /\.(ya?ml|json)$/i;
 
 /** An app instead of a flow. */
 const APP = /\.(apk|app|zip)\/?$/i;
@@ -67,7 +77,7 @@ async function flowsIn(args) {
   return all;
 }
 
-/** The steps with `explore` or `check` at the end, if it is not one of them. For an address alone, it stands in place of the list of what shows. */
+/** The steps with `explore`, `check` or `suggest` at the end, if it is not one of them. For an address alone, it stands in place of the list of what shows. */
 function endingWith(action, steps) {
   if (steps.some((step) => step.action === action)) return steps;
   return [...steps.filter((step, i) => step.action !== 'tree' || i < steps.length - 1), normalizeStep(action)];
@@ -84,7 +94,7 @@ async function readInput() {
 
 async function readFlow(arg) {
   if (arg === '-') return fromOthers(await readInput(), '.');
-  if (!arg) throw new UsageError('pass a flow file or inline steps');
+  if (!arg) throw new UsageError(`pass a flow file or inline steps, or name your flows in ${SETTINGS_FILE}`);
   if (isFolder(arg)) throw new UsageError(`${arg} is a folder. Pass one flow file`);
   if (!INLINE.test(arg) && PAGE.test(arg) && (existsSync(arg) || !/^[^:]*\.html?$/i.test(arg))) return JSON.stringify([{ open: arg }, 'tree']);
   if (existsSync(arg)) return fromOthers(await readFile(arg, 'utf8'), dirname(arg));
@@ -182,9 +192,29 @@ function tell(err, where = '') {
   if ([TypeError, ReferenceError, RangeError].includes(err.constructor) && !err.cause) console.error(`${err.stack}\nThis is a mistake in open-simulator. Please report it with the lines above: ${ISSUES}/new`);
   // GitHub keeps this with the job, where a cloud run finds the reason when there is no report.
   if (process.env.OPEN_SIMULATOR_ANNOTATE) {
-    const text = `${where}${err.message}`.replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
-    console.error(`::error title=open-simulator::${text}`);
+    annotate('error', 'open-simulator', `${where}${err.message}`);
   }
+}
+
+/** A note on the job in GitHub, which a pull request also shows at the line of the file, if it has one. */
+function annotate(level, title, text, { file, line } = {}) {
+  const plain = (s) => String(s).replaceAll('%', '%25').replaceAll('\r', '%0D').replaceAll('\n', '%0A');
+  const value = (s) => plain(s).replaceAll(':', '%3A').replaceAll(',', '%2C');
+  // GitHub counts from the top of the repository, wherever the command runs.
+  const path = file && relative(process.env.GITHUB_WORKSPACE || '.', file).replaceAll('\\', '/');
+  const fields = { ...(path && !path.startsWith('..') && { file: path, ...(line && { line }) }), title };
+  console.error(`::${level} ${Object.entries(fields).map(([name, s]) => `${name}=${value(s)}`).join(',')}::${plain(text)}`);
+}
+
+/** Notes on the job for the flows that failed, and for those that passed only on a later try. */
+function annotateFlows(done, shaky) {
+  if (!process.env.OPEN_SIMULATOR_ANNOTATE) return;
+  // What did not start said so already.
+  for (const { name, report } of done.filter((each) => !each.report.ok && each.report.state !== 'cancelled')) {
+    const at = report.steps?.findIndex((s) => !s.ok && !s.retried) ?? -1;
+    if (at >= 0) annotate('error', `${name} failed at step ${at + 1}, ${report.steps[at].action}`, report.steps[at].error, report.failedAt);
+  }
+  for (const { verdict: text, reasons } of shaky) annotate('warning', 'open-simulator', [text, ...reasons].join('\n'));
 }
 
 const problemOf = (err) => ({ code: err.code ?? 'error', message: err.message });
@@ -204,10 +234,10 @@ export async function main(argv) {
 async function command(argv) {
   const { values, positionals } = parse(argv);
   // Workflow inputs that were left empty arrive as empty strings.
-  const opt = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
+  let opt = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
   // "opensim --use iphone-17-pro" is the command "opensim use iphone-17-pro".
   if (opt.use && positionals.length) throw new UsageError(`--use saves the device for later runs, so it stands alone. For this run only: --device ${opt.use}`);
-  const [name, arg, ...extra] = opt.use ? ['use', opt.use] : positionals;
+  let [name, arg, ...extra] = opt.use ? ['use', opt.use] : positionals;
   if (opt.version) {
     console.log(VERSION);
     return EXIT.ok;
@@ -219,27 +249,41 @@ async function command(argv) {
     return EXIT.ok;
   }
   if (!isCommand(name)) throw unknownCommand(name);
-  if (extra.length && !['run', 'explore', 'check', 'validate', 'proof', 'merge'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  if (extra.length && !['run', 'explore', 'check', 'suggest', 'validate', 'proof', 'merge'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
   if (name === 'demo') {
     if (arg) throw new UsageError(`demo takes no flow. For your own: ${PROGRAM} run ${arg}`);
     if ((opt.target ?? 'browser') !== 'browser') throw new UsageError('demo runs in a browser only, on any device of list-devices --target browser');
   }
-  const flowArgs = ['run', 'explore', 'check', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
+  const settings = await withSettings(name, opt, positionals.slice(1));
+  opt = settings.opt;
+  if (settings.flows.length) [arg, ...extra] = settings.flows;
+  const flowArgs = ['run', 'explore', 'check', 'suggest', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
-  const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
-  for (const only of ['repeat', 'parallel', 'shard', 'failed', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  const isRun = ['demo', 'run', 'explore', 'check', 'suggest'].includes(name);
+  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
+  if (opt['base-url'] !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--base-url works with the commands run, explore and check only');
+  const baseUrl = opt['base-url'] && baseUrlOf(opt['base-url']);
+  const replaced = new Set();
+  if (opt.start !== undefined && !['run', 'explore', 'check', 'suggest'].includes(name)) throw new UsageError('--start works with the commands run, explore, check and suggest only');
   if (opt.pages !== undefined && name !== 'check') throw new UsageError('--pages works with the command check only');
   if (opt.known !== undefined && !['explore', 'check'].includes(name)) throw new UsageError('--known works with the commands check and explore only');
   if (opt.known !== undefined && !/\.txt$/i.test(opt.known)) throw new UsageError('--known needs the list of known problems, a txt file such as known-problems.txt');
   const pages = countOf('pages', opt.pages, { most: MOST_PAGES, example: 20 });
   const times = countOf('repeat', opt.repeat, { most: 100, example: 10 });
+  const retries = opt.retries === undefined ? 0 : countOf('retries', opt.retries, { most: 5, example: 2 });
+  if (retries && times > 1) throw new UsageError('--repeat asks how often a flow fails, and --retries passes over that. Leave out one of them');
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
+  const mostFailures = opt['max-failures'] === undefined ? Infinity : countOf('max-failures', opt['max-failures'], { most: 1000, example: 3 });
   shareOf([], opt.shard); // Checks it before anything is read.
+  const isWanted = taggedAs(opt.tag);
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
   const print = (result) => opt.json && console.log(JSON.stringify(result));
+
+  if (settings.used.length) log(`Settings from ${SETTINGS_FILE}: ${settings.used.join(', ')}`);
 
   if (opt.watch) {
     if (opt.json) throw new UsageError('--json prints one result, and --watch runs without end. Leave out one of them');
@@ -258,7 +302,7 @@ async function command(argv) {
 
   /** Work that writes a report, which no other run may do in the same folder meanwhile. */
   const reporting = async (work) => {
-    const release = holdFolder(outDir);
+    const release = holdFolder(outDir, { ignored: !opt.out && name !== 'proof' });
     try {
       return await cancellable(work);
     } finally {
@@ -270,7 +314,13 @@ async function command(argv) {
   const requestsOf = async (from) => {
     const source = ['explore', 'check'].includes(name) && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
     const flow = parseFlow(source);
-    if (['explore', 'check'].includes(name)) flow.steps = endingWith(name, flow.steps);
+    if (baseUrl) {
+      const { from: site, steps } = movedTo(baseUrl, flow.steps);
+      flow.steps = steps;
+      if (!replaced.has(site)) log(`Testing ${baseUrl} instead of ${site}`);
+      replaced.add(site);
+    }
+    if (['explore', 'check', 'suggest'].includes(name)) flow.steps = endingWith(name, flow.steps);
     if (opt.pages !== undefined) flow.steps = flow.steps.map((step) => (step.action === 'check' ? { ...step, pages } : step));
     if (opt.known !== undefined) flow.steps = flow.steps.map((step) => (step.action === name ? { ...step, known: opt.known } : step));
     if (opt.film) flow.film = true;
@@ -281,13 +331,14 @@ async function command(argv) {
     const usual = opt.device ?? flow.device ?? opt.serial ? undefined : savedFor(target, saved);
     const steps = opt.app ? [{ action: 'install', path: opt.app }, ...flow.steps] : flow.steps;
     if (opt.serial && target !== 'android') throw new UsageError('--serial works with the android target only');
+    const places = FLOW_FILE.test(from) && existsSync(from) ? [...(opt.app ? [undefined] : []), ...placesOf(from)] : [];
     const devices = devicesOf(opt.device ?? usual, flow);
     if (opt.serial && devices.length > 1) throw new UsageError('--serial says which devices to use, so leave out the list in --device or in the flow');
     return devices.map((device) => {
       const chosen = { target, device, engine, api: opt.api ?? flow.api };
       checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
       if (target === 'browser') new BrowserDriver(chosen); // Checks the device name, and starts nothing.
-      return { source, flow: { ...flow, steps }, chosen, usual };
+      return { source, flow: { ...flow, steps }, chosen, usual, places };
     });
   };
 
@@ -296,9 +347,19 @@ async function command(argv) {
     let serials;
     const labels = foldersFor(flowArgs.map((from, i) => labelOf(String(from), i)));
     const checked = [];
-    for (const [i, from] of flowArgs.entries()) {
+    const tags = new Set();
+    const wanted = [];
+    const others = [];
+    const naming = async (i, work) => {
       try {
-        const found = await requestsOf(from);
+        return await work();
+      } catch (err) {
+        if (manyFlows && err instanceof UsageError) throw new UsageError(`${existsSync(flowArgs[i]) ? flowArgs[i] : labels[i]}: ${err.message}`, { cause: err });
+        throw err;
+      }
+    };
+    const take = (i, found) =>
+      naming(i, async () => {
         if (isRun) {
           checkOpens(found[0].chosen.target, found[0].flow.steps);
           checkSecrets(found[0].flow.steps);
@@ -308,13 +369,29 @@ async function command(argv) {
         for (const each of found) {
           for (const serial of serials) {
             const onDevice = (found.length > 1 && folderName(each.chosen.device)) || (serials.length > 1 && folderName(serial));
-            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
+            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, label: labels[i], name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
           }
         }
-      } catch (err) {
-        if (manyFlows && err instanceof UsageError) throw new UsageError(`${existsSync(from) ? from : labels[i]}: ${err.message}`, { cause: err });
-        throw err;
+      });
+    for (const [i, from] of flowArgs.entries()) {
+      const found = await naming(i, () => requestsOf(from));
+      const own = await naming(i, () => tagsOf(found[0].flow.tags));
+      for (const tag of own) tags.add(tag);
+      // What does not run needs no secrets and no files either.
+      if (!isWanted(own)) {
+        others.push({ i, found, flow: found[0].flow });
+        continue;
       }
+      wanted.push(labels[i]);
+      await take(i, found);
+    }
+    if (!wanted.length) throw new UsageError(`no flow fits --tag "${opt.tag}". ${tags.size ? `The tags here are ${[...tags].sort().join(', ')}` : 'None has tags. Write them at the top of a flow, such as tags: [smoke]'}`);
+    if (opt.tag) log(`Tag ${opt.tag}: ${wanted.length} of ${flowArgs.length} ${flowArgs.length === 1 ? 'flow' : 'flows'}: ${wanted.join(', ')}`);
+    /** Flows that nobody chose, but that sign in for a chosen one. */
+    const alsoRuns = (name, by) => log(`Also running ${name}, because ${by} starts with the session that it keeps`);
+    for (const { run: { i, found }, by } of missingIn([...checked], [...checked, ...others])) {
+      alsoRuns(labels[i], by.label ?? labels[by.i]);
+      await take(i, found);
     }
     const phone = atOnce > 1 && opt.serial !== 'any' && checked.find((each) => each.chosen.target !== 'browser');
     if (phone) throw new UsageError(`--parallel works with browsers only, and ${phone.name} runs on ${phone.chosen.target}. New phones run one after the other, because one keeps a computer busy. Connected ones share the flows with --serial any`);
@@ -330,17 +407,23 @@ async function command(argv) {
     const several = manyFlows || all.length * times > 1 || Boolean(opt.shard);
     const chosen = opt.failed ? share.filter(({ name: folder }) => !passedBefore(manyFlows || all.length > 1 || opt.shard ? join(outDir, folder) : outDir)) : share;
     if (opt.failed && chosen.length) log(`${chosen.length} of ${share.length} did not pass last time: ${chosen.map((each) => each.name).join(', ')}`);
+    // What a part of its own signs in stays with that part. After --failed, the session of the last time is still there.
+    const helpers = opt.failed ? [] : missingIn(chosen, all);
+    for (const { run, by } of helpers) alsoRuns(run.name, by.name);
+    const { runs, needs } = inOrder(repeated([...chosen, ...helpers.map(({ run }) => run)], times));
     return {
-      checked: repeated(chosen, times),
+      checked: runs,
+      needs,
       several,
       part: opt.shard && { shard: opt.shard, times, planned: all.length * times, flows: repeated(share, times) },
       // What the runs are, to count them.
-      noun: times > 1 ? 'runs' : checked.length === flowArgs.length ? 'flows' : manyFlows ? 'runs' : 'devices',
+      noun: times > 1 ? 'runs' : checked.length === new Set(checked.map((each) => each.label)).size ? 'flows' : manyFlows ? 'runs' : 'devices',
     };
   };
 
   const show = (report, where = '', dir = outDir, write = log) => {
     if (!report.ok && report.failedStep !== undefined) write(`On screen at the end:\n${report.finalElements ?? report.captureError}`);
+    if (report.failedAt) write(`The step that failed: ${inFile(report.failedAt)}`);
     if (report.startError) write(`The simulator did not start: ${report.startError}`);
     if (timeSpent(report)) write(`Time: ${timeSpent(report)}`);
     write(`${report.ok ? '✅ Passed' : report.state === 'cancelled' ? '❌ Cancelled' : '❌ Failed'}${where}. Report: ${join(dir, 'index.html')}`);
@@ -379,6 +462,7 @@ async function command(argv) {
     for (const flow of flows) log([`${flow.runs && flow.passed === flow.runs ? '✅' : '❌'} ${flow.verdict}`, ...flow.failures.map((failure) => `   ${reasonOf(failure)}`)].join('\n'));
     return flows;
   };
+  const showUnsteady = (flows) => flows.forEach(({ verdict: line, reasons }) => log([`🔁 ${line}`, ...reasons.map((reason) => `   ${reason}`)].join('\n')));
   const inWords = (flow) => ({ verdict: flow.verdict, reasons: flow.failures.map(reasonOf) });
 
   switch (name) {
@@ -396,13 +480,15 @@ async function command(argv) {
         log(`${result}. Report: ${join(outDir, 'index.html')}`);
         for (const line of gone) log(`❌ ${line}`);
         const flows = repeats > 1 ? judge(done) : undefined;
+        const shaky = unsteady(done);
+        showUnsteady(shaky);
         // A CI server that reads only this file must not take a run that is not whole for a good one.
         const never = (message) => ({ ok: false, error: { message } });
         await writeJunit(outDir, [
-          ...runs.map((run) => ({ name: run.name, folder: run.name, report: run.report ?? never('Its machine stopped before this one ended') })),
+          ...runs.map((run) => ({ name: run.name, folder: run.name, report: run.report ?? never('It did not end: its machine stopped, or --max-failures was reached') })),
           ...missing.map((part, i) => ({ name: `Part ${part} of ${parts}`, report: never(gone[i]) })),
         ]);
-        await writeOverview(outDir, { flows: done, planned, noun, repeats: [...gone.map((verdict) => ({ verdict, reasons: [] })), ...(flows ?? []).map(inWords)] });
+        await writeOverview(outDir, { flows: done, planned, noun, repeats: [...gone.map((verdict) => ({ verdict, reasons: [] })), ...shaky, ...(flows ?? []).map(inWords)] });
         if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `### open-simulator: ${cell(result)}\n\n${gone.map((line) => `❌ ${line}\n\n`).join('')}`);
         print({ ok, version: VERSION, planned, ...(missing.length && { missing }), ...(flows && { repeats: flows }), flows: runs.map((run) => ({ flow: run.name, folder: join(outDir, run.name), ...(run.report ?? { ok: false, state: 'missing' }) })) });
         return ok ? EXIT.ok : EXIT.failed;
@@ -437,8 +523,9 @@ async function command(argv) {
     case 'demo':
     case 'explore':
     case 'check':
+    case 'suggest':
     case 'run': {
-      const { checked, several, noun, part } = await requests();
+      const { checked, needs, several, noun, part } = await requests();
       if (!checked.length) {
         if (part) await reporting(() => writePart(outDir, part));
         log(`✅ Nothing to run: ${opt.failed ? 'every flow passed last time. To run them all again, leave out --failed' : 'there are more parts than flows'}`);
@@ -446,7 +533,7 @@ async function command(argv) {
         return EXIT.ok;
       }
       // Each flow gets a new simulator, so that none depends on what an earlier one left behind.
-      const runOne = async ({ flow, chosen, serial, isOneOfSeveral, name: label }, signal, write) => {
+      const runOne = async ({ flow, places, chosen, serial, isOneOfSeveral, name: label }, signal, write, tries) => {
         const dir = several ? join(outDir, label) : outDir;
         const options = { ...chosen, serial, allowPhysical: opt['allow-physical'], onStatus: log };
         const summarize = async () => {
@@ -461,7 +548,7 @@ async function command(argv) {
           driver = await createDriver(chosen.target, options, { signal });
         } catch (err) {
           if (!signal.aborted) {
-            await reportFailedStart(err, { ...chosen, flow, outDir: dir });
+            await addTries(dir, await reportFailedStart(err, { ...chosen, flow, outDir: dir }), tries);
             await summarize();
           }
           throw err;
@@ -469,7 +556,8 @@ async function command(argv) {
         let report;
         try {
           write(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir: dir, signal, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
+          report = await runFlow(driver, flow, { outDir: dir, signal, places, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
+          await addTries(dir, report, tries);
           await summarize();
         } finally {
           await driver.stop();
@@ -480,9 +568,12 @@ async function command(argv) {
         const results = [];
         // What an earlier run of one flow left here must not pass for the result of these.
         if (several) for (const dir of ['', ...checked.map((each) => each.name)]) await clearReport(join(outDir, dir));
+        for (const dir of ['', ...(several ? checked.map((each) => each.name) : [])]) await clearTries(join(outDir, dir));
         await clearJunit(outDir);
         await clearPart(outDir);
         if (part) await writePart(outDir, part);
+        const summary = process.env.GITHUB_STEP_SUMMARY;
+        const before = several && summary && existsSync(summary) ? await readFile(summary, 'utf8') : '';
         const junit = () =>
           writeJunit(outDir, checked.map(({ name: label, flow, chosen, serial }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: (serial === 'any' ? results[i]?.report?.device : serial) ?? chosen.device ?? chosen.target, report: results[i]?.report })));
         // Each connected phone does its own runs one after the other, and all phones work at the same time.
@@ -495,10 +586,32 @@ async function command(argv) {
           const lines = [];
           const write = lanes > 1 ? (line) => lines.push(line) : log;
           if (several) write(`\n▶ ${each.name}`);
+          const tries = [];
+          /** Whether another try makes sense after this one, whose report then goes into a folder of its own. */
+          const goesAgain = async (report, err) => {
+            // A program that is missing is still missing on the next try. An emulator that hung may start.
+            const isHopeless = err?.exitCode === EXIT.usage || (err?.exitCode === EXIT.unavailable && !err.isStuck);
+            if (report.ok || isHopeless || signal.aborted || tries.length >= retries) return false;
+            tries.push(await keepTry(several ? join(outDir, each.name) : outDir, tries.length + 1, report));
+            if (err) write(`The simulator did not start: ${err.message}`);
+            write(`🔁 This failed, so it runs again: try ${tries.length + 1} of ${retries + 1}`);
+            return true;
+          };
           try {
-            results[i] = { name: each.name, of: each.of, ...(await runOne(each, signal, write)) };
+            for (;;) {
+              let done;
+              try {
+                done = await runOne(each, signal, write, tries);
+              } catch (err) {
+                if (await goesAgain({ ok: false, error: problemOf(err) }, err)) continue;
+                throw err;
+              }
+              if (await goesAgain(done.report)) continue;
+              results[i] = { name: each.name, of: each.of, ...done };
+              break;
+            }
           } catch (err) {
-            results[i] = { name: each.name, of: each.of, report: { ok: false, error: problemOf(err) }, code: err.exitCode ?? EXIT.failed };
+            results[i] = { name: each.name, of: each.of, report: { ok: false, error: problemOf(err), ...(tries.length && { earlierTries: tries }) }, code: err.exitCode ?? EXIT.failed };
             if (!several) {
               await junit();
               throw err;
@@ -509,22 +622,53 @@ async function command(argv) {
             if (lines.length) log(lines.join('\n'));
           }
         };
-        await together(queues, lanes, signal, async (queue) => {
-          for (const i of queue) if (!signal.aborted) await doOne(i);
+        // A flow that takes a session begins when those that keep it have ended.
+        const ended = checked.map(() => {
+          let done;
+          return { promise: new Promise((resolve) => (done = resolve)), done };
         });
+        const failures = () => results.filter((result) => result && !result.report.ok).length;
+        const addresses = localServers(checked.flatMap((each) => each.flow.steps));
+        const isSaved = settings.used.includes('start');
+        // A project can also have flows that need no server of its own.
+        const server = opt.start && (addresses.length || !isSaved) ? await startServer(opt.start, addresses, { signal, log, reuse: isSaved && !process.env.CI }) : undefined;
+        try {
+          await together(queues, lanes, signal, async (queue) => {
+            for (const i of queue) {
+              await Promise.all(needs[i].map((other) => ended[other].promise));
+              if (!signal.aborted && failures() < mostFailures) await doOne(i);
+              ended[i].done();
+            }
+          });
+        } finally {
+          await server?.stop();
+          // Mostly it says there why a page failed.
+          if (server?.last() && !signal.aborted && !results.every((result) => result?.report.ok)) log(`\nThe last that your server wrote:\n${server.last()}`);
+        }
         const done = results.filter(Boolean);
         await junit();
         if (!several) {
           if (name === 'demo' && done[0].report.ok) log(`Now your own page: ${PROGRAM} run index.html, or its address such as localhost:3000`);
+          const shaky = unsteady([{ ...done[0], name: 'The flow' }]);
+          showUnsteady(shaky);
+          annotateFlows(done, shaky);
           print(done[0].report);
           return done[0].code;
         }
         const passed = done.filter((d) => d.report.ok).length;
         const failed = done.filter((d) => !d.report.ok).map((d) => d.name);
-        log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}. Report: ${join(outDir, 'index.html')}`);
+        const result = `${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}`;
+        log(`\n${result}. Report: ${join(outDir, 'index.html')}`);
+        const left = checked.length - done.length;
+        if (left && !signal.aborted) log(`✋ ${failures()} ${failures() === 1 ? 'failure is' : 'failures are'} enough (--max-failures ${mostFailures}), so ${left} ${left === 1 ? 'more was' : 'more were'} not started`);
         const repeats = times > 1 ? judge(done) : undefined;
+        const shaky = unsteady(done);
+        showUnsteady(shaky);
+        annotateFlows(done, shaky);
         await mkdir(outDir, { recursive: true });
-        await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: repeats?.map(inWords) });
+        const verdicts = [...shaky, ...(repeats ?? []).map(inWords)];
+        await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: verdicts });
+        if (summary) await writeSummary(summary, before, outDir, { flows: done, title: result, repeats: verdicts });
         print({ ok: passed === checked.length, version: VERSION, planned: checked.length, ...(repeats && { repeats }), flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
         if (signal.aborted) return EXIT.cancelled;
         const codes = new Set(done.filter((d) => !d.report.ok).map((d) => d.code));

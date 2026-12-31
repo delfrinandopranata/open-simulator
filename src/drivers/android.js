@@ -7,6 +7,8 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { errorsInLogcat, LOGCAT_TAGS } from '../app-errors.js';
 import { filesOfApk } from '../app-files.js';
+import { weighApk } from '../app-light.js';
+import { judgeAndroidApp } from '../app-secure.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
 import { exec, sleep } from '../exec.js';
@@ -22,6 +24,7 @@ import { readHeap } from './heap.js';
 import { paleInk } from './ink.js';
 import { readPicture } from '../picture.js';
 import { hardToHit } from './taps.js';
+import { readToasts, TOASTS } from './toasts.js';
 
 // avdmanager and the emulator disagree on the default folder when XDG_CONFIG_HOME is set.
 const AVD_ENV = { ANDROID_AVD_HOME: join(homedir(), '.android', 'avd') };
@@ -36,6 +39,7 @@ const OFFLINE = /^(adb: |error: )*device offline$/;
 const LOOKS = /^(exec-out |shell (dumpsys (?!battery )[^;]*$|getprop |wm (size|density)$|pidof |logcat |settings get \S+ \S+$))/;
 /** How long a lost connection may take to come back. */
 const RECONNECT_TIME = 30_000;
+const COPY_PAUSE = 1000;
 /** Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there. */
 const EMPTY_FIELD = `if input keycombination 113 29 >/dev/null 2>&1; then input keyevent ${KEYS.delete}; else input keyevent ${KEYCODE_MOVE_END} ${Array(200).fill(KEYS.delete).join(' ')}; fi`;
 const KEYCODE_FORWARD_DEL = 112;
@@ -1108,8 +1112,18 @@ export class AndroidDriver {
     return this.#app ?? this.#installedApp;
   }
 
-  /** The files of the app that is tested, as anybody who has the app can read them. */
-  async *received() {
+  /** Copy a large file from the device. A busy emulator can break off in the middle, and copying again changes nothing there. */
+  async #copy(from, to) {
+    for (let attempt = 1; ; attempt++) {
+      const { code, stdout, stderr } = await this.adb(['pull', from, to], { check: false, timeout: 5 * 60_000 });
+      if (code === 0) return;
+      if (attempt === 3) throw new Error(`${from} could not be copied from the device in ${attempt} tries: ${(stderr.trim() || stdout.trim()).slice(-300)}`);
+      await sleep(COPY_PAUSE);
+    }
+  }
+
+  /** Gives the archives of the app that is tested, once. They are gone after the loop that takes them. */
+  async *#archives() {
     const app = this.opened;
     if (!app) throw new Error('this flow has not opened an app yet. Put a launch step first');
     const { stdout } = await this.shell(`pm path ${quote(app)}`, { check: false });
@@ -1118,11 +1132,27 @@ export class AndroidDriver {
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       const paths = archives.map((_, i) => join(dir, `${i}.apk`));
-      for (const [i, archive] of archives.entries()) await this.adb(['pull', archive, paths[i]], { timeout: 5 * 60_000 });
-      yield* filesOfApk(paths);
+      for (const [i, archive] of archives.entries()) await this.#copy(archive, paths[i]);
+      yield paths;
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  /** The files of the app that is tested, as anybody who has the app can read them. */
+  async *received() {
+    for await (const paths of this.#archives()) yield* filesOfApk(paths);
+  }
+
+  /** The files of the app that is tested with their sizes, and the dots of the screen. */
+  async appWeight() {
+    const { width, height } = await this.screenSize();
+    for await (const paths of this.#archives()) return { files: await weighApk(paths), screen: [width, height] };
+  }
+
+  /** What in the settings of the app opens it to others. */
+  insecure() {
+    return judgeAndroidApp(this.received());
   }
 
   /** What the last start of a screen measured. */
@@ -1705,6 +1735,11 @@ export class AndroidDriver {
 
   async elements() {
     return parseUiAutomator((this.#screen = await this.#dump()));
+  }
+
+  /** The short message that shows over the app, if there is one. */
+  async toasts() {
+    return readToasts((await this.shell(TOASTS, { check: false })).stdout);
   }
 
   /** What shows and what can be tapped, for `explore`. `isOwn` tells whether it is a screen of the app or a question about its permissions. */

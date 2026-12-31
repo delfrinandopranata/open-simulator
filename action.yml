@@ -8,6 +8,11 @@ inputs:
   engine: { description: 'chromium, webkit or firefox (browser only)', default: '' }
   app: { description: 'Path of an .apk, .app or zipped .app to install first', default: '' }
   shard: { description: 'Which part of a folder of flows to run, such as 1/3, to share them between jobs', default: '' }
+  max-failures: { description: 'Start no more flows once this many failed, such as 3', default: '' }
+  start: { description: 'A command that starts your server, such as npm run dev; the flows begin when it answers, and it is stopped at the end', default: '' }
+  base-url: { description: 'Test this site instead of the one that the flows open first, such as the address of a preview deployment', default: '' }
+  tag: { description: 'Run only the flows with one of these tags, such as smoke or "not slow"', default: '' }
+  retries: { description: 'How often to run a flow that failed again, such as 2; the report still says that it is not reliable', default: '' }
   artifact: { description: 'Name of the uploaded report; must start with open-simulator to work with the cloud command', default: 'open-simulator' }
   retention-days: { description: 'Days GitHub keeps the report; empty uses the setting of the repository', default: '' }
   all-services: { description: 'Set to true to start an iPhone with all its services, such as Siri, widgets and push notifications; slower', default: 'false' }
@@ -44,8 +49,8 @@ runs:
     - name: Install AXe
       if: inputs.target == 'ios'
       shell: bash
-      # The second try is for a download that breaks off.
-      run: brew install cameroncooke/axe/axe || brew install cameroncooke/axe/axe
+      # The second try is for a download that breaks off, or for GitHub when it does not answer for a moment.
+      run: brew install cameroncooke/axe/axe || { sleep 30; brew install cameroncooke/axe/axe; }
     - name: Install the browser
       if: inputs.target == 'browser'
       shell: bash
@@ -54,12 +59,35 @@ runs:
         DEVICE: ${{ inputs.device }}
         ENGINE: ${{ inputs.engine }}
       run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" setup --target=browser --device="$DEVICE" --engine="$ENGINE" -- "$FLOW"
+    - name: Look which iPhone it is
+      id: iphone
+      if: inputs.target == 'ios' && runner.environment == 'github-hosted'
+      shell: bash
+      env: { DEVICE: '${{ inputs.device }}', OPEN_SIMULATOR_ALL_SERVICES: '${{ inputs.all-services }}' }
+      run: node "$GITHUB_ACTION_PATH/src/drivers/ios-start.js" name "$DEVICE"
+    - name: Get an iPhone that has started before
+      id: kept
+      if: steps.iphone.outputs.name
+      # Without it, the run takes longer and is just as good.
+      continue-on-error: true
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/iphone.tar.zst
+        key: ${{ steps.iphone.outputs.name }}
+    - name: Look whether this branch has run an iPhone before
+      id: before
+      if: steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true' && !(github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+      continue-on-error: true
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/iphone-ran
+        key: ran-${{ steps.iphone.outputs.name }}
     - name: Start the iPhone
       if: inputs.target == 'ios'
       shell: bash
       # Only now, because a Mac that starts an iPhone is so busy that installing takes minutes, and Homebrew may give up.
       env: { DEVICE: '${{ inputs.device }}', OPEN_SIMULATOR_ALL_SERVICES: '${{ inputs.all-services }}' }
-      run: node "$GITHUB_ACTION_PATH/src/drivers/ios-start.js" "$DEVICE"
+      run: node "$GITHUB_ACTION_PATH/src/drivers/ios-start.js" start "$DEVICE" "$RUNNER_TEMP/iphone.tar.zst"
     - name: Run the flow
       shell: bash
       env:
@@ -69,11 +97,19 @@ runs:
         ENGINE: ${{ inputs.engine }}
         APP: ${{ inputs.app }}
         SHARD: ${{ inputs.shard }}
+        TAG: ${{ inputs.tag }}
+        START: ${{ inputs.start }}
+        BASE_URL: ${{ inputs.base-url }}
+        MAX_FAILURES: ${{ inputs.max-failures }}
+        RETRIES: ${{ inputs.retries }}
         OPEN_SIMULATOR_ALL_SERVICES: ${{ inputs.all-services }}
+        # All branches get what the default branch keeps, while what another one keeps is for itself.
+        # So another branch keeps one in its second run only: many have just one, and it would only take longer.
+        OPEN_SIMULATOR_KEEP: ${{ steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch || steps.before.outputs.cache-hit == 'true') && format('{0}/iphone/data', runner.temp) || '' }}
         OPEN_SIMULATOR_ANNOTATE: '1'
       run: >-
         node "$GITHUB_ACTION_PATH/bin/open-simulator.js" run --target="$TARGET" --device="$DEVICE" --engine="$ENGINE"
-        --app="$APP" --shard="$SHARD" --out="$RUNNER_TEMP/open-simulator" -- "$FLOW"
+        --app="$APP" --shard="$SHARD" --tag="$TAG" --start="$START" --base-url="$BASE_URL" --max-failures="$MAX_FAILURES" --retries="$RETRIES" --out="$RUNNER_TEMP/open-simulator" -- "$FLOW"
     - name: Upload the report
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
@@ -82,3 +118,43 @@ runs:
         path: ${{ runner.temp }}/open-simulator
         if-no-files-found: ignore
         retention-days: ${{ inputs.retention-days }}
+    - name: Pack the iPhone for the next run
+      id: pack
+      if: always() && steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true'
+      continue-on-error: true
+      shell: bash
+      # It holds iOS as it is after its first start, before any app was installed.
+      run: |
+        set -o pipefail
+        cd "$RUNNER_TEMP/iphone" 2>/dev/null && [ -d data ] || exit 0
+        # A voice for Siri of 500 MB stays out. iOS fetches it during the first start, and it lies
+        # in one of these places, by how far that is. The Mac's own notes on files stay out
+        # too: its tar writes them, but cannot always read them back.
+        tar --no-xattrs --no-mac-metadata --no-acls --no-fflags \
+          --exclude 'data/Library/Caches/com.apple.nsurlsessiond/Downloads/*' \
+          --exclude 'data/private/var/MobileAsset/AssetsV2/staging/*' \
+          --exclude 'data/private/var/MobileAsset/AssetsV2/*Siri_TextToSpeech/*' \
+          -cpf - data | zstd -3 -T0 -q -f -o "$RUNNER_TEMP/iphone.tar.zst"
+        # What cannot be unpacked would slow down every run until GitHub updates its Macs.
+        zstd -dc "$RUNNER_TEMP/iphone.tar.zst" | tar -tf - > /dev/null
+        echo "done=true" >> "$GITHUB_OUTPUT"
+    - name: Keep the iPhone for the next run
+      if: always() && steps.pack.outputs.done
+      continue-on-error: true
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/iphone.tar.zst
+        key: ${{ steps.iphone.outputs.name }}
+    - name: Remember that this branch has run an iPhone
+      id: ran
+      if: always() && steps.before.outcome == 'success' && steps.before.outputs.cache-hit != 'true'
+      continue-on-error: true
+      shell: bash
+      run: date > "$RUNNER_TEMP/iphone-ran" && echo "done=true" >> "$GITHUB_OUTPUT"
+    - name: Keep that for the next run
+      if: always() && steps.ran.outputs.done
+      continue-on-error: true
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/iphone-ran
+        key: ran-${{ steps.iphone.outputs.name }}

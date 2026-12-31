@@ -7,10 +7,12 @@
  * can tell, such as two fields that exclude each other, `open-simulator validate` still has to check.
  */
 import {
-  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  NETWORK, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, LONGER, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
+  KEPT_AFTER, NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
+import { DATA_KINDS } from './copes.js';
+import { SUGGESTED } from './suggest.js';
 import { ROLES } from './elements.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
@@ -32,14 +34,20 @@ const ABOUT = {
   assertContrast: 'Fail if a text is hard to read on its background',
   assertCopied: 'Wait until the copied text holds this',
   assertFast: 'Fail if the page took too long to show, or jumps while it loads',
+  assertTyping: 'Fail if a field loses letters, the focus or the place of the cursor while somebody types',
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
   assertFindable: 'Fail if search engines cannot find or show the page',
   assertFits: 'Fail if something is cut off or wider than the screen',
+  assertAsksOnce: 'Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself',
+  assertCopes: 'Fail if the page breaks when the server sends empty lists or long texts',
+  assertPrivate: 'Fail if other people of the flow, or somebody who is not signed in, get this text from the server',
+  assertSignsOut: 'Do the steps that sign out, and fail if private data can still be seen',
   assertHandlesErrors: 'Fail if the page does not cope when a request for data fails',
   assertInstallable: 'Fail if the page cannot be installed as an app',
+  assertKeeps: 'Fail if the app loses what was typed when the phone turns or Android ends the app',
   assertKeyboard: 'Fail if something cannot be reached or used with the keyboard alone',
   assertLabels: 'Fail if a button or a field has no name for screen readers',
-  assertLight: 'Fail if the page makes people load too much',
+  assertLight: 'Fail if the page or the app is heavier than it has to be',
   assertLinks: 'Fail if a link of the page leads nowhere',
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertMailed: 'Wait until the app sent a mail with this text',
@@ -53,16 +61,23 @@ const ABOUT = {
   assertPrints: 'Fail if the page loses something on paper or as a PDF',
   assertReacts: 'Fail if the page took too long to show something after a tap or a key',
   assertScreenReader: 'Fail if screen readers miss something, such as a picture without a description',
-  assertSecure: 'Fail if the page makes it easy to take over an account',
+  assertSecure: 'Fail if the page or the app makes it easy to take over an account or to read along',
   assertEscapes: 'Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes',
   assertSendsOnce: 'Tap a button twice, and fail if what it sends goes out twice',
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
+  assertDialog: 'Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit',
+  assertSearch: 'Search for something in several ways, and fail if a field does not find it in all of them',
+  assertPages: 'Go through a list page by page, and fail if entries come twice or never',
+  assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
+  assertExplains: 'Send a form that is filled in wrongly, and fail if people do not learn what is wrong',
+  assertRoom: 'Fail if texts are cut off once they are longer, as in a translation, or spaced wider',
   assertLatestWins: 'Let the answer to the first of these steps arrive last, and fail if the page then shows it',
   assertTranslated: 'Do the steps that switch the language, and fail if texts stay in the old one',
   assertVisible: 'Wait until this shows',
   assertWorksOffline: 'Fail if the web app does not open without a network',
+  assertSameDay: 'Fail if a date shows a day too early in some time zones',
   back: 'Go back',
   background: 'Leave the app for a while and come back to it',
   battery: 'Set what the phone says of its battery',
@@ -80,6 +95,7 @@ const ABOUT = {
   doubleTap: 'Tap something twice',
   download: 'Tap a button and check the file that comes',
   drag: 'Drag something onto something else',
+  suggest: 'Try the steps that fit what is on the page, and write a flow with them',
   explore: 'Go through the app by itself and list what is broken',
   fold: 'Close or open a foldable phone',
   forget: 'End the sign-in, or empty all that sites keep in the browser',
@@ -174,8 +190,10 @@ const KINDS = {
   ended: FLAG,
   exact: about(FLAG, 'Only this very text, with the same capital letters'),
   except: about(orList(WORDS), 'Pass over what holds this text, or one of a list'),
-  pages: about(whole(1, MOST_PAGES), 'How many pages of the site to check, from the open one on'),
+  'check.pages': about(whole(1, MOST_PAGES), 'How many pages of the site to check, from the open one on'),
+  pages: about(whole(2, MOST_PAGES), 'How many pages of the list to go through at most, 10 if not given'),
   'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
+  'suggest.without': about(orList({ enum: SUGGESTED }), 'Do not try these steps'),
   'compare.file': file('png'),
   device: WORDS,
   'camera.file': file('png|jpe?g|gif|webp'),
@@ -212,6 +230,7 @@ const KINDS = {
   'saveSession.name': SESSION,
   'useSession.name': SESSION,
   near: about(ref('mark'), 'Of several, the one beside or below this text'),
+  'assertKeeps.after': oneOf(KEPT_AFTER),
   'network.state': oneOf(NETWORK),
   nth: about({ type: 'integer', not: { const: 0 } }, 'Of several, 1 is the first from the top and -1 the last'),
   off: FLAG,
@@ -249,8 +268,13 @@ const KINDS = {
   times: whole(1),
   'assertEscapes.steps': { type: 'array', items: ref('repeatable') },
   'assertBack.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
+  'assertRoom.longer': about(whole(0, LONGER.most), 'By how many percent the texts grow, 35 if left out. 0 only spaces them wider'),
   'assertLatestWins.steps': { type: 'array', minItems: 2, items: ref('replacing') },
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertPrivate.from': about(orList(WORDS), 'Other people of this flow, by their names. Without this, all of them'),
+  'assertSignsOut.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
+  'assertCopes.with': about(orList({ enum: DATA_KINDS }), 'What the data is: empty lists, long texts, or a value that is missing. Without this, the first two'),
+  'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone'),
   'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,
@@ -272,9 +296,9 @@ const KINDS = {
 };
 
 /** Steps that always need fields, because their usual value alone says too little. */
-const NEEDS_FIELDS = { cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
+const NEEDS_FIELDS = { assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertFast', 'assertLight', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 
@@ -334,6 +358,7 @@ const element = (names) => objectOr({ type: 'object', properties: fieldsOf('tap'
 const FLOW_KINDS = {
   name: about({ type: 'string' }, 'The name of the flow in reports'),
   description: { type: 'string' },
+  tags: about(orList({ type: ['string', 'number'], pattern: '^(?!\\s*(!|[Nn][Oo][Tt]\\s))[^,]*[^,\\s][^,]*$' }), 'Words to choose flows by, such as smoke for run --tag smoke'),
   target: about(oneOf(TARGETS), 'Where the flow runs'),
   device: about(orList(WORDS), 'The device, such as iPhone 17 or Pixel 9, or a list of them'),
   engine: about(oneOf(ENGINES), 'The browser'),

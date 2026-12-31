@@ -69,6 +69,7 @@ else {
     if (to >= 402) failure = 'The input was refused. No input was sent.';
     else if (cut) (state.knob.cut = false), (failure = 'Input stopped. Some input may have been sent; it was not repeated.');
     else state.toggle.AXValue = Math.min(1, Math.max(0, step ? Math.round(at / step) * step : at));
+    if (state.knob.blocks) (state.knob.blocks = false), fs.writeFileSync(record, '{}'), (failure = blocked);
   }
   if (args[0] === 'swipe') {
     const { error, moves, blocks, movesAfter } = state.outcomes.shift();
@@ -367,6 +368,7 @@ test('a slider is dragged until it is at a percentage, and shows it', async (t) 
   assert.deepEqual(await set('80%', {}), { error: '', drags: 0, shows: 'Volume: 80%' });
   assert.deepEqual(await set('0%', { losses: [12] }), { error: '', drags: 1, shows: 'Volume: 0%' });
   assert.deepEqual(await set('100%', { losses: [12, 12], cut: true }), { error: '', drags: 2, shows: 'Volume: 100%' }, 'a drag that axe cut short is repeated');
+  assert.deepEqual(await set('33%', { losses: [30], blocks: true }), { error: '', drags: 2, shows: 'Volume: 33%' }, 'a drag after which axe blocks all input is finished by another one');
   const steps = await set('33%', { step: 0.1 });
   assert.match(steps.error, /the slider stops at 30%, not at 33%/);
   for (const text of ['7', '101%', 'loud']) assert.match((await set(text, {})).error, /from 0% to 100%/);

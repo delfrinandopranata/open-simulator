@@ -28,10 +28,10 @@ export function lookAround({ tap: wanted, fill, answers, otherwise } = {}) {
     const isPlain = el.localName === 'input' && ['submit', 'button'].includes(el.type);
     return words(named || el.getAttribute('aria-label') || (isPlain ? el.value || 'Submit' : el.labels?.[0]?.innerText) || el.innerText || el.getAttribute('alt') || el.querySelector?.('img[alt]')?.alt || el.title);
   };
-  /** Where it is in the page, by the names of the boxes around it and without their numbers, so that it stays the same after a reload. */
+  /** Where it is in the page, by the names of the boxes around it and without their numbers, so that it stays the same after a reload. Ids that React made up do not. */
   const placeOf = (el) => {
     const path = [];
-    for (let box = el; box && box !== document.body; box = above(box)) path.push(box.id && !/\d/.test(box.id) ? `${box.localName}#${box.id}` : box.localName);
+    for (let box = el; box && box !== document.body; box = above(box)) path.push(box.id && !/\d|[:«]r[a-z]*[:»]|_r_[a-z]+_/i.test(box.id) ? `${box.localName}#${box.id}` : box.localName);
     return path.slice(0, 12).join('<');
   };
   const isOff = (el) => {
@@ -177,6 +177,8 @@ export function lookAround({ tap: wanted, fill, answers, otherwise } = {}) {
       } else if (el.protocol === 'data:') control.isFile = true;
       else if (!/^(javascript|vbscript):$/.test(el.protocol)) control.isOutside = true; // such as mailto:
     }
+    // The browser itself says in a bubble what is missing in the form.
+    control.isRefused = /^(submit|image)$/.test(el.type) && Boolean(el.form) && !el.form.noValidate && !el.formNoValidate && !el.form.matches(':valid');
     control.form = forms.find((form) => form.buttons.includes(el))?.key;
     control.isOver = Boolean(veil && isPartOf(el, veil));
     controls.push(control);
@@ -197,7 +199,15 @@ export function lookAround({ tap: wanted, fill, answers, otherwise } = {}) {
   const states = all.map((el) => ['aria-expanded', 'aria-pressed', 'aria-checked', 'aria-selected', 'open'].map((name) => el.getAttribute(name) ?? '').join() + Boolean(el.checked)).join(';');
   const values = fields.map((el) => `${el.value}${el.validationMessage && el === document.activeElement ? '!' : ''}`).join(';');
   const looks = `${document.documentElement.className} ${document.documentElement.dataset.theme ?? ''} ${document.body?.className}`;
+  // A drawing that was zoomed or moved, and an icon that is another one now.
+  const drawn = [...document.querySelectorAll('svg, svg [transform], svg use, i[class]')].map((el) => ['transform', 'viewBox', 'width', 'height', 'href', 'class'].map((name) => el.getAttribute(name) ?? '').join()).join(';');
+  /** Something still slides or grows, such as a card that leaves the page. Not a banner that moves on and on. */
+  const isMoving = document.getAnimations().some(({ effect, playState, currentTime }) => {
+    if (playState !== 'running' || !effect?.target) return false;
+    const { progress, endTime } = effect.getComputedTiming();
+    return progress !== null && endTime - currentTime < 2000 && effect.getKeyframes().some((frame) => ['transform', 'translate', 'scale', 'top', 'right', 'bottom', 'left', 'width', 'height', 'marginLeft', 'marginRight', 'marginTop'].some((part) => part in frame));
+  });
   const isEmpty = !text.trim() && !controls.length && ![...document.querySelectorAll('img, svg, canvas, video, iframe, input, textarea, select, object, embed')].some((el) => el.getBoundingClientRect().height > 1);
   const toFill = forms.filter((form) => form.open.length && form.buttons.length).map(({ key, open }) => ({ key, kind: 'form', names: open.map(fieldName), isCovered: open.every(isBehind) }));
-  return { controls, forms: toFill, isBlocked: controls.length > 0 && controls.every((control) => control.isCovered), address: location.href, scroll: Math.round(scrollY), isEmpty, look: `${location.href}\n${looks}\n${text}\n${states}\n${values}\n${document.querySelectorAll('*').length}` };
+  return { controls, forms: toFill, isBlocked: controls.length > 0 && controls.every((control) => control.isCovered), address: location.href, scroll: Math.round(scrollY), isEmpty, isOpened: Boolean(window.opener), isMoving, drawn, look: `${location.href}\n${looks}\n${text}\n${states}\n${values}\n${document.querySelectorAll('*').length}` };
 }

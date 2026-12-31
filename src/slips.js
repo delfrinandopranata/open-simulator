@@ -32,8 +32,8 @@ const RULES = [
   [OBJECT, /<[\w.]+ object at 0x[0-9a-f]+>/i],
   [UNFILLED, /\{\{[^{}]+\}\}|\$\{[^{}]+\}|<%[^%]*%>|%\{\w+\}|%\(\w+\)[sd]/],
   [UNFILLED, /\{\w+, (?:plural|select|selectordinal|number|date|time)\b/],
-  // Not the address /users/{id}, which a page can mean.
-  [UNFILLED, /(?<![\w/={}])\{(?:\d|[a-z]\w*(?:\.\w+)*)\}(?![\w/}])/i],
+  // Not the address /users/{id}, which a page can mean, and not {7} alone, as viewers of JSON count what a closed object holds.
+  [UNFILLED, /(?!^\{\d\}$)(?<![\w/={}])\{(?:\d|[a-z]\w*(?:\.\w+)*)\}(?![\w/}])/i],
   // Not "50 % des" or "100%".
   [UNFILLED, /(?<![\d%\w])(?<!\d\s)%(?:\d\$)?[sd@](?!\w)/],
   [KEY, /translation missing: [\w.]+|^@(?:android:)?string\/\w+$/i],
