@@ -51,6 +51,7 @@ Options:
   --pages <count>               check: check this many pages of the site, following its links, such as 20
   --known <file>                check, explore: fail only for problems that are not in this list, a problems.txt from an earlier report
   --parallel <count>            run: run this many browser flows at the same time, such as 4. With --serial any, that many connected Android devices share the flows
+  --playwright <file>           run: also write a browser flow that passed as a test for Playwright, such as login.spec.ts, or a folder for several flows
   --shard <part/parts>          run: run only this part of the flows, such as 1/3, to share them between machines
   --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
   --app <path>                  .apk, .app or zipped .app to install first

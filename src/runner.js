@@ -2106,7 +2106,7 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
     else film?.cut(next);
     report.steps.push(entry);
     await saveProgress();
-    onStep(entry, i);
+    await onStep(entry, i);
     if (next !== undefined) {
       i = next - 1;
       if (host.front) host.front = driver = actors[next];
