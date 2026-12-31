@@ -6,6 +6,7 @@ import { SUGGESTED } from './suggest.js';
 import { isNamed, PLACES, recall, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
+import { AT, cameFrom, withLines } from './lines.js';
 import { fromOthers } from './others.js';
 import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
@@ -1017,7 +1018,7 @@ function filled(part, values, field) {
     const outer = Object.fromEntries(Object.entries(values).filter(([name]) => !own.has(name)));
     return { run: { ...filled(rest, values), steps: filled(steps, outer) } };
   }
-  if (isObject(part)) return Object.fromEntries(Object.entries(part).map(([name, one]) => [name, filled(one, values, name)]));
+  if (isObject(part)) return { ...Object.fromEntries(Object.entries(part).map(([name, one]) => [name, filled(one, values, name)])), ...(part[AT] && { [AT]: part[AT] }) };
   if (typeof part !== 'string') return part;
   const alone = /^\$\{(\w+)\}$/.exec(part)?.[1];
   if (alone && Object.hasOwn(values, alone) && typeof values[alone] !== 'string') return values[alone];
@@ -1039,7 +1040,7 @@ function withFiles(steps, files = []) {
     for (const values of given === undefined ? [{}] : valuesOf(given, fail)) {
       const when = filled(run.when, values);
       if (when !== undefined) conditionOf(when, fail);
-      const inner = stepsOf(run, values, files, fail);
+      const inner = stepsOf(run, values, files, fail, step[AT]);
       if (when === undefined && retry === undefined) all.push(...inner);
       else all.push({ run: { steps: inner, ...(when !== undefined && { when }), ...(retry && { retry }) } });
       if (all.length > MAX_STEPS) throw tooLong();
@@ -1049,7 +1050,7 @@ function withFiles(steps, files = []) {
 }
 
 /** The steps of one `run` step, with its values in them. */
-function stepsOf({ file, steps }, values, files, fail) {
+function stepsOf({ file, steps }, values, files, fail, at) {
   if (steps !== undefined) {
     if (file !== undefined || !Array.isArray(steps) || !steps.length) fail('run takes either a file or a list of steps');
     return withFiles(filled(steps, values), files);
@@ -1059,7 +1060,8 @@ function stepsOf({ file, steps }, values, files, fail) {
   if (files.includes(path)) fail(`${file} runs itself`);
   if (!existsSync(path)) fail(`run needs a file that is not there: ${file} (looked in ${process.cwd()})`);
   try {
-    const inner = withFiles(filled(readSource(fromOthers(readFileSync(path, 'utf8'), dirname(path))).steps, values), [...files, path]);
+    const inner = withFiles(filled(readSource(at ? linesOf(file) : fromOthers(readFileSync(path, 'utf8'), dirname(path))).steps, values), [...files, path]);
+    if (at) return cameFrom(inner, at);
     flat(inner); // a mistake is easier to find by its number in this file
     return inner;
   } catch (err) {
@@ -1081,6 +1083,22 @@ function flat(steps, when = [], retry = []) {
   });
   if (all.length > MAX_STEPS) throw tooLong();
   return all;
+}
+
+/** A flow file with the place of each step in it. */
+function linesOf(file) {
+  const text = readFileSync(file, 'utf8');
+  const ours = fromOthers(text, dirname(file));
+  return withLines(ours, file, ours === text);
+}
+
+/**
+ * Where each step of a flow file is written, as `{file, line, from}`, in the order of `parseFlow`.
+ * `from` is the `run` step that took the file. A file of another tool has no lines.
+ */
+export function placesOf(file) {
+  const all = (steps) => steps.flatMap((step) => (step.run?.steps && !step[AT] ? all(step.run.steps) : [step[AT]]));
+  return all(withFiles(readSource(linesOf(file)).steps));
 }
 
 /** The same flow without the files of `run` steps, as text that a machine without those files can read. */

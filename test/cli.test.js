@@ -361,6 +361,29 @@ test('inside the action, an error is also a note on the job', () => {
   assert.doesNotMatch(cli(['validate', '- fly: up']).stderr, /::error/);
 });
 
+test('inside the action, a step that failed is a note at its line', () => {
+  const dir = newDir();
+  mkdirSync(join(dir, 'app/flows'), { recursive: true });
+  writeFileSync(join(dir, 'app/flows/a, b.yaml'), 'steps:\n  - open: "data:text/html,50%25 <p>Hi"\n\n  - assertVisible:\n      text: "100%"\n      timeout: 0\n');
+  const env = { ...process.env, OPEN_SIMULATOR_ANNOTATE: '1', GITHUB_WORKSPACE: dir };
+  const all = ({ stdout, stderr }) => stdout + stderr;
+  const run = (...args) => all(cli(['run', ...args], { cwd: join(dir, 'app'), env }));
+  const note = /^::error file=app\/flows\/a%2C b\.yaml,line=4,title=a-b failed at step 2%2C assertVisible::"100%25" not on screen/m;
+  const one = run('flows/a, b.yaml');
+  assert.match(one, note);
+  assert.match(one, /^The step that failed: flows\/a, b\.yaml:4$/m);
+  assert.match(readFileSync(join(dir, 'app/open-simulator-out/index.html'), 'utf8'), /Written in flows\/a, b\.yaml:4</);
+  assert.match(readFileSync(join(dir, 'app/open-simulator-out/report.md'), 'utf8'), /\*\*Where:\*\* flows\/a, b\.yaml:4\n/);
+  writeFileSync(join(dir, 'app/flows/good.yaml'), '- wait: 1');
+  const both = run('flows');
+  assert.match(both, note);
+  assert.equal(both.match(/^::/gm).length, 1);
+  assert.match(run('- open: "data:text/html,Hi"\n- assertVisible: {text: Bye, timeout: 0}'), /^::error title=flow-1 failed at step 2/m, 'steps without a file have no line');
+  // A file outside the repository has no place in a pull request.
+  assert.match(all(cli(['run', join(dir, 'app/flows/a, b.yaml')], { cwd: dir, env: { ...env, GITHUB_WORKSPACE: newDir() } })), /^::error title=a-b failed/m);
+  assert.doesNotMatch(all(cli(['run', 'flows'], { cwd: join(dir, 'app') })), /^::/m);
+});
+
 test('several flows run one after the other, and one that fails does not stop the next', () => {
   const dir = newDir();
   const write = (name, flow) => writeFileSync(join(dir, name), flow);
@@ -421,7 +444,7 @@ test('--retries runs a failed flow again, and says that it is not reliable', asy
   writeFileSync(join(dir, 'flows/shaky.yaml'), `- open: http://127.0.0.1:${server.address().port}/\n- assertVisible: {text: Ready, timeout: 0}`);
   const out = (path) => join(dir, 'open-simulator-out', path);
   const run = async (...args) => {
-    const child = spawn(process.execPath, [bin, ...args, '--json'], { cwd: dir });
+    const child = spawn(process.execPath, [bin, ...args, '--json'], { cwd: dir, env: { ...process.env, OPEN_SIMULATOR_ANNOTATE: '1' } });
     let [stdout, stderr] = ['', ''];
     child.stdout.on('data', (data) => (stdout += data));
     child.stderr.on('data', (data) => (stderr += data));
@@ -432,6 +455,7 @@ test('--retries runs a failed flow again, and says that it is not reliable', asy
     const all = await run('run', 'flows', '--retries', '2', '--shard', '1/1');
     assert.deepEqual([all.status, all.flows.map((f) => [f.flow, f.ok, f.earlierTries?.map((t) => `${t.folder} ${t.step}`)])], [1, [['bad', false, ['try-1 2', 'try-2 2']], ['good', true, undefined], ['shaky', true, ['try-1 2']]]], all.stderr);
     assert.match(all.stderr, /2 of 3 flows passed\. Not passed: bad\..*\n🔁 shaky is not reliable: it passed only on try 2\n {3}try 1, step 2, assertVisible: .*Ready/);
+    assert.match(all.stderr, /^::warning title=open-simulator::shaky is not reliable: it passed only on try 2%0Atry 1, step 2/m, 'a note on the job in GitHub');
     assert.match(readFileSync(out('index.html'), 'utf8'), /<strong>shaky is not reliable: it passed only on try 2<\/strong><\/p><ul><li>try 1, step 2/);
     assert.match(readFileSync(out('shaky/index.html'), 'utf8'), /This was try 2\..*\n<ul><li><a href="try-1\/index\.html">Try 1<\/a>: step 2, assertVisible/);
     assert.match(readFileSync(out('junit.xml'), 'utf8'), /tests="3" failures="1"[^]*🔁 Try 1 failed at step 2, assertVisible/);
