@@ -306,3 +306,15 @@ steps:
   - forget: everything
   - tap: Who
   - assertVisible: Signed out 0
+  # The first script of a new tab already sees dark mode, in each browser.
+  - mock:
+      address: shop.example/theme
+      body: |
+        <!doctype html><meta name="viewport" content="width=device-width"><p id="saw"></p><a href="/theme/tab" target="_blank">New tab</a>
+        <script>saw.textContent = 'Started ' + (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light')</script>
+  - open: https://shop.example/theme
+  - appearance: dark
+  - assertVisible: Started light
+  - tap: New tab
+  - assertAddress: /theme/tab
+  - assertVisible: Started dark
