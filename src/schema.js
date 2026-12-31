@@ -11,6 +11,7 @@ import {
   KEPT_AFTER, NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
+import { DATA_KINDS } from './copes.js';
 import { SUGGESTED } from './suggest.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
@@ -36,6 +37,7 @@ const ABOUT = {
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
   assertFindable: 'Fail if search engines cannot find or show the page',
   assertFits: 'Fail if something is cut off or wider than the screen',
+  assertCopes: 'Fail if the page breaks when the server sends empty lists or long texts',
   assertHandlesErrors: 'Fail if the page does not cope when a request for data fails',
   assertInstallable: 'Fail if the page cannot be installed as an app',
   assertKeeps: 'Fail if the app loses what was typed when the phone turns or Android ends the app',
@@ -264,6 +266,7 @@ const KINDS = {
   'assertRoom.longer': about(whole(0, LONGER.most), 'By how many percent the texts grow, 35 if left out. 0 only spaces them wider'),
   'assertLatestWins.steps': { type: 'array', minItems: 2, items: ref('replacing') },
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertCopes.with': about(orList({ enum: DATA_KINDS }), 'What the data is: empty lists, long texts, or a value that is missing. Without this, the first two'),
   'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone'),
   'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
@@ -288,7 +291,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 

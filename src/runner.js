@@ -8,6 +8,7 @@ import { checkAll } from './check.js';
 import { explore } from './explore.js';
 import { count, some } from './findings.js';
 import { exploreApp } from './explore-app.js';
+import { USUAL_KINDS } from './copes.js';
 import { mostSaid, wayOf } from './failures.js';
 import { filmOf } from './film.js';
 import { orderOf } from './order.js';
@@ -252,28 +253,30 @@ async function checkLinkLooks(driver, step, { privacy, signal, since }) {
   throw new Error(`${count} hard to tell from the words around:\n${lines.slice(0, MAX_PALE).join('\n')}${rest}\nUnderline the links. People who do not see the colors well cannot find them otherwise`);
 }
 
+/** What sticks out of the page or is cut off, in a line. */
+function misfitLine(e, text) {
+  const place = ` at ${Math.round(e.at?.x)},${Math.round(e.at?.y)}`;
+  const subject = `${e.name}${text ? ` "${text}"` : ''}`;
+  if (e.kind === 'small') {
+    const why = e.hasLine ? 'its <meta name="viewport"> does not say width=device-width' : 'it has no <meta name="viewport" content="width=device-width">';
+    return `the page is made for a desktop and shows small on this phone, because ${why}`;
+  }
+  if (e.kind === 'wide') return `${e.name ? `${subject}${place}` : 'the page'} is ${Math.round(e.width)} wide and sticks out by ${Math.ceil(e.by)}, so the page scrolls sideways`;
+  return `${subject}${place} is cut off on the ${e.side}, ${Math.ceil(e.by)} of ${Math.round(e.width)}`;
+}
+
 /** Fails if the page is wider than the screen, shows as a small desktop page on a phone, or cuts something off at an edge. */
 async function checkFit(driver, step, { privacy, signal, since }) {
   const until = fadedAt(since);
-  const place = (e) => ` at ${Math.round(e.at.x)},${Math.round(e.at.y)}`;
   const { width: screen } = await driver.screenSize();
-  const subject = (e, text) => `${e.name}${text ? ` "${text}"` : ''}`;
-  const line = (e, text) => {
-    if (e.kind === 'small') {
-      const why = e.hasLine ? 'its <meta name="viewport"> does not say width=device-width' : 'it has no <meta name="viewport" content="width=device-width">';
-      return `the page is made for a desktop and shows small on this phone, because ${why}`;
-    }
-    if (e.kind === 'wide') return `${e.name ? `${subject(e, text)}${place(e)}` : 'the page'} is ${Math.round(e.width)} wide and sticks out by ${Math.ceil(e.by)}, so the page scrolls sideways`;
-    return `${subject(e, text)}${place(e)} is cut off on the ${e.side}, ${Math.ceil(e.by)} of ${Math.round(e.width)}`;
-  };
   let wrong;
   for (;;) {
-    wrong = (await driver.misfits()).filter((e) => !step.except?.some((text) => line(e, e.text).includes(text)));
+    wrong = (await driver.misfits()).filter((e) => !step.except?.some((text) => misfitLine(e, e.text).includes(text)));
     if (!wrong.length) return {};
     if (Date.now() > until) break;
     await sleep(200, signal);
   }
-  const lines = wrong.slice(0, MAX_MISFITS).map((e) => line(e, privacy.screenHidden ? '' : cutText(privacy.clean(e.text ?? ''))));
+  const lines = wrong.slice(0, MAX_MISFITS).map((e) => misfitLine(e, privacy.screenHidden ? '' : cutText(privacy.clean(e.text ?? ''))));
   const rest = wrong.length > MAX_MISFITS ? `\n... and ${wrong.length - MAX_MISFITS} more` : '';
   throw new Error(`the page does not fit a screen ${screen} wide:\n${lines.join('\n')}${rest}`);
 }
@@ -1049,6 +1052,23 @@ async function checkFailures(driver, { except, tap, answer }, { privacy, signal 
   if (problems.length) throw new Error(`the page does not cope with ${problems.length === 1 ? 'a request that fails' : `${problems.length} requests that fail`}:\n${privacy.clean(problems).join('\n')}`);
   if (!tried) return { text: 'the page asks for no data while it loads' };
   return { text: `let ${tried} ${tried === 1 ? 'request' : 'requests'} fail${wayOf(answer)}${more > 0 ? `; ${more} more were not tried` : ''}` };
+}
+
+/** Opens the page with other data in its answers, such as empty lists and long names, and fails if it breaks or does not fit any more. */
+async function checkCopes(driver, { with: kinds = USUAL_KINDS, except }, { privacy }) {
+  const { problems: all, tried, more, asked } = await driver.copes(kinds);
+  const say = (text) => (privacy.screenHidden ? '' : cutText(privacy.clean(text ?? '')));
+  const lines = all.map(({ misfit, why, text, error, how, request }) => {
+    const what = misfit ? misfitLine(misfit, say(misfit.text)) : `${why}${text && !privacy.screenHidden && !why.includes(`"${text}"`) ? ` in "${say(text)}"` : ''}${error ? `: ${error}` : ''}`;
+    return `${request} ${how}: ${privacy.clean(what)}`;
+  });
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const rest = problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : '';
+    throw new Error(`the page does not cope with other data than today:\n${privacy.clean(problems.slice(0, MAX_MISSING)).join('\n')}${rest}`);
+  }
+  if (!tried) return { text: asked ? 'the data that this page loads holds no list and no text that it shows' : 'the page asks for no data while it loads' };
+  return { text: `tried ${tried} ${tried === 1 ? 'change' : 'changes'} of its data${more > 0 ? `; ${more} more were not tried` : ''}` };
 }
 
 /** Taps a button whose request fails, and fails if people do not learn that, lose what they typed or cannot try again. */
@@ -2158,6 +2178,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
+    case 'assertCopes':
+      return checkCopes(driver, step, { privacy });
     case 'assertSameDay':
       return checkSameDay(driver, step, { privacy });
     case 'assertWorksOffline':

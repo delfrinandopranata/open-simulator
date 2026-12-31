@@ -14,6 +14,7 @@ import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
+import { Answers, judgeChange, MOST_CHANGED, sayChange } from '../copes.js';
 import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { readIn, shiftedDays, textsOf, ZONES } from '../same-day.js';
@@ -2821,12 +2822,12 @@ export class BrowserDriver {
     }, kept);
   }
 
-  /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
-  async failures(answer) {
+  /** Opens the page again in tabs of its own, each time with something else in its answers. `load` takes what `watchLoad` does. */
+  async #loader() {
     const address = this.page.url();
     if (!/^https?:/.test(address)) throw new Error('only a page that a server sends asks for data. Start your app, and open its address');
     const kept = await this.#keptInTab();
-    const load = (inTab, failing) => inTab(async (tab) => {
+    return (inTab, ...how) => inTab(async (tab) => {
       await this.#giveToTab(tab, kept);
       // A service worker would answer in the place of the server.
       if (this.engine === 'chromium') {
@@ -2834,8 +2835,36 @@ export class BrowserDriver {
         await session.send('Network.enable');
         await session.send('Network.setBypassServiceWorker', { bypass: true });
       }
-      return watchLoad(tab, address, failing, answer);
+      return watchLoad(tab, address, ...how);
     });
+  }
+
+  /** What the page does when its answers hold other data: empty lists, long texts or no value. `kinds` says which. */
+  async copes(kinds) {
+    const load = await this.#loader();
+    const isPhone = Boolean(this.profile.hasTouch);
+    const finish = async (tab) => ({ misfits: await tab.mainFrame().evaluate(misfits, { screenWidth: tab.viewportSize().width, isPhone }) });
+    return this.#aside(async (inTab) => {
+      const answers = new Answers();
+      const usual = await load(inTab, undefined, undefined, { prepare: (tab) => answers.listen(tab), finish });
+      await answers.read();
+      const changes = answers.changes(kinds, usual.lines);
+      const found = [];
+      const waiting = changes.slice(0, MOST_CHANGED).map((change, i) => ({ change, i }));
+      await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+        for (let next; (next = waiting.shift()); ) {
+          const { change, i } = next;
+          const now = await load(inTab, undefined, undefined, { prepare: (tab) => answers.replace(tab, change), finish });
+          found[i] = judgeChange(usual, now, change).map((problem) => ({ ...problem, how: sayChange(change), request: readable(change.name) }));
+        }
+      }));
+      return { problems: found.flat(), tried: found.length, more: changes.slice(MOST_CHANGED).filter(({ weight }) => weight !== 0).length, asked: usual.asked.length };
+    });
+  }
+
+  /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
+  async failures(answer) {
+    const load = await this.#loader();
     return this.#aside(async (inTab) => {
       const usual = await load(inTab);
       const names = usual.asked.slice(0, MOST_TRIED);
@@ -2843,7 +2872,7 @@ export class BrowserDriver {
       const waiting = names.map((name, i) => ({ name, i }));
       await Promise.all(Array.from({ length: AT_ONCE }, async () => {
         for (let next; (next = waiting.shift()); ) {
-          const problem = judgeFailure(usual, await load(inTab, next.name));
+          const problem = judgeFailure(usual, await load(inTab, next.name, answer));
           if (problem) problems[next.i] = `when ${readable(next.name)} fails${wayOf(answer)}, ${readable(problem)}`;
         }
       }));
