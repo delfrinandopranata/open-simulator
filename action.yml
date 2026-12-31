@@ -112,9 +112,14 @@ runs:
       run: |
         set -o pipefail
         cd "$RUNNER_TEMP/iphone" 2>/dev/null && [ -d data ] || exit 0
-        # Without what iOS is just downloading, such as a voice for Siri of 400 MB, and
-        # without the Mac's own notes on files, which its tar writes but cannot read back.
-        tar --no-xattrs --no-mac-metadata --no-acls --no-fflags --exclude data/private/var/MobileAsset/AssetsV2/staging -cpf - data | zstd -3 -T0 -q -f -o "$RUNNER_TEMP/iphone.tar.zst"
+        # A voice for Siri of 500 MB stays out. iOS fetches it during the first start, and it lies
+        # in one of these places, by how far that is. The Mac's own notes on files stay out
+        # too: its tar writes them, but cannot always read them back.
+        tar --no-xattrs --no-mac-metadata --no-acls --no-fflags \
+          --exclude 'data/Library/Caches/com.apple.nsurlsessiond/Downloads/*' \
+          --exclude 'data/private/var/MobileAsset/AssetsV2/staging/*' \
+          --exclude 'data/private/var/MobileAsset/AssetsV2/*Siri_TextToSpeech/*' \
+          -cpf - data | zstd -3 -T0 -q -f -o "$RUNNER_TEMP/iphone.tar.zst"
         # What cannot be unpacked would slow down every run until GitHub updates its Macs.
         zstd -dc "$RUNNER_TEMP/iphone.tar.zst" | tar -tf - > /dev/null
         echo "done=true" >> "$GITHUB_OUTPUT"

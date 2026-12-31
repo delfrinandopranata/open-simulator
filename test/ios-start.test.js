@@ -63,7 +63,7 @@ const GITHUB = { RUNNER_ENVIRONMENT: 'github-hosted', ImageOS: 'macos26', ImageV
 
 test('only a new iPhone on a machine of GitHub is kept, by the version of that machine', () => {
   const sim = { udid: 'FAKE', state: 'Shutdown' };
-  assert.equal(keptName(sim, GITHUB), 'open-simulator-iphone-4-macos26-20261215.1-FAKE');
+  assert.equal(keptName(sim, GITHUB), 'open-simulator-iphone-6-macos26-20261215.1-FAKE');
   assert.equal(keptName({ ...sim, lastBootedAt: '2026-12-29T16:00:00Z' }, GITHUB), undefined, 'somebody used it');
   assert.equal(keptName({ ...sim, state: 'Booted' }, GITHUB), undefined);
   assert.equal(keptName(sim, { ...GITHUB, RUNNER_ENVIRONMENT: 'self-hosted' }), undefined);
@@ -124,5 +124,5 @@ test('the files of a kept iPhone take the place of those of the new one before i
   assert.deepEqual(await readdir(folder), ['data'], 'nothing is left over');
   assert.match(await readFile(join(dir, 'env'), 'utf8'), /OPEN_SIMULATOR_KEPT=FAKE\nOPEN_SIMULATOR_STARTED=FAKE\n$/);
   await promisify(execFile)(process.execPath, [fileURLToPath(new URL('../src/drivers/ios-start.js', import.meta.url)), 'name', 'iPhone 17,iPhone 16']);
-  assert.match(await readFile(join(dir, 'output'), 'utf8'), /^name=open-simulator-iphone-4-macos26-20261215\.1-FAKE\n/);
+  assert.match(await readFile(join(dir, 'output'), 'utf8'), /^name=open-simulator-iphone-6-macos26-20261215\.1-FAKE\n/);
 });
