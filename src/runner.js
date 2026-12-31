@@ -38,6 +38,7 @@ import { around, slipsOn } from './slips.js';
 import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
 import { sayWrong } from './server-checks.js';
+import { judgeSaved } from './saves.js';
 import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
@@ -135,6 +136,62 @@ async function checkSendsOnce(driver, step, { privacy, signal }) {
   if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
   if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. ${whyNothing(found)}`);
   return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
+}
+
+/** How long `assertSaves` waits for the page to show again what was saved, in milliseconds. */
+const SAVED_TIME = 6_000;
+
+/** Saves a form, opens the page again, and fails if something that was filled in is no longer there. */
+async function checkSaves(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const button = describe(step);
+  const address = driver.page.url();
+  const { fields } = await driver.fieldsNow([x, y]);
+  const filled = fields.filter(({ value, isOff }) => value.trim() && !isOff);
+  if (!fields.length) throw new Error(`no field belongs to ${button}. Name the button that saves a form`);
+  if (!filled.length) throw new Error(`no field of the form that ${button} saves is filled in. Fill it in before this step`);
+  const { sent, refused } = await driver.tapSaving(x, y, { timeout });
+  if (refused.length) throw new Error(`the server did not save it: ${privacy.clean(refused.join(', '))}`);
+  const landed = driver.page.url();
+  const openAnew = async (place) => {
+    // A reload could send the form once more.
+    if (sent || driver.page.url() !== place) await driver.open(place);
+    else await driver.reload();
+    // Two addresses that differ only behind the # are one page to the browser.
+    if (place.includes('#')) await driver.reload();
+  };
+  /** What of these fields the page shows, once it had time to load. */
+  const look = async (some) => {
+    for (const until = Date.now() + SAVED_TIME; ; await sleep(250, signal)) {
+      const seen = judgeSaved(some, await driver.fieldsNow());
+      if ((!seen.lost.length && !driver.loading()) || Date.now() > until) return seen;
+    }
+  };
+  await openAnew(address);
+  if (step.steps) await doInner(driver, step.steps, 'opened again', { privacy, signal });
+  let seen = await look(filled);
+  // The form for the next new thing is empty, or holds what it always begins with, which says nothing about the last one.
+  const texts = filled.filter(({ kind }) => kind === 'text').length;
+  const isEmptyIn = ({ lost, unknown }) => texts > 0 && lost.length > 0 && [...lost, ...unknown].filter(({ kind, now }) => kind === 'text' && !now?.trim()).length === texts;
+  let isEmpty = isEmptyIn(seen);
+  // It often leads to what it made.
+  if (isEmpty && !step.steps && landed.split('#')[0] !== address.split('#')[0]) {
+    await openAnew(landed);
+    const there = await look(filled);
+    if (!isEmptyIn(there)) [seen, isEmpty] = [there, false];
+  }
+  const { kept } = seen;
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text.trim()))}"`);
+  if (!seen.hasForm && !kept) throw new Error(`the page shows neither the form nor what was in it when it is opened again. Add the steps that lead back to it, such as steps: [{ tap: Edit }]`);
+  if (isEmpty) throw new Error(`nothing that was filled in shows again after ${button}: the form is empty when the page is opened again. If it makes something new, add the steps that lead to where that shows, such as steps: [{ tap: My orders }]`);
+  const unseen = seen.unknown.filter(({ value }) => value !== 'off');
+  const lines = seen.lost
+    .map(({ label, value, now, kind }) => `${say(label)} was ${kind === 'box' ? value : say(value)} and ${now === undefined ? 'is nowhere on the page now' : now === '' ? 'is empty now' : `is ${kind === 'box' ? now : say(now)} now`}`)
+    .filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`not all that ${button} saves is there when the page is opened again:\n${lines.join('\n')}${sent ? '' : '\nThe tap sent nothing to a server'}`);
+  return { text: `${kept} of ${kept + seen.lost.length + unseen.length} fields are there after the page was opened again${unseen.length ? `. Not seen: ${privacy.screenHidden ? unseen.length : privacy.clean(unseen.map(({ label }) => label).join(', '))}` : ''}${sent ? '' : '. The tap sent nothing to a server, so they can be kept in this browser only'}` };
 }
 
 /** Sends a form with one wrong value at a time, and fails if the server takes what the page would refuse. */
@@ -2329,6 +2386,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSecure(driver, step, { privacy });
     case 'assertSendsOnce':
       return checkSendsOnce(driver, step, { privacy, signal });
+    case 'assertSaves':
+      return checkSaves(driver, step, { privacy, signal });
     case 'assertServerChecks':
       return checkServer(driver, step, { privacy, signal });
     case 'assertBack':

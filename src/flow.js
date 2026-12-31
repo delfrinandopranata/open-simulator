@@ -91,6 +91,7 @@ export const ACTIONS = {
   assertEscapes: 'into',
   assertSendsOnce: 'text',
   assertServerChecks: 'text',
+  assertSaves: 'text',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -230,6 +231,7 @@ export const FIELDS = {
   assertSecure: ['except'],
   assertEscapes: ['into', 'steps'],
   assertSendsOnce: [...TARGET, 'timeout'],
+  assertSaves: [...TARGET, 'timeout', 'steps', 'except'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
   assertPreview: ['except'],
   assertPrints: ['except'],
@@ -307,6 +309,7 @@ const BROWSER_ONLY = {
   assertEscapes: [],
   assertSendsOnce: [],
   assertServerChecks: [],
+  assertSaves: [],
   assertBack: [],
   assertCalm: [],
   assertPreview: [],
@@ -632,6 +635,15 @@ export function normalizeStep(step, index = 0) {
     const { action: _, ...field } = normalizeStep({ tap: into }, index);
     params.into = field;
   } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');
+  if (action === 'assertSaves' && params.steps !== undefined) {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('steps must be the way back to the form, such as [{ tap: Edit }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertSaves cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPEATABLE.includes(inner.action)) fail(`assertSaves cannot take ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
+  }
   if (action === 'assertServerChecks') {
     const isValue = (value) => ['string', 'number', 'boolean'].includes(typeof value);
     if (params.with !== undefined && !(isObject(params.with) && Object.keys(params.with).length && Object.values(params.with).every((value) => (Array.isArray(value) ? value.length && value.every(isValue) : isValue(value))))) fail('with must name fields and the wrong values for them, such as with: { Quantity: -1 }');
