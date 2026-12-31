@@ -3,8 +3,8 @@ import { createServer } from 'node:http';
 
 let profile = { name: 'Ada', city: 'Bonn' };
 const page = (title, body) => `<!doctype html><html lang="en"><meta charset="utf-8"><title>${title}</title><meta name="viewport" content="width=device-width"><h1>${title}</h1>${body}`;
-const PAGES = {
-  '/profile': () => page('Profile', `<form><label>Name <input name="name"></label><label>City <input name="city"></label><button>Save</button></form><p id="said"></p>
+const PAGES = new Map(Object.entries({
+  '/profile': page('Profile', `<form><label>Name <input name="name"></label><label>City <input name="city"></label><button>Save</button></form><p id="said"></p>
     <script>
       const form = document.querySelector('form');
       fetch('/api/profile').then((answer) => answer.json()).then((data) => { for (const [name, value] of Object.entries(data)) form[name].value = value; });
@@ -14,10 +14,10 @@ const PAGES = {
         said.textContent = answer.ok ? 'Saved' : 'Not saved';
       };
     </script>`),
-  '/order': () => page('Order', `<form method="post" action="/order" enctype="multipart/form-data" onsubmit="setTimeout(() => { send.disabled = true; })"><p><label>Name <input name="name" required></label><p><label>Pieces <input name="pieces" type="number" min="1" max="9" value="2"></label>
+  '/order': page('Order', `<form method="post" action="/order" enctype="multipart/form-data" onsubmit="setTimeout(() => { send.disabled = true; })"><p><label>Name <input name="name" required></label><p><label>Pieces <input name="pieces" type="number" min="1" max="9" value="2"></label>
     <p><label>Picture <input name="picture" type="file" accept="image/*"></label><p><button id="send">Order</button></form>`),
-  '/thanks': () => page('Thank you', '<p>Your order is on its way'),
-};
+  '/thanks': page('Thank you', '<p>Your order is on its way'),
+}));
 
 createServer(async (req, res) => {
   const parts = [];
@@ -36,6 +36,6 @@ createServer(async (req, res) => {
     const isRight = valueOf('name') && Number(valueOf('pieces')) >= 1 && Number(valueOf('pieces')) <= 9 && isPicture;
     return isRight ? res.writeHead(303, { location: '/thanks' }).end() : res.writeHead(422, { 'content-type': 'text/html' }).end(page('Order', '<p>Something is wrong'));
   }
-  const show = PAGES[req.url];
-  return res.writeHead(show ? 200 : 404, { 'content-type': 'text/html' }).end(show?.() ?? '');
+  const show = PAGES.get(req.url);
+  return res.writeHead(show ? 200 : 404, { 'content-type': 'text/html' }).end(show);
 }).listen(4173, '127.0.0.1');
