@@ -7,7 +7,7 @@
  * can tell, such as two fields that exclude each other, `open-simulator validate` still has to check.
  */
 import {
-  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
+  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, LONGER, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
   NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
@@ -58,6 +58,7 @@ const ABOUT = {
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
+  assertRoom: 'Fail if texts are cut off once they are longer, as in a translation, or spaced wider',
   assertLatestWins: 'Let the answer to the first of these steps arrive last, and fail if the page then shows it',
   assertTranslated: 'Do the steps that switch the language, and fail if texts stay in the old one',
   assertVisible: 'Wait until this shows',
@@ -247,6 +248,7 @@ const KINDS = {
   times: whole(1),
   'assertEscapes.steps': { type: 'array', items: ref('repeatable') },
   'assertBack.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
+  'assertRoom.longer': about(whole(0, LONGER.most), 'By how many percent the texts grow, 35 if left out. 0 only spaces them wider'),
   'assertLatestWins.steps': { type: 'array', minItems: 2, items: ref('replacing') },
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
   'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone'),

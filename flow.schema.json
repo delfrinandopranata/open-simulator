@@ -3216,6 +3216,28 @@
        "$ref": "#/definitions/assertLatestWins.steps"
       }
      },
+     "assertRoom": {
+      "description": "Fail if texts are cut off once they are longer, as in a translation, or spaced wider",
+      "markdownDescription": "Fail if texts are cut off once they are longer, as in a translation, or spaced wider.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "longer": {
+         "$ref": "#/definitions/assertRoom.longer"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertFields": {
       "description": "Fail if a form makes phones show the wrong keyboard or fill in nothing",
       "markdownDescription": "Fail if a form makes phones show the wrong keyboard or fill in nothing.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3519,6 +3541,7 @@
      "explore",
      "check",
      "assertTapSize",
+     "assertRoom",
      "assertFields",
      "assertHandlesErrors",
      "assertKeyboard",
@@ -7563,6 +7586,12 @@
    "items": {
     "$ref": "#/definitions/repeatable"
    }
+  },
+  "assertRoom.longer": {
+   "type": "integer",
+   "minimum": 0,
+   "maximum": 200,
+   "description": "By how many percent the texts grow, 35 if left out. 0 only spaces them wider"
   },
   "assertLatestWins.steps": {
    "type": "array",

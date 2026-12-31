@@ -556,6 +556,28 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
   return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
 }
 
+/** Fails if texts are cut off or lie over each other once they are longer, or spaced wider. */
+async function checkRoom(driver, { longer, except }, { privacy }) {
+  const nameOf = ({ text, name }) => (privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(text))}" in ${privacy.clean(name)}`);
+  const ways = [[0, 'spaced as WCAG 1.4.12 allows people to do'], ...(longer ? [[longer, `${longer}% longer, as in a translation`]] : [])];
+  const parts = [];
+  let count = 0;
+  for (const [more, how] of ways) {
+    const { found, count: all, wide } = await driver.cramped(more);
+    count = all;
+    const lines = found.map((e) => {
+      const what = e.kind === 'cut' ? `is cut off by ${e.by}` : `lies over ${privacy.screenHidden ? 'another text' : `"${cutText(privacy.clean(e.other))}"`}`;
+      return `${nameOf(e)} at ${Math.round(e.at.x)},${Math.round(e.at.y)} ${what}`;
+    });
+    if (wide) lines.push(`the page scrolls sideways by ${wide.by}${wide.name ? `, up to ${nameOf(wide)}` : ''}`);
+    const problems = lines.filter((line, i) => !except?.some((part) => line.includes(part) || found[i]?.text.includes(part)));
+    if (problems.length) parts.push(`${how}:\n${problems.slice(0, MAX_MISFITS).join('\n')}${problems.length > MAX_MISFITS ? `\n... and ${problems.length - MAX_MISFITS} more` : ''}`);
+  }
+  if (!count) throw new Error('there is no text on the page. Put this step after open');
+  if (parts.length) throw new Error(`texts have too little room when they are ${parts.join('\nand when they are ')}\nLet boxes grow with their words: min-height in place of height, and no fixed width`);
+  return { text: `${count} ${count === 1 ? 'text has' : 'texts have'} room to grow` };
+}
+
 /** Lets the answer to the first step arrive last, and fails if the page then shows it in place of the newer one. */
 async function checkLatest(driver, { steps, except }, { privacy, signal }) {
   const [first, ...later] = steps;
@@ -1874,6 +1896,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertRoom':
+      return checkRoom(driver, step, { privacy });
     case 'assertLatestWins':
       return checkLatest(driver, step, { privacy, signal });
     case 'assertTranslated':
