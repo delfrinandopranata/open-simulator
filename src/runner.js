@@ -557,6 +557,30 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
   return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
 }
 
+/** Opens a dialog, and fails if people without a mouse cannot use it, or if a part of it is out of reach. */
+async function checkDialog(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const seen = await driver.tryDialog(x, y, { timeout });
+  if (!seen) throw new Error(`no dialog opened after a tap on ${describe(step)}. ${whyNothing(found)}`);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const { isDialog, isModal, name, heading, lost, start, scrolls, leaves, closes, end } = seen;
+  const lines = [
+    !isDialog && 'screen readers do not know that it is a dialog. Use <dialog> with showModal(), or role="dialog" and aria-modal="true"',
+    isDialog && !name && `it has no name that a screen reader could say. ${heading ? `Point aria-labelledby at its heading ${say(heading)}` : 'Give it an aria-label'}`,
+    start.place !== 'in' && 'the focus does not go into it, so the keyboard stays on the page behind it',
+    leaves && `Tab leaves it for ${say(leaves)} on the page behind it`,
+    ...lost.slice(0, MAX_MISFITS).map(({ text, side }) => `${say(text)} is ${side} the edge of the screen, and nothing there scrolls. Give the dialog max-height: 100dvh and overflow: auto`),
+    scrolls && 'the page behind it scrolls. Give the page overflow: hidden while the dialog is open',
+    !closes && 'Escape does not close it',
+    closes && !end.back && !end.isGone && `once it is closed, the focus is ${end.place === 'nowhere' ? 'lost' : `on ${say(end.text)}`} and not back on ${describe(step)}`,
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the dialog that ${describe(step)} opens does not work for everybody:\n${problems.join('\n')}`);
+  return { text: `${isModal ? 'a dialog' : 'a box beside the page'}${name && !privacy.screenHidden ? ` called "${cutText(privacy.clean(name))}"` : ''} opened${closes ? ' and closed' : ''}` };
+}
+
 /** Fails if texts are cut off or lie over each other once they are longer, or spaced wider. */
 async function checkRoom(driver, { longer, except }, { privacy }) {
   const nameOf = ({ text, name }) => (privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(text))}" in ${privacy.clean(name)}`);
@@ -1902,6 +1926,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertDialog':
+      return checkDialog(driver, step, { privacy, signal });
     case 'assertRoom':
       return checkRoom(driver, step, { privacy });
     case 'assertLatestWins':

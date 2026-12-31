@@ -30,6 +30,7 @@ import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { crampedTexts } from './room.js';
+import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
 import { paperLosses, sheetOf } from './paper.js';
@@ -283,6 +284,10 @@ const MOST_STOPS = 200;
 
 /** What sites call the cookie or the entry that holds the language which somebody chose, such as i18nextLng and NEXT_LOCALE. */
 const LANGUAGE_NAME = /lang|locale|i18n|lng/i;
+
+/** For `assertDialog`: how long the focus and the dialog have to get where they belong, in milliseconds, and how often Tab is pressed at most. */
+const DIALOG_TIME = 1_000;
+const DIALOG_STOPS = 60;
 
 /** What `look` finds in each frame that shows, with the places counted from the corner of the page. */
 async function inFrames(page, look) {
@@ -2205,6 +2210,65 @@ export class BrowserDriver {
   async misfits() {
     const isPhone = Boolean(this.profile.hasTouch);
     return this.#answerOf((page) => page.mainFrame().evaluate(misfits, { screenWidth: page.viewportSize().width, isPhone }));
+  }
+
+  /**
+   * Tap what opens a dialog, and use it as people do who have only a keyboard: what it is, where the focus goes, whether
+   * the page behind it scrolls, and what Escape does. Resolves to nothing if no dialog opens within `timeout`.
+   */
+  async tryDialog(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(beforeDialog, [x, y]);
+    /** Asks until `isDone` likes the answer, or until the time is over. */
+    const ask = async (question, isDone, time) => {
+      const until = Date.now() + time;
+      for (;;) {
+        const answer = await state.evaluate(question);
+        if (isDone(answer) || Date.now() > until) return answer;
+        await sleep(50);
+      }
+    };
+    try {
+      await this.tap(x, y);
+      const found = await ask(openedDialog, (answer) => answer && !answer.isMoving, timeout);
+      if (!found || found.isMoving) return undefined;
+      const start = await ask(focusOf, ({ place }) => place === 'in', DIALOG_TIME);
+      const result = { ...found, start };
+      if (found.isModal) {
+        result.scrolls = await this.#scrollsBehind(page);
+        for (let i = 0; i < DIALOG_STOPS && start.place === 'in'; i++) {
+          await this.#input((tab) => tab.keyboard.press('Tab'));
+          // Some send the focus back a moment later.
+          const stop = await ask(focusOf, ({ place }) => place !== 'out', 300);
+          if (stop.place === 'out') result.leaves = stop.text;
+          if (stop.place === 'out' || (stop.place === 'in' && !stop.isFirst && i)) break;
+        }
+      }
+      if (start.place !== 'in' || result.leaves) await state.evaluate(({ dialog }) => dialog.querySelector('button, a[href], input, select, textarea, [tabindex]')?.focus());
+      await this.#input((tab) => tab.keyboard.press('Escape'));
+      result.closes = !(await ask(focusOf, ({ isOpen }) => !isOpen, DIALOG_TIME)).isOpen;
+      if (result.closes) result.end = await ask(focusOf, ({ back }) => back, DIALOG_TIME);
+      // In Safari a tap gives a button no focus, so nothing can give it back.
+      if (this.engine === 'webkit' && result.end?.place === 'nowhere') result.end.back = true;
+      return result;
+    } finally {
+      await state.dispose().catch(() => {}); // the tap can have led to another page
+    }
+  }
+
+  /** Whether the wheel moves the page behind a dialog, or nothing if that cannot be tried. */
+  async #scrollsBehind(page) {
+    const { at, most } = await page.evaluate(pageScroll);
+    if (most < 50) return undefined;
+    const { width, height } = page.viewportSize();
+    // Beside the dialog, where only the dark layer is, away from the end that the page may be at.
+    await page.mouse.move(width - 3, Math.round(height / 2));
+    const moved = await page.mouse.wheel(0, at > most / 2 ? -200 : 200).then(() => true, () => false); // Safari's engine has no wheel on a phone
+    if (!moved) return undefined;
+    await sleep(300);
+    const now = await page.evaluate(pageScroll);
+    if (now.at !== at) await page.evaluate(pageScroll, at);
+    return Math.abs(now.at - at) > 5;
   }
 
   /** What is cut off or lies over other words once the texts of the page need more room, and how many texts there are. */
