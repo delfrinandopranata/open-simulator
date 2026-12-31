@@ -1,7 +1,9 @@
 /** Whether a page shows the answer that came last instead of the one to what people did last, for the step `assertLatestWins`. */
 import { isData, readLines } from './failures.js';
 
-/** How long the first step has to ask the server for something, and the later ones, in milliseconds. */
+/** How long a page may take for the data that it asks for as it opens, which belongs to no step, in milliseconds. */
+const OPEN_TIME = 5_000;
+/** How long the first step has to ask the server for something, and the later ones. */
 const ASKS_WITHIN = 3_000;
 /** How long nothing may change until the page counts as at rest, and how long that may take. */
 const REST = 700;
@@ -59,11 +61,12 @@ export async function answerLate(page, first, later) {
     return lines;
   };
   const start = page.url().split(/[?#]/)[0];
-  await page.route('**/*', handler);
   page.on('request', onRequest);
   page.on('requestfinished', onEnd);
   page.on('requestfailed', onEnd);
   try {
+    await page.waitForLoadState('networkidle', { timeout: OPEN_TIME }).catch(() => {}); // a page can ask without end
+    await page.route('**/*', handler);
     await first();
     for (const until = Date.now() + ASKS_WITHIN; !held.size && Date.now() < until; ) await sleep(50);
     if (!held.size) return { held: [] };
