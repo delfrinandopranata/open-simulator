@@ -16,11 +16,13 @@ import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
 import { AT_ONCE, MOST_TRIED, failWith, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
+import { giveBack, openAgain, readView } from '../again.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { isRisky, judgeLinks } from '../links.js';
 import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
+import { brightParts } from './dark.js';
 import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
 import { placeHere } from './place.js';
@@ -277,6 +279,8 @@ const PACES = { normal: 1, slow: 4, slowest: 8 };
 const MARGINS = 76;
 const PRINT_TIME = 300;
 
+/** How long a page has to follow another width, in milliseconds. */
+const RESIZE_TIME = 300;
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
 
@@ -1599,6 +1603,37 @@ export class BrowserDriver {
     await this.#resize();
   }
 
+  /** Do something while the page is asked for its dark design. `bright` tells what is not dark. */
+  async inTheDark(work) {
+    const { page } = this;
+    const own = this.#media.colorScheme;
+    await page.emulateMedia({ colorScheme: 'dark' });
+    try {
+      return await work(() => this.#answerOf(() => page.evaluate(brightParts)));
+    } finally {
+      await page.emulateMedia({ colorScheme: own ?? null }).catch(() => {});
+    }
+  }
+
+  /** What `look` finds while the page is this wide, for each width. Then it is as before, also in how far it is scrolled. */
+  async atWidths(widths, look) {
+    const { page } = this;
+    const before = page.viewportSize();
+    const place = await this.#answerOf(() => page.evaluate(() => [scrollX, scrollY]));
+    const found = [];
+    try {
+      for (const width of widths) {
+        await page.setViewportSize({ width, height: before.height });
+        await sleep(RESIZE_TIME); // scripts that listen for it build another menu then
+        found.push(await look(width));
+      }
+    } finally {
+      await page.setViewportSize(before).catch(() => {});
+      await page.evaluate(([left, top]) => scrollTo({ left, top, behavior: 'instant' }), place).catch(() => {});
+    }
+    return found;
+  }
+
   async #resize() {
     const { width, height } = this.#screen ?? this.profile.viewport;
     this.#resized = true;
@@ -2497,6 +2532,24 @@ export class BrowserDriver {
   /** Whether the open page has a manifest, or a service worker. */
   async has(what) {
     return this.#answerOf((page) => page.evaluate(async (name) => (name === 'manifest' ? Boolean(document.querySelector('link[rel~="manifest" i][href]')) : Boolean(await navigator.serviceWorker?.getRegistration().catch(() => undefined))), what));
+  }
+
+  /** What people do not get back when they load this page again. A tab of its own tries it, so that the page of the flow stays as it is. */
+  async lostOnReload() {
+    const before = await this.#answerOf((page) => page.evaluate(readView));
+    if (!/^https?:/.test(before.address)) throw new UsageError('only a page with an address on a server can be loaded again. Start your app, and open its address');
+    const kept = await this.#answerOf((page) => page.evaluate(() => {
+      const { origin, href: address } = location;
+      try {
+        return { origin, address, state: history.state, entries: Object.entries(sessionStorage) };
+      } catch {
+        return { origin, address, state: history.state, entries: [] }; // the page may not use it
+      }
+    }));
+    return this.#aside((inTab) => inTab(async (tab) => {
+      await tab.addInitScript(giveBack, kept);
+      return openAgain(tab, before, readable);
+    }));
   }
 
   /** What does not work when somebody opens this web app without a network, in a tab of its own. The page of the flow stays as it is. */

@@ -241,7 +241,24 @@ async function checkLinkLooks(driver, step, { privacy, signal, since }) {
 }
 
 /** Fails if the page is wider than the screen, shows as a small desktop page on a phone, or cuts something off at an edge. */
-async function checkFit(driver, step, { privacy, signal, since }) {
+async function checkFit(driver, { widths, except }, { privacy, signal, since }) {
+  if (!widths) {
+    const problem = await misfitsNow(driver, { except }, { privacy, signal, since });
+    if (problem) throw new Error(problem);
+    return {};
+  }
+  let isSmall = false; // made for a desktop, it is so at every width
+  const problems = await driver.atWidths(widths, async () => {
+    const problem = isSmall ? undefined : await misfitsNow(driver, { except }, { privacy, signal });
+    isSmall ||= /shows small on this phone/.test(problem);
+    return problem;
+  });
+  if (problems.some(Boolean)) throw new Error(problems.filter(Boolean).join('\n'));
+  return { text: `fits at ${widths.join(', ')}` };
+}
+
+/** What does not fit the screen as it is now, in words. */
+async function misfitsNow(driver, { except }, { privacy, signal, since }) {
   const until = fadedAt(since);
   const place = (e) => ` at ${Math.round(e.at.x)},${Math.round(e.at.y)}`;
   const { width: screen } = await driver.screenSize();
@@ -256,14 +273,14 @@ async function checkFit(driver, step, { privacy, signal, since }) {
   };
   let wrong;
   for (;;) {
-    wrong = (await driver.misfits()).filter((e) => !step.except?.some((text) => line(e, e.text).includes(text)));
-    if (!wrong.length) return {};
+    wrong = (await driver.misfits()).filter((e) => !except?.some((text) => line(e, e.text).includes(text)));
+    if (!wrong.length) return undefined;
     if (Date.now() > until) break;
     await sleep(200, signal);
   }
   const lines = wrong.slice(0, MAX_MISFITS).map((e) => line(e, privacy.screenHidden ? '' : cutText(privacy.clean(e.text ?? ''))));
   const rest = wrong.length > MAX_MISFITS ? `\n... and ${wrong.length - MAX_MISFITS} more` : '';
-  throw new Error(`the page does not fit a screen ${screen} wide:\n${lines.join('\n')}${rest}`);
+  return `the page does not fit a screen ${screen} wide:\n${lines.join('\n')}${rest}`;
 }
 
 const cutText = (text) => (text.length > MAX_WORDS ? `${text.slice(0, MAX_WORDS)}...` : text);
@@ -755,6 +772,34 @@ async function checkOffline(driver, { except }, { privacy }) {
   return names.length ? { text: privacy.clean(names).join('; ') } : {};
 }
 
+/** Fails if people get another page when they load this one again. */
+async function checkReload(driver, { except }, { privacy }) {
+  const problems = (await driver.lostOnReload()).filter((line) => !except?.some((part) => line.includes(part)));
+  if (!problems.length) return {};
+  const lines = problems.map((line) => (privacy.screenHidden ? line.replace(/".*"/, 'something else') : privacy.clean(line)));
+  throw new Error(`people who load this page again do not get it back:\n${lines.join('\n')}`);
+}
+
+/** Fails if the page has no dark design, or if parts of it stay bright. */
+async function checkDark(driver, { except }, { privacy, signal }) {
+  const line = (e, text) => (e.isPage ? `the page itself stays ${e.color}` : `${e.name}${text ? ` "${text}"` : ''} at ${Math.round(e.at.x)},${Math.round(e.at.y)} stays ${e.color}`);
+  const { bright, isTurned } = await driver.inTheDark(async (look) => {
+    const until = Date.now() + DARK_TIME;
+    for (;;) {
+      await sleep(300, signal); // many pages fade from one design into the other
+      const { parts, isTurned } = await look();
+      const bright = parts.filter((e) => !except?.some((part) => line(e, e.text).includes(part)));
+      if (!bright.length || Date.now() > until) return { bright, isTurned };
+    }
+  });
+  if (!bright.length) return isTurned ? { text: 'the page turns its colors around with a filter, so look at a screenshot too' } : {};
+  const lines = bright.slice(0, MAX_MISFITS).map((e) => line(e, privacy.screenHidden ? '' : cutText(privacy.clean(e.text ?? ''))));
+  if (bright.length > MAX_MISFITS) lines.push(`... and ${bright.length - MAX_MISFITS} more`);
+  if (bright[0].isPage) lines.push('It has no dark design, or does not follow the device. If it has a switch of its own, tap that first');
+  else if (bright.some((e) => e.isField)) lines.push('Fields follow with color-scheme: dark in the CSS');
+  throw new Error(`parts of the dark design are bright:\n${lines.join('\n')}`);
+}
+
 /** Fails if links of the page lead nowhere. */
 async function checkLinks(driver, { except }, { privacy }) {
   const { problems: all, followed, risky, more } = await driver.deadLinks();
@@ -869,6 +914,8 @@ const REACTS_WITHIN = 200;
 const BACK_TIME = 5_000;
 /** How long `assertEscapes` waits for the page to show what was typed, in milliseconds. */
 const ECHO_TIME = 5_000;
+/** How long a page has to become dark, in milliseconds. */
+const DARK_TIME = 3_000;
 /** How long `assertCalm` watches, in milliseconds. Most carousels wait 3 to 5 seconds before they turn, and have to turn twice. */
 const WATCH_TIME = 11_000;
 /** From where Android calls a start excessive, in milliseconds: with nothing in memory, with the app there but not its screen, and with both. */
@@ -1816,6 +1863,10 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkTracking(driver, step, { privacy, since });
     case 'assertInstallable':
       return checkInstallable(driver, step, { privacy });
+    case 'assertDark':
+      return checkDark(driver, step, { privacy, signal });
+    case 'assertReloads':
+      return checkReload(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
     case 'assertWorksOffline':
