@@ -13,7 +13,12 @@ export function columnNow(state) {
   const HEAD = 'th, [role=columnheader], thead td';
   const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
   // Some draw the head anew after each tap.
-  if (!state.head?.isConnected) state.head = within(document).find((el) => el.matches(HEAD) && el.innerText.trim() === state.name);
+  if (!state.head?.isConnected) {
+    const heads = within(document).filter((el) => el.matches(HEAD));
+    const lines = (text) => text.split('\n').map((line) => line.trim());
+    // A sorted one can have more to say, such as the number of its order.
+    state.head = heads.find((el) => el.innerText.trim() === state.name) ?? heads.find((el) => state.name && lines(el.innerText).includes(state.name));
+  }
   const { head } = state;
   if (!head) return undefined;
   const words = (text) => (text ?? '').replace(/\s+/g, ' ').trim();

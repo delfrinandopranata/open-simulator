@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
 import { createDriver } from '../src/drivers/index.js';
 import { normalizeStep } from '../src/flow.js';
@@ -83,6 +84,21 @@ test('a table that sorts wrongly fails and says what to change', async () => {
   assert.match(await check(table({ compare: asText }), 'Name'), /"Rose" stands right above "apple"\. Capital letters come before all others/);
   assert.match(await check(table({ compare: right, aria: false }), 'Price'), /screen readers do not say that it is sorted/);
   assert.equal(await check(table({ compare: right, aria: false }), { text: 'Price', except: ['screen readers'] }), '4 rows in order, both ways');
+});
+
+test('a head that is a link to the sorted page is followed', async () => {
+  const server = createServer(({ url }, res) => {
+    const down = url.endsWith('down');
+    const prices = down ? [30, 20, 10] : url.endsWith('up') ? [10, 20, 30] : [20, 30, 10];
+    res.setHeader('content-type', 'text/html');
+    res.end(`<!doctype html><html lang="en"><table><thead><tr><th${url === '/' ? '' : ` aria-sort="${down ? 'desc' : 'asc'}ending"`}><a href="${url.endsWith('up') ? '/down' : '/up'}">Price</a>${url === '/' ? '' : '<div>1</div>'}</th></tr></thead><tbody>${prices.map((price) => `<tr><td>${price}</td></tr>`).join('')}</tbody></table></html>`);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  try {
+    assert.equal(await check(`http://127.0.0.1:${server.address().port}/`, 'Price'), '3 rows in order, both ways');
+  } finally {
+    server.close();
+  }
 });
 
 test('without a column to sort, the step says so', async () => {

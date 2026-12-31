@@ -4,7 +4,7 @@ import { after, before, test } from 'node:test';
 import { createDriver } from '../src/drivers/index.js';
 import { normalizeStep } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
-import { foundLines } from '../src/search.js';
+import { foundLines, saysNothingFound } from '../src/search.js';
 
 test('proposals that repeat what is on the page behind them count', () => {
   assert.deepEqual(foundLines('tea', ['Green tea', 'Black tea', 'Green tea'], ['Green tea', 'Black tea']), ['Green tea']);
@@ -13,6 +13,13 @@ test('proposals that repeat what is on the page behind them count', () => {
 test('lines that only repeat what was typed are no results', () => {
   assert.deepEqual(foundLines('tea', ['Tea shop', 'Green tea', '2 results for "tea"', 'tea'], ['Tea shop', '0 results for "zqxjkv"', 'Nothing']), ['Green tea', 'tea']);
   assert.deepEqual(foundLines('café', ['Cafe au lait', 'café'], ['zqxjkv', 'Nothing']), ['Cafe au lait']);
+});
+
+test('what says that nothing was found can stay once the field is empty, or be left from the last visit', () => {
+  const nowhere = ['Teas', 'Nothing found'];
+  assert.ok(saysNothingFound(nowhere, { before: ['Teas'], empty: ['Teas', 'Nothing found'], hits: ['Teas', 'Green tea'] }));
+  assert.ok(saysNothingFound(nowhere, { before: ['Teas', 'Nothing found'], empty: ['Teas'], hits: ['Teas', 'Green tea'] }));
+  assert.ok(!saysNothingFound(['Teas'], { before: ['Teas'], empty: ['Teas'], hits: ['Teas', 'Green tea'] }));
 });
 
 const NAMES = ['Green tea', 'Jasmine tea', 'Rosé', 'Coffee'];
@@ -60,6 +67,7 @@ const check = async (page, step) => {
 
 test('a search that finds a word however it is written passes', async () => {
   assert.equal(await check(live(), { text: 'tea' }), 'finds 2 entries for "tea" in 3 ways of writing it');
+  assert.equal(await driver.page.inputValue('input'), '', 'the last search is not left for the next step');
   assert.equal(await check(live(), { text: 'Rosé' }), 'finds 1 entry for "Rosé" in 4 ways of writing it');
   assert.equal(await check(`${site}/shop`, { text: 'Jasmine' }), 'finds 1 entry for "Jasmine" in 3 ways of writing it');
 });

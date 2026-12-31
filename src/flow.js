@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from 'node:fs';
 import { dirname, resolve } from 'node:path';
 import { parse } from 'yaml';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
+import { SUGGESTED } from './suggest.js';
 import { isNamed, PLACES, recall, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
@@ -108,6 +109,7 @@ export const ACTIONS = {
   assertFits: null,
   explore: null,
   check: null,
+  suggest: null,
   assertTapSize: 'min',
   assertTranslated: 'steps',
   assertLatestWins: 'steps',
@@ -241,6 +243,7 @@ export const FIELDS = {
   assertScreenReader: ['except'],
   assertFits: ['except'],
   check: ['pages', 'without', 'except', 'known'],
+  suggest: ['send', 'without'],
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
@@ -319,6 +322,7 @@ const BROWSER_ONLY = {
   assertScreenReader: [],
   assertFast: ['jumps'],
   check: ['pages'],
+  suggest: [],
   prefers: [],
   cpu: [],
   vision: [],
@@ -876,10 +880,11 @@ export function normalizeStep(step, index = 0) {
   }
   const fewest = action === 'check' ? 1 : 2;
   if (params.pages !== undefined && !(Number.isInteger(params.pages) && params.pages >= fewest && params.pages <= MOST_PAGES)) fail(`pages must be a whole number from ${fewest} to ${MOST_PAGES}`);
-  if (action === 'check' && params.without !== undefined) {
+  if (params.without !== undefined) {
+    const names = action === 'check' ? CHECK_NAMES : SUGGESTED;
     params.without = [params.without].flat();
-    const unknown = params.without.find((name) => !CHECK_NAMES.includes(name));
-    if (!params.without.length || unknown !== undefined) fail(`without must be one of the checks, or a list of them${unknown === undefined ? '' : `, not ${JSON.stringify(unknown)}`}. They are ${CHECK_NAMES.join(', ')}`);
+    const unknown = params.without.find((name) => !names.includes(name));
+    if (!params.without.length || unknown !== undefined) fail(`without must be one of the checks, or a list of them${unknown === undefined ? '' : `, not ${JSON.stringify(unknown)}`}. They are ${names.join(', ')}`);
   }
   if (params.except !== undefined) {
     params.except = [params.except].flat();

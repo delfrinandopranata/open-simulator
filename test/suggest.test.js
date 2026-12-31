@@ -1,0 +1,158 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { parseFlow } from '../src/flow.js';
+import { stepsFor, SUGGESTED, suggestSteps, wordToFind } from '../src/suggest.js';
+
+const BIN = fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url));
+const TEAS = [['Jasmine', 12], ['Assam', 9], ['Darjeeling', 104], ['Oolong', 31], ['Rooibos', 7], ['Sencha', 58]];
+
+/** A shop with a search, a table, a dialog and a form. `sorts` is how its script orders the prices. */
+const shop = (sorts) => `<!doctype html><html lang="en"><title>Teas</title><meta name="viewport" content="width=device-width">
+<main><h1>Teas</h1><label>Search <input type="search" id="q"></label><p id="none" role="status"></p>
+<table><thead><tr><th>Tea</th><th aria-sort="none"><button id="price">Price</button></th></tr></thead><tbody></tbody></table>
+<button id="help" aria-haspopup="dialog">Delivery</button>
+<dialog aria-label="Delivery"><p>Two days</p><button>Close</button></dialog>
+<form action="/order" method="post"><label>Mail <input type="email" name="mail" required></label><button>Order</button></form>
+<button id="count">Count visit</button></main>
+<script>
+const teas = ${JSON.stringify(TEAS)};
+let up;
+const draw = () => {
+  const word = q.value.trim().toLowerCase();
+  const rows = teas.filter(([name]) => name.toLowerCase().includes(word));
+  document.querySelector('tbody').innerHTML = rows.map(([name, price]) => '<tr><td>' + name + '</td><td>' + price + '</td></tr>').join('');
+  none.textContent = rows.length ? '' : 'No tea found';
+};
+q.oninput = draw;
+price.onclick = () => {
+  up = !up;
+  teas.sort((a, b) => (${sorts}) * (up ? 1 : -1));
+  price.parentElement.ariaSort = up ? 'ascending' : 'descending';
+  draw();
+};
+const dialog = document.querySelector('dialog');
+help.onclick = () => dialog.showModal();
+dialog.querySelector('button').onclick = () => dialog.close();
+draw();
+</script></html>`;
+
+let server;
+let base;
+const sent = [];
+before(async () => {
+  server = createServer((req, res) => {
+    if (req.method === 'POST') sent.push(req.url);
+    res.setHeader('content-type', 'text/html');
+    if (req.url === '/right') return res.end(shop('a[1] - b[1]'));
+    if (req.url === '/wrong') return res.end(shop('String(a[1]) < String(b[1]) ? -1 : 1'));
+    if (req.url === '/kept') return res.end(`<!doctype html><html lang="en"><title>Kept</title><h1>Kept</h1><button aria-haspopup="dialog">Help</button><dialog aria-label="Help"><button>Close</button></dialog><script>
+      fetch('/session', { method: 'POST' });
+      const [open, close] = document.querySelectorAll('button'), dialog = document.querySelector('dialog');
+      open.onclick = () => { fetch('/opened', { method: 'POST' }).catch(() => {}); dialog.showModal(); };
+      close.onclick = () => dialog.close();
+    </script></html>`);
+    if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
+    res.statusCode = 404;
+    return res.end();
+  }).listen(0);
+  await new Promise((done) => server.once('listening', done));
+  base = `http://localhost:${server.address().port}`;
+});
+after(() => {
+  server.closeAllConnections();
+  server.close();
+});
+
+const cli = (...args) => new Promise((done) => execFile(process.execPath, [BIN, ...args], (err, stdout, stderr) => done({ code: err?.code ?? 0, out: stdout + stderr })));
+
+test('suggest tries what is on the page, and writes a flow that passes', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/right`, '--out', out);
+  assert.equal(code, 0, said);
+  const flow = await readFile(join(out, 'suggested.yaml'), 'utf8');
+  const steps = parseFlow(flow).steps.map(({ action }) => action);
+  for (const name of ['assertSearch', 'assertSorts', 'assertDialog', 'assertTyping', 'assertExplains']) assert.ok(steps.includes(name), `${name} in\n${flow}`);
+  assert.ok(steps.every((name, i) => (i % 2 ? name.startsWith('assert') : name === 'open')), flow);
+  assert.deepEqual(sent, []);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
+});
+
+test('suggest says what does not work, and puts it at the end of the flow', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/wrong`, '--out', out);
+  assert.equal(code, 1, said);
+  assert.match(said, /1 of \d does not work:\n\s*1\. the column "Price": the column "Price" does not sort as it should/);
+  assert.match(said, /As a test: suggested\.yaml/);
+  const flow = await readFile(join(out, 'suggested.yaml'), 'utf8');
+  assert.match(flow, /^# .*\n# The last step fails today/);
+  assert.equal(parseFlow(flow).steps.at(-1).action, 'assertSorts');
+});
+
+test('suggest passes a page without anything to try, and writes no flow', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/text`, '--out', out);
+  assert.equal(code, 0, said);
+  assert.match(said, /nothing here that these steps could try/);
+  await assert.rejects(readFile(join(out, 'suggested.yaml')));
+});
+
+test('a word to search for is one that only some entries have', () => {
+  const list = (...texts) => [{ place: 'x', entries: texts.map((text) => ({ text })) }];
+  assert.equal(wordToFind(list('Green tea Sencha', 'Green tea Matcha', 'Green tea Gunpowder')), 'Sencha');
+  assert.equal(wordToFind(list('Tea 1', 'Tea 2')), undefined);
+  assert.equal(wordToFind([]), undefined);
+});
+
+test('what sends something to the server is neither right nor wrong, and what does not fit is left out', async () => {
+  const here = { typing: true, heads: ['Name'], dialogs: ['Help'], forms: ['Send'], links: [], lists: [] };
+  assert.deepEqual(stepsFor(here).map(({ step }) => (typeof step === 'string' ? step : Object.keys(step)[0])), ['assertSorts', 'assertDialog', 'assertTyping', 'assertExplains']);
+  let held = 0;
+  const run = async (step) => {
+    if (step.assertExplains) held += 1;
+    if (step.assertSorts) throw new Error('the column "Name" shows fewer than three different values');
+    if (step.assertDialog) throw new Error('no dialog opened');
+  };
+  const tools = { address: 'https://shop.example/', look: async () => here, open: async () => {}, run, heldBack: () => held };
+  await assert.rejects(suggestSteps({}, tools), (err) => {
+    assert.match(err.message, /^1 of 2 does not work:\n1\. the dialog behind "Help": no dialog opened\nthese work:\n- assertTyping\nnot tried to the end.*\n- assertExplains/);
+    assert.equal(err.flow.failing, 1);
+    return true;
+  });
+  const { flow } = await suggestSteps({ without: ['assertDialog'] }, tools);
+  assert.deepEqual(flow.steps, [{ open: 'https://shop.example/' }, 'assertTyping']);
+  const inside = await suggestSteps({ without: ['assertDialog'] }, { ...tools, address: 'https://shop.example/#/teas' });
+  assert.deepEqual(inside.flow.steps, [{ open: 'https://shop.example/#/teas' }, 'reload', 'assertTyping']);
+  assert.match((await suggestSteps({ without: ['assertDialog', 'assertTyping'] }, tools)).text, /^not tried to the end/);
+});
+
+test('a head without aria-sort that does not sort can have a menu, so only one with aria-sort is a mistake', async () => {
+  const tools = { address: 'https://shop.example/', open: async () => {}, heldBack: () => 0, run: async () => { throw new Error('the column does not sort as it should:\nnothing moves after a tap on it'); } };
+  const here = { heads: ['Born'], dialogs: [], forms: [], links: [], lists: [] };
+  assert.match((await suggestSteps({}, { ...tools, look: async () => here })).text, /^nothing here/);
+  await assert.rejects(suggestSteps({}, { ...tools, look: async () => ({ ...here, sorted: ['Born'] }) }), /1 of 1 does not work/);
+});
+
+test('what a page sends as it opens goes through, and what a tap sends does not', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { out: said } = await cli('suggest', `${base}/kept`, '--out', out);
+  assert.match(said, /not tried to the end.*\n- assertDialog/, said);
+  assert.ok(sent.length > 1 && sent.every((path) => path === '/session'), sent.join());
+  sent.length = 0;
+  const flow = join(out, 'flow.yaml');
+  await writeFile(flow, `- open: ${base}/kept\n- suggest: { send: true }\n`);
+  assert.match((await cli('run', flow, '--out', out)).out, /these work:\n- assertDialog/);
+  assert.ok(sent.includes('/opened'));
+});
+
+test('without takes only steps that suggest tries', () => {
+  const flow = (without) => parseFlow(JSON.stringify([{ open: 'https://shop.example' }, { suggest: { without } }]));
+  assert.deepEqual(flow('assertTyping').steps[1].without, ['assertTyping']);
+  assert.throws(() => flow(['assertLabels']), new RegExp(`They are ${SUGGESTED.join(', ')}`));
+});

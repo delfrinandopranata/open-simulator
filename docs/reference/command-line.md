@@ -18,6 +18,7 @@ Commands:
   open-simulator proof <before> <after>  Show that a repair works: a flow that failed before passes now
   open-simulator explore <flow>...       Go through a web app or a phone app by itself, and say what is broken
   open-simulator check <flow>...         Run every check of a page or an app at once, and list what fails
+  open-simulator suggest <flow>...       Try what a page can do, and write a test with the steps that fit it
   open-simulator cloud <flow>            Run a flow on a free GitHub machine in your public repository
   open-simulator list-devices            List the phones, tablets and browsers to choose from
   open-simulator use <device>            Save the device for later runs
@@ -31,13 +32,13 @@ Commands:
 
 <flow> is a YAML or JSON file, the steps themselves, or - to read them from standard input.
 An address or an .html file works too: it opens the page and says what is on it.
-run, explore, check, validate and setup also take a folder of such files.
+run, explore, check, suggest, validate and setup also take a folder of such files.
 
 Options:
   --target ios|android|browser  Default: the flow's target, then browser
   --device <name>               "iPhone 17", "Pixel 9", "Desktop Chrome", or in short iphone-17.
                                 Also watch, tv, foldable, car, desktop and headset with the android target.
-                                run, explore, check: "iPhone 17, Pixel 9" runs the flow on each, one after the other
+                                run, explore, check, suggest: "iPhone 17, Pixel 9" runs the flow on each, one after the other
   --use <device>                Save the device for later runs, the same as the command use
   --engine <name>               chromium, webkit or firefox (browser only)
   --api <level>                 Android API level, default 35, 36 for a watch or a TV, 36.1 for a car, 34 for a desktop or a headset (run only).
@@ -57,7 +58,7 @@ Options:
                                 A flow names its own at the top: tags: [smoke]
   --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
   --max-failures <count>        run: start no more flows once this many failed, such as 1 to stop at the first
-  --start <command>             run, explore, check: start your server with this command, such as "npm run dev", wait until it answers, and stop it at the end
+  --start <command>             run, explore, check, suggest: start your server with this command, such as "npm run dev", wait until it answers, and stop it at the end
   --app <path>                  .apk, .app or zipped .app to install first
   -o, --out <dir>               Report folder, default open-simulator-out
   --repo <owner/name>           cloud, result: default is this repository
@@ -69,7 +70,7 @@ Options:
                                 result: look once, do not wait
   --allow-paid                  cloud: allow a private repository or another machine, which GitHub charges for
   --upgrade                     init: replace a workflow that an earlier version made and you did not change
-  --json                        demo, run, explore, check, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
+  --json                        demo, run, explore, check, suggest, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result
   -h, --help                    Show help, also for one command
   --version                     Print the version
   --watch                       run: run again each time a file in this folder changes, until Ctrl-C
@@ -94,6 +95,7 @@ Problems and ideas: https://github.com/delfrinandopranata/open-simulator/issues
 | `junit.xml` | The result for a CI server such as GitLab or Jenkins, with one test for each flow. [How to use it](../how-to/test-in-github-actions.md#in-gitlab-jenkins-and-others) |
 | `try-1` and so on | With `--retries`: the reports of the tries that failed, before the last one |
 | `problem-1.yaml` and so on | After `explore`: flows that repeat a problem it found, one for each |
+| `suggested.yaml` | After `suggest`: a flow with the steps that fit the page |
 | `problems.txt` | After `explore` and `check`: every problem in a line of its own, to save for `known` |
 | `.gitignore` | In a new `open-simulator-out`: keeps reports out of git, and out of the styles of a project with Tailwind, which reads every page that git does not ignore. Delete it to commit the reports. A folder that you name with `--out` gets none |
 | `*.png` | The pictures of `screenshot` steps, and `final.png` with the screen at the end. With `--film`, also `film.png`, an animated picture with the screen after each step |

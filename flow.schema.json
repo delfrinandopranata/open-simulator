@@ -3200,6 +3200,28 @@
        "type": "null"
       }
      },
+     "suggest": {
+      "description": "Try the steps that fit what is on the page, and write a flow with them",
+      "markdownDescription": "Try the steps that fit what is on the page, and write a flow with them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "send": {
+         "$ref": "#/definitions/send"
+        },
+        "without": {
+         "$ref": "#/definitions/suggest.without"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertTapSize": {
       "description": "Fail if something to tap is too small for a finger",
       "markdownDescription": "Fail if something to tap is too small for a finger.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3931,6 +3953,7 @@
      "assertFits",
      "explore",
      "check",
+     "suggest",
      "assertTapSize",
      "assertRoom",
      "assertPages",
@@ -7489,6 +7512,39 @@
     }
    ],
    "description": "Leave out these checks"
+  },
+  "suggest.without": {
+   "anyOf": [
+    {
+     "enum": [
+      "assertSearch",
+      "assertSorts",
+      "assertPages",
+      "assertBack",
+      "assertDialog",
+      "assertSameDay",
+      "assertTyping",
+      "assertExplains"
+     ]
+    },
+    {
+     "type": "array",
+     "items": {
+      "enum": [
+       "assertSearch",
+       "assertSorts",
+       "assertPages",
+       "assertBack",
+       "assertDialog",
+       "assertSameDay",
+       "assertTyping",
+       "assertExplains"
+      ]
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "Do not try these steps"
   },
   "compare.file": {
    "type": "string",

@@ -35,6 +35,7 @@ import { judgeTyped, jumped, sampleFor } from '../typing.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { columnNow, headAt } from './column.js';
+import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
 import { changedList, isSamePage } from '../pages.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
@@ -455,6 +456,8 @@ export class BrowserDriver {
   });
   /** What was not sent, while nothing may change on a server. */
   #held;
+  /** What a page sends by itself as soon as it opens, which `holdBack` can let through. */
+  #usual;
   /** What makes Chromium load past the service workers of pages, for as long as they last. */
   #workerSessions = [];
   /** While the network is slow: `ended` resolves once it is not any more, and `sessions` keep Chromium slow. */
@@ -1430,8 +1433,12 @@ export class BrowserDriver {
       if (mock && !asked) mock.left--;
       if (mock?.isOwn) this.#mocked.add(request);
       if (this.#held && !mock?.isOwn && !asked && changesServer(request)) {
-        this.#held.push(`${request.method()} ${readable(request.url())}`);
-        return route.abort('aborted');
+        const line = `${request.method()} ${readable(request.url())}`;
+        if (this.#usual?.isOpening) this.#usual.lines.add(line);
+        else if (!this.#usual?.lines.has(line)) {
+          this.#held.push(line);
+          return route.abort('aborted');
+        }
       }
       // The timers must not keep the program alive at the end of a flow.
       const wait = (time, ended) => Promise.race([ended, new Promise((resolve) => setTimeout(resolve, time).unref())]);
@@ -2190,6 +2197,7 @@ export class BrowserDriver {
     const wasOn = Boolean(this.#held);
     if (on === wasOn) return;
     this.#held = on ? [] : undefined;
+    this.#usual = undefined;
     if (on && !this.#mocks.length && !this.#slow) await this.#takeRequests();
     if (this.engine !== 'chromium') return;
     // A service worker sends for the page, past the place where requests can be stopped.
@@ -2206,6 +2214,17 @@ export class BrowserDriver {
 
   heldBack() {
     return this.#held ?? [];
+  }
+
+  /** Do something that a person does without a thought, such as opening the page, and let through now and later what the page sends then, such as the renewal of a session. */
+  async letThrough(work) {
+    this.#usual ??= { lines: new Set() };
+    this.#usual.isOpening = true;
+    try {
+      return await work();
+    } finally {
+      this.#usual.isOpening = false;
+    }
   }
 
   /** Every text anywhere on the page, also those that only a screen reader says, for `slipsOn`. */
@@ -2277,9 +2296,16 @@ export class BrowserDriver {
    */
   async trySorting(x, y, { timeout, isDone }) {
     const { page } = this;
-    const state = await page.evaluateHandle(headAt, [x, y]);
+    let state = await page.evaluateHandle(headAt, [x, y]);
     try {
       const looks = [await state.evaluate(columnNow)];
+      const name = await state.evaluate((head) => head.name);
+      const lookNow = () =>
+        state.evaluate(columnNow).catch(async (err) => {
+          if (page.isClosed()) throw err;
+          // The head was a link, and its table stands on the next page again.
+          state = await page.evaluateHandle((known) => ({ name: known }), name).catch(() => state);
+        });
       if (!looks[0]) return undefined;
       while (looks.length < 4 && !isDone(looks)) {
         const before = JSON.stringify([looks.at(-1).values, looks.at(-1).says]);
@@ -2288,7 +2314,7 @@ export class BrowserDriver {
         let last;
         let since = 0;
         for (;;) {
-          const look = await state.evaluate(columnNow);
+          const look = await lookNow();
           const now = JSON.stringify([look?.values, look?.says]);
           if (now !== last) [last, since] = [now, Date.now()];
           // While the server sorts, some tables are empty for a moment.
@@ -2442,6 +2468,12 @@ export class BrowserDriver {
       at = next.button;
     }
     return { looks, end: button && !at ? 'off' : 'most' };
+  }
+
+  /** What is on the page that a step can try, for `suggest`. */
+  async whatIsHere() {
+    const [here, { lists }] = [await this.page.evaluate(whatIsHere), await this.page.evaluate(listsNow, {})];
+    return { ...here, lists };
   }
 
   /** What the page shows once its lists are others than `before` and stay so. Resolves to nothing if they do not change. */
