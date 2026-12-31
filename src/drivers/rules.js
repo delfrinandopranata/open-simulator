@@ -58,7 +58,8 @@ export function rulesOf({ at, given = {} }) {
     if (value !== '') {
       if (isChoice) add('choice', /^\d+$/.test(value) ? '999999999' : 'no-such-choice');
       if (el.required || el.getAttribute('aria-required') === 'true') add('empty', '');
-      if (type === 'email') add('mail', value.split('@')[0] || 'nobody');
+      // No part of what was typed: reports hide it, and would not know a part of it.
+      if (type === 'email') add('mail', value === 'nobody' ? 'no-address' : 'nobody');
       if (type === 'url') add('link', 'no link');
       if (el.maxLength > 0) {
         const more = Math.max(1, el.maxLength + 1 - value.length);

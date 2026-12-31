@@ -50,6 +50,7 @@ test('an answer tells whether a wrong value was taken', () => {
   assert.equal(judge({ text: '<p>Thank you for order 7' }, { text: '<p>Thank you for order 8' }), 'taken');
   assert.equal(judge({ text: '<p>Count is too small' }, { text: '<p>Thank you' }), 'unclear');
   assert.ok(!sayWrong({ label: 'Password', kind: 'short', value: 'tea', isSecret: true }).includes('tea'));
+  assert.ok(!sayWrong({ label: 'Name', kind: 'short', value: 'Ada' }).includes('Ada'), 'a part of what was typed would show');
   assert.ok(isSameSite('https://api.shop.example/a', 'https://www.shop.example') && isSameSite('http://127.0.0.1:1', 'http://localhost:2'));
   assert.ok(!isSameSite('https://pay.example/a', 'https://shop.example'));
 });
@@ -127,11 +128,11 @@ test('a server that checks passes, and gets the right form once', async () => {
 test('a server that takes everything is found out', async () => {
   for (const path of ['/open', '/formopen']) {
     const said = await check(path);
-    for (const line of ['"Name": nothing, although the field is required', '"Name": a longer text than the field takes', '"Mail": a text that is no mail address ("ada")', '"Pieces": less than the smallest value ("0")', '"Pieces": more than the largest value ("10")', '"Tea": a choice that the page does not offer ("no-such-choice")', '"Code": a text that does not fit the pattern of the field ("TEA§")', '"Password": a shorter text than the field takes\n']) assert.ok(said.includes(`it takes ${line}`), `${path} ${line}: ${said}`);
+    for (const line of ['"Name": nothing, although the field is required', '"Name": a longer text than the field takes', '"Mail": a text that is no mail address ("nobody")', '"Pieces": less than the smallest value ("0")', '"Pieces": more than the largest value ("10")', '"Tea": a choice that the page does not offer ("no-such-choice")', '"Code": a text that does not fit the pattern of the field ("TEA§")', '"Password": a shorter text than the field takes\n']) assert.ok(said.includes(`it takes ${line}`), `${path} ${line}: ${said}`);
     assert.ok(!said.includes('tea-sec'), 'a password stays out of the report');
   }
   assert.match(await check('/open', { text: 'Order', except: ['Name', 'Mail', 'Pieces', 'Tea', 'Code'] }), /:\nit takes "Password"[^\n]+\nAnybody/);
-  assert.match(await check('/breaks'), /:\nit breaks with 500 at "Mail": a text that is no mail address \("ada"\)\nAnybody/);
+  assert.match(await check('/breaks'), /:\nit breaks with 500 at "Mail": a text that is no mail address \("nobody"\)\nAnybody/);
 });
 
 test('wrong values can be named, and what cannot be checked is said', async () => {

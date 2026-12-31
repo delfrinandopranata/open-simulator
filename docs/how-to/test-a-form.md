@@ -1,0 +1,82 @@
+# Test a form
+
+People leave when a form loses their words, says nothing or orders twice. Each of these steps looks for one such fault, in a browser. Use a test server, because the forms are really sent.
+
+## A form that sends something
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/order
+  - assertFields
+  - assertTyping
+  - assertExplains: Place order
+  - type: { text: Ada Lee, into: Your name }
+  - type: { text: ada@example.com, into: Email }
+  - type: { text: 2, into: Pieces }
+  - assertHandlesErrors: { tap: Place order }
+  - assertServerChecks: Place order
+  - assertVisible: Thank you
+  - assertSendsOnce: Place order
+```
+
+| Step | What it finds |
+|---|---|
+| `assertFields` | The wrong keyboard on a phone, and fields that a password manager cannot fill in |
+| `assertTyping` | Letters that get lost, or a cursor that jumps |
+| `assertExplains` | An empty form that is refused without a word. Put it before the fields are filled in |
+| `assertHandlesErrors` | Words that are gone when the server fails. The browser answers for the server, so nothing is sent |
+| `assertServerChecks` | A server that takes what the page would refuse. The right form goes out last |
+| `assertSendsOnce` | A second order when somebody taps twice |
+
+The last two send the form, so fill it in again between them if it is empty after the first one.
+
+If the server trusts its page, the flow ends like this:
+
+```
+❌ assertServerChecks: the server does not check what the page checks. POST http://localhost:3000/api/orders:
+it takes "Your name": nothing, although the field is required
+it takes "Email": a text that is no mail address ("nobody")
+it takes "Pieces": less than the smallest value ("0")
+Anybody can send this without the page, so check it on the server too
+```
+
+The step reads the rules from the page, such as `required` and `min`. Name wrong values yourself where the rules stand only in a script:
+
+```yaml
+steps:
+  - assertServerChecks: { text: Place order, with: { Pieces: [-1, 1000], Voucher: used } }
+```
+
+## A form that saves something
+
+Change a field and save with `assertSaves`. It opens the page again and compares:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/profile
+  - tap: City
+  - clear
+  - type: Cologne
+  - assertSaves: Save
+```
+
+```
+❌ assertSaves: not all that "Save" saves is there when the page is opened again:
+"City" was "•••" and is "Bonn" now
+```
+
+Reports hide what a flow types. Write `type: { text: Cologne, reveal: true }` to see it there.
+
+If the form opens in a dialog, say how to get back to it:
+
+```yaml
+steps:
+  - assertSaves: { text: Save, steps: [{ tap: Edit }] }
+```
+
+## See also
+
+- [Steps of a flow](../reference/steps.md) says what each step looks for, and [its limits](../reference/limits.md#browsers) what it cannot see.
+- [Write a test from a page](write-a-test-from-a-page.md) finds the fields and buttons for you.
