@@ -14,12 +14,12 @@ const OWN_HEADERS = /^(:|host$|connection$|content-length$|accept-encoding$|if-|
 const isKey = (name, value) => name === 'cookie' || (name === 'authorization' && !/^basic /i.test(value)) || /(^|-)(access|auth|session|user|id)-?token$/i.test(name);
 
 /** Each value of a JSON answer with its place in it. */
-function leavesOf(value, path = '') {
+export function leavesOf(value, path = '') {
   if (value === null || typeof value !== 'object') return value === null || value === '' ? [] : [[path, String(value)]];
   return Object.entries(value).flatMap(([name, one]) => leavesOf(one, `${path}.${name}`));
 }
 
-const jsonOf = (text) => {
+export const jsonOf = (text) => {
   try {
     const data = JSON.parse(text);
     return data && typeof data === 'object' ? data : undefined;
@@ -42,7 +42,7 @@ export function holds(answer, text) {
 }
 
 /** Whether a request only asks. GraphQL asks with POST too, and says in its words whether it changes something. */
-function isQuestion(request) {
+export function isQuestion(request) {
   if (request.method() === 'GET') return true;
   const asked = request.method() === 'POST' && jsonOf(request.postData() ?? '');
   const all = asked ? [asked].flat() : [];

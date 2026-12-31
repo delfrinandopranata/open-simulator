@@ -37,6 +37,7 @@ const ABOUT = {
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
   assertFindable: 'Fail if search engines cannot find or show the page',
   assertFits: 'Fail if something is cut off or wider than the screen',
+  assertAsksOnce: 'Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself',
   assertCopes: 'Fail if the page breaks when the server sends empty lists or long texts',
   assertPrivate: 'Fail if other people of the flow, or somebody who is not signed in, get this text from the server',
   assertSignsOut: 'Do the steps that sign out, and fail if private data can still be seen',
