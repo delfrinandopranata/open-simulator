@@ -268,7 +268,6 @@ const BROWSER_ONLY = {
   assertAddress: [],
   assertSent: [],
   assertShared: [],
-  assertSecure: [],
   assertEscapes: [],
   assertSendsOnce: [],
   assertBack: [],

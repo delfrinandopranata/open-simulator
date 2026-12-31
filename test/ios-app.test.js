@@ -184,6 +184,22 @@ test('errors that an iPhone app only wrote to the log fail assertNoErrors, once'
   await driver.stop();
 });
 
+test('assertSecure reads the settings of an iPhone app', async () => {
+  const driver = newDriver();
+  await assert.rejects(driver.insecure(), /has not opened an app yet/);
+  await driver.launch('com.example.demo');
+  await assert.rejects(driver.insecure(), /com\.example\.demo is not installed/);
+  process.env.FAKE_CONTAINER = '/apps/Demo.app';
+  // An app that does not have the setting.
+  const plutil = (body) => writeFile(join(dir, 'plutil'), `#!${process.execPath}\n${body}`);
+  await plutil('process.exit(1)');
+  assert.deepEqual(await runStep(driver, normalizeStep('assertSecure')), {});
+  await plutil(`if (process.argv.slice(2).join(' ') === '-extract NSAppTransportSecurity json -o - /apps/Demo.app/Info.plist') console.log('{"NSAllowsArbitraryLoads":true}')`);
+  await assert.rejects(runStep(driver, normalizeStep('assertSecure')), /^Error: the app is not as safe as it could be:\nthe app may send data without encryption to anywhere \(NSAllowsArbitraryLoads\)/);
+  assert.deepEqual(await runStep(driver, normalizeStep({ assertSecure: { except: 'NSAllows' } })), { text: 'passed over 1 for except' });
+  await driver.stop();
+});
+
 test('an iOS app gets its permissions only when the flow asks for that', async () => {
   const calls = () => readFile(join(dir, 'calls.txt'), 'utf8');
   assert.equal(await newDriver().install('Demo.app'), 'com.example.demo');

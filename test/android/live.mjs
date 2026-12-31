@@ -71,6 +71,11 @@ try {
   assert.match(leaky.steps[0].error, /^the app gives a secret key to everybody who has it:\na database password, postgres:\/\/\.\.\., from classes\.dex\n/);
   await passes('secrets-allowed', [{ assertNoSecrets: { except: 'classes.dex' } }]);
 
+  const unsafe = await flow('unsafe', ['assertSecure']);
+  assert.equal(unsafe.steps[0].error, `the app is not as safe as it could be:
+the app may send data without encryption to anywhere (android:usesCleartextTraffic), so that others in the same Wi-Fi can read along and change it
+every app on the phone can start dev.opensimulator.sample.Main$Sync, which works in the background (android:exported). Set it to false, or name a permission`);
+
   await passes('long-press', [{ tap: 'Hold me' }, { assertVisible: 'Hold me' }, { longPress: 'Hold me' }, see('Held')]);
 
   const is = (text, state) => ({ assertVisible: { text, state, timeout: SLOW } });

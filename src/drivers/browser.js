@@ -2294,7 +2294,7 @@ export class BrowserDriver {
         .filter(Boolean).filter((to) => URL.canParse(to, document.baseURI)).map((to) => new URL(to, document.baseURI).href),
       hasPassword: Boolean(document.querySelector('input[type=password]')),
     })));
-    return judgeSecure({ page: address, headers, cookies: await this.context.cookies(address), asked: own.map((request) => request.url()), ...written }, { isLocal });
+    return { problems: judgeSecure({ page: address, headers, cookies: await this.context.cookies(address), asked: own.map((request) => request.url()), ...written }, { isLocal }) };
   }
 
   /** Asks servers as somebody who was never there: without cookies, and without running scripts. */

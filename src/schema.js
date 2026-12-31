@@ -52,7 +52,7 @@ const ABOUT = {
   assertPrints: 'Fail if the page loses something on paper or as a PDF',
   assertReacts: 'Fail if the page took too long to show something after a tap or a key',
   assertScreenReader: 'Fail if screen readers miss something, such as a picture without a description',
-  assertSecure: 'Fail if the page makes it easy to take over an account',
+  assertSecure: 'Fail if the page or the app makes it easy to take over an account or to read along',
   assertEscapes: 'Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes',
   assertSendsOnce: 'Tap a button twice, and fail if what it sends goes out twice',
   assertSent: 'Wait until the page sent a request to an address that holds this text',
