@@ -73,7 +73,7 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertNoTracking" (browser: before the visitor agrees to cookies, or after a tap that refuses: no Google Analytics, Meta Pixel, Hotjar or the like followed them since the flow began; also takes "except"), \
 "assertInstallable" (browser: people can put the web app on their home screen: manifest, name, start page and icons are there and load; also takes "except"), \
 "assertWorksOffline" (browser, Chromium: the web app opens without a network from what its service worker saved, with its pictures, scripts and designs; also takes "except"), \
-"assertLight" (browser: the open page loaded 3 MB or less, no text without compression and no picture far larger than it shows; {"assertLight":"1MB"} allows less; also takes "except"), \
+"assertLight" (browser: the open page loaded 3 MB or less, no text without compression and no picture far larger than it shows; {"assertLight":"1MB"} allows less; phone app: no file is there twice and no picture has far more pixels than the screen, and with {"assertLight":"50MB"} the whole app has no more than that; also takes "except"), \
 "assertLinks" (browser: no link of the page leads nowhere, also those to other sites; also takes "except"), \
 {"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ), \
 "assertLabels" (no button, link or field without a name for screen readers; also takes "except"), \

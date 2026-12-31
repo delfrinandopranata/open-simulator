@@ -3,8 +3,8 @@ const MB = 1_000 * KB;
 /** What a page may load, in bytes: about what Lighthouse still calls good. */
 export const MAX_WEIGHT = 3 * MB;
 /** From where it pays to mention a file, in bytes: text that travels as it is, and what a smaller picture would save. */
-const WORTH_PACKING = 10 * KB;
-const WORTH_RESIZING = 50 * KB;
+export const WORTH_PACKING = 10 * KB;
+export const WORTH_RESIZING = 50 * KB;
 /** Screens show up to this many dots for each pixel of a page, so a sharp picture is this much larger than its place. */
 const SHARP = 2;
 const MAX_FILES = 5;
@@ -20,6 +20,19 @@ export function bytesOf(size) {
 
 export const sizeOf = (bytes) => (bytes >= MB ? `${(bytes / MB).toFixed(1)} MB` : bytes < KB ? 'less than 1 KB' : `${Math.round(bytes / KB)} KB`);
 
+/** The largest files, a line for each. */
+export function heaviest(files, clean) {
+  const shown = files.toSorted((a, b) => b.size - a.size).slice(0, MAX_FILES).map(({ address, size }) => `${sizeOf(size)} ${clean(address)}`);
+  const rest = files.length - shown.length;
+  return `${shown.join('\n')}${rest ? `\n... and ${rest} more` : ''}`;
+}
+
+/** Adds the lines that save most to `problems`, and how many more there are. */
+export function sayMost(problems, found, passes, more) {
+  const lines = found.toSorted((a, b) => b.spare - a.spare).map(({ line }) => line).filter((line) => !passes(line));
+  problems.push(...lines.slice(0, MAX_LINES), ...(lines.length > MAX_LINES ? [`... and ${lines.length - MAX_LINES} more ${more}`] : []));
+}
+
 const isText = (type) => /^text\/|javascript|json|xml|wasm/i.test(type);
 
 /**
@@ -32,19 +45,12 @@ export function judgeLight({ files, pictures }, { max = MAX_WEIGHT, except = [],
   const total = counted.reduce((sum, { size }) => sum + size, 0);
   const bySize = counted.toSorted((a, b) => b.size - a.size);
   const problems = [];
-  if (total > max) {
-    const shown = bySize.slice(0, MAX_FILES).map(({ address, size }) => `${sizeOf(size)} ${clean(address)}`);
-    const rest = bySize.length - shown.length;
-    problems.push(`it loads ${sizeOf(total)}, and ${sizeOf(max)} are allowed. The largest files:\n${shown.join('\n')}${rest ? `\n... and ${rest} more` : ''}`);
-  }
+  if (total > max) problems.push(`it loads ${sizeOf(total)}, and ${sizeOf(max)} are allowed. The largest files:\n${heaviest(counted, clean)}`);
 
-  const say = (all, more) => {
-    const lines = all.filter((line) => !passes(line));
-    problems.push(...lines.slice(0, MAX_LINES), ...(lines.length > MAX_LINES ? [`... and ${lines.length - MAX_LINES} more ${more}`] : []));
-  };
   // Servers for development send everything as it is, and the real one does not have to.
   const unpacked = bySize.filter(({ address, type, packed, size }) => !packed && isText(type) && size >= WORTH_PACKING && !isLocal(address));
-  say([...new Set(unpacked.map(({ address, size }) => `${clean(address)} travels without compression, ${sizeOf(size)}. Let the server send it with gzip or Brotli`))], 'without compression');
+  const raw = new Map(unpacked.map(({ address, size }) => [`${clean(address)} travels without compression, ${sizeOf(size)}. Let the server send it with gzip or Brotli`, size]));
+  sayMost(problems, [...raw].map(([line, spare]) => ({ line, spare })), passes, 'without compression');
 
   // One picture can stand in several places, and has to be large enough for the largest.
   const places = new Map();
@@ -62,6 +68,6 @@ export function judgeLight({ files, pictures }, { max = MAX_WEIGHT, except = [],
     if (spare < WORTH_RESIZING || picture.own[0] * picture.own[1] < 4 * needed[0] * needed[1]) return [];
     return [{ spare, line: `${clean(address)} is ${picture.own.join(' x ')} and shows at ${picture.shown.map(Math.round).join(' x ')}. A smaller one would save about ${sizeOf(spare)}` }];
   });
-  say(large.sort((a, b) => b.spare - a.spare).map(({ line }) => line), 'pictures that are too large');
+  sayMost(problems, large, passes, 'pictures that are too large');
   return { total, count: counted.length, problems };
 }

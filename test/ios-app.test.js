@@ -149,6 +149,11 @@ test('assertNoSecrets looks into the files of the app that the flow opened', asy
   await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /has not opened an app yet/);
   await driver.launch('com.example.demo');
   await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /^Error: the app gives a secret key to everybody who has it:\na database password in DB, postgres:\/\/\.\.\., from main\.jsbundle\n/);
+  driver.screenSize = async () => ({ width: 402, height: 874 });
+  assert.deepEqual((await driver.appWeight()).screen, [1206, 2622]);
+  await writeFile(join(folder, 'copy.jsbundle'), '//'.repeat(9_000));
+  await writeFile(join(folder, 'main.jsbundle'), '//'.repeat(9_000));
+  await assert.rejects(runStep(driver, normalizeStep('assertLight')), /^Error: the app is heavier than it has to be:\n(copy|main)\.jsbundle is also there as (copy|main)\.jsbundle\. Keeping one of them would save 18 KB$/);
 });
 
 test('the last words of the app are used before macOS writes a crash report', async () => {

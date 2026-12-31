@@ -14,6 +14,7 @@ import { lengthOf, placeAfter, speedOf } from './route.js';
 import { judgeEchoes, probeOf } from './echo.js';
 import { sleep } from './exec.js';
 import { isLocal } from './drivers/address.js';
+import { judgeAppLight } from './app-light.js';
 import { judgeLight, sizeOf } from './light.js';
 import { isFor, millisecondsOf, normalizeStep, STATES } from './flow.js';
 import { hasMoved, placeDiffers } from './place.js';
@@ -625,8 +626,13 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   return { text: `shows after ${seconds(main.after)}, ${score === undefined ? 'jumps are measured in Chromium only' : `jumps by ${score.toFixed(2)}`}` };
 }
 
-/** Fails if people have to load too much for the page, on a slow network or a paid one. */
+/** Fails if people have to load too much for the page or the app, on a slow network or a paid one. */
 async function checkWeight(driver, { max, except }, { privacy }) {
+  if (driver.appWeight) {
+    const { total, count, problems } = judgeAppLight(await driver.appWeight(), { max, except, clean: (text) => privacy.clean(text) });
+    if (problems.length) throw new Error(`the app is heavier than it has to be:\n${problems.join('\n')}`);
+    return { text: `${sizeOf(total)} in ${count === 1 ? '1 file' : `${count} files`}` };
+  }
   const { files, unread, pictures } = await driver.weight();
   if (!files.length) throw new Error('the page loaded nothing from a server, so there is nothing to weigh. Put this step after open');
   const { total, count, problems } = judgeLight({ files, pictures }, { max, except, isLocal, clean: (text) => privacy.clean(text.split(/[?#]/)[0]) });

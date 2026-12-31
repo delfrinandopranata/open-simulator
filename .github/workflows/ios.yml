@@ -43,6 +43,7 @@ jobs:
           test "$(sips -g pixelWidth "$sideways" | awk 'END { print $2 }')" -gt "$(sips -g pixelHeight "$sideways" | awk 'END { print $2 }')"
           jq -e '[.steps[] | select(.action == "logs")][0].output | contains("the demo greeted")' "$RUNNER_TEMP/demo/report.json"
           jq -e '[.steps[] | select(.action == "assertSecure")][0].output == "passed over 1 for except"' "$RUNNER_TEMP/demo/report.json"
+          jq -e '[.steps[] | select(.action == "assertLight")][0].output | test("^[0-9.]+ [KM]B in [0-9]+ files$")' "$RUNNER_TEMP/demo/report.json"
           jq -e '[.steps[] | select(.action == "assertNoSecrets")][0].output | test("passed over [1-9][0-9]* for except")' "$RUNNER_TEMP/demo/report.json"
       - name: Find an error that only the log tells of
         if: ${{ !cancelled() }}

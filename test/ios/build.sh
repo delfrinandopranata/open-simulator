@@ -6,6 +6,9 @@ here=$(dirname "$0")
 mkdir -p "$1"
 xcrun -sdk iphonesimulator swiftc -parse-as-library -target "$(uname -m)-apple-ios17.0-simulator" -o "$1/Demo" "$here/App.swift"
 cp "$here/Info.plist" "$1/"
+# The same file twice, for assertLight
+head -c 20000 /dev/urandom > "$1/stock.bin"
+cp "$1/stock.bin" "$1/stock-old.bin"
 codesign --force --sign - "$1"
 next="${1%.app}-2.app"
 rm -rf "$next"

@@ -7,6 +7,7 @@ import { homedir, tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
 import { errorsInLogcat, LOGCAT_TAGS } from '../app-errors.js';
 import { filesOfApk } from '../app-files.js';
+import { weighApk } from '../app-light.js';
 import { judgeAndroidApp } from '../app-secure.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
@@ -1109,8 +1110,8 @@ export class AndroidDriver {
     return this.#app ?? this.#installedApp;
   }
 
-  /** The files of the app that is tested, as anybody who has the app can read them. */
-  async *received() {
+  /** Gives the archives of the app that is tested, once. They are gone after the loop that takes them. */
+  async *#archives() {
     const app = this.opened;
     if (!app) throw new Error('this flow has not opened an app yet. Put a launch step first');
     const { stdout } = await this.shell(`pm path ${quote(app)}`, { check: false });
@@ -1120,10 +1121,21 @@ export class AndroidDriver {
     try {
       const paths = archives.map((_, i) => join(dir, `${i}.apk`));
       for (const [i, archive] of archives.entries()) await this.adb(['pull', archive, paths[i]], { timeout: 5 * 60_000 });
-      yield* filesOfApk(paths);
+      yield paths;
     } finally {
       await rm(dir, { recursive: true, force: true });
     }
+  }
+
+  /** The files of the app that is tested, as anybody who has the app can read them. */
+  async *received() {
+    for await (const paths of this.#archives()) yield* filesOfApk(paths);
+  }
+
+  /** The files of the app that is tested with their sizes, and the dots of the screen. */
+  async appWeight() {
+    const { width, height } = await this.screenSize();
+    for await (const paths of this.#archives()) return { files: await weighApk(paths), screen: [width, height] };
   }
 
   /** What in the settings of the app opens it to others. */
