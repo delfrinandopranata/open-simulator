@@ -81,6 +81,8 @@ test('mistakes are refused before anything starts', () => {
     ['- sms: { text: a, from: Bank }', /from must be a phone number/],
     ['- compare: home.jpg', /a png file/],
     ['- compare: { file: home.png, allow: 100 }', /percentage of the screen/],
+    ['- compare: { file: home.png, except: [] }', /except must be the text of something on screen/],
+    ['- compare: { file: home.png, except: { x: 1, y: 2 } }', /except must be the text of something on screen/],
     ['- assertLabels: { except: [] }', /except must be a part of the lines/],
     ['- assertCleanText: { except: [] }', /except must be a part of the lines/],
     ['- assertContrast: { except: [] }', /except must be a part of the lines/],

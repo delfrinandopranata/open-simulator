@@ -173,7 +173,7 @@ export const FIELDS = {
   upload: [...TARGET, 'file'],
   download: [...TARGET, 'contains'],
   addMedia: ['file'],
-  compare: ['file', 'allow', 'timeout'],
+  compare: ['file', 'allow', 'except', 'timeout'],
   camera: ['file'],
   microphone: ['file'],
   key: ['key'],
@@ -649,6 +649,15 @@ export function normalizeStep(step, index = 0) {
   if (action === 'compare') {
     if (!/\.png$/i.test(params.file)) fail('compare needs the saved picture: a png file');
     if (params.allow !== undefined && !(Number.isFinite(params.allow) && params.allow >= 0 && params.allow < 100)) fail('allow must be the percentage of the screen that may differ, such as 0.5');
+    if (params.except !== undefined) {
+      const parts = [params.except].flat();
+      const isPart = (value) => (isText(value) && String(value).trim()) || (isObject(value) && !['x', 'y', 'timeout', 'optional'].some((name) => name in value));
+      if (!parts.length || !parts.every(isPart)) fail('except must be the text of something on screen that may change, or {id: ...}, or a list of these');
+      params.except = parts.map((value) => {
+        const { action: _, ...part } = normalizeStep({ tap: value }, index);
+        return part;
+      });
+    }
   }
   if (params.known !== undefined && !(typeof params.known === 'string' && /\.txt$/i.test(params.known))) fail('known must be the list of known problems, a txt file such as known-problems.txt');
   if (action === 'camera' && !PICTURE.test(params.file)) fail('camera needs the picture to show: a png, jpg, gif or webp file');
@@ -926,7 +935,7 @@ export function normalizeStep(step, index = 0) {
     const unknown = params.without.find((name) => !names.includes(name));
     if (!params.without.length || unknown !== undefined) fail(`without must be one of the checks, or a list of them${unknown === undefined ? '' : `, not ${JSON.stringify(unknown)}`}. They are ${names.join(', ')}`);
   }
-  if (params.except !== undefined) {
+  if (params.except !== undefined && action !== 'compare') {
     params.except = [params.except].flat();
     if (!params.except.length || !params.except.every((text) => typeof text === 'string' && text.trim())) fail(`except must be a part of ${{ assertNoErrors: 'the errors', explore: 'the problems' }[action] ?? 'the lines'} to pass over, or a list of them`);
   }

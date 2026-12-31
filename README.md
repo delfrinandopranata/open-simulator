@@ -145,6 +145,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Mails that the app sends | [`mail`](docs/how-to/test-mails.md) takes them without a mail service, `openMail` shows one, and the flow taps "Confirm" or reads the code |
 | Your app on this computer | [`--start "npm run dev"`](docs/how-to/start-your-server.md) starts your server, waits until it answers, and stops it after the run |
 | A preview or staging site | [`--base-url https://preview.example.com`](docs/how-to/test-a-preview.md) runs the same flows there |
+| How it looks | [`compare`](docs/how-to/compare-with-saved-pictures.md) finds what a change did to the layout and marks it in the picture. `--update-pictures` saves the new look |
 | A whole project | [`open-simulator.yaml`](docs/how-to/save-settings.md) holds the flows and options, so that `run` alone starts the server and runs all of them |
 | The same start every time | [`request`](docs/how-to/prepare-data.md) asks your server to reset its data or to make an order, and later steps use its number |
 | A two-step sign-in | [`codeFrom`](docs/how-to/pass-a-two-step-sign-in.md) types the code that an authenticator app would show, in a browser, on Android and on iOS |
