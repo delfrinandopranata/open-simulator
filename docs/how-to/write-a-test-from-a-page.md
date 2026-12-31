@@ -68,4 +68,5 @@ steps:
 ## See also
 
 - [Check a page in every respect](check-a-page.md) looks at the page without using it: speed, contrast, links and more.
+- [Test a form](test-a-form.md) goes deeper into one form: what the server takes, and what is there after saving.
 - [Find what is broken without writing a test](explore-a-web-app.md) goes through all pages of an app.

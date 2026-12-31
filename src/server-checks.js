@@ -9,9 +9,9 @@ const REASONS = {
   low: 'less than the smallest value', high: 'more than the largest value', pattern: 'a text that does not fit the pattern of the field', choice: 'a choice that the page does not offer', given: 'the wrong value of this step',
 };
 
-/** What was wrong, as a person reads it. A password stays out of it. */
+/** What was wrong, as a person reads it. A password, and a part of what was typed, stay out of it. */
 export function sayWrong({ label, kind, value, isSecret }) {
-  const shown = isSecret || !value || kind === 'long' ? '' : ` ("${value}")`;
+  const shown = isSecret || !value || kind === 'long' || kind === 'short' ? '' : ` ("${value}")`;
   return `"${label}": ${REASONS[kind]}${shown}`;
 }
 
