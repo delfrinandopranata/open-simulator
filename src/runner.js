@@ -12,7 +12,7 @@ import { USUAL_KINDS } from './copes.js';
 import { mostSaid, wayOf } from './failures.js';
 import { filmOf, pngOf } from './film.js';
 import { orderOf } from './order.js';
-import { judgePages } from './pages.js';
+import { judgeFilter, judgePages } from './pages.js';
 import { foundLines, moreOf, NOWHERE, saysNothingFound, waysToWrite } from './search.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { judgeEchoes, probeOf } from './echo.js';
@@ -1048,6 +1048,24 @@ async function checkPages(driver, step, { privacy, signal }) {
   return { text: `${count(shown, 'entry', 'entries')} on ${count(looks.length, 'page')}${isOver ? '' : ', and there are more'}` };
 }
 const MOST_TWICE = 5;
+
+/** Chooses a filter, and fails if entries show that do not fit it, or if fitting ones are gone. */
+async function checkFilters(driver, step, { privacy, signal }) {
+  const change = await driver.listChange(() => doInner(driver, step.steps, 'the filter', { privacy, signal }), { timeout: step.timeout ?? PAGE_CHANGE_TIME });
+  if (!change?.before.length) throw new Error('no list on the page changes with these steps. Open the page that shows the list, without the filter, before this step');
+  const { wrong, missing, hasMore } = judgeFilter(change, step.shows);
+  const say = (text) => (privacy.screenHidden ? 'an entry' : `"${cutText(privacy.clean(text))}"`);
+  const wanted = step.shows.map((text) => `"${privacy.clean(text)}"`).join(' or ');
+  const some = (entries, line, more) => [...entries.slice(0, MOST_TWICE).map(({ text }) => line(say(text))), ...(entries.length > MOST_TWICE ? [`${entries.length - MOST_TWICE} more ${more}`] : [])];
+  const lines = [
+    ...some(wrong, (name) => `${name} shows, and does not hold ${wanted}`, 'show and do not hold it'),
+    ...some(missing, (name) => `${name} holds ${wanted}, showed before, and is gone`, 'are gone'),
+    ...(!change.after.length && !missing.length ? ['no entry shows any more. If the list was on a later page, go back to the first one when a filter is chosen'] : []),
+  ];
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the filter is not right:\n${problems.join('\n')}`);
+  return { text: `${change.after.length < change.before.length ? `${change.after.length} of ${count(change.before.length, 'entry', 'entries')}` : count(change.after.length, 'entry', 'entries')} ${change.after.length === 1 ? 'shows, and it holds' : 'show, and all hold'} ${wanted}${hasMore ? '. The list goes on, so entries that are missing were not looked for' : ''}` };
+}
 
 /** Sends a form that is filled in wrongly, and fails if people do not learn what is wrong, or have to type all again. */
 async function checkExplains(driver, step, { privacy, signal }) {
@@ -2566,6 +2584,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkDeletes(driver, step, { privacy, signal });
     case 'assertServerChecks':
       return checkServer(driver, step, { privacy, signal });
+    case 'assertFilters':
+      return checkFilters(driver, step, { privacy, signal });
     case 'assertBack':
       return checkBack(driver, step, { privacy, signal });
     case 'assertCalm':
