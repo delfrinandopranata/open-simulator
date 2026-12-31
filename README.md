@@ -169,6 +169,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether a translation will fit | `assertRoom` makes all texts longer and spaces them wider, and lists those that are then cut off or lie over others |
 | Whether everybody can use it | `assertLabels` and `assertScreenReader` for people who hear a page, `assertContrast` for words that are too pale, `assertLinksShow` for links that only their color tells from the text, `assertFits` for pages that scroll sideways or cut words off, `assertTapSize` for buttons too small for a finger, `assertKeyboard` for people without a mouse |
 | Whether dialogs work for everybody | `assertDialog` opens one and tells if the keyboard gets lost behind it, the page scrolls under it, a button is off the screen or Escape does nothing |
+| Whether forms say what is wrong | `assertExplains` sends a form that is filled in wrongly and tells if nobody sees or hears why, or if it is empty again |
 | Whether nobody gets dizzy | `assertCalm` for carousels, decorations and videos that move on although a person asked their device for less motion |
 | Whether a comment can carry a script | `assertEscapes` types a harmless tag and quotes, and tells if the page takes them for HTML or shows `&amp;` to people |
 | Whether an impatient person orders twice | `assertSendsOnce` taps a button twice before the server answers, and tells if the order goes out twice |

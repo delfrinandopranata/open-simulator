@@ -557,6 +557,34 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
   return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
 }
 
+/** Sends a form that is filled in wrongly, and fails if people do not learn what is wrong, or have to type all again. */
+async function checkExplains(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { fields, refused, isNew, isGone, messages = [], earlier = [], marked = [], emptied = [], focused } = await driver.tryForm(x, y, { timeout });
+  if (!fields) throw new Error(`no field belongs to ${describe(step)}. Name the button that sends a form`);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  if (isGone && !refused) throw new Error(`the page took the form, so it had nothing to explain. Leave a field empty or fill in something wrong before this step`);
+  const inSight = messages.filter(({ side }) => !side);
+  const lines = refused
+    ? [refused.isHidden && `the browser refuses the form because of ${say(refused.text)}, which is hidden, so it says nothing and the button seems to be broken. Take "required" off fields that do not show`]
+    : [
+        !messages.length && !earlier.length && (marked.length ? `it marks ${marked.slice(0, MAX_MISFITS).map(say).join(', ')}, but no text says what is wrong` : `nothing says what is wrong. ${whyNothing(found)}`),
+        messages.length > 0 && !inSight.length && `${say(messages[0].text)} is ${messages[0].side} the edge of the screen, so nobody sees it. Move the focus to the first field that is wrong`,
+        // A new page is read from its start.
+        messages.length > 0 && !isNew && !messages.some(({ isHeard }) => isHeard) && (focused
+          ? `the focus goes to ${say(focused)}, but screen readers do not say ${say(messages[0].text)} there. Point aria-describedby of the field at it`
+          : `screen readers do not say ${say(messages[0].text)}. Move the focus to the first field that is wrong, or give the message role="alert"`),
+        ...messages.filter(({ field, isTied }) => field && !isTied && field !== focused).slice(0, MAX_MISFITS).map(({ text, field }) => `a screen reader at the field ${say(field)} does not say ${say(text)}. Point aria-describedby of the field at it`),
+      ];
+  lines.push(...emptied.slice(0, MAX_MISFITS).map((label) => `${say(label)} is empty again, so people have to fill it in once more`));
+  const problems = lines.filter((line) => line && !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the form that ${describe(step)} sends does not explain to everybody what is wrong:\n${problems.join('\n')}`);
+  const [first] = refused ? [refused.message] : [...messages.map(({ text }) => text), ...earlier];
+  return { text: `${refused ? 'the browser' : 'the page'} says ${first ? say(first) : 'what is wrong'}` };
+}
+
 /** Opens a dialog, and fails if people without a mouse cannot use it, or if a part of it is out of reach. */
 async function checkDialog(driver, step, { privacy, signal }) {
   const timeout = step.timeout ?? driver.patience;
@@ -1926,6 +1954,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertExplains':
+      return checkExplains(driver, step, { privacy, signal });
     case 'assertDialog':
       return checkDialog(driver, step, { privacy, signal });
     case 'assertRoom':
