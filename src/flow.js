@@ -92,6 +92,7 @@ export const ACTIONS = {
   assertSendsOnce: 'text',
   assertServerChecks: 'text',
   assertSaves: 'text',
+  assertNoOverwrite: 'text',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -232,6 +233,7 @@ export const FIELDS = {
   assertEscapes: ['into', 'steps'],
   assertSendsOnce: [...TARGET, 'timeout'],
   assertSaves: [...TARGET, 'timeout', 'steps', 'except'],
+  assertNoOverwrite: [...TARGET, 'timeout', 'steps', 'with'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
   assertPreview: ['except'],
   assertPrints: ['except'],
@@ -310,6 +312,7 @@ const BROWSER_ONLY = {
   assertSendsOnce: [],
   assertServerChecks: [],
   assertSaves: [],
+  assertNoOverwrite: [],
   assertBack: [],
   assertCalm: [],
   assertPreview: [],
@@ -636,12 +639,13 @@ export function normalizeStep(step, index = 0) {
     const { action: _, ...field } = normalizeStep({ tap: into }, index);
     params.into = field;
   } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');
-  if (action === 'assertSaves' && params.steps !== undefined) {
+  if (action === 'assertNoOverwrite' && params.with !== undefined && !(isObject(params.with) && Object.keys(params.with).length === 1 && Object.values(params.with).every((value) => isText(value) && String(value).trim()))) fail('with must name one field and what the other person writes there, such as with: { Notes: Call back }');
+  if (['assertSaves', 'assertNoOverwrite'].includes(action) && params.steps !== undefined) {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('steps must be the way back to the form, such as [{ tap: Edit }]');
     params.steps = params.steps.map((step, i) => {
-      if (isRun(step)) fail('assertSaves cannot take run. Write its steps in the list');
+      if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);
       const inner = normalizeStep(step, i);
-      if (!REPEATABLE.includes(inner.action)) fail(`assertSaves cannot take ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      if (!REPEATABLE.includes(inner.action)) fail(`${action} cannot take ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
       return inner;
     });
   }

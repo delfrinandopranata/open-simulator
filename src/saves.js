@@ -41,3 +41,40 @@ export function judgeSaved(before, { fields, text }) {
   }
   return found;
 }
+
+/** The same field in another look at the page. */
+export const fieldLike = (field, fields) => {
+  const alike = fields.filter(({ kind }) => kind === field.kind);
+  return alike.find(({ label, nth }) => label === field.label && nth === field.nth) ?? (field.name ? alike.find(({ name }) => name === field.name) : undefined);
+};
+
+/** What another person could write there, or nothing if there is no room. */
+function otherText({ takes, value, most, max }) {
+  if (takes === 'number') {
+    const number = Number(value);
+    return String(max !== '' && number + 1 > Number(max) ? number - 1 : number + 1);
+  }
+  // A name to sign in with or a part of an address takes no spaces.
+  const text = value.trim() ? `${value.trimEnd()}${/\s/.test(value.trim()) ? ' ' : ''}2` : 'Two';
+  return most && text.length > most ? undefined : text;
+}
+
+/**
+ * The field that another person changes, and the `text` they write: the one that is `wanted`, or one that this person left as it was.
+ * Long texts come first, because servers check them least, and fields that hold something before empty ones.
+ */
+export function pickOther(theirs, mine, wanted) {
+  if (wanted) {
+    const field = theirs.find(({ label, name, kind, isOff }) => kind === 'text' && !isOff && [label, name].includes(wanted.name));
+    return field && { field, text: wanted.value };
+  }
+  const rank = ({ takes, value }) => ['lines', 'words', 'number'].indexOf(takes) + (value.trim() ? 0 : 3);
+  return theirs
+    .filter((field) => {
+      const same = fieldLike(field, mine);
+      return field.takes && !field.isOff && same && isKept(field.value, same.value);
+    })
+    .sort((a, b) => rank(a) - rank(b))
+    .map((field) => ({ field, text: otherText(field) }))
+    .find(({ text }) => text !== undefined);
+}
