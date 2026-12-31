@@ -311,6 +311,9 @@ steps:
   - mock: { address: shop.example/teas, body: '<!doctype html><html lang="en"><title>Teas</title><meta name="viewport" content="width=device-width"><table><thead><tr><th onclick="const up = this.ariaSort !== `ascending`; this.setAttribute(`aria-sort`, up ? `ascending` : `descending`); rows.append(...[...rows.children].sort((a, b) => (a.textContent - b.textContent) * (up ? 1 : -1)))">Price</th></tr></thead><tbody id="rows"><tr><td>10</td></tr><tr><td>9</td></tr><tr><td>100</td></tr></tbody></table>' }
   - open: https://shop.example/teas
   - assertSorts: Price
+  - mock: { address: shop.example/all, body: '<!doctype html><html lang="en"><title>All teas</title><meta name="viewport" content="width=device-width"><ul id="rows"><li>Tea 1</li><li>Tea 2</li></ul><p id="says">1-2 of 5</p><button onclick="const from = Number(says.textContent[0]) + 2; rows.innerHTML = [from, from + 1].filter((n) => n < 6).map((n) => `<li>Tea ` + n + `</li>`).join(``); says.textContent = from + `-` + Math.min(from + 1, 5) + ` of 5`; this.disabled = from > 3">Next</button>' }
+  - open: https://shop.example/all
+  - assertPages: Next
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me

@@ -33,6 +33,8 @@ import { awkwardFields } from './fields.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { columnNow, headAt } from './column.js';
+import { listsNow, pagerAt, toTheEnd } from './list.js';
+import { changedList, isSamePage } from '../pages.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
@@ -294,6 +296,9 @@ const DIALOG_STOPS = 60;
 /** For `assertExplains`: how long the answer to a form has to stay the same, and how long that may take, in milliseconds. */
 const ANSWER_REST = 400;
 const ANSWER_TIME = 5_000;
+/** For `assertPages`: how long a page that shows no entries has to stay so, and how long one may load, in milliseconds. */
+const EMPTY_REST = 1_200;
+const PAGE_TIME = 15_000;
 
 /** What `look` finds in each frame that shows, with the places counted from the corner of the page. */
 async function inFrames(page, look) {
@@ -2295,6 +2300,60 @@ export class BrowserDriver {
       return looks;
     } finally {
       await state.dispose().catch(() => {}); // the tap can have led to another page
+    }
+  }
+
+  /**
+   * Go through a list with the button at `point`, or by scrolling to the end without one, over `most` pages. Resolves to what each
+   * page shows, and to how it ended: the button is `off`, `still` nothing changes after a tap, the next page is `empty`, it is one that was
+   * there before, `again`, or there were enough, `most`.
+   */
+  async turnPages(point, { timeout, most }) {
+    const { page } = this;
+    let button = point ? await page.evaluate(pagerAt, point) : undefined;
+    let now = await this.#nextPage({ button, timeout }); // the first page can still be on its way
+    if (!now) return { looks: [], end: 'still' };
+    let at = now.button ?? point;
+    let only;
+    const looks = [];
+    const entriesOf = ({ lists }) => lists.find(({ place }) => place === only)?.entries ?? [];
+    while (looks.length < most) {
+      if (button && !at) return { looks, end: 'off' };
+      if (button) await this.tap(...at);
+      else await page.evaluate(toTheEnd);
+      if (button?.number) button = { ...button, number: button.number + 1 };
+      const next = await this.#nextPage({ button, only, before: JSON.stringify(now.lists), timeout });
+      if (!next) return { looks, end: 'still' };
+      if (!only) {
+        const grown = changedList(now.lists, next.lists);
+        only = grown ?? changedList(next.lists, now.lists);
+        looks.push({ entries: entriesOf(now), numbers: now.numbers });
+      }
+      const entries = entriesOf(next);
+      if (!entries.length) return { looks, end: 'empty' };
+      if (looks.slice(0, -1).some((look) => isSamePage(look.entries, entries))) return { looks, end: 'again' };
+      if (isSamePage(looks.at(-1).entries, entries)) return { looks, end: 'still' };
+      looks.push({ entries, numbers: next.numbers });
+      now = { ...next, lists: next.lists.filter(({ place }) => place === only) };
+      at = next.button;
+    }
+    return { looks, end: button && !at ? 'off' : 'most' };
+  }
+
+  /** What the page shows once its lists are others than `before` and stay so. Resolves to nothing if they do not change. */
+  async #nextPage({ button, only, before, timeout }) {
+    const started = Date.now();
+    let last;
+    let since = 0;
+    for (;;) {
+      const look = await this.page.evaluate(listsNow, { button, only }).catch(() => undefined); // the next page can be on its way
+      const now = look && JSON.stringify(look.lists);
+      if (now !== last) [last, since] = [now, Date.now()];
+      const rest = look?.lists.some(({ entries }) => entries.length) ? ANSWER_REST : EMPTY_REST;
+      if (look && now !== before && !this.loading() && Date.now() - since >= rest) return look;
+      const waited = Date.now() - started;
+      if (waited > PAGE_TIME || (waited > timeout && look && now === before && !this.loading())) return now === before ? undefined : look;
+      await sleep(100);
     }
   }
 

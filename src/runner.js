@@ -6,11 +6,12 @@ import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElement
 import { CancelledError } from './errors.js';
 import { checkAll } from './check.js';
 import { explore } from './explore.js';
-import { some } from './findings.js';
+import { count, some } from './findings.js';
 import { exploreApp } from './explore-app.js';
 import { mostSaid, wayOf } from './failures.js';
 import { filmOf } from './film.js';
 import { orderOf } from './order.js';
+import { judgePages } from './pages.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { judgeEchoes, probeOf } from './echo.js';
 import { sleep } from './exec.js';
@@ -653,6 +654,43 @@ async function checkSorting(driver, step, { privacy, signal }) {
   const both = orders.some(({ up }) => up) && orders.some(({ down }) => down);
   return { text: `${taps.at(-1).values.length} rows in order${both ? ', both ways' : ''}` };
 }
+
+const PAGE_CHANGE_TIME = 3_000;
+const MOST_LIST_PAGES = 10;
+
+/** Goes through a list, and fails if entries come twice or never, or if its button leads nowhere. */
+async function checkPages(driver, step, { privacy, signal }) {
+  let point;
+  if (isNamed(step)) {
+    const { action: _, pages: __, except: ___, timeout: ____, ...target } = step;
+    // It mostly stands below the list.
+    if (!matchElements(await driver.elements(), step).length) await runStep(driver, { ...target, action: 'scrollTo' }, { signal });
+    const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+    const { x, y } = await approach(driver, step, found);
+    point = [x, y];
+  }
+  const { looks, end } = await driver.turnPages(point, { timeout: step.timeout ?? PAGE_CHANGE_TIME, most: step.pages ?? MOST_LIST_PAGES });
+  if (!looks.length) throw new Error(point ? `no list changes after a tap on ${describe(step)}` : 'no list gets longer at the end of the page. If a button leads to more entries, name it, as in assertPages: Next');
+  if (!looks[0].entries.length) throw new Error('the list was not found again after its first page');
+  const { twice, shown, total } = judgePages(looks);
+  const say = (text) => (privacy.screenHidden ? 'an entry' : `"${cutText(privacy.clean(text))}"`);
+  const isOver = end !== 'most';
+  const lines = [
+    ...twice.slice(0, MOST_TWICE).map(({ text, pages: [first, again] }) => `${say(text)} stands on page ${first} and again on page ${again}`),
+    twice.length > MOST_TWICE && `${twice.length - MOST_TWICE} more entries come twice`,
+    isOver && total > shown && `the page counts ${total} entries, but only ${shown} different ones show`,
+    end === 'empty' && `after page ${looks.length}, ${describe(step)} leads to a page without entries`,
+    end === 'again' && `after page ${looks.length}, ${describe(step)} leads back to a page that was there before`,
+    end === 'still' && point && `on page ${looks.length}, the last one, ${describe(step)} can still be tapped and nothing changes`,
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const advice = problems.some((line) => / again on page | come twice/.test(line)) ? '\nEntries come twice if the order is not the same for every page, so sort by something that no two share, such as the id, as well. They also do if a new one moves the others on: ask for those after the last one instead of by number' : '';
+    throw new Error(`the list is not right:\n${problems.join('\n')}${advice}`);
+  }
+  return { text: `${count(shown, 'entry', 'entries')} on ${count(looks.length, 'page')}${isOver ? '' : ', and there are more'}` };
+}
+const MOST_TWICE = 5;
 
 /** Sends a form that is filled in wrongly, and fails if people do not learn what is wrong, or have to type all again. */
 async function checkExplains(driver, step, { privacy, signal }) {
@@ -2070,6 +2108,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertPages':
+      return checkPages(driver, step, { privacy, signal });
     case 'assertSorts':
       return checkSorting(driver, step, { privacy, signal });
     case 'assertExplains':

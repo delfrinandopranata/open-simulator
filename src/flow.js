@@ -114,6 +114,7 @@ export const ACTIONS = {
   assertDialog: 'text',
   assertExplains: 'text',
   assertSorts: 'text',
+  assertPages: 'text',
   assertFields: null,
   assertHandlesErrors: null,
   assertKeyboard: null,
@@ -245,6 +246,7 @@ export const FIELDS = {
   assertDialog: [...TARGET, 'timeout', 'except'],
   assertExplains: [...TARGET, 'timeout', 'except'],
   assertSorts: [...TARGET, 'timeout', 'except'],
+  assertPages: [...TARGET, 'pages', 'timeout', 'except'],
   assertFields: ['except'],
   assertHandlesErrors: ['tap', 'answer', 'except'],
   assertKeyboard: ['except'],
@@ -304,6 +306,7 @@ const BROWSER_ONLY = {
   assertDialog: [],
   assertExplains: [],
   assertSorts: [],
+  assertPages: [],
   assertKeyboard: [],
   assertLinksShow: [],
   assertScreenReader: [],
@@ -620,7 +623,7 @@ export function normalizeStep(step, index = 0) {
   if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);
   if (action === 'zoom' && !ZOOMS.includes(params.direction)) fail(`zoom needs direction: ${ZOOMS.join(' or ')}`);
   // Without anything to swipe or zoom, these are for the whole screen.
-  const wholeScreen = ['swipe', 'zoom'].includes(action) && Object.keys(params).length === 1;
+  const wholeScreen = (['swipe', 'zoom'].includes(action) && Object.keys(params).length === 1) || (action === 'assertPages' && !TARGET.some((name) => params[name] !== undefined));
   if (FIELDS[action].includes('exact') && !wholeScreen) {
     const byPoint = params.x !== undefined || params.y !== undefined;
     for (const name of ['text', 'id', 'matches', 'idMatches']) {
@@ -778,7 +781,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
-  } else if (main && action !== 'background') {
+  } else if (main && !(action === 'assertPages' && wholeScreen) && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
       if (!['screenshot', 'logs', 'assertMailed', 'openMail'].includes(action)) fail(`${action} needs ${main}`);
@@ -863,7 +866,8 @@ export function normalizeStep(step, index = 0) {
     if (params.times !== undefined && !(Number.isInteger(params.times) && params.times >= 1)) fail('times in mock must be a whole number from 1 up');
     if (!params.off && [params.status, params.body, params.file, params.delay].every((v) => v === undefined)) fail('mock needs the answer: status, body or file, or a delay for the answer of the server, or off: true for the real server');
   }
-  if (action === 'check' && params.pages !== undefined && !(Number.isInteger(params.pages) && params.pages >= 1 && params.pages <= MOST_PAGES)) fail(`pages must be a whole number from 1 to ${MOST_PAGES}`);
+  const fewest = action === 'check' ? 1 : 2;
+  if (params.pages !== undefined && !(Number.isInteger(params.pages) && params.pages >= fewest && params.pages <= MOST_PAGES)) fail(`pages must be a whole number from ${fewest} to ${MOST_PAGES}`);
   if (action === 'check' && params.without !== undefined) {
     params.without = [params.without].flat();
     const unknown = params.without.find((name) => !CHECK_NAMES.includes(name));

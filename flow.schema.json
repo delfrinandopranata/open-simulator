@@ -3182,7 +3182,7 @@
        "type": "object",
        "properties": {
         "pages": {
-         "$ref": "#/definitions/pages"
+         "$ref": "#/definitions/check.pages"
         },
         "without": {
          "$ref": "#/definitions/check.without"
@@ -3487,6 +3487,77 @@
       },
       "else": {
        "$ref": "#/definitions/text"
+      }
+     },
+     "assertPages": {
+      "description": "Go through a list page by page, and fail if entries come twice or never",
+      "markdownDescription": "Go through a list page by page, and fail if entries come twice or never.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "pages": {
+         "$ref": "#/definitions/pages"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "null"
+        }
+       ]
       }
      },
      "assertFields": {
@@ -3818,6 +3889,7 @@
      "check",
      "assertTapSize",
      "assertRoom",
+     "assertPages",
      "assertFields",
      "assertHandlesErrors",
      "assertKeyboard",
@@ -7298,11 +7370,17 @@
    ],
    "description": "Pass over what holds this text, or one of a list"
   },
-  "pages": {
+  "check.pages": {
    "type": "integer",
    "minimum": 1,
    "maximum": 100,
    "description": "How many pages of the site to check, from the open one on"
+  },
+  "pages": {
+   "type": "integer",
+   "minimum": 2,
+   "maximum": 100,
+   "description": "How many pages of the list to go through at most, 10 if not given"
   },
   "check.without": {
    "anyOf": [
