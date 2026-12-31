@@ -22,6 +22,7 @@ const OPTIONS = {
   shard: ['--shard <part/parts>', 'run: run only this part of the flows, such as 1/3, to share them between machines'],
   tag: ['--tag <tags>', 'run, validate: only the flows with one of these tags, such as smoke or "smoke, checkout". "not slow" leaves out those with a tag.\nA flow names its own at the top: tags: [smoke]'],
   failed: ['--failed', 'run: run only the flows that did not pass last time, as their reports in the report folder say'],
+  'max-failures': ['--max-failures <count>', 'run: start no more flows once this many failed, such as 1 to stop at the first'],
   start: ['--start <command>', 'run, explore, check: start your server with this command, such as "npm run dev", wait until it answers, and stop it at the end'],
   app: ['--app <path>', '.apk, .app or zipped .app to install first'],
   out: ['-o, --out <dir>', 'Report folder, default open-simulator-out'],
@@ -57,7 +58,7 @@ const COMMANDS = {
     what: 'Run one or more flows on this machine',
     more: `${FLOW}\n${FOLDER}`,
     examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --retries 2', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --tag smoke', 'run flows --start "npm run dev"', 'run flows --failed', 'run flow.yaml --watch', 'run flows --serial all --allow-physical', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
-    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'retries', 'parallel', 'shard', 'tag', 'failed', 'start', 'json', 'api', 'serial', 'allow-physical', 'watch'],
+    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'retries', 'parallel', 'shard', 'tag', 'failed', 'max-failures', 'start', 'json', 'api', 'serial', 'allow-physical', 'watch'],
     page: 'steps',
   },
   merge: {

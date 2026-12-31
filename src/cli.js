@@ -29,7 +29,7 @@ import { addTries, clearTries, keepTry, unsteady } from './tries.js';
 import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'start', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'start', 'max-failures', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -231,7 +231,7 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
-  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
   if (opt.start !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--start works with the commands run, explore and check only');
   if (opt.pages !== undefined && name !== 'check') throw new UsageError('--pages works with the command check only');
@@ -242,6 +242,7 @@ async function command(argv) {
   const retries = opt.retries === undefined ? 0 : countOf('retries', opt.retries, { most: 5, example: 2 });
   if (retries && times > 1) throw new UsageError('--repeat asks how often a flow fails, and --retries passes over that. Leave out one of them');
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
+  const mostFailures = opt['max-failures'] === undefined ? Infinity : countOf('max-failures', opt['max-failures'], { most: 1000, example: 3 });
   shareOf([], opt.shard); // Checks it before anything is read.
   const isWanted = taggedAs(opt.tag);
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
@@ -419,7 +420,7 @@ async function command(argv) {
         // A CI server that reads only this file must not take a run that is not whole for a good one.
         const never = (message) => ({ ok: false, error: { message } });
         await writeJunit(outDir, [
-          ...runs.map((run) => ({ name: run.name, folder: run.name, report: run.report ?? never('Its machine stopped before this one ended') })),
+          ...runs.map((run) => ({ name: run.name, folder: run.name, report: run.report ?? never('It did not end: its machine stopped, or --max-failures was reached') })),
           ...missing.map((part, i) => ({ name: `Part ${part} of ${parts}`, report: never(gone[i]) })),
         ]);
         await writeOverview(outDir, { flows: done, planned, noun, repeats: [...gone.map((verdict) => ({ verdict, reasons: [] })), ...shaky, ...(flows ?? []).map(inWords)] });
@@ -553,10 +554,11 @@ async function command(argv) {
             if (lines.length) log(lines.join('\n'));
           }
         };
+        const failures = () => results.filter((result) => result && !result.report.ok).length;
         const server = opt.start && (await startServer(opt.start, localServers(checked.flatMap((each) => each.flow.steps)), { signal, log }));
         try {
           await together(queues, lanes, signal, async (queue) => {
-            for (const i of queue) if (!signal.aborted) await doOne(i);
+            for (const i of queue) if (!signal.aborted && failures() < mostFailures) await doOne(i);
           });
         } finally {
           await server?.stop();
@@ -574,6 +576,8 @@ async function command(argv) {
         const passed = done.filter((d) => d.report.ok).length;
         const failed = done.filter((d) => !d.report.ok).map((d) => d.name);
         log(`\n${passed === checked.length ? '✅' : '❌'} ${passed} of ${checked.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}. Report: ${join(outDir, 'index.html')}`);
+        const left = checked.length - done.length;
+        if (left && !signal.aborted) log(`✋ ${failures()} ${failures() === 1 ? 'failure is' : 'failures are'} enough (--max-failures ${mostFailures}), so ${left} ${left === 1 ? 'more was' : 'more were'} not started`);
         const repeats = times > 1 ? judge(done) : undefined;
         const shaky = unsteady(done);
         showUnsteady(shaky);
