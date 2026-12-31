@@ -27,7 +27,7 @@ steps:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows
 ```
 
-Flows run in the order of their names, so the one that signs in needs the first name. With `--parallel`, run it on its own before the others.
+The flow with `saveSession` runs before those with `useSession`, whatever their names are. With `--parallel`, they wait for it. If you choose only some flows with `--tag` or `--shard`, the one that signs in runs as well, once on each machine.
 
 A session holds the cookies of all sites in the flow and what they put into `localStorage` and IndexedDB. Put the `assertVisible` before `saveSession`, so that the sign-in has ended by then.
 
@@ -50,7 +50,7 @@ A kept session opens the account without a password. open-simulator writes it in
 
 - Each project folder has sessions of its own.
 - Saving under the same name replaces the older one. To remove all of them, delete that folder.
-- On GitHub, a session lasts as long as the job. The flow that signs in and the flows that use it have to run in the same job.
+- On GitHub, a session lasts as long as the job. With [several jobs](test-in-github-actions.md#share-the-flows-between-jobs), each signs in for its own flows.
 - Use an account made for tests, never one of a real person.
 
 [Limits](../reference/limits.md) says what a session leaves out.

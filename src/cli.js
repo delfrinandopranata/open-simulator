@@ -26,6 +26,7 @@ import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } f
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 import { addTries, clearTries, keepTry, unsteady } from './tries.js';
+import { inOrder, missingIn } from './needs.js';
 import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
@@ -307,14 +308,17 @@ async function command(argv) {
     const checked = [];
     const tags = new Set();
     const wanted = [];
-    for (const [i, from] of flowArgs.entries()) {
+    const others = [];
+    const naming = async (i, work) => {
       try {
-        const found = await requestsOf(from);
-        const own = tagsOf(found[0].flow.tags);
-        for (const tag of own) tags.add(tag);
-        // What does not run needs no secrets and no files either.
-        if (!isWanted(own)) continue;
-        wanted.push(labels[i]);
+        return await work();
+      } catch (err) {
+        if (manyFlows && err instanceof UsageError) throw new UsageError(`${existsSync(flowArgs[i]) ? flowArgs[i] : labels[i]}: ${err.message}`, { cause: err });
+        throw err;
+      }
+    };
+    const take = (i, found) =>
+      naming(i, async () => {
         if (isRun) {
           checkOpens(found[0].chosen.target, found[0].flow.steps);
           checkSecrets(found[0].flow.steps);
@@ -324,16 +328,30 @@ async function command(argv) {
         for (const each of found) {
           for (const serial of serials) {
             const onDevice = (found.length > 1 && folderName(each.chosen.device)) || (serials.length > 1 && folderName(serial));
-            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
+            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, label: labels[i], name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
           }
         }
-      } catch (err) {
-        if (manyFlows && err instanceof UsageError) throw new UsageError(`${existsSync(from) ? from : labels[i]}: ${err.message}`, { cause: err });
-        throw err;
+      });
+    for (const [i, from] of flowArgs.entries()) {
+      const found = await naming(i, () => requestsOf(from));
+      const own = await naming(i, () => tagsOf(found[0].flow.tags));
+      for (const tag of own) tags.add(tag);
+      // What does not run needs no secrets and no files either.
+      if (!isWanted(own)) {
+        others.push({ i, found, flow: found[0].flow });
+        continue;
       }
+      wanted.push(labels[i]);
+      await take(i, found);
     }
     if (!wanted.length) throw new UsageError(`no flow fits --tag "${opt.tag}". ${tags.size ? `The tags here are ${[...tags].sort().join(', ')}` : 'None has tags. Write them at the top of a flow, such as tags: [smoke]'}`);
     if (opt.tag) log(`Tag ${opt.tag}: ${wanted.length} of ${flowArgs.length} ${flowArgs.length === 1 ? 'flow' : 'flows'}: ${wanted.join(', ')}`);
+    /** Flows that nobody chose, but that sign in for a chosen one. */
+    const alsoRuns = (name, by) => log(`Also running ${name}, because ${by} starts with the session that it keeps`);
+    for (const { run: { i, found }, by } of missingIn([...checked], [...checked, ...others])) {
+      alsoRuns(labels[i], by.label ?? labels[by.i]);
+      await take(i, found);
+    }
     const phone = atOnce > 1 && opt.serial !== 'any' && checked.find((each) => each.chosen.target !== 'browser');
     if (phone) throw new UsageError(`--parallel works with browsers only, and ${phone.name} runs on ${phone.chosen.target}. New phones run one after the other, because one keeps a computer busy. Connected ones share the flows with --serial any`);
     const usual = checked.find((each) => each.usual)?.usual;
@@ -348,12 +366,17 @@ async function command(argv) {
     const several = manyFlows || all.length * times > 1 || Boolean(opt.shard);
     const chosen = opt.failed ? share.filter(({ name: folder }) => !passedBefore(manyFlows || all.length > 1 || opt.shard ? join(outDir, folder) : outDir)) : share;
     if (opt.failed && chosen.length) log(`${chosen.length} of ${share.length} did not pass last time: ${chosen.map((each) => each.name).join(', ')}`);
+    // What a part of its own signs in stays with that part. After --failed, the session of the last time is still there.
+    const helpers = opt.failed ? [] : missingIn(chosen, all);
+    for (const { run, by } of helpers) alsoRuns(run.name, by.name);
+    const { runs, needs } = inOrder(repeated([...chosen, ...helpers.map(({ run }) => run)], times));
     return {
-      checked: repeated(chosen, times),
+      checked: runs,
+      needs,
       several,
       part: opt.shard && { shard: opt.shard, times, planned: all.length * times, flows: repeated(share, times) },
       // What the runs are, to count them.
-      noun: times > 1 ? 'runs' : checked.length === wanted.length ? 'flows' : manyFlows ? 'runs' : 'devices',
+      noun: times > 1 ? 'runs' : checked.length === new Set(checked.map((each) => each.label)).size ? 'flows' : manyFlows ? 'runs' : 'devices',
     };
   };
 
@@ -459,7 +482,7 @@ async function command(argv) {
     case 'explore':
     case 'check':
     case 'run': {
-      const { checked, several, noun, part } = await requests();
+      const { checked, needs, several, noun, part } = await requests();
       if (!checked.length) {
         if (part) await reporting(() => writePart(outDir, part));
         log(`✅ Nothing to run: ${opt.failed ? 'every flow passed last time. To run them all again, leave out --failed' : 'there are more parts than flows'}`);
@@ -554,11 +577,20 @@ async function command(argv) {
             if (lines.length) log(lines.join('\n'));
           }
         };
+        // A flow that takes a session begins when those that keep it have ended.
+        const ended = checked.map(() => {
+          let done;
+          return { promise: new Promise((resolve) => (done = resolve)), done };
+        });
         const failures = () => results.filter((result) => result && !result.report.ok).length;
         const server = opt.start && (await startServer(opt.start, localServers(checked.flatMap((each) => each.flow.steps)), { signal, log }));
         try {
           await together(queues, lanes, signal, async (queue) => {
-            for (const i of queue) if (!signal.aborted && failures() < mostFailures) await doOne(i);
+            for (const i of queue) {
+              await Promise.all(needs[i].map((other) => ended[other].promise));
+              if (!signal.aborted && failures() < mostFailures) await doOne(i);
+              ended[i].done();
+            }
           });
         } finally {
           await server?.stop();
