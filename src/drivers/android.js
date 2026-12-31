@@ -39,6 +39,7 @@ const OFFLINE = /^(adb: |error: )*device offline$/;
 const LOOKS = /^(exec-out |shell (dumpsys (?!battery )[^;]*$|getprop |wm (size|density)$|pidof |logcat |settings get \S+ \S+$))/;
 /** How long a lost connection may take to come back. */
 const RECONNECT_TIME = 30_000;
+const COPY_PAUSE = 1000;
 /** Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there. */
 const EMPTY_FIELD = `if input keycombination 113 29 >/dev/null 2>&1; then input keyevent ${KEYS.delete}; else input keyevent ${KEYCODE_MOVE_END} ${Array(200).fill(KEYS.delete).join(' ')}; fi`;
 const KEYCODE_FORWARD_DEL = 112;
@@ -1111,6 +1112,16 @@ export class AndroidDriver {
     return this.#app ?? this.#installedApp;
   }
 
+  /** Copy a large file from the device. A busy emulator can break off in the middle, and copying again changes nothing there. */
+  async #copy(from, to) {
+    for (let attempt = 1; ; attempt++) {
+      const { code, stdout, stderr } = await this.adb(['pull', from, to], { check: false, timeout: 5 * 60_000 });
+      if (code === 0) return;
+      if (attempt === 3) throw new Error(`${from} could not be copied from the device in ${attempt} tries: ${(stderr.trim() || stdout.trim()).slice(-300)}`);
+      await sleep(COPY_PAUSE);
+    }
+  }
+
   /** Gives the archives of the app that is tested, once. They are gone after the loop that takes them. */
   async *#archives() {
     const app = this.opened;
@@ -1121,7 +1132,7 @@ export class AndroidDriver {
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       const paths = archives.map((_, i) => join(dir, `${i}.apk`));
-      for (const [i, archive] of archives.entries()) await this.adb(['pull', archive, paths[i]], { timeout: 5 * 60_000 });
+      for (const [i, archive] of archives.entries()) await this.#copy(archive, paths[i]);
       yield paths;
     } finally {
       await rm(dir, { recursive: true, force: true });

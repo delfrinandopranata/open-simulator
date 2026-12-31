@@ -124,6 +124,7 @@ export const ACTIONS = {
   assertTyping: null,
   assertHandlesErrors: null,
   assertCopes: 'with',
+  assertSignsOut: 'steps',
   assertKeyboard: null,
   assertFast: 'within',
   assertKeeps: 'after',
@@ -260,6 +261,7 @@ export const FIELDS = {
   assertTyping: ['except'],
   assertHandlesErrors: ['tap', 'answer', 'except'],
   assertCopes: ['with', 'except'],
+  assertSignsOut: ['steps', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
   assertKeeps: ['after', 'except'],
@@ -314,6 +316,7 @@ const BROWSER_ONLY = {
   assertTyping: [],
   assertHandlesErrors: [],
   assertCopes: [],
+  assertSignsOut: [],
   assertLatestWins: [],
   assertRoom: [],
   assertDialog: [],
@@ -747,6 +750,14 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
+  } else if (action === 'assertSignsOut') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertSignsOut needs the steps that sign out, such as [{ tap: Sign out }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertSignsOut cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPEATABLE.includes(inner.action)) fail(`assertSignsOut cannot take ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      return inner;
+    });
   } else if (action === 'assertCopes') {
     if (params.with !== undefined) {
       params.with = [params.with].flat();

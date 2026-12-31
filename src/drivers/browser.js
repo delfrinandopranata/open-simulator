@@ -15,6 +15,7 @@ import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
 import { Answers, judgeChange, MOST_CHANGED, sayChange } from '../copes.js';
+import { leftovers, privateLines, Session } from '../signs-out.js';
 import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { readIn, shiftedDays, textsOf, ZONES } from '../same-day.js';
@@ -126,6 +127,9 @@ const WHEEL_NOTCH = 100;
 const PAN_REST = 100;
 // Chromium keeps moving after a finger that left at speed, and takes a tap in that time only as the sign to stop.
 const GLIDE_TIME = 600;
+// How long a page gets to hide what is private after somebody signed out, and how long nothing of it may appear.
+const LEAVE_TIME = 5_000;
+const SETTLE_TIME = 1_500;
 const MAX_NOTES = 10;
 /** A page can log errors without end. */
 const MAX_ERRORS = 500;
@@ -380,6 +384,8 @@ export class BrowserDriver {
   #mailTabs = new WeakSet();
   /** Whether a step opens tabs of its own, for `#aside`. They are not for the flow, and what goes wrong now is no fault of its page. */
   #isAside = false;
+  #hasLogin = false;
+  #asksNobody = false;
   /** Whether `assertWorksOffline` took the network away. */
   #isCut = false;
   #firstTab;
@@ -496,7 +502,10 @@ export class BrowserDriver {
     if (this.engine === 'firefox') delete profile.isMobile;
     // A full Chrome asks a person for the password of a site, or of a picture in a page, and the page never loads.
     // Playwright's own browser does not ask. An answer that the site refuses lets the page go on in both.
-    if (executablePath && this.engine === 'chromium') profile.httpCredentials = NOBODY;
+    if (executablePath && this.engine === 'chromium') {
+      profile.httpCredentials = NOBODY;
+      this.#asksNobody = true;
+    }
     await this.#openContext();
     if (this.engine === 'chromium') await this.#watchTabs();
     this.#comingTabs.clear();
@@ -830,6 +839,7 @@ export class BrowserDriver {
     this.#hasClock = Boolean(this.#clock);
     // For this site only: a page can load things from others, which must not get the password. Those that ask for one
     // get the empty one.
+    if (login) this.#hasLogin = true;
     if (login) await this.context.setHTTPCredentials([{ ...login, origin: new URL(address).origin }, NOBODY]);
     const { page } = this;
     if (this.#used) await this.#stopLoading(page); // what a tap just opened
@@ -2704,9 +2714,9 @@ export class BrowserDriver {
   /** Asks servers as somebody who was never there: without cookies, and without running scripts. */
   async #stranger(more) {
     const stranger = await playwright.request.newContext({ ...more, ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: STRANGER_TIME });
-    const ask = async (from) => {
+    const ask = async (from, headers) => {
       try {
-        const answer = await stranger.get(from);
+        const answer = await stranger.get(from, { headers });
         return { address: readable(from), url: answer.url(), status: answer.status(), headers: answer.headers(), data: await answer.body() };
       } catch (err) {
         return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, '') };
@@ -2860,6 +2870,81 @@ export class BrowserDriver {
       }));
       return { problems: found.flat(), tried: found.length, more: changes.slice(MOST_CHANGED).filter(({ weight }) => weight !== 0).length, asked: usual.asked.length };
     });
+  }
+
+  /**
+   * Do something while the browser may give pages from its cache, as it does for people. Playwright switches the cache off as long as it
+   * has a password to give.
+   */
+  async #withCache(work) {
+    if (this.#hasLogin || !this.#asksNobody) return work();
+    await this.context.setHTTPCredentials(null);
+    try {
+      return await work();
+    } finally {
+      await this.context.setHTTPCredentials(NOBODY);
+    }
+  }
+
+  signedIn() {
+    return this.#withCache(() => this.#signedIn());
+  }
+
+  signedOut(before) {
+    return this.#withCache(() => this.#signedOut(before));
+  }
+
+  /** What the open page shows and gets because somebody is signed in. The page of the flow stays as it is. */
+  async #signedIn() {
+    const address = this.page.url();
+    const load = await this.#loader();
+    const session = new Session();
+    const { ask, leave } = await this.#stranger();
+    try {
+      const { lines } = await this.#aside((inTab) => load(inTab, undefined, undefined, { prepare: (tab) => session.listen(tab) }));
+      await session.sort(ask, lines, async (url) => (await this.context.cookies(url)).map(({ name, value }) => `${name}=${value}`).join('; '));
+      const { lines: here } = await this.#answerOf((page) => page.evaluate(readLines));
+      return { address, session, lines, shown: privateLines([...here, ...lines], session.kept.map(({ facts }) => facts)) };
+    } finally {
+      await leave();
+    }
+  }
+
+  /** What is left of that after the flow signed out. It looks as somebody does who sits down at this computer next. */
+  async #signedOut({ address, session, lines, shown }) {
+    const look = async (least) => {
+      const started = Date.now();
+      for (;;) {
+        const now = await this.page.evaluate(readLines).catch(() => undefined); // it can go on to another page
+        const there = now && new Set(now.lines);
+        const left = there && shown.filter((line) => there.has(line));
+        const passed = Date.now() - started;
+        if ((left && !left.length && passed > least) || passed > LEAVE_TIME) return { left: left ?? [], lines: now?.lines ?? [] };
+        await sleep(200);
+      }
+    };
+    const out = await look(SETTLE_TIME);
+    const landing = this.page.url();
+    const isStill = landing.split('#')[0] === address.split('#')[0] && out.left.length >= Math.max(1, shown.length / 2);
+    const problems = isStill ? [{ where: 'here', text: out.left[0] }] : [];
+    // The page for everybody can have some of the same words.
+    if (!isStill) shown = shown.filter((line) => !out.left.includes(line));
+    const kept = await this.page.evaluate(leftovers, { keys: session.keys, addresses: session.kept.map(({ url }) => url) }).catch(() => []);
+    if (!problems.length && (await this.back())) {
+      const { left } = await look(SETTLE_TIME);
+      if (left.length) problems.push({ where: 'back', text: left[0] });
+    }
+    const { ask, leave } = await this.#stranger();
+    let answered;
+    try {
+      answered = await session.stillAnswered(ask, lines);
+    } finally {
+      await leave();
+    }
+    await this.open(address);
+    const { left } = await look(SETTLE_TIME);
+    if (left.length) problems.push({ where: 'again', text: left[0], address: readable(address) });
+    return { problems, answered: answered.map((one) => ({ ...one, name: readable(one.name) })), kept: kept.map((one) => ({ ...one, ...(one.address && { address: readable(one.address) }) })) };
   }
 
   /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
