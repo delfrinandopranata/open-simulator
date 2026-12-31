@@ -3821,6 +3821,37 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertAddsUp": {
+      "description": "Fail if a total is not the sum of its amounts, such as in a cart or an invoice",
+      "markdownDescription": "Fail if a total is not the sum of its amounts, such as in a cart or an invoice.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "type": "object",
+      "properties": {
+       "text": {
+        "$ref": "#/definitions/assertAddsUp.text"
+       },
+       "of": {
+        "$ref": "#/definitions/assertAddsUp.of"
+       },
+       "minus": {
+        "$ref": "#/definitions/assertAddsUp.minus"
+       },
+       "times": {
+        "$ref": "#/definitions/assertAddsUp.times"
+       },
+       "offBy": {
+        "$ref": "#/definitions/assertAddsUp.offBy"
+       },
+       "timeout": {
+        "$ref": "#/definitions/timeout"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "text",
+       "of"
+      ],
+      "minProperties": 1
+     },
      "assertPages": {
       "description": "Go through a list page by page, and fail if entries come twice or never",
       "markdownDescription": "Go through a list page by page, and fail if entries come twice or never.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -8489,6 +8520,68 @@
    "items": {
     "$ref": "#/definitions/repeatable"
    }
+  },
+  "assertAddsUp.text": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "The name of the total, such as Total"
+  },
+  "assertAddsUp.of": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     }
+    },
+    {
+     "type": "object",
+     "required": [
+      "list"
+     ],
+     "properties": {
+      "list": {
+       "type": "string",
+       "pattern": "\\S"
+      }
+     },
+     "additionalProperties": false
+    }
+   ],
+   "description": "What it adds up: the head of a column, a list of names, or { list: a text of one entry }"
+  },
+  "assertAddsUp.minus": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "What is taken off, such as Discount"
+  },
+  "assertAddsUp.times": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "The head of the column with how many of each"
+  },
+  "assertAddsUp.offBy": {
+   "type": "number",
+   "minimum": 0,
+   "description": "How far the total may be off, such as 0.01"
   },
   "assertFilters.steps": {
    "type": "array",

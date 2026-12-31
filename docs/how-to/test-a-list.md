@@ -25,6 +25,7 @@ The page is opened anew before each step, so that no search or filter is left fr
 | `assertPages` | Entries that come twice or never, and a last page that leads nowhere |
 | `assertSearch` | A search that misses entries because of a space, an accent or a capital letter |
 | `assertFilters` | Entries that do not fit the filter, and fitting ones that are gone |
+| `assertAddsUp` | A total that is not the sum of a column, as in `assertAddsUp: { text: Total, of: Price }` |
 | `assertDeletes` | A button that deletes without a question or an undo, and things that come back |
 
 To have the first four steps written for your page, run [`suggest`](write-a-test-from-a-page.md) on it.

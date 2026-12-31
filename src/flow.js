@@ -123,6 +123,7 @@ export const ACTIONS = {
   assertDialog: 'text',
   assertExplains: 'text',
   assertSorts: 'text',
+  assertAddsUp: 'text',
   assertPages: 'text',
   assertSearch: 'text',
   assertFields: null,
@@ -267,6 +268,7 @@ export const FIELDS = {
   assertDialog: [...TARGET, 'timeout', 'except'],
   assertExplains: [...TARGET, 'timeout', 'except'],
   assertSorts: [...TARGET, 'timeout', 'except'],
+  assertAddsUp: ['text', 'of', 'minus', 'times', 'offBy', 'timeout'],
   assertSearch: ['text', 'into', 'timeout', 'except'],
   assertPages: [...TARGET, 'pages', 'timeout', 'except'],
   assertFields: ['except'],
@@ -343,6 +345,7 @@ const BROWSER_ONLY = {
   assertDialog: [],
   assertExplains: [],
   assertSorts: [],
+  assertAddsUp: [],
   assertPages: [],
   assertSearch: [],
   assertKeyboard: [],
@@ -646,6 +649,17 @@ export function normalizeStep(step, index = 0) {
     params.into = field;
   } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');
   if (action === 'assertNoOverwrite' && params.with !== undefined && !(isObject(params.with) && Object.keys(params.with).length === 1 && Object.values(params.with).every((value) => isText(value) && String(value).trim()))) fail('with must name one field and what the other person writes there, such as with: { Notes: Call back }');
+  if (action === 'assertAddsUp') {
+    const isName = (value) => isText(value) && String(value).trim();
+    const isNames = (value) => Array.isArray(value) && value.length > 0 && value.every(isName);
+    const isList = (value) => isObject(value) && Object.keys(value).length === 1 && isName(value.list);
+    if (!isName(params.text)) fail('assertAddsUp needs the name of the total, such as assertAddsUp: { text: Total, of: Price }');
+    if (!isName(params.of) && !isNames(params.of) && !isList(params.of)) fail('assertAddsUp needs of: the head of a column, such as of: Price, a list of names, such as of: [Subtotal, Tax], or a text of an entry, such as of: { list: Green tea }');
+    if (params.minus !== undefined) params.minus = [params.minus].flat();
+    if (params.minus !== undefined && !isNames(params.minus)) fail('minus must name what is taken off, such as minus: Discount');
+    if (params.times !== undefined && !(isName(params.times) && isName(params.of))) fail('times must be the head of a column beside the one in of, such as { of: Price, times: Quantity }');
+    if (params.offBy !== undefined && !(Number.isFinite(params.offBy) && params.offBy >= 0)) fail('offBy must be how much the total may differ, such as offBy: 0.01');
+  }
   if (action === 'assertDeletes') {
     params.gone ??= isText(params.near) ? params.near : params.near?.text;
     if (!isText(params.gone) || !String(params.gone).trim()) fail('assertDeletes needs gone, a text of what is deleted, or near for a button beside it, such as assertDeletes: { text: Delete, near: Green tea }');

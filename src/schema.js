@@ -74,6 +74,7 @@ const ABOUT = {
   assertDialog: 'Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit',
   assertSearch: 'Search for something in several ways, and fail if a field does not find it in all of them',
   assertPages: 'Go through a list page by page, and fail if entries come twice or never',
+  assertAddsUp: 'Fail if a total is not the sum of its amounts, such as in a cart or an invoice',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertExplains: 'Send a form that is filled in wrongly, and fail if people do not learn what is wrong',
   assertRoom: 'Fail if texts are cut off once they are longer, as in a translation, or spaced wider',
@@ -273,6 +274,11 @@ const KINDS = {
   timeout: TIME,
   times: whole(1),
   'assertEscapes.steps': { type: 'array', items: ref('repeatable') },
+  'assertAddsUp.text': about(WORDS, 'The name of the total, such as Total'),
+  'assertAddsUp.of': about({ anyOf: [WORDS, { type: 'array', minItems: 1, items: WORDS }, { type: 'object', required: ['list'], properties: { list: WORDS }, additionalProperties: false }] }, 'What it adds up: the head of a column, a list of names, or { list: a text of one entry }'),
+  'assertAddsUp.minus': about(orList(WORDS), 'What is taken off, such as Discount'),
+  'assertAddsUp.times': about(WORDS, 'The head of the column with how many of each'),
+  'assertAddsUp.offBy': about({ type: 'number', minimum: 0 }, 'How far the total may be off, such as 0.01'),
   'assertFilters.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertFilters.shows': about(orList(WORDS), 'A text that each entry has to hold then, or a list of them'),
   'assertBack.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
@@ -309,7 +315,7 @@ const KINDS = {
 };
 
 /** Steps that always need fields, because their usual value alone says too little. */
-const NEEDS_FIELDS = { assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
+const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
 const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
