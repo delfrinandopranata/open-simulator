@@ -2966,6 +2966,25 @@
        "type": "null"
       }
      },
+     "assertSameDay": {
+      "description": "Fail if a date shows a day too early in some time zones",
+      "markdownDescription": "Fail if a date shows a day too early in some time zones.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertLabels": {
       "description": "Fail if a button or a field has no name for screen readers",
       "markdownDescription": "Fail if a button or a field has no name for screen readers.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3701,6 +3720,7 @@
      "assertNoTracking",
      "assertInstallable",
      "assertWorksOffline",
+     "assertSameDay",
      "assertLabels",
      "assertCleanText",
      "assertCalm",

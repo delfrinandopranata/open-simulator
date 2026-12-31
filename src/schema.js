@@ -65,6 +65,7 @@ const ABOUT = {
   assertTranslated: 'Do the steps that switch the language, and fail if texts stay in the old one',
   assertVisible: 'Wait until this shows',
   assertWorksOffline: 'Fail if the web app does not open without a network',
+  assertSameDay: 'Fail if a date shows a day too early in some time zones',
   back: 'Go back',
   background: 'Leave the app for a while and come back to it',
   battery: 'Set what the phone says of its battery',
