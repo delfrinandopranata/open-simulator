@@ -29,6 +29,7 @@ import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
 import { addTries, clearTries, keepTry, unsteady } from './tries.js';
 import { inOrder, missingIn } from './needs.js';
+import { SETTINGS_FILE, withSettings } from './settings.js';
 import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
@@ -50,10 +51,10 @@ async function demoFlow() {
 /** Steps instead of a file name. */
 const INLINE = /^\s*[-[{]|\n/;
 
-/** An app instead of a flow. */
 /** A file with steps, whose lines a report can name. */
 const FLOW_FILE = /\.(ya?ml|json)$/i;
 
+/** An app instead of a flow. */
 const APP = /\.(apk|app|zip)\/?$/i;
 
 /** A page instead of a flow, such as https://example.com, localhost:3000 or index.html. */
@@ -93,7 +94,7 @@ async function readInput() {
 
 async function readFlow(arg) {
   if (arg === '-') return fromOthers(await readInput(), '.');
-  if (!arg) throw new UsageError('pass a flow file or inline steps');
+  if (!arg) throw new UsageError(`pass a flow file or inline steps, or name your flows in ${SETTINGS_FILE}`);
   if (isFolder(arg)) throw new UsageError(`${arg} is a folder. Pass one flow file`);
   if (!INLINE.test(arg) && PAGE.test(arg) && (existsSync(arg) || !/^[^:]*\.html?$/i.test(arg))) return JSON.stringify([{ open: arg }, 'tree']);
   if (existsSync(arg)) return fromOthers(await readFile(arg, 'utf8'), dirname(arg));
@@ -233,10 +234,10 @@ export async function main(argv) {
 async function command(argv) {
   const { values, positionals } = parse(argv);
   // Workflow inputs that were left empty arrive as empty strings.
-  const opt = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
+  let opt = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''));
   // "opensim --use iphone-17-pro" is the command "opensim use iphone-17-pro".
   if (opt.use && positionals.length) throw new UsageError(`--use saves the device for later runs, so it stands alone. For this run only: --device ${opt.use}`);
-  const [name, arg, ...extra] = opt.use ? ['use', opt.use] : positionals;
+  let [name, arg, ...extra] = opt.use ? ['use', opt.use] : positionals;
   if (opt.version) {
     console.log(VERSION);
     return EXIT.ok;
@@ -253,6 +254,9 @@ async function command(argv) {
     if (arg) throw new UsageError(`demo takes no flow. For your own: ${PROGRAM} run ${arg}`);
     if ((opt.target ?? 'browser') !== 'browser') throw new UsageError('demo runs in a browser only, on any device of list-devices --target browser');
   }
+  const settings = await withSettings(name, opt, positionals.slice(1));
+  opt = settings.opt;
+  if (settings.flows.length) [arg, ...extra] = settings.flows;
   const flowArgs = ['run', 'explore', 'check', 'suggest', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
@@ -278,6 +282,8 @@ async function command(argv) {
   // With --json, the result is the only thing on standard output.
   const log = opt.json ? (s) => console.error(s) : (s) => console.log(s);
   const print = (result) => opt.json && console.log(JSON.stringify(result));
+
+  if (settings.used.length) log(`Settings from ${SETTINGS_FILE}: ${settings.used.join(', ')}`);
 
   if (opt.watch) {
     if (opt.json) throw new UsageError('--json prints one result, and --watch runs without end. Leave out one of them');
@@ -622,7 +628,10 @@ async function command(argv) {
           return { promise: new Promise((resolve) => (done = resolve)), done };
         });
         const failures = () => results.filter((result) => result && !result.report.ok).length;
-        const server = opt.start && (await startServer(opt.start, localServers(checked.flatMap((each) => each.flow.steps)), { signal, log }));
+        const addresses = localServers(checked.flatMap((each) => each.flow.steps));
+        const isSaved = settings.used.includes('start');
+        // A project can also have flows that need no server of its own.
+        const server = opt.start && (addresses.length || !isSaved) ? await startServer(opt.start, addresses, { signal, log, reuse: isSaved && !process.env.CI }) : undefined;
         try {
           await together(queues, lanes, signal, async (queue) => {
             for (const i of queue) {

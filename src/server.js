@@ -46,11 +46,16 @@ async function stateOf(address, signal) {
 /**
  * Start a server with a command of the user, and wait until it answers at every address.
  * Returns `{last, stop}`: the last lines that it wrote, and what ends it with everything it started.
+ * With `reuse`, a server that answers there already is taken, and left running.
  */
-export async function startServer(command, addresses, { signal, log = () => {}, time = START_TIME }) {
+export async function startServer(command, addresses, { signal, log = () => {}, time = START_TIME, reuse = false }) {
   if (!addresses.length) throw new UsageError('--start waits until your server answers, and no step says where. Open its address in the flow, such as open: http://localhost:3000');
   const waiting = new Map();
   for (const address of addresses) if (!(await stateOf(address, signal))) waiting.set(address, undefined);
+  if (!waiting.size && reuse) {
+    log(`Using the server that already answers at ${addresses.join(' and ')}`);
+    return { last: () => '', stop: async () => {} };
+  }
   // It could be another app, or an older version of this one.
   if (!waiting.size) throw new UsageError(`a server answers at ${addresses.join(' and ')} already. Stop it, or leave out --start to test that one`);
   if (signal.aborted) throw new CancelledError('cancelled');
