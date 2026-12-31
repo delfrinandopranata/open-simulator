@@ -24,6 +24,7 @@ const OPTIONS = {
   failed: ['--failed', 'run: run only the flows that did not pass last time, as their reports in the report folder say'],
   'max-failures': ['--max-failures <count>', 'run: start no more flows once this many failed, such as 1 to stop at the first'],
   start: ['--start <command>', 'run, explore, check: start your server with this command, such as "npm run dev", wait until it answers, and stop it at the end'],
+  'base-url': ['--base-url <address>', 'run, explore, check: test this site instead of the one that the flows open first, such as https://preview.example.com instead of http://localhost:3000'],
   app: ['--app <path>', '.apk, .app or zipped .app to install first'],
   out: ['-o, --out <dir>', 'Report folder, default open-simulator-out'],
   repo: ['--repo <owner/name>', 'cloud, result: default is this repository'],
@@ -57,8 +58,8 @@ const COMMANDS = {
     usage: 'run <flow>...',
     what: 'Run one or more flows on this machine',
     more: `${FLOW}\n${FOLDER}`,
-    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --retries 2', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --tag smoke', 'run flows --start "npm run dev"', 'run flows --failed', 'run flow.yaml --watch', 'run flows --serial all --allow-physical', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
-    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'retries', 'parallel', 'shard', 'tag', 'failed', 'max-failures', 'start', 'json', 'api', 'serial', 'allow-physical', 'watch'],
+    examples: ['run https://example.com --device "Pixel 7"', 'run flow.yaml --device "iPhone 17, Pixel 9"', 'run flow.yaml --repeat 10', 'run flows --retries 2', 'run flows --parallel 4', 'run flows --shard 1/3', 'run flows --tag smoke', 'run flows --start "npm run dev"', 'run flows --base-url https://preview.example.com', 'run flows --failed', 'run flow.yaml --watch', 'run flows --serial all --allow-physical', `run '[{"open":"localhost:3000"},{"tap":"Log in"}]' --json`],
+    options: ['target', 'device', 'engine', 'app', 'out', 'film', 'repeat', 'retries', 'parallel', 'shard', 'tag', 'failed', 'max-failures', 'start', 'base-url', 'json', 'api', 'serial', 'allow-physical', 'watch'],
     page: 'steps',
   },
   merge: {
@@ -84,7 +85,7 @@ const COMMANDS = {
 ends, and a phone app from its first screen.
 What could change something on the server is held back, and in a phone app buttons such as "Buy" and "Delete" stay untapped. The step "explore" in a flow can allow it.`,
     examples: ['explore https://example.com', 'explore localhost:3000 --device "iPhone 17, Desktop Chrome"', 'explore build/app.apk', 'explore sign-in.yaml --json'],
-    options: ['known', 'start', 'target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
+    options: ['known', 'start', 'base-url', 'target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
     page: 'explore-a-web-app',
   },
   check: {
@@ -93,7 +94,7 @@ What could change something on the server is held back, and in a phone app butto
     more: `<flow> is an address, or a flow that runs first, for example to sign in. The checks look at the page that is open where the flow ends: speed, errors,
 layout, texts, contrast, screen readers, links, keys, search engines, printing and more. The step "check" in a flow can leave some out.`,
     examples: ['check https://example.com', 'check localhost:3000 --device "iPhone 17, Desktop Chrome"', 'check https://example.com --pages 20', 'check https://example.com --known known-problems.txt', 'check sign-in.yaml --json'],
-    options: ['pages', 'known', 'start', 'target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
+    options: ['pages', 'known', 'start', 'base-url', 'target', 'device', 'engine', 'app', 'out', 'json', 'api', 'serial', 'allow-physical'],
     page: 'check-a-page',
   },
   cloud: {

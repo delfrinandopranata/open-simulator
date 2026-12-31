@@ -10,6 +10,7 @@ import { BrowserDriver } from './drivers/browser.js';
 import { connectedDevices, usableDevices } from './drivers/android.js';
 import { EXIT, UsageError } from './errors.js';
 import { checkOpens, checkRequest, normalizeStep, parseFlow, placesOf } from './flow.js';
+import { baseUrlOf, movedTo } from './base-url.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
 import { clearJunit, writeJunit } from './junit.js';
@@ -31,7 +32,7 @@ import { inOrder, missingIn } from './needs.js';
 import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'start', 'max-failures', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'start', 'base-url', 'max-failures', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -258,6 +259,9 @@ async function command(argv) {
   const isRun = ['demo', 'run', 'explore', 'check'].includes(name);
   for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
+  if (opt['base-url'] !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--base-url works with the commands run, explore and check only');
+  const baseUrl = opt['base-url'] && baseUrlOf(opt['base-url']);
+  const replaced = new Set();
   if (opt.start !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--start works with the commands run, explore and check only');
   if (opt.pages !== undefined && name !== 'check') throw new UsageError('--pages works with the command check only');
   if (opt.known !== undefined && !['explore', 'check'].includes(name)) throw new UsageError('--known works with the commands check and explore only');
@@ -304,6 +308,12 @@ async function command(argv) {
   const requestsOf = async (from) => {
     const source = ['explore', 'check'].includes(name) && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
     const flow = parseFlow(source);
+    if (baseUrl) {
+      const { from: site, steps } = movedTo(baseUrl, flow.steps);
+      flow.steps = steps;
+      if (!replaced.has(site)) log(`Testing ${baseUrl} instead of ${site}`);
+      replaced.add(site);
+    }
     if (['explore', 'check'].includes(name)) flow.steps = endingWith(name, flow.steps);
     if (opt.pages !== undefined) flow.steps = flow.steps.map((step) => (step.action === 'check' ? { ...step, pages } : step));
     if (opt.known !== undefined) flow.steps = flow.steps.map((step) => (step.action === name ? { ...step, known: opt.known } : step));

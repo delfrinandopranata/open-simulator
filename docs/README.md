@@ -34,6 +34,7 @@ The pages are sorted by what you need them for, as [Diátaxis](https://diataxis.
 - [Sign in once for many flows](how-to/sign-in-once.md)
 - [Pass a two-step sign-in](how-to/pass-a-two-step-sign-in.md)
 - [Start your server for a run](how-to/start-your-server.md)
+- [Test a preview or a staging site](how-to/test-a-preview.md)
 - [Prepare data before a flow](how-to/prepare-data.md)
 - [Fix a problem](how-to/fix-a-problem.md)
 
