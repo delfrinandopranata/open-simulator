@@ -3725,6 +3725,35 @@
        "$ref": "#/definitions/assertSignsOut.steps"
       }
      },
+     "assertPrivate": {
+      "description": "Fail if other people of the flow, or somebody who is not signed in, get this text from the server",
+      "markdownDescription": "Fail if other people of the flow, or somebody who is not signed in, get this text from the server.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "from": {
+         "$ref": "#/definitions/assertPrivate.from"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "text"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertKeyboard": {
       "description": "Fail if something cannot be reached or used with the keyboard alone",
       "markdownDescription": "Fail if something cannot be reached or used with the keyboard alone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -8124,6 +8153,23 @@
    "items": {
     "$ref": "#/definitions/switching"
    }
+  },
+  "assertPrivate.from": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "Other people of this flow, by their names. Without this, all of them"
   },
   "assertSignsOut.steps": {
    "type": "array",

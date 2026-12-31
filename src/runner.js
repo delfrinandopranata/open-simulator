@@ -3,7 +3,7 @@ import { stringify } from 'yaml';
 import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
 import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
-import { CancelledError } from './errors.js';
+import { CancelledError, UsageError } from './errors.js';
 import { checkAll } from './check.js';
 import { explore } from './explore.js';
 import { count, some } from './findings.js';
@@ -1087,6 +1087,24 @@ async function checkSignOut(driver, { steps, except }, { privacy, signal }) {
   if (all.length) throw new Error(`signing out leaves the door open:\n${all.slice(0, MAX_MISSING).join('\n')}${all.length > MAX_MISSING ? `\n... and ${all.length - MAX_MISSING} more` : ''}`);
   const count = before.session.kept.length;
   return { text: `${count} private ${count === 1 ? 'answer is' : 'answers are'} closed after signing out${answered.length > lasting.length ? '. The old key works for some minutes more, until it ends by itself' : ''}` };
+}
+
+/** Fails if other people of the flow, or somebody who is not signed in, get a text that only the person who acts may see. */
+async function checkPrivate(driver, { text: given, from, except }, { privacy }) {
+  const text = String(given).replace(/\s+/g, ' ').trim();
+  const others = driver.company;
+  const people = from ? from.map((name) => {
+    const one = others.find(({ person }) => person.toLowerCase() === String(name).toLowerCase());
+    if (!one) throw new UsageError(`${name} has not opened a page in this flow yet. Sign them in first, with the step person: ${name}`);
+    return one;
+  }) : others;
+  if (!(await driver.elements()).some((e) => e.text?.replace(/\s+/g, ' ').includes(text))) throw new Error(`${privacy.screenHidden ? 'the text' : `"${privacy.clean(text)}"`} is not on this page, so whoever acts now does not get it either. Open the page that shows it`);
+  const { found, asked } = await driver.whoElseGets(text, people);
+  const problems = found.map(({ who = 'somebody who is not signed in', name, address }) => privacy.clean(name ? `the server gives it to ${who}, who asks for ${name}` : `${address} shows it to ${who}`)).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`${privacy.screenHidden ? 'the text' : `"${privacy.clean(text)}"`} is not private:\n${problems.slice(0, MAX_MISSING).join('\n')}${problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : ''}\nCheck on the server whose it is each time somebody asks`);
+  if (!asked && !people.length) throw new Error('no answer of the server has this text word for word, so nothing could be tried. Name a text that the server sends as it is, such as a name, or let a second person sign in before');
+  const names = ['somebody who is not signed in', ...people.map(({ person }) => person)];
+  return { text: `${asked ? `tried ${asked} ${asked === 1 ? 'request' : 'requests'} as ${privacy.clean(names).join(' and as ')}` : `no answer of the server has it word for word, so only the page was opened as ${privacy.clean(names.slice(1)).join(' and as ')}`}` };
 }
 
 /** Taps a button whose request fails, and fails if people do not learn that, lose what they typed or cannot try again. */
@@ -2198,6 +2216,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFailures(driver, step, { privacy, signal });
     case 'assertCopes':
       return checkCopes(driver, step, { privacy });
+    case 'assertPrivate':
+      return checkPrivate(driver, step, { privacy });
     case 'assertSignsOut':
       return checkSignOut(driver, step, { privacy, signal });
     case 'assertSameDay':

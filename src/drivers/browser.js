@@ -15,7 +15,7 @@ import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
 import { Answers, judgeChange, MOST_CHANGED, sayChange } from '../copes.js';
-import { leftovers, privateLines, Session } from '../signs-out.js';
+import { holds, leftovers, privateLines, Session, textIn, withoutKeys } from '../signs-out.js';
 import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { readIn, shiftedDays, textsOf, ZONES } from '../same-day.js';
@@ -2714,12 +2714,12 @@ export class BrowserDriver {
   /** Asks servers as somebody who was never there: without cookies, and without running scripts. */
   async #stranger(more) {
     const stranger = await playwright.request.newContext({ ...more, ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: STRANGER_TIME });
-    const ask = async (from, headers) => {
+    const ask = async (from, headers, data) => {
       try {
-        const answer = await stranger.get(from, { headers });
+        const answer = await (data === undefined ? stranger.get(from, { headers }) : stranger.post(from, { headers, data }));
         return { address: readable(from), url: answer.url(), status: answer.status(), headers: answer.headers(), data: await answer.body() };
       } catch (err) {
-        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, '') };
+        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.(get|post): /, '') };
       }
     };
     return { ask, leave: () => stranger.dispose() };
@@ -2833,8 +2833,7 @@ export class BrowserDriver {
   }
 
   /** Opens the page again in tabs of its own, each time with something else in its answers. `load` takes what `watchLoad` does. */
-  async #loader() {
-    const address = this.page.url();
+  async #loader(address = this.page.url()) {
     if (!/^https?:/.test(address)) throw new Error('only a page that a server sends asks for data. Start your app, and open its address');
     const kept = await this.#keptInTab();
     return (inTab, ...how) => inTab(async (tab) => {
@@ -2902,12 +2901,53 @@ export class BrowserDriver {
     const { ask, leave } = await this.#stranger();
     try {
       const { lines } = await this.#aside((inTab) => load(inTab, undefined, undefined, { prepare: (tab) => session.listen(tab) }));
-      await session.sort(ask, lines, async (url) => (await this.context.cookies(url)).map(({ name, value }) => `${name}=${value}`).join('; '));
+      await session.sort(ask, lines, this.#cookiesFor);
       const { lines: here } = await this.#answerOf((page) => page.evaluate(readLines));
       return { address, session, lines, shown: privateLines([...here, ...lines], session.kept.map(({ facts }) => facts)) };
     } finally {
       await leave();
     }
+  }
+
+  #cookiesFor = async (url) => (await this.context.cookies(url)).map(({ name, value }) => `${name}=${value}`).join('; ');
+
+  /** The other people of this flow who have a page open. */
+  get company() {
+    return [...(this.host ?? this).#people.values()].filter((one) => one !== this && one.hasOpened);
+  }
+
+  /** Open an address, or the page that this person sees, in a tab of its own, and hear what the server gives them. */
+  async #visit(address = this.page.url()) {
+    const session = new Session();
+    const load = await this.#loader(address);
+    const { lines } = await this.#aside((inTab) => load(inTab, undefined, undefined, { prepare: (tab) => session.listen(tab) }));
+    return { session, text: lines.join(' ') };
+  }
+
+  /** Who else gets this text of the open page: these people with their own sessions, and somebody who is not signed in. */
+  async whoElseGets(text, people) {
+    const address = this.page.url();
+    const mine = await this.#visit();
+    const asked = await mine.session.withText(text, this.#cookiesFor);
+    const { ask, leave } = await this.#stranger();
+    const found = [];
+    try {
+      const tell = async (who, keysFor) => {
+        for (const { name, url, headers, data } of asked) {
+          const answer = await ask(url, { ...withoutKeys(headers), ...(await keysFor(url)) }, data);
+          if (holds(textIn(answer), text)) found.push({ who, name: readable(name) });
+        }
+      };
+      await tell(undefined, async () => ({}));
+      for (const person of people) {
+        const own = await person.#visit();
+        await tell(person.person, (url) => own.session.keysFor(url, person.#cookiesFor));
+        if ((await person.#visit(address)).text.includes(text)) found.push({ who: person.person, address: readable(address) });
+      }
+    } finally {
+      await leave();
+    }
+    return { found, asked: asked.length };
   }
 
   /** What is left of that after the flow signed out. It looks as somebody does who sits down at this computer next. */

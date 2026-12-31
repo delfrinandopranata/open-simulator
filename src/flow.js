@@ -125,6 +125,7 @@ export const ACTIONS = {
   assertHandlesErrors: null,
   assertCopes: 'with',
   assertSignsOut: 'steps',
+  assertPrivate: 'text',
   assertKeyboard: null,
   assertFast: 'within',
   assertKeeps: 'after',
@@ -262,6 +263,7 @@ export const FIELDS = {
   assertHandlesErrors: ['tap', 'answer', 'except'],
   assertCopes: ['with', 'except'],
   assertSignsOut: ['steps', 'except'],
+  assertPrivate: ['text', 'from', 'except'],
   assertKeyboard: ['except'],
   assertFast: ['within', 'jumps'],
   assertKeeps: ['after', 'except'],
@@ -317,6 +319,7 @@ const BROWSER_ONLY = {
   assertHandlesErrors: [],
   assertCopes: [],
   assertSignsOut: [],
+  assertPrivate: [],
   assertLatestWins: [],
   assertRoom: [],
   assertDialog: [],
@@ -750,6 +753,12 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (params.steps.every(({ action }) => ['scrollTo', 'swipe', 'wait', 'waitFor'].includes(action))) fail('assertBack needs a step that leads away, such as { tap: Shoes }');
+  } else if (action === 'assertPrivate') {
+    if (!isText(params.text) || !String(params.text).trim()) fail('assertPrivate needs a text of the page that only this person may see, such as assertPrivate: Order 1042');
+    if (params.from !== undefined) {
+      params.from = [params.from].flat();
+      if (!params.from.length || !params.from.every(isText)) fail('from must be the name of a person of this flow, such as Ben, or a list of them');
+    }
   } else if (action === 'assertSignsOut') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertSignsOut needs the steps that sign out, such as [{ tap: Sign out }]');
     params.steps = params.steps.map((step, i) => {
