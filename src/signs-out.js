@@ -1,4 +1,4 @@
-/** What is left of a session after somebody signed out, for the step `assertSignsOut`. */
+/** What the server gives to somebody who is signed in and to nobody else, for the steps `assertSignsOut` and `assertPrivate`. */
 import { isData, nameOf } from './failures.js';
 
 /** How many answers of the server are tried. */
@@ -33,6 +33,20 @@ export function factsOf(text, lines) {
   const data = jsonOf(text);
   if (data) return new Map(leavesOf(data).map(([path, value]) => [`${path}=${value}`, value]));
   return new Map(lines.filter((line) => text.includes(line)).map((line) => [line, line]));
+}
+
+/** Whether an answer has this text, in one of its values or in its page. */
+export function holds(answer, text) {
+  const data = jsonOf(answer);
+  return data ? leavesOf(data).some(([, value]) => value.includes(text)) : answer.replace(/\s+/g, ' ').includes(text);
+}
+
+/** Whether a request only asks. GraphQL asks with POST too, and says in its words whether it changes something. */
+function isQuestion(request) {
+  if (request.method() === 'GET') return true;
+  const asked = request.method() === 'POST' && jsonOf(request.postData() ?? '');
+  const all = asked ? [asked].flat() : [];
+  return all.length > 0 && all.every(({ query } = {}) => typeof query === 'string' && /^\s*(query\b|\{|fragment\b)/.test(query) && !/\b(mutation|subscription)\b/.test(query));
 }
 
 /** What only somebody who is signed in gets: it came twice with the key of the session, and not without it. */
@@ -75,23 +89,40 @@ export class Session {
     tab.on('response', (response) => {
       const request = response.request();
       const isPage = request.isNavigationRequest() && request.frame() === tab.mainFrame();
-      if (request.method() !== 'GET' || !response.ok() || !(isPage || isData(request))) return;
+      if (!isQuestion(request) || !response.ok() || !(isPage || isData(request))) return;
       this.#waiting.push(Promise.all([response.text(), request.allHeaders()]).then(([text, all]) => {
         const headers = Object.fromEntries(Object.entries(all).filter(([name]) => !OWN_HEADERS.test(name)));
-        this.#answers.push({ name: nameOf(request), url: request.url(), headers, text });
+        this.#answers.push({ name: nameOf(request), url: request.url(), headers, text, data: request.postData() ?? undefined });
       }, () => {})); // the page went on meanwhile
     });
   }
 
+  /** Each question once, with its latest answer. An answer out of the browser's own cache does not say what was sent for it. */
+  async #each(cookiesFor) {
+    await Promise.all(this.#waiting);
+    const each = [...new Map(this.#answers.map((one) => [`${one.url} ${one.data ?? ''}`, one])).values()];
+    for (const one of each) one.headers.cookie ??= await cookiesFor(one.url);
+    return each;
+  }
+
+  /** The questions whose answers have this text. */
+  async withText(text, cookiesFor) {
+    return (await this.#each(cookiesFor)).filter((one) => holds(one.text, text)).slice(0, MOST_ASKED);
+  }
+
+  /** The keys that this person sends to the site of an address. Cookies come with their own rules. */
+  async keysFor(url, cookiesFor) {
+    const { origin } = new URL(url);
+    const own = (await this.#each(cookiesFor)).filter((one) => new URL(one.url).origin === origin).flatMap(({ headers }) => Object.entries(headers).filter(([name, value]) => name !== 'cookie' && isKey(name, value)));
+    const cookie = await cookiesFor(url);
+    return { ...Object.fromEntries(own), ...(cookie && { cookie }) };
+  }
+
   /** Find out what is private. `ask` asks without the cookies of the browser, and `cookiesFor` tells which it sends to an address. */
   async sort(ask, lines, cookiesFor) {
-    await Promise.all(this.#waiting);
-    const each = [...new Map(this.#answers.map((one) => [one.url, one])).values()].slice(0, MOST_ASKED);
-    // An answer out of the browser's own cache does not say what was sent for it.
-    for (const one of each) one.headers.cookie ??= await cookiesFor(one.url);
+    const each = (await this.#each(cookiesFor)).slice(0, MOST_ASKED);
     const all = await Promise.all(each.map(async (one) => {
-      const open = Object.fromEntries(Object.entries(one.headers).filter(([name, value]) => !isKey(name, value)));
-      const [again, stranger] = await Promise.all([ask(one.url, one.headers), ask(one.url, open)]);
+      const [again, stranger] = await Promise.all([ask(one.url, one.headers, one.data), ask(one.url, withoutKeys(one.headers), one.data)]);
       return { ...one, facts: privateFacts(one.text, textIn(again), textIn(stranger), lines) };
     }));
     this.kept = all.filter(({ facts }) => facts.size);
@@ -99,8 +130,8 @@ export class Session {
 
   /** The requests that the server still answers with the old key. `isBrief` says that this key ends by itself soon. */
   async stillAnswered(ask, lines) {
-    const all = await Promise.all(this.kept.map(async ({ name, url, headers, facts }) => {
-      if (!stillTells(facts, textIn(await ask(url, headers)), lines)) return undefined;
+    const all = await Promise.all(this.kept.map(async ({ name, url, headers, data, facts }) => {
+      if (!stillTells(facts, textIn(await ask(url, headers, data)), lines)) return undefined;
       return { name, isBrief: endOf(headers) - Date.now() < SHORT_LIFE };
     }));
     return all.filter(Boolean);
@@ -112,7 +143,10 @@ export class Session {
   }
 }
 
-const textIn = ({ status, data }) => (status >= 200 && status < 300 ? data.toString() : '');
+/** What a request says without the key of a session. */
+export const withoutKeys = (headers) => Object.fromEntries(Object.entries(headers).filter(([name, value]) => !isKey(name, value)));
+
+export const textIn = ({ status, data }) => (status >= 200 && status < 300 ? data.toString() : '');
 
 /** Runs in the page: the names under which it still keeps one of these keys, and the private answers that it saved for later. */
 export async function leftovers({ keys, addresses }) {
