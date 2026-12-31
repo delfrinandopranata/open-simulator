@@ -54,6 +54,7 @@ async function checkPage({ without = [], except }, { run, has, canRun, signal })
   const failed = [];
   const passed = [];
   const left = [];
+  const since = Date.now(); // so that the checks do not all wait for the same things to come to rest
   for (const [action, topic, needs] of CHECKS) {
     if (without.includes(action)) continue;
     signal?.throwIfAborted();
@@ -62,7 +63,7 @@ async function checkPage({ without = [], except }, { run, has, canRun, signal })
       continue;
     }
     try {
-      await run(action, except);
+      await run(action, except, since);
       passed.push(action);
     } catch (err) {
       if (signal?.aborted) throw err;

@@ -296,6 +296,16 @@ steps:
   - type: { text: ann@shop.example, into: Email }
   - assertHandlesErrors: { tap: Join }
   - assertVisible: Please try again
+  - mock: { address: shop.example/find/tea, body: "Green tea" }
+  - mock: { address: shop.example/find/coffee, body: "Black coffee" }
+  - mock:
+      address: shop.example/search
+      body: |
+        <!doctype html><title>Search</title><meta name="viewport" content="width=device-width"><button onclick="find('tea')">Tea</button> <button onclick="find('coffee')">Coffee</button><p id="list"></p>
+        <script>let newest; const find = async (word) => { newest = word; const found = await (await fetch('/find/' + word)).text(); if (newest === word) list.textContent = found }</script>
+  - open: https://shop.example/search
+  - assertLatestWins: [{ tap: Tea }, { tap: Coffee }]
+  - assertVisible: Black coffee
   # Another person, in a browser of their own that knows nothing of this one.
   - mock:
       address: shop.example/me

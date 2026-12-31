@@ -77,7 +77,8 @@ export async function watchLoad(tab, address, failing) {
   return { asked: [...asked.keys()], lines: now.lines, isEmpty: !now.lines.length && !now.pictures, loads, seen, spoke, errors };
 }
 
-const isData = (request) => /^(fetch|xhr)$/.test(request.resourceType()) && !trackerOf(request.url()) && /^https?:/.test(request.url());
+/** Whether a page asks its server for data with this, and not a service that counts visits. */
+export const isData = (request) => /^(fetch|xhr)$/.test(request.resourceType()) && !trackerOf(request.url()) && /^https?:/.test(request.url());
 
 /** What is wrong with the page after a request failed, compared with the page as it should be. Undefined if it copes. */
 export function judgeFailure(usual, failed) {
