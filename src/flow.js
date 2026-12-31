@@ -277,7 +277,6 @@ const BROWSER_ONLY = {
   assertPreview: [],
   assertPrints: [],
   assertReacts: [],
-  assertLight: [],
   assertLinks: [],
   assertFindable: [],
   assertNoTracking: [],

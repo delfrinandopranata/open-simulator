@@ -4,6 +4,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { errorsInIosLog, IOS_ERRORS } from '../app-errors.js';
 import { filesOfBundle } from '../app-files.js';
+import { weighBundle } from '../app-light.js';
 import { judgeIosApp } from '../app-secure.js';
 import { center, describeUnnamed, pinchPoints, swipePoints } from '../elements.js';
 import { UnavailableError } from '../errors.js';
@@ -659,6 +660,13 @@ export class IosDriver {
     const { stdout } = await this.simctl(['get_app_container', this.udid, app, 'app'], { check: false });
     if (!stdout.trim()) throw new Error(`${app} is not installed`);
     return stdout.trim();
+  }
+
+  /** The files of the app that is tested with their sizes, and the dots of the screen, which has three for each point. */
+  async appWeight() {
+    const files = await weighBundle(await this.#folderOfApp());
+    const { width, height } = await this.screenSize();
+    return { files, screen: [width * 3, height * 3] };
   }
 
   /** What in the settings of the app opens it to others. */

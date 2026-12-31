@@ -2797,8 +2797,8 @@
       }
      },
      "assertLight": {
-      "description": "Fail if the page makes people load too much",
-      "markdownDescription": "Fail if the page makes people load too much.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if the page or the app is heavier than it has to be",
+      "markdownDescription": "Fail if the page or the app is heavier than it has to be.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },

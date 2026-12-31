@@ -305,6 +305,8 @@ test('assertNoSecrets looks into every archive of the app that the flow opened',
     return true;
   });
   assert.equal((await runStep(driver, { action: 'assertNoSecrets', except: ['classes.dex'] })).text, 'looked at 2 files; passed over 1 for except');
+  driver.screenSize = async () => ({ width: 1080, height: 2400 });
+  assert.equal((await runStep(driver, normalizeStep('assertLight'))).text, 'less than 1 KB in 2 files');
   await setState({ devices: phones(), front: 'com.example/.Main' });
   await assert.rejects(runStep(driver, { action: 'assertNoSecrets' }), /com\.example is not installed/);
 });

@@ -76,6 +76,11 @@ try {
 the app may send data without encryption to anywhere (android:usesCleartextTraffic), so that others in the same Wi-Fi can read along and change it
 every app on the phone can start dev.opensimulator.sample.Main$Sync, which works in the background (android:exported). Set it to false, or name a permission`);
 
+  const heavy = await flow('heavy', ['assertLight']);
+  assert.match(heavy.steps[0].error, /^the app is heavier than it has to be:\nassets\/(old\/)?stock\.bin is also there as assets\/(old\/)?stock\.bin\. Keeping one of them would save 20 KB\nassets\/wall\.png is 6000 x 6000, and the whole screen has \d+ x \d+\. A smaller one would save about \d\.\d MB, and up to 1\d\d\.\d MB of memory while it shows$/);
+  const light = await passes('light-enough', [{ assertLight: { max: '1MB', except: ['stock.bin', 'wall.png'] } }]);
+  assert.match(light.steps[0].output, /^\d+ KB in \d+ files$/);
+
   await passes('long-press', [{ tap: 'Hold me' }, { assertVisible: 'Hold me' }, { longPress: 'Hold me' }, see('Held')]);
 
   const is = (text, state) => ({ assertVisible: { text, state, timeout: SLOW } });

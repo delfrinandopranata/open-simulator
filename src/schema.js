@@ -38,7 +38,7 @@ const ABOUT = {
   assertInstallable: 'Fail if the page cannot be installed as an app',
   assertKeyboard: 'Fail if something cannot be reached or used with the keyboard alone',
   assertLabels: 'Fail if a button or a field has no name for screen readers',
-  assertLight: 'Fail if the page makes people load too much',
+  assertLight: 'Fail if the page or the app is heavier than it has to be',
   assertLinks: 'Fail if a link of the page leads nowhere',
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertMailed: 'Wait until the app sent a mail with this text',

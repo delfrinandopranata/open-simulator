@@ -68,6 +68,7 @@ steps:
   - assertNoErrors: { except: no tea left }
   - assertSecure: { except: tea.example }
   - assertNoSecrets: { except: a database password }
+  - assertLight: { max: 50MB, except: would save 20 KB }
   - screenshot: greeting
   - tap: Copy
   - assertCopied: SAVE20 for Zoë
