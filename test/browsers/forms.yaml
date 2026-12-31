@@ -1,0 +1,18 @@
+# Forms with a server that checks and keeps what they send: node bin/open-simulator.js run test/browsers/forms.yaml --start "node test/browsers/forms.mjs"
+target: browser
+steps:
+  - open: http://127.0.0.1:4173/profile
+  - waitFor: Bonn
+  - type: { text: Ada Lee, into: Name }
+  - type: { text: Köln, into: City }
+  - assertSaves: Save
+  - open: http://127.0.0.1:4173/order
+  - type: { text: Ada Lee, into: Name }
+  - upload: { text: Picture, file: test/fixtures/photo.png }
+  - assertServerChecks: Order
+  - assertVisible: Thank you
+  - open: http://127.0.0.1:4173/order
+  - type: { text: Ada Lee, into: Name }
+  - upload: { text: Picture, file: test/fixtures/photo.png }
+  - assertSendsOnce: Order
+  - assertVisible: Thank you

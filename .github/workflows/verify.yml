@@ -110,6 +110,10 @@ jobs:
         if: matrix.target == 'browser'
         env: { DEVICE: '${{ matrix.device }}', ENGINE: '${{ matrix.engine }}' }
         run: node bin/open-simulator.js run test/browsers/flow.yaml "--device=$DEVICE" "--engine=$ENGINE" --out "$RUNNER_TEMP/browsers"
+      - name: Test forms with a server behind them
+        if: matrix.target == 'browser'
+        env: { DEVICE: '${{ matrix.device }}', ENGINE: '${{ matrix.engine }}' }
+        run: node bin/open-simulator.js run test/browsers/forms.yaml --start "node test/browsers/forms.mjs" "--device=$DEVICE" "--engine=$ENGINE" --out "$RUNNER_TEMP/forms"
       - name: Test an app of our own, from installation to crash
         if: matrix.target == 'android'
         run: |
