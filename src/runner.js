@@ -550,6 +550,25 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
   return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
 }
 
+/** Lets the answer to the first step arrive last, and fails if the page then shows it in place of the newer one. */
+async function checkLatest(driver, { steps, except }, { privacy, signal }) {
+  const [first, ...later] = steps;
+  const doing = (list, name) => () => doInner(driver, list, name, { privacy, signal });
+  const { held, came = [], went = [], isCancelled, isOneByOne, hasLeft } = await driver.answerLate(doing([first], 'the first step'), doing(later, 'the later steps'));
+  if (!held.length) throw new Error('the first step asked the server for nothing, so no answer could come late. Use steps that load something, such as two searches or two filters');
+  if (hasLeft) throw new Error('these steps lead to another page, where an old answer can do no harm. Use steps that stay on the page');
+  const what = privacy.clean(held.length > 1 ? `${held[0]} and ${held.length - 1} more` : held[0]);
+  if (isCancelled) return { text: `the page gave up ${what} when it no longer needed it` };
+  if (isOneByOne) return { text: 'the page asks for the next only once it has the answer before' };
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const shown = came.filter((line) => !passes(line));
+  const lost = went.filter((line) => !passes(line));
+  if (!shown.length && !lost.length) return { text: `the late answer to ${what} changed nothing` };
+  const list = (lines) => (privacy.screenHidden ? 'something else' : `${lines.slice(0, MAX_UNSURE).map((line) => `"${cutText(privacy.clean(line))}"`).join(', ')}${lines.length > MAX_UNSURE ? ` and ${lines.length - MAX_UNSURE} more` : ''}`);
+  const change = [shown.length && `it now shows ${list(shown)}`, lost.length && `${shown.length ? 'and' : 'it'} no longer shows ${list(lost)}`].filter(Boolean).join(', ');
+  throw new Error(`an old answer replaces the new one. The answer to ${what}, from the first step, came last, and ${change}. Cancel the older request with an AbortController, or drop an answer when a newer request has begun`);
+}
+
 /** Fails if the largest part of a page shows late, or if the page jumps while it loads. */
 async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMPS }, { privacy, signal }) {
   const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -1849,6 +1868,8 @@ export async function runStep(driver, given, { signal, since } = {}) {
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertLatestWins':
+      return checkLatest(driver, step, { privacy, signal });
     case 'assertTranslated':
       return checkTranslation(driver, step, { privacy, signal });
     case 'assertFields':

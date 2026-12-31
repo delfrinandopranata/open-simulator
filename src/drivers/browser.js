@@ -13,6 +13,7 @@ import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
+import { answerLate } from '../latest.js';
 import { AT_ONCE, MOST_TRIED, failWith, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { findTracking, trackerOf } from '../tracking.js';
@@ -948,6 +949,12 @@ export class BrowserDriver {
       await this.#react();
       await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
     }
+  }
+
+  /** Let the answers to the first step arrive after those to the later ones, and tell what the page makes of them. */
+  async answerLate(first, later) {
+    const late = await answerLate(this.page, first, later);
+    return { ...late, held: late.held.map(readable) };
   }
 
   /** Tap something and let what it asks the server for fail. Resolves to what failed and to what is wrong with the page after it. */
