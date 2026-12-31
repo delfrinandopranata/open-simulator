@@ -20,7 +20,7 @@ import { notificationsOf, openNote } from './ios-notifications.js';
 import { paleInk } from './ink.js';
 import { readPicture } from '../picture.js';
 import { hardToHit } from './taps.js';
-import { isOn, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
+import { folderOf, isOn, keepIphone, mayChangeSimulators, pickSimulator, servicesAreOff, switchOffServices, switchOnServices } from './ios-start.js';
 
 const BOOT_TIMEOUT = 10 * 60_000;
 // Without the services that no app needs, a start takes about 3 minutes. A new iOS may miss one of them and hang.
@@ -465,10 +465,13 @@ export class IosDriver {
     const started = Date.now();
     try {
       await this.#boot(this.quietTimeout);
+      await this.#timed('keepMs', () => this.#keep());
     } catch (err) {
       if (this.#stopped) throw err;
       this.timings.failedStartMs = Date.now() - started;
       await this.simctl(['shutdown', this.udid], { check: false });
+      // The files that an earlier run kept can be the reason.
+      if (process.env.OPEN_SIMULATOR_KEPT === this.udid) await this.simctl(['erase', this.udid]);
       await switchOnServices(this.udid, this.services);
       await this.#boot(BOOT_TIMEOUT);
     }
@@ -478,6 +481,17 @@ export class IosDriver {
     await this.#timed('bootMs', () => this.simctl(['bootstatus', this.udid, '-b'], { timeout }));
     await this.#timed('homeScreenMs', () => this.#waitForHome(timeout));
     this.quick = true;
+  }
+
+  /** Keep the iPhone as it is after its first start, for the next runs. It has to be off for that, or its files do not fit together. */
+  async #keep() {
+    const { OPEN_SIMULATOR_KEEP: keep, OPEN_SIMULATOR_STARTED: started } = process.env;
+    if (!keep || started !== this.udid) return;
+    delete process.env.OPEN_SIMULATOR_KEEP;
+    await this.simctl(['shutdown', this.udid]);
+    await keepIphone(this.udid, keep).catch(() => {}); // the next run starts as slowly as this one, and that is all
+    await this.simctl(['bootstatus', this.udid, '-b'], { timeout: BOOT_TIMEOUT });
+    await this.#waitForHome(BOOT_TIMEOUT);
   }
 
   /** iOS reports that it booted while it is still too busy to open apps. Its home screen shows when it is ready. */
@@ -544,7 +558,7 @@ export class IosDriver {
 
   /** The folder of the simulator's own files. */
   get #data() {
-    return join(homedir(), 'Library', 'Developer', 'CoreSimulator', 'Devices', this.udid, 'data');
+    return join(folderOf(this.udid), 'data');
   }
 
   /** Read or change what the simulator notes about the permissions of its apps. */

@@ -17,6 +17,7 @@ const PARTS = {
   failedStartMs: 'a first start that hung',
   bootMs: 'starting the phone',
   homeScreenMs: 'opening the home screen',
+  keepMs: 'keeping the iPhone for the next run',
   stepsMs: 'your steps',
   captureMs: 'saving the final screen',
 };
