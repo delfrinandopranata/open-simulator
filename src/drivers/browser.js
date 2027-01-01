@@ -64,7 +64,7 @@ import { HOW, mediaProblems } from './plays.js';
 import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
-import { atStop, focusAgain, unreachable } from './keyboard.js';
+import { atStop, focusAgain, hasBars, hiddenBehind, unreachable } from './keyboard.js';
 import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, staysInPlace, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 import { written } from './written.js';
 
@@ -322,6 +322,8 @@ const PRINT_TIME = 300;
 
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
+/** How long a page that scrolls gently gets to arrive at the control with the focus, in milliseconds. */
+const SCROLL_REST = 600;
 
 /** What sites call the cookie or the entry that holds the language which somebody chose, such as i18nextLng and NEXT_LOCALE. */
 const LANGUAGE_NAME = /lang|locale|i18n|lng/i;
@@ -3663,7 +3665,7 @@ export class BrowserDriver {
     }
   }
 
-  /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */
+  /** What Tab never reaches, what lies `behind` something when it has the focus, and, in the order of the way that it takes, what does not show the focus or keeps it. */
   async offKeyboard() {
     const missed = await this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(unreachable) }))));
     const trail = await this.page.evaluateHandle(() => {
@@ -3671,19 +3673,35 @@ export class BrowserDriver {
       return [];
     });
     const unseen = [];
+    const behind = new Map();
+    const bars = await this.page.evaluate(hasBars);
+    const lookBehind = async () => {
+      if (!bars || !(await this.page.evaluate(hiddenBehind))) return;
+      await new Promise((resolve) => setTimeout(resolve, SCROLL_REST)); // the page can still be on its way there
+      const found = await this.page.evaluate(hiddenBehind);
+      if (found && !found.isAway) behind.set(`${found.tag} ${found.text}`, found);
+    };
     let stuck;
+    let stops = 0;
     for (let i = 0; i < MOST_STOPS; i++) {
       await this.#input((page) => page.keyboard.press('Tab'));
+      await lookBehind();
+      stops++;
       const stop = await trail.evaluate(atStop);
       if (stop.unseen !== undefined) unseen.push(stop.unseen);
       if (stop.stuck) ({ stuck } = stop);
       if (stop.done) break;
     }
+    // On the way back, the page scrolls up, and controls come out below the bar at its top.
+    if (bars && !stuck) for (let i = 0; i < stops; i++) {
+      await this.#input((page) => page.keyboard.press('Shift+Tab'));
+      await lookBehind();
+    }
     const alike = [];
     for (const index of unseen) if (await this.#looksAlike(trail, index)) alike.push(await trail.evaluate((stops, index) => stops[index].name, index));
     await trail.evaluate(() => document.activeElement?.blur());
     await trail.dispose();
-    return { missed, unseen: alike, stuck };
+    return { missed, unseen: alike, behind: [...behind.values()], stuck };
   }
 
   /** Whether a stop is the same picture with the focus and without. Browsers draw it on buttons and boxes of their own without a trace in the styles. */
