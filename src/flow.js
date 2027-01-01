@@ -108,6 +108,7 @@ export const ACTIONS = {
   assertLabels: null,
   assertCleanText: null,
   assertBack: 'steps',
+  assertUnsaved: 'steps',
   assertFilters: 'steps',
   assertCalm: null,
   assertContrast: null,
@@ -254,6 +255,7 @@ export const FIELDS = {
   assertLabels: ['except'],
   assertCleanText: ['except'],
   assertBack: ['steps'],
+  assertUnsaved: ['steps', 'again', 'except'],
   assertFilters: ['steps', 'shows', 'timeout', 'except'],
   assertCalm: ['except'],
   assertContrast: ['except'],
@@ -324,6 +326,7 @@ const BROWSER_ONLY = {
   assertExpires: [],
   assertDeletes: [],
   assertBack: [],
+  assertUnsaved: [],
   assertFilters: [],
   assertCalm: [],
   assertPreview: [],
@@ -833,6 +836,18 @@ export function normalizeStep(step, index = 0) {
       if (![...REPEATABLE, 'type'].includes(inner.action)) fail(`assertFilters cannot take ${inner.action}. It takes ${[...REPEATABLE, 'type'].join(', ')}`);
       return inner;
     });
+  } else if (action === 'assertUnsaved') {
+    for (const [name, what] of [['steps', 'the steps that leave the form, such as [{ tap: Home }]'], ['again', 'the steps that lead to the form again, such as [{ tap: New note }]']]) {
+      if (params[name] === undefined) continue;
+      if (!Array.isArray(params[name]) || !params[name].length) fail(`${name} must be ${what}`);
+      params[name] = params[name].map((step, i) => {
+        if (isRun(step)) fail('assertUnsaved cannot take run. Write its steps in the list');
+        const inner = normalizeStep(step, i);
+        if (!REPEATABLE.includes(inner.action)) fail(`assertUnsaved cannot take ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+        return inner;
+      });
+    }
+    if (params.again && !params.steps) fail('again needs steps that leave the form first, such as steps: [{ tap: Close }]');
   } else if (action === 'assertBack') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertBack needs the steps that lead away, such as [{ tap: Shoes }]');
     params.steps = params.steps.map((step, i) => {

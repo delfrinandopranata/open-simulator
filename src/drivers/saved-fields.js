@@ -71,7 +71,7 @@ export function savedFields({ at, show } = {}) {
       const { x, y, width, height } = el.getBoundingClientRect();
       place = [x + width / 2, y + height / 2];
     }
-    found.push({ ...one, name: el.getAttribute('name') ?? '', nth: seen[key], isOff: el.disabled === true || el.readOnly === true, takes: takesOf(el), most: el.maxLength > 0 ? el.maxLength : 0, max: el.max ?? '' });
+    found.push({ ...one, name: el.getAttribute('name') ?? '', nth: seen[key], isOff: el.disabled === true || el.readOnly === true, isHidden: !el.checkVisibility({ visibilityProperty: true }), takes: takesOf(el), most: el.maxLength > 0 ? el.maxLength : 0, max: el.max ?? '' });
   }
   // What a list offers is no sign that it was chosen.
   const shown = [document, ...within(document).map((el) => el.shadowRoot).filter(Boolean)].flatMap((root) => {
@@ -126,4 +126,10 @@ export function yesButton({ name, at }) {
 export function asksPassword() {
   const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
   return within(document).some((el) => el.matches('input[type=password]') && el.getBoundingClientRect().width > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+}
+
+/** Runs in the page, for `assertUnsaved`: what the dialogs say that are open. */
+export function openDialogs() {
+  const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
+  return within(document).filter((el) => el.matches('dialog[open], [role=dialog], [role=alertdialog], [aria-modal=true]') && el.checkVisibility({ visibilityProperty: true, opacityProperty: true })).map((el) => (el.innerText ?? '').replace(/\s+/g, ' ').trim());
 }

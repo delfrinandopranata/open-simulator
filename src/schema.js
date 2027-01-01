@@ -28,6 +28,7 @@ const ABOUT = {
   appearance: 'Turn dark mode on or off',
   assertAddress: 'Wait until the address of the page holds this text',
   assertFilters: 'Choose a filter, and fail if entries show that do not fit it, or if fitting ones are gone',
+  assertUnsaved: 'Leave a filled-in form, and fail if the page neither asks nor keeps what was typed',
   assertBack: 'Do the steps, go back, and fail if people do not land where they were',
   assertCalm: 'Fail if something moves by itself for people who asked for less motion',
   assertCleanText: 'Fail if the screen shows broken text, such as undefined or {{name}}',
@@ -282,6 +283,8 @@ const KINDS = {
   'assertAddsUp.offBy': about({ type: 'number', minimum: 0 }, 'How far the total may be off, such as 0.01'),
   'assertFilters.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertFilters.shows': about(orList(WORDS), 'A text that each entry has to hold then, or a list of them'),
+  'assertUnsaved.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
+  'assertUnsaved.again': { type: 'array', minItems: 1, items: ref('repeatable') },
   'assertBack.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
   'assertRoom.longer': about(whole(0, LONGER.most), 'By how many percent the texts grow, 35 if left out. 0 only spaces them wider'),
   'assertLatestWins.steps': { type: 'array', minItems: 2, items: ref('replacing') },
@@ -319,7 +322,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'assertUnsaved', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 

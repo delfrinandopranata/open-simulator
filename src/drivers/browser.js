@@ -30,7 +30,7 @@ import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
 import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
 import { chosenFiles, rulesOf } from './rules.js';
-import { asksPassword, savedFields, yesButton } from './saved-fields.js';
+import { asksPassword, openDialogs, savedFields, yesButton } from './saved-fields.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -109,6 +109,8 @@ const TWICE_GAP = 150;
 const SENDING_TIME = 3_000;
 /** For `assertServerChecks`: so many bytes of files at most go out once more with each wrong value. */
 const MOST_BYTES = 10_000_000;
+/** How long a reload takes to begin, or to ask, in milliseconds. */
+const RELOAD_STARTS = 500;
 /** How servers refuse who is not signed in: also 419 as in Laravel, 440 as in IIS, and 400 or 422 for a token that does not fit. */
 const EXPIRED = [400, 401, 403, 404, 419, 422, 440];
 /** For `assertSaves`: how long to look for one more request after an answer, in milliseconds. */
@@ -399,6 +401,8 @@ export class BrowserDriver {
   #mayConflict = false;
   /** Whether a step ended the session, so that the server has to refuse what comes. */
   #isExpired = false;
+  /** The questions of the browser while a step leaves a page, which then stays. */
+  #leaving;
   #questions = 0;
   #ownTabs = new WeakSet();
   /** Whether a step opens tabs of its own, for `#aside`. They are not for the flow, and what goes wrong now is no fault of its page. */
@@ -755,6 +759,10 @@ export class BrowserDriver {
   }
 
   async #answer(dialog) {
+    if (this.#leaving && ['beforeunload', 'confirm'].includes(dialog.type())) {
+      this.#leaving.push(dialog.type() === 'confirm' ? dialog.message() : '');
+      return dialog.dismiss();
+    }
     // Leaving a page is what the flow asked for.
     if (dialog.type() === 'beforeunload') return dialog.accept();
     this.#questions++;
@@ -1146,6 +1154,32 @@ export class BrowserDriver {
       if (bringBack()) await this.context.addCookies(ended).catch(() => {});
       this.#isExpired = false;
     }
+  }
+
+  /** Do something that leaves the page. Resolves to what it asked in a dialog of the browser, and then the page stays. Browsers use words of their own for the first kind, so that one is empty. */
+  async leaving(work) {
+    const asked = [];
+    this.#leaving = asked;
+    try {
+      await work();
+      await this.#react();
+      return asked;
+    } catch (err) {
+      if (asked.length) return asked; // what was to come did not, since the page stays
+      throw err;
+    } finally {
+      this.#leaving = undefined;
+    }
+  }
+
+  /** Reload as a person does, who can say no to it. */
+  async tryReload() {
+    await this.page.evaluate(() => setTimeout(() => location.reload()));
+    await sleep(RELOAD_STARTS);
+  }
+
+  openDialogs() {
+    return this.#answerOfNext((page) => page.evaluate(openDialogs));
   }
 
   /** Whether the page asks for a password. */

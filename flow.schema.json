@@ -3389,6 +3389,38 @@
        "$ref": "#/definitions/assertBack.steps"
       }
      },
+     "assertUnsaved": {
+      "description": "Leave a filled-in form, and fail if the page neither asks nor keeps what was typed",
+      "markdownDescription": "Leave a filled-in form, and fail if the page neither asks nor keeps what was typed.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertUnsaved.steps"
+        },
+        "again": {
+         "$ref": "#/definitions/assertUnsaved.again"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/assertUnsaved.steps"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertFilters": {
       "description": "Choose a filter, and fail if entries show that do not fit it, or if fitting ones are gone",
       "markdownDescription": "Choose a filter, and fail if entries show that do not fit it, or if fitting ones are gone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -4455,6 +4487,7 @@
      "assertSameDay",
      "assertLabels",
      "assertCleanText",
+     "assertUnsaved",
      "assertCalm",
      "assertContrast",
      "assertLinksShow",
@@ -8671,6 +8704,20 @@
     }
    ],
    "description": "A text that each entry has to hold then, or a list of them"
+  },
+  "assertUnsaved.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/repeatable"
+   }
+  },
+  "assertUnsaved.again": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/repeatable"
+   }
   },
   "assertBack.steps": {
    "type": "array",
