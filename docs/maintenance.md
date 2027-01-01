@@ -14,7 +14,7 @@ This repository tests, repairs and releases itself on GitHub's free machines. No
 | [Container image](../.github/workflows/image.yml) | After every Release and Maintenance run | Puts the newest version on GitHub Packages, if it is not there yet | The package |
 | [Container image test](../.github/workflows/image-test.yml) | Pull requests that change the image | Builds and uses the image on Intel and Arm machines | Nothing |
 | [iOS](../.github/workflows/ios.yml) | Saturday, and when its files change | Tries the iOS simulator and shows where the time went | Nothing |
-| [Verify](../.github/workflows/verify.yml) | Called by CI, Release and Maintenance | The shared tests: Node 20 and the current LTS, each on two machines that share the test files, a new user's installation, Android, Chrome, Firefox, WebKit | Nothing |
+| [Verify](../.github/workflows/verify.yml) | Called by CI, Release and Maintenance | The shared tests: Node 20 and the current LTS, each on three machines that share the test files, a new user's installation, Android on two machines, Chrome, Firefox, WebKit | Nothing |
 | [open-simulator](../.github/workflows/open-simulator.yml) | Started by hand, or by the `cloud` command | One flow in the cloud. It is also the template that `init` gives to users | Nothing |
 
 GitHub often starts scheduled runs late, the first one by almost 7 hours, and may skip one. So there are two starts a day; the second ends at once when a cycle of the same UTC day is done. Saturday's cycle adds every engine, Android, five times as many random tests, and a speed comparison with the last release.

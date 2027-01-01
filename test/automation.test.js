@@ -609,6 +609,10 @@ test('workflows are free, pinned, read-only by default and never see pull reques
   assert.match(verify.unit.if, /^always\(\)/);
   assert.deepEqual(verify.unit.strategy.matrix.node, verify.tests.strategy.matrix.node);
   assert.equal(verify.tests.steps.at(-1).run, `node --test --test-shard="$PART/${verify.tests.strategy.matrix.part.length}" test/*.test.js`);
-  const names = [...verify.unit.strategy.matrix.node.map((n) => `unit (Node ${n})`), 'consumer', ...verify.simulator.strategy.matrix.include.map((i) => i.name)];
+  assert.equal(verify.android.needs, 'simulator');
+  assert.match(verify.android.if, /^always\(\)/);
+  const simulators = verify.simulator.strategy.matrix.include;
+  assert.deepEqual(simulators.filter(({ target }) => target === 'android').map(({ part }) => part), ['1/2', '2/2']);
+  const names = [...verify.unit.strategy.matrix.node.map((n) => `unit (Node ${n})`), 'consumer', 'android', ...simulators.filter(({ target }) => target !== 'android').map((i) => i.name)];
   assert.deepEqual(names.sort(), [...STABLE_CHECKS].sort());
 });
