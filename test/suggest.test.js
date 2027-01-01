@@ -257,7 +257,7 @@ test('suggest goes down to what is further on, and so does the test that it writ
   const { code, out: said } = await cli('suggest', `${base}/far`, '--out', out);
   assert.equal(code, 0, said);
   // Two sets of tabs have a "Bus", and only one has a "Boat".
-  assert.match(said, /these work:\n\s*- assertTabs: \{"text":"Boat","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}/);
+  assert.match(said, /these work:\n\s*- assertHighContrast\n\s*- assertTabs: \{"text":"Boat","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}/);
   assert.match(await readFile(join(out, 'suggested.yaml'), 'utf8'), /scrollTo:[^-]*Luggage/);
   const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
   assert.equal(again.code, 0, again.out);
@@ -286,10 +286,10 @@ test('suggest tries a field with suggestions, what comes up under the pointer, a
   const [{ code, out: said }, mouse, phone] = await Promise.all([['/trip', 'Desktop Chrome'], ['/trip?mouse', 'Desktop Chrome'], ['/trip?mouse', 'Pixel 9']].map(([path, device], i) => cli('suggest', base + path, '--device', device, '--out', i ? join(out, String(i)) : out)));
   assert.equal(code, 0, said);
   // The button that is a picture has no tooltip, which is no mistake.
-  assert.match(said, /these work:\n\s*- assertBrowserTranslates: \[\{"tap":\{"text":"Luggage","exact":true\}\}\]\n\s*- assertMenu: \{"text":"More","exact":true\}\n\s*- assertTabs: \{"text":"Bus","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}\n\s*- assertPicks: \{"text":"Ban","into":"City"\}\n\s*- assertHover: \{"text":"Prices","exact":true\}\n\s*- assertTyping\n\s*- assertPastes\n/);
+  assert.match(said, /these work:\n\s*- assertHighContrast\n\s*- assertBrowserTranslates: \[\{"tap":\{"text":"Luggage","exact":true\}\}\]\n\s*- assertMenu: \{"text":"More","exact":true\}\n\s*- assertTabs: \{"text":"Bus","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}\n\s*- assertPicks: \{"text":"Ban","into":"City"\}\n\s*- assertHover: \{"text":"Prices","exact":true\}\n\s*- assertTyping\n\s*- assertPastes\n/);
   const again = await cli('run', join(out, 'suggested.yaml'), '--device', 'Desktop Chrome', '--out', join(out, 'again'));
   assert.equal(again.code, 0, again.out);
-  assert.match(mouse.out, /1 of 8 does not work:\n\s*1\. what comes up at "Prices": .*\n\s*"Taxes are in it" never comes for people without a mouse/);
+  assert.match(mouse.out, /1 of 9 does not work:\n\s*1\. what comes up at "Prices": .*\n\s*"Taxes are in it" never comes for people without a mouse/);
   assert.equal(phone.code, 0, phone.out);
   assert.doesNotMatch(phone.out, /assertHover/);
 });
@@ -325,8 +325,8 @@ test('suggest fills in a form with two fields that a browser knows', async () =>
 test('suggest tries what ticks all entries, a slider, a switch and the question about cookies', async () => {
   const { code, out } = await cli('suggest', `${base}/office`, '--device', 'Pixel 9', '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
-  assert.match(out, /1 of 6 does not work:\n\s*1\. the box that ticks all entries: .*\n\s*it stays ticked when "Ada" is taken out/);
-  assert.match(out, /- assertConsent: \{"text":"Reject all","accept":"Accept all"\}\n\s*- assertBrowserTranslates: \[\{"tap":\{"text":"\+","exact":true\}\}\]\n\s*- assertRange: \{"text":"Volume","exact":true\}\n\s*- assertStepper: \{"text":"\+","exact":true,"least":1\}\n\s*- assertSwitch: \{"text":"Mails","exact":true\}/);
+  assert.match(out, /1 of 7 does not work:\n\s*1\. the box that ticks all entries: .*\n\s*it stays ticked when "Ada" is taken out/);
+  assert.match(out, /- assertConsent: \{"text":"Reject all","accept":"Accept all"\}\n\s*- assertHighContrast\n\s*- assertBrowserTranslates: \[\{"tap":\{"text":"\+","exact":true\}\}\]\n\s*- assertRange: \{"text":"Volume","exact":true\}\n\s*- assertStepper: \{"text":"\+","exact":true,"least":1\}\n\s*- assertSwitch: \{"text":"Mails","exact":true\}/);
 });
 
 test('suggest tries a countdown, and passes over a time that stands still', async () => {

@@ -33,6 +33,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | Two or more links to parts of the page, such as a table of contents | `assertJumps` |
 | A text or a link in Arabic, Hebrew, Persian or Urdu, or such a page | `assertRightToLeft` |
 | A bar that stays in its place while the page scrolls | `assertBars` |
+| A switch, tabs, a progress bar or an icon that is a mask, in Chromium | `assertHighContrast` |
 | Something whose height goes by `vh`, on a phone | `assertFullHeight` |
 | A script of a tracker or an ad, which many browsers stop | `assertAdBlocker` |
 | Something that the page keeps in `localStorage` or `sessionStorage` | `assertWorksWithoutStorage` |

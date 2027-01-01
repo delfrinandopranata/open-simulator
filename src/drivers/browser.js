@@ -55,6 +55,7 @@ import { startCountdown } from './countdown.js';
 import { barsNow, scrollPage } from './bars.js';
 import { translatePage } from './translating.js';
 import { askedStorage, failStorage } from './storage.js';
+import { drawnBy, flipAll, looksOther, partsHere, placesOf, standsOut } from './high-contrast.js';
 import { directionNow, sidesNow, slipsNow, turnPage } from './right-to-left.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
@@ -360,6 +361,10 @@ const PRINT_TIME = 300;
 const MOST_STOPS = 200;
 /** How long a page that scrolls gently gets to arrive at the control with the focus, in milliseconds. */
 const SCROLL_REST = 600;
+/** A page can draw itself anew for a contrast theme. So many screens of it are looked at, and so many controls of each with the focus. */
+const THEME_REST = 200;
+const THEME_SCREENS = 6;
+const MOST_FOCUSED = 40;
 
 /** What sites call the cookie or the entry that holds the language which somebody chose, such as i18nextLng and NEXT_LOCALE. */
 const LANGUAGE_NAME = /lang|locale|i18n|lng/i;
@@ -1884,6 +1889,98 @@ export class BrowserDriver {
     } finally {
       await page.evaluate(turnPage, { turn: false, was }).catch(() => {});
       await before.dispose().catch(() => {});
+    }
+  }
+
+  /**
+   * What goes missing in the contrast themes of Windows, screen by screen: each part of the page is compared with how it looks without one,
+   * as it is, as if it was not chosen, and as if it had the focus of the keyboard. Nothing is tapped.
+   */
+  async highContrastHere() {
+    if (this.engine !== 'chromium') throw new UsageError(`${this.engine} cannot show a page as this step needs it. Use Chromium for assertHighContrast`);
+    const { page } = this;
+    const session = await this.context.newCDPSession(page);
+    const { x, y: start, view, height } = await page.evaluate(() => ({ x: scrollX, y: scrollY, view: innerHeight, height: document.scrollingElement.scrollHeight }));
+    const goTo = (left, top) => page.evaluate(([left, top]) => (scrollTo({ left, top, behavior: 'instant' }), new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(scrollY))))), [left, top]);
+    const wear = async (media) => {
+      await page.emulateMedia(media);
+      await sleep(THEME_REST);
+    };
+    const plain = { colorScheme: 'light', ...this.#media, forcedColors: 'none' };
+    const picture = async () => readPicture(await page.screenshot({ scale: 'css', animations: 'disabled', timeout: INPUT_TIMEOUT }), 'the screenshot');
+    const things = await page.evaluateHandle(partsHere);
+    const infos = await things.evaluate((all) => all.map(({ name, tag, kind }) => ({ name, tag, kind })));
+    const found = new Map();
+    const judged = new Set();
+    /** Draws the focus of the keyboard on all of them at once. No script of the page hears of it. */
+    const focus = async (nodes, isOn) => {
+      for (const nodeId of nodes) await session.send('CSS.forcePseudoState', { nodeId, forcedPseudoClasses: isOn ? ['focus', 'focus-visible'] : [] }).catch(() => {});
+    };
+    const look = async ({ flips, nodes }) => {
+      const seen = { places: await things.evaluate(placesOf), still: await picture() };
+      if (flips) {
+        await things.evaluate(flipAll);
+        seen.flipped = await picture().finally(() => things.evaluate(flipAll, true));
+      }
+      if (nodes.size) {
+        await focus(nodes.values(), true);
+        seen.focused = await picture().finally(() => focus(nodes.values(), false));
+      }
+      return seen;
+    };
+    try {
+      await session.send('DOM.enable');
+      await session.send('CSS.enable');
+      for (let screen = 0; screen < THEME_SCREENS && screen * view < height; screen++) {
+        await wear(plain);
+        await goTo(0, screen * view);
+        const places = await things.evaluate(placesOf);
+        const here = infos.map((_, i) => i).filter((i) => places[i] && !judged.has(i));
+        if (!here.length) continue;
+        for (const i of here) judged.add(i);
+        const nodes = new Map();
+        const { root } = await session.send('DOM.getDocument', { depth: -1, pierce: true });
+        await things.evaluate((all, some) => some.forEach((i) => all[i].el.setAttribute('data-open-simulator', i)), here);
+        for (const i of here.filter((i) => infos[i].kind === 'control').slice(0, MOST_FOCUSED)) {
+          const { nodeId } = await session.send('DOM.querySelector', { nodeId: root.nodeId, selector: `[data-open-simulator="${i}"]` }).catch(() => ({}));
+          if (nodeId) nodes.set(i, nodeId);
+        }
+        await things.evaluate((all) => all.forEach(({ el }) => el.removeAttribute('data-open-simulator')));
+        const flips = here.some((i) => places[i].flips);
+        const usual = await look({ flips, nodes });
+        const again = await picture();
+        for (const colorScheme of ['dark', 'light']) {
+          await wear({ ...plain, forcedColors: 'active', colorScheme });
+          const themed = await look({ flips, nodes });
+          for (const i of here) {
+            const [was, is] = [usual.places[i], themed.places[i]];
+            if (!was || !is) continue;
+            const note = async (what) => {
+              const key = `${i} ${what}`;
+              if (!found.has(key)) found.set(key, { ...infos[i], what, in: [], ...(what === 'gone' && (await things.evaluate(drawnBy, i))) });
+              found.get(key).in.push(colorScheme);
+            };
+            const isField = infos[i].kind === 'field';
+            const before = isField ? standsOut(usual.still, was.box, { edge: 3 }) : standsOut(usual.still, was.inner);
+            const now = isField ? standsOut(themed.still, is.box, { edge: 3 }) : standsOut(themed.still, is.inner);
+            if (isField ? before >= 1.05 && now < 1.05 && !is.isFramed : !was.hasWords && before >= 1.3 && now < (before >= 3 ? 2 : 1.3)) {
+              await note(isField ? 'edge' : 'gone');
+              continue;
+            }
+            const differs = (kind) => usual[kind] && looksOther(usual.still, usual[kind], was.box, { again }) && !looksOther(themed.still, themed[kind], is.box);
+            const [offWas, offIs] = [usual.places[was.off], themed.places[was.off]];
+            if (was.flips && differs('flipped')) await note('state');
+            else if (offWas && offIs && looksOther(usual.still, usual.still, was.box, { there: offWas.box }) && !looksOther(themed.still, themed.still, is.box, { there: offIs.box })) await note('state');
+            if (nodes.has(i) && differs('focused')) await note('focus');
+          }
+        }
+      }
+      return { found: [...found.values()], count: judged.size, isLong: height > THEME_SCREENS * view };
+    } finally {
+      await page.emulateMedia({ forcedColors: 'none', colorScheme: 'light', ...this.#media }).catch(() => {});
+      await goTo(x, start).catch(() => {});
+      await things.dispose().catch(() => {});
+      await session.detach().catch(() => {});
     }
   }
 
