@@ -368,6 +368,86 @@ async function checkSaves(driver, step, { privacy, signal }) {
   return { text: `${kept} of ${kept + seen.lost.length + unseen.length} fields are there after the page was opened again${unseen.length ? `. Not seen: ${privacy.screenHidden ? unseen.length : privacy.clean(unseen.map(({ label }) => label).join(', '))}` : ''}${sent ? '' : '. The tap sent nothing to a server, so they can be kept in this browser only'}` };
 }
 
+/** How long a form may take to close after a tap on Cancel, and to open again, in milliseconds. */
+const CLOSE_TIME = 3_000;
+
+/** Gives up a change, and fails if it is there all the same. */
+async function checkCancels(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const button = describe(step);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text.trim()))}"`);
+  const address = driver.page.url();
+  const { fields: mine } = await driver.fieldsNow([x, y]);
+  if (!mine.length) throw new Error(`no field belongs to ${button}. Name the button that closes a form without saving it`);
+  const shown = (fields) => fields.filter(({ isHidden }) => !isHidden);
+  /** The form, once it shows and its data is there. Resolves to nothing if it does not come. */
+  const form = async (within) => {
+    let last;
+    for (const until = Date.now() + within; ; await sleep(250, signal)) {
+      const fields = shown((await driver.fieldsNow()).fields);
+      const isThere = mine.some((field) => fieldLike(field, fields));
+      const now = JSON.stringify(fields);
+      if (isThere && now === last && !driver.loading()) return fields;
+      last = now;
+      if (Date.now() > until) return isThere ? fields : undefined;
+    }
+  };
+  /** Opens the address anew, and goes to the form with the steps if it does not show by itself. */
+  const openAnew = async () => {
+    await driver.open(address);
+    if (address.includes('#')) await driver.reload();
+    const fields = await form(step.steps ? CLOSE_TIME / 2 : CLOSE_TIME);
+    if (fields || !step.steps) return fields;
+    await doInner(driver, step.steps, 'opened again', { privacy, signal });
+    return form(timeout);
+  };
+
+  const { fields: old, text: oldText } = await driver.beside(async () => ({ fields: await openAnew(), text: (await driver.fieldsNow()).text }));
+  if (!old) throw new Error(`the form does not show when the page is opened anew, so nobody can tell what was changed. Add the steps that lead to it, such as steps: [{ tap: Edit }]`);
+  const changed = mine.filter((field) => {
+    const before = fieldLike(field, old);
+    return !field.isOff && before && !isKept(field.value, before.value);
+  }).map((field) => ({ ...field, before: fieldLike(field, old).value }));
+  if (!changed.length) throw new Error(`no field of the form that ${button} closes holds something else than when it is opened anew. Change one before this step`);
+
+  const words = (text) => text.replace(/\s+/g, ' ').trim().toLowerCase();
+  const asked = new Set(await driver.openDialogs());
+  await driver.sayingYes(() => driver.tap(x, y));
+  if (step.confirm) await runStep(driver, normalizeStep({ tap: step.confirm }), { signal });
+  const isStill = (field, fields) => {
+    const now = fieldLike(field, shown(fields));
+    return now && isKept(field.value, now.value);
+  };
+  let now;
+  for (const until = Date.now() + CLOSE_TIME; ; ) {
+    await sleep(300, signal);
+    now = await driver.fieldsNow();
+    if ((!changed.some((field) => isStill(field, now.fields)) && !driver.loading()) || Date.now() > until) break;
+  }
+  const question = !step.confirm && (await driver.openDialogs()).find((text) => !asked.has(text) && ASKS_UNSAVED.test(text));
+  if (question) throw new Error(`the page asks ${say(question)} after ${button}. Name the button that gives up the change, such as confirm: Discard`);
+
+  const stays = changed.filter((field) => isStill(field, now.fields));
+  const lines = stays.map(({ label, value }) => `${say(label)} still holds ${say(value)} right after the tap, so the form neither closed nor went back`);
+  if (!stays.length) {
+    // A short text can stand anywhere, and so can one that was there before.
+    for (const { label, value, kind } of changed) if (kind === 'text' && words(value).length > 3 && words(now.text).includes(words(value)) && !words(oldText).includes(words(value))) lines.push(`the page shows ${say(value)}, which was given up in ${say(label)}`);
+    if (step.steps && driver.page.url() === address && !(await form(0))) {
+      await doInner(driver, step.steps, 'opening the form again', { privacy, signal });
+      const again = await form(timeout);
+      if (again) for (const field of changed.filter((field) => isStill(field, again))) lines.push(`${say(field.label)} holds ${say(field.value)} again when the form is opened again. Begin with the saved values each time, and change a copy of them`);
+    }
+  }
+  const anew = (await openAnew()) ?? [];
+  const saved = changed.filter((field) => isStill(field, anew));
+  if (saved.length) lines.splice(0, lines.length, ...saved.map(({ label, value, before }) => `${say(label)} holds ${say(value)} and not ${before.trim() ? say(before) : 'nothing'} after the page was opened anew, so the change was kept`));
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`${button} does not give up the change:\n${problems.slice(0, MAX_MISFITS).join('\n')}`);
+  return { text: `${count(changed.length, 'change is', 'changes are')} gone after ${button}` };
+}
+
 /** How long `assertUnsaved` gives the page to ask or to leave, in milliseconds. */
 const LEAVE_TIME = 3_000;
 /** How long the form has to be gone before it counts, in milliseconds. */
@@ -782,7 +862,7 @@ async function checkDeletes(driver, step, { privacy, signal }) {
   if (!asked && !answer.sent && !canUndo) {
     const question = await driver.yesButton(found.text, [x, y]);
     if (question.asks || question.place || step.confirm || !(await isLess())) {
-      if (step.confirm) take(await driver.whileSaving(() => runStep(driver, { action: 'tap', field: 'text', ...step.confirm }, { signal }), { timeout }));
+      if (step.confirm) take(await driver.whileSaving(() => runStep(driver, normalizeStep({ tap: step.confirm }), { signal }), { timeout }));
       else if (question.place) take(await driver.tapSaving(...question.place, { timeout }));
       else if (question.asks) throw new Error(`the page asks something after ${button}, and none of its buttons is clearly the yes. Name it: confirm: Yes, delete it`);
       else throw new Error(`nothing happened after a tap on ${button}. If it shows a button to confirm that, name it: confirm: Yes`);
@@ -3191,6 +3271,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkOverwrites(driver, step, { privacy, signal });
     case 'assertExpires':
       return checkExpires(driver, step, { privacy, signal });
+    case 'assertCancels':
+      return checkCancels(driver, step, { privacy, signal });
     case 'assertDeletes':
       return checkDeletes(driver, step, { privacy, signal });
     case 'assertServerChecks':
