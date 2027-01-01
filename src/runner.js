@@ -1970,10 +1970,11 @@ async function checkStart(driver, { within }) {
 /** Fails if a page cannot be used with the keyboard alone. */
 async function checkKeyboard(driver, step, { privacy }) {
   const nameOf = ({ tag, text }, clean = (words) => words) => `${clean(tag)}${text ? ` "${clean(text)}"` : ''}`;
-  const { missed, unseen, stuck } = await driver.offKeyboard();
+  const { missed, unseen, behind, stuck } = await driver.offKeyboard();
   const problems = [
     ...missed.map((e) => [e, 'Tab never reaches it']),
     ...unseen.map((e) => [e, 'nothing shows that it has the focus']),
+    ...behind.map((e) => [e, `it has the focus behind ${privacy.screenHidden ? 'something' : nameOf(e.bar, (words) => cutText(privacy.clean(words)))}`]),
     ...(stuck ? [[stuck, 'Tab does not leave it']] : []),
   ].filter(([e]) => !step.except?.some((text) => nameOf(e).includes(text)));
   if (!problems.length) return {};
@@ -1981,7 +1982,7 @@ async function checkKeyboard(driver, step, { privacy }) {
   const count = lines.length === 1 ? '1 control does' : `${lines.length} controls do`;
   const rest = lines.length > MAX_KEYLESS ? `\n... and ${lines.length - MAX_KEYLESS} more` : '';
   const has = (kind) => problems.some(([, what]) => what.includes(kind));
-  const advice = [has('reaches') && 'Use a <button> or a link with an address, or add tabindex="0", a role and a key handler', has('focus') && 'Give :focus-visible an outline', has('leave') && 'Let Tab move on, or leave the field with Escape'].filter(Boolean);
+  const advice = [has('reaches') && 'Use a <button> or a link with an address, or add tabindex="0", a role and a key handler', has('nothing shows') && 'Give :focus-visible an outline', has('behind') && 'Give the page scroll-padding as high as what stays in its place, such as html { scroll-padding-top: 80px }', has('leave') && 'Let Tab move on, or leave the field with Escape'].filter(Boolean);
   throw new Error(`${count} not work with the keyboard alone:\n${lines.slice(0, MAX_KEYLESS).join('\n')}${rest}\n${advice.join('. ')}`);
 }
 
