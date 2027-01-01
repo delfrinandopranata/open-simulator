@@ -48,6 +48,7 @@ export function whatIsHere() {
   // What people mostly copy from a message, a card or a password manager.
   const PASTED = /^(email|tel|password)$/;
   const isPasted = (el) => PASTED.test(el.type) || el.maxLength === 1 || /\b(one-time-code|cc-number|tel|email)\b/.test(el.autocomplete) || /\b(iban|otp|code|card number)\b/i.test(`${fieldName(el)} ${el.name} ${el.id}`);
+  const COUNTER = /^\d+ ?\/ ?\d{2,}$|\b\d{2,} (characters?|letters) (left|remaining)\b/i;
   // What a browser keeps of a person and fills in at once.
   const isKept = (el) => /^(email|tel|password)$/.test(el.type) || /\b(name|given-name|family-name|username|email|tel|tel-national|organization|street-address|address-line[12]|address-level[12]|postal-code|country|country-name)$/.test(el.autocomplete);
   /** What the styles of the page show on hover only: the part of each such rule that the pointer has to be on. */
@@ -122,6 +123,7 @@ export function whatIsHere() {
     exports: all.some((el) => el.matches('table, [role=grid], [role=table]')) ? buttons.filter((el) => /\b(csv|excel|xlsx)\b/i.test(nameOf(el)) && !/import|upload/i.test(nameOf(el))).map(alone).find(Boolean) : undefined,
     tabs: tabs.filter((el) => el.ariaSelected === 'false' && isOn(el)).map(nameOf).find((name) => name && name.length <= 60 && tabs.filter((other) => nameOf(other) === name).length === 1),
     expands: expands.map((el) => (el.matches('summary') ? words(el.innerText) : alone(el))).filter((name) => name && name.length <= 60),
+    limits: fields.some((el) => el.matches('textarea') && el.maxLength >= 15) || (fields.some((el) => el.matches('textarea, input:is([type=text], :not([type]))')) && all.some((el) => !el.children.length && COUNTER.test(words(el.innerText)))),
     pastes: fields.some(isPasted),
     fills: fields.some((el) => fields.filter((one) => one.form === el.form && isKept(one)).length > 1),
     next: (next && alone(next)) || (hasPages && alone(second)) || undefined,

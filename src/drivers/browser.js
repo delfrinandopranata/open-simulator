@@ -51,10 +51,12 @@ import { boxesNow } from './select-all.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
+import { limitNow } from './limits.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
 import { ALSO, meaningOf, PERSON } from '../autofill.js';
 import { judgeMissing, wrongAddresses } from '../not-found.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
+import { counted, counterOf, emojisFor, judgeCounter, judgeEmojis, judgeOver } from '../limits.js';
 import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
@@ -391,6 +393,10 @@ const HOVER_STEP_TIME = 10;
 const ANSWER_TIME = 5_000;
 /** For `assertTyping`: how long a page has to handle a letter, in milliseconds. */
 const LETTER_TIME = 40;
+/** For `assertLimits`: which limits of a text are tried, in letters, and how long a page may take to tell screen readers about it, in milliseconds. */
+const LEAST_ROOM = 15;
+const MOST_ROOM = 20_000;
+const HEARD_TIME = 1_600;
 /** For `assertPages`: how long a page that shows no entries has to stay so, and how long one may load, in milliseconds. */
 const EMPTY_REST = 1_200;
 const PAGE_TIME = 15_000;
@@ -3679,6 +3685,84 @@ export class BrowserDriver {
           if (jumped({ after: first.value, middle: sample.middle, then: second.value })) why = `the cursor jumps to the end when somebody types in the middle, so "${sample.middle}" behind the first letter of "${first.value}" gives "${second.value}"`;
         }
         if (why) found.push({ text: field.text, tag: field.tag, why });
+        if (await at()) {
+          await page.keyboard.press('Delete');
+          if (field.before) await page.keyboard.insertText(field.before);
+        }
+      }
+      return { tried, found };
+    } finally {
+      await fields.dispose().catch(() => {}); // what was typed can have led to another page
+    }
+  }
+
+  /**
+   * Fill the text fields of the page that have a limit or a counter up to that limit and over it. Resolves to how many there were and to what
+   * went wrong. What stood in them before is there again afterwards.
+   */
+  async tryLimits({ most }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(typingFields);
+    const found = [];
+    let tried = 0;
+    try {
+      const all = await fields.evaluate((list) => list.map(({ el: _, ...one }) => one));
+      for (const [i, field] of all.entries()) {
+        if (tried === most || field.isNumber || (field.isEditor && field.before) || !['text', 'search', 'textarea'].includes(field.type)) continue;
+        const at = () => page.evaluate(focusField, { fields, i });
+        /** The field and the texts around it once they stay the same. */
+        const look = async () => {
+          let last;
+          for (const until = Date.now() + ANSWER_TIME; ; await sleep(ANSWER_REST / 2)) {
+            await page.evaluate(fieldNow, { fields, i }); // finds the field again if the page drew it anew
+            const now = await page.evaluate(limitNow, { fields, i });
+            if ((last && isDeepStrictEqual(last, now)) || Date.now() > until) return now;
+            last = now;
+          }
+        };
+        const room = field.limit;
+        const isLong = field.isEditor || field.type === 'textarea';
+        const start = await page.evaluate(limitNow, { fields, i });
+        // People know that a name or a city has an end. Only longer texts need a word about it.
+        if (!isLong && !start.near.some(({ text }) => /\d/.test(text))) continue;
+        if (!(await at())) continue;
+        await page.keyboard.press('Delete');
+        const none = await look();
+        await page.keyboard.type(field.isOneWord ? 'greentea' : 'Green tea', { delay: LETTER_TIME });
+        const few = await look();
+        const counter = few.value && !none.value ? counterOf({ before: none.near, after: few.near, length: few.value.length, room }) : undefined;
+        const limit = room ?? counter?.limit;
+        if (few.value && limit >= LEAST_ROOM && limit <= MOST_ROOM && (isLong || counter)) {
+          tried += 1;
+          const add = (why) => why && found.push({ text: field.text, tag: field.tag, why });
+          const paste = async (text) => {
+            await at();
+            await page.evaluate(pasteText, text);
+            return look();
+          };
+          const wrong = counter && judgeCounter({ counter, says: counted(counter, few.near), value: few.value });
+          add(wrong);
+          const word = field.isOneWord ? 'greentea' : 'Green tea ';
+          const pasted = word.repeat(Math.ceil((limit + 20) / word.length)).slice(0, limit + 12).trim().padEnd(limit + 12, 'a');
+          const over = await paste(pasted);
+          const isNew = (now) => now.live.some((text) => text && !few.live.includes(text)) || now.near.some(({ text, isHeard }) => isHeard && !few.near.some((one) => one.text === text));
+          const said = new Set([...none.near, ...few.near].map(({ text }) => text));
+          const isSaid = over.isWrong || isNew(over) || over.near.some(({ text }) => !said.has(text) || new RegExp(`(?<!\\d)${limit}(?!\\d)`).test(text.replace(/(?<=\d)[.,\u00a0\u202f’' ](?=\d{3})/g, '')));
+          const own = over.near[counter?.place]?.text;
+          const isOther = over.isWrong || [...over.live, ...over.near.map(({ text }) => text)].some((text) => text && text !== own && !said.has(text) && !few.live.includes(text));
+          const isLost = !wrong && judgeOver({ counter, says: counter && counted(counter, over.near), limit, pasted, value: over.value, isSaid: counter ? isOther : isSaid });
+          add(isLost);
+          if (counter && !wrong && !isLost) {
+            // Many wait until somebody stops to type.
+            let isHeard = isNew(over);
+            for (const until = Date.now() + HEARD_TIME; !isHeard && Date.now() < until; await sleep(ANSWER_REST)) isHeard = isNew(await page.evaluate(limitNow, { fields, i }));
+            if (!isHeard) add('screen readers do not say what the counter says, also not when the field is full. Put it into an element with role="status", or name it in aria-describedby');
+          }
+          if (!wrong && !isLost && over.value.length <= limit) {
+            const now = await paste(emojisFor(limit));
+            add(judgeEmojis({ counter, says: counter && counted(counter, now.near), limit, ...now }));
+          }
+        }
         if (await at()) {
           await page.keyboard.press('Delete');
           if (field.before) await page.keyboard.insertText(field.before);
