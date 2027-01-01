@@ -84,6 +84,7 @@ export const ABOUT = {
   assertPreview: 'Fail if a shared link to the page shows no title, description or picture',
   assertPrints: 'Fail if the page loses something on paper or as a PDF',
   assertReacts: 'Fail if the page took too long to show something after a tap or a key',
+  assertVoiceControl: 'Fail if somebody who says the words on a button or beside a field does not reach it, because it has another name',
   assertScreenReader: 'Fail if screen readers miss something, such as a picture without a description',
   assertSecure: 'Fail if the page or the app makes it easy to take over an account or to read along',
   assertEscapes: 'Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes',

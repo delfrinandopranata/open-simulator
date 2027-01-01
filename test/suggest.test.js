@@ -121,6 +121,7 @@ before(async () => {
     if (req.url === '/arabic') return res.end('<!doctype html><html lang="en"><meta charset="utf-8"><title>Teas</title><h1>Teas</h1><button>العربية</button><b style="float: right">5.00</b></html>');
     if (req.url === '/shelf') return res.end('<!doctype html><html lang="en"><title>Shelf</title><div id="app"></div><script>localStorage.setItem("seen", "1"); app.innerHTML = "<h1>Shelf</h1><p>Oolong</p>";</script></html>');
     if (req.url === '/posted') return res.end(`<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><p id="t"></p><script>const m = Math.round((Date.now() - ${Date.now() - 300_000}) / 60000); t.textContent = new Intl.RelativeTimeFormat('en').format(-m, 'minute');</script></html>`);
+    if (req.url === '/spoken') return res.end('<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><button aria-label="Submit form">Send</button></html>');
     if (req.url === '/count') return res.end('<!doctype html><html lang="en"><title>Count</title><h1>Count</h1><p id="all"></p><button id="more" aria-expanded="false" aria-controls="box">Details</button><div id="box" hidden>Grown in Japan</div><script>const number = document.createTextNode("0"); all.append(number, document.createTextNode(" open")); more.onclick = () => { box.hidden = !box.hidden; more.ariaExpanded = String(!box.hidden); number.data = box.hidden ? "0" : "1"; };</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
     if (req.url === '/listens') return res.end('<!doctype html><html lang="en"><title>News</title><h1>News</h1><label>Email <input type="email" id="mail" autocomplete="email"></label><script src="https://listens.example/x.js"></script><script>mail.onchange = () => { fetch("https://listens.example/e", { method: "POST", mode: "no-cors", body: mail.value }).catch(() => {}); };</script></html>');
@@ -416,4 +417,10 @@ test('suggest opens a page that says how long ago something was with a wrong clo
   const { code, out } = await cli('suggest', `${base}/posted`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /how long ago something was, on a device with a wrong clock: .*:\n\s+with a clock that is 3 hours behind:\n\s+"in 175 minutes" shows/, out);
+});
+
+test('suggest says the words on a button that has another name', async () => {
+  const { code, out } = await cli('suggest', `${base}/spoken`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the buttons for people who steer with their voice: .*\n\s+"Send" at \d+,\d+ is called "Submit form"/, out);
 });

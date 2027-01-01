@@ -61,6 +61,7 @@ import { directionNow, sidesNow, slipsNow, turnPage } from './right-to-left.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
+import { misnamed } from './spoken.js';
 import { shiftClock } from './wrong-clock.js';
 import { afterPress, pressables, pressedAt, scrollThere } from './lets-go.js';
 import { limitNow } from './limits.js';
@@ -5024,6 +5025,11 @@ export class BrowserDriver {
   /** What people miss who hear the page with a screen reader. Frames are often from others, so only the page itself counts. */
   async unheard() {
     return this.#answerOf((page) => page.mainFrame().evaluate(unheard));
+  }
+
+  /** The controls of the page that have another name than the words that show, and those words. */
+  async misnamed() {
+    return this.#answerOf((page) => page.mainFrame().evaluate(misnamed));
   }
 
   /** Links anywhere on the page that only their color tells from the text around them. */

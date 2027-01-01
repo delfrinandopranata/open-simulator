@@ -39,7 +39,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasAgo, hasDates, hasData, hasJumps, hasRight, hasBars, hasTrackers, hasStorage, hasModules, hasDrawn, isPhone, lists, cards = [], sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, hasListeners, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasAgo, hasSpoken, hasDates, hasData, hasJumps, hasRight, hasBars, hasTrackers, hasStorage, hasModules, hasDrawn, isPhone, lists, cards = [], sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, hasListeners, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   /** What changes a text on the page when it is tapped. */
@@ -57,6 +57,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     (cards[0] ?? links[0]) && { step: { assertNewTab: { text: cards[0] ?? links[0], exact: true } }, about: `"${cards[0] ?? links[0]}" in a new tab` },
     (area ?? links[0]) && { step: { assertNewVersion: [{ tap: { text: area ?? links[0], exact: true } }] }, about: `"${area ?? links[0]}" in a tab from before a release` },
     hasJumps && { step: 'assertJumps', about: 'the links to parts of the page' },
+    hasSpoken && { step: 'assertVoiceControl', about: 'the buttons for people who steer with their voice' },
     hasRight && { step: 'assertRightToLeft', about: 'the page from right to left' },
     hasBars && { step: 'assertBars', about: 'the bars that stay in their place' },
     hasDrawn && { step: 'assertHighContrast', about: 'the page in a contrast theme of Windows' },
@@ -97,7 +98,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertRightToLeft', 'assertBars', 'assertHighContrast', 'assertFullHeight', 'assertAdBlocker', 'assertOldBrowser', 'assertWorksWithoutStorage', 'assertBrowserTranslates', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertWrongClock', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNoSnooping', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
+export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertVoiceControl', 'assertRightToLeft', 'assertBars', 'assertHighContrast', 'assertFullHeight', 'assertAdBlocker', 'assertOldBrowser', 'assertWorksWithoutStorage', 'assertBrowserTranslates', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertWrongClock', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNoSnooping', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
 /** Those that other browsers cannot do. */
 const CHROMIUM_ONLY = ['assertComposes', 'assertHighContrast', 'assertNewTab'];
 export const SUGGESTED_FILE = 'suggested.yaml';

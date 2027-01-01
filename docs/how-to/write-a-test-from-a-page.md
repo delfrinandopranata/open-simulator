@@ -55,6 +55,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | Data that a script asks the server for | `assertAsksOnce`, `assertLoading`, `assertCopes`, `assertHandlesErrors` |
 | A link to an entry, or a card that looks as if it leads somewhere | `assertNewTab` |
 | Times such as "3 minutes ago" | `assertWrongClock` |
+| A button with words and an `aria-label` | `assertVoiceControl` |
 | Dates | `assertSameDay` |
 | Text fields | `assertTyping` |
 | A larger field with a `maxlength`, or a counter such as "0/200" | `assertLimits` |
