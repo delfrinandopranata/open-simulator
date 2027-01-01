@@ -37,6 +37,14 @@ function beside(path) {
   return parts.length > 1 ? `/${[...parts.slice(0, -1), MADE_UP].join('/')}` : undefined;
 }
 
+/** What the address of a page for what is missing holds. */
+const SAYS_MISSING = /(?<!\d)404(?!\d)|not.?found|error|missing/i;
+/** An address without its host and port: 40447 is no 404. */
+const pageOf = (address) => {
+  const { pathname, search, hash } = new URL(address);
+  return pathname + search + hash;
+};
+
 const plain = (line) => line.replace(/\d+/g, '0');
 
 /**
@@ -55,7 +63,7 @@ export function judgeMissing(asked, usual, shown) {
   const lines = [];
   // One that leads to the list can still say there what is missing, which is gone when that is opened once more.
   const known = new Set((shown.there ?? usual).lines.map(plain));
-  const isMoved = isElsewhere && !/404|not.?found|error|missing/i.test(shown.landed);
+  const isMoved = isElsewhere && !SAYS_MISSING.test(pageOf(shown.landed));
   const saysNothing = !shown.loads && shown.lines.every((line) => known.has(plain(line)) || LOADING.test(line));
   if (shown.loads) lines.push(`goes on loading${because}`);
   else if (isMoved && saysNothing) lines.push(`leads to ${shown.landed} and does not say that the page is missing`);
