@@ -16,7 +16,7 @@ import { toMarkdown } from '../src/report.js';
 import { setupBrowser } from '../src/setup.js';
 import { FREE_RUNNERS } from '../src/targets.js';
 import { groups } from '../site/worker.js';
-import { fakeGitHub } from './helpers/fake-github.js';
+import { fakeGitHub, goodReport, zipOf } from './helpers/fake-github.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const bin = join(root, 'bin/open-simulator.js');
@@ -65,7 +65,7 @@ test('help shows examples, and every command has a page of its own', () => {
   assert.ok(short.stdout.length < full.stdout.length / 2);
   for (const text of ['Examples:', 'Exit codes:', '/issues', ...optionNames.map((name) => `--${name}`)]) assert.ok(full.stdout.includes(text), text);
   const names = [...full.stdout.matchAll(/^ {2}open-simulator ([\w-]+).* {2,}[A-Z]/gm)].map(([, name]) => name);
-  assert.equal(names.length, 17);
+  assert.equal(names.length, 18);
   for (const name of names) {
     const page = cli([name, '--help']);
     assert.match(page.stdout, new RegExp(`Usage: open-simulator ${name}\\b[^]*Examples:[^]*More: https://`), name);
@@ -352,7 +352,109 @@ test('cloud --no-wait gives an id, and result says 5 until the run has finished'
   assert.equal(late.status, 0, late.stderr);
   assert.equal(JSON.parse(late.stdout).ok, true);
   assert.match(readFileSync(join(out, 'junit.xml'), 'utf8'), /tests="1" failures="0" errors="0"/);
-  assert.equal(cli(['result']).status, 2);
+  assert.equal(cli(['result'], { cwd: newDir() }).status, 2);
+});
+
+test('cloud runs a folder of flows at the same time, and result without an id gets all of them', async (t) => {
+  const failed = zipOf(goodReport({ ok: false, failedStep: 1, steps: [{ action: 'home', ok: false, ms: 1, error: 'no home' }] }));
+  const hub = await fakeGitHub(t, { neverDone: true, title: 'open-simulator ios' });
+  writeFileSync(join(hub, 'artifact-10.zip'), failed); // of the second run
+  const dir = newDir();
+  mkdirSync(join(dir, 'flows'));
+  for (const name of 'abc') writeFileSync(join(dir, 'flows', `${name}.yaml`), `target: ios\ntags: [${name === 'c' ? 'slow' : 'quick'}]\nsteps: [home]`);
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli([...args, '--json'], { cwd: dir });
+    return { status, stderr, ...JSON.parse(stdout) };
+  };
+  const calls = () => readFileSync(join(hub, 'calls'), 'utf8');
+  const started = run('cloud', 'flows', '--repo', 'me/app', '--no-wait');
+  assert.deepEqual([started.status, started.state, started.flows.map((f) => f.flow)], [0, 'requested', ['a', 'b', 'c']]);
+  assert.equal(new Set(started.flows.map((f) => f.id)).size, 3);
+  assert.match(started.stderr, /Started 3 of 3 runs\. Get the results with: \S.* result$/m);
+  const early = run('result', '--no-wait');
+  assert.deepEqual([early.status, early.ok, early.flows.map((f) => f.state)], [5, null, ['pending', 'pending', 'pending']]);
+  assert.match(early.stderr, /0 of 3 have ended/);
+
+  writeFileSync(join(hub, 'done'), '');
+  const late = run('result');
+  assert.deepEqual([late.status, late.ok, late.planned, late.flows.map((f) => [f.flow, f.ok])], [1, false, 3, [['a', true], ['b', false], ['c', true]]]);
+  assert.match(late.stderr, /❌ 2 of 3 flows passed\. Not passed: b\. Report/);
+  const out = join(dir, 'open-simulator-out');
+  assert.match(readFileSync(join(out, 'index.html'), 'utf8'), /<h1>2 of 3 flows passed<\/h1>/);
+  assert.match(readFileSync(join(out, 'junit.xml'), 'utf8'), /tests="3" failures="1"/);
+  assert.ok(existsSync(join(out, 'c/final.png')));
+
+  // Two devices are two runs, and a tag chooses.
+  const both = run('cloud', 'flows', '--tag', 'slow', '--device', 'iPhone 17, iPhone Air', '--repo', 'me/app', '--out', 'two');
+  assert.deepEqual([both.status, both.flows.map((f) => f.flow)], [0, ['c-iPhone-17', 'c-iPhone-Air']]);
+  const before = calls();
+  writeFileSync(join(dir, 'flows/d.yaml'), 'target: ios\nsteps: [{type: {text: x, secret: true}}]');
+  assert.equal(run('cloud', 'flows', '--repo', 'me/app').status, 2);
+  writeFileSync(join(dir, 'flows/d.yaml'), 'steps: [{useSession: me}, {open: "https://example.com"}]');
+  writeFileSync(join(dir, 'flows/e.yaml'), 'steps: [{open: "https://example.com"}, {saveSession: me}]');
+  assert.match(run('cloud', 'flows', '--repo', 'me/app').error.message, /^d starts with a session/);
+  assert.equal(calls(), before, 'a mistake in one flow starts nothing');
+  writeFileSync(join(out, 'cloud.json'), '{"repo":"me/app","runs":[{"name":"../x","id":"1"}]}');
+  assert.match(run('result').error.message, /is not what the command cloud writes/);
+});
+
+test('cloud --repeat runs a flow on several machines at once and says how often it passes, and --failed takes what is left', async (t) => {
+  const report = (error) => zipOf(goodReport({ ok: false, failedStep: 1, steps: [{ action: 'home', ok: false, ms: 1, error }] }));
+  const hub = await fakeGitHub(t, { title: 'open-simulator ios' });
+  writeFileSync(join(hub, 'artifact-10.zip'), report('no home after 500 ms')); // of the second run
+  writeFileSync(join(hub, 'artifact-11.zip'), report('no home after 700 ms'));
+  writeFileSync(join(hub, 'artifact-12.zip'), 'no zip');
+  const dir = newDir();
+  for (const name of 'ab') writeFileSync(join(dir, `${name}.yaml`), 'target: ios\nsteps: [home]');
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli([...args, '--repo', 'me/app', '--json'], { cwd: dir });
+    return { status, stderr, ...JSON.parse(stdout) };
+  };
+  assert.equal(run('cloud', 'a.yaml', '--repeat', '4', '--no-wait').status, 0);
+  const done = run('result');
+  assert.deepEqual(done.flows.map((f) => [f.flow, f.ok]), [['a-run-1', true], ['a-run-2', false], ['a-run-3', false], ['a-run-4', false]], done.stderr);
+  // The run without a report says nothing about the flow, and two times that differ are one reason.
+  assert.match(done.stderr, /❌ 1 of 4 runs passed.*\n❌ a is not reliable: it passed 1 of 3 runs\n {3}2 times, step 1, home: no home.*\(a-run-2, a-run-3\)\n❌ No report came from a-run-4, so this run does not count/);
+  assert.deepEqual(done.repeats.map(({ flow, runs, passed }) => [flow, runs, passed]), [['a', 3, 1]]);
+  const page = readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8');
+  assert.match(page, /<h1>1 of 4 runs passed<\/h1>/);
+  assert.match(page, /a is not reliable: it passed 1 of 3 runs/);
+  assert.match(run('cloud', 'a.yaml', 'b.yaml', '--repeat', '26').error.message, /these are 52 runs.*lower number for --repeat/);
+
+  const other = await fakeGitHub(t, { title: 'open-simulator ios' });
+  writeFileSync(join(other, 'artifact-10.zip'), report('no home'));
+  assert.equal(run('cloud', 'a.yaml', 'b.yaml', '--out', 'two').status, 1);
+  await fakeGitHub(t, { title: 'open-simulator ios' });
+  const again = run('cloud', 'a.yaml', 'b.yaml', '--out', 'two', '--failed');
+  assert.deepEqual([again.status, again.flows.map((f) => f.flow)], [0, ['b']], again.stderr);
+  const none = run('cloud', 'a.yaml', 'b.yaml', '--out', 'two', '--failed');
+  assert.deepEqual([none.status, none.planned], [0, 0]);
+  assert.match(none.stderr, /Nothing to run: every flow passed last time/);
+});
+
+test('a cloud run that does not start counts as failed, and the others go on; without the first there is none', async (t) => {
+  const dir = newDir();
+  for (const name of ['a', 'b']) writeFileSync(join(dir, `${name}.yaml`), `target: ios\nname: flow ${name}\nsteps: [home]`);
+  await fakeGitHub(t, { refuse: 'flow b' });
+  const some = cli(['cloud', 'a.yaml', 'b.yaml', '--repo', 'me/app', '--json'], { cwd: dir });
+  assert.equal(some.status, 4, some.stderr);
+  assert.deepEqual(JSON.parse(some.stdout).flows.map((f) => f.ok), [true, false]);
+  await fakeGitHub(t, { isPrivate: true });
+  const none = cli(['cloud', 'a.yaml', 'b.yaml', '--repo', 'me/app', '--json'], { cwd: dir });
+  assert.equal(none.status, 4);
+  assert.match(JSON.parse(none.stdout).error.message, /is private/);
+});
+
+test('Ctrl-C stops the machines of all cloud runs', { skip: process.platform === 'win32' }, async (t) => {
+  const hub = await fakeGitHub(t, { neverDone: true, title: 'open-simulator ios' });
+  const dir = newDir();
+  for (const name of ['a', 'b']) writeFileSync(join(dir, `${name}.yaml`), 'target: ios\nsteps: [home]');
+  const child = spawn(process.execPath, [bin, 'cloud', 'a.yaml', 'b.yaml', '--repo', 'me/app'], { cwd: dir });
+  const ended = once(child, 'exit');
+  let said = '';
+  for await (const chunk of child.stdout) if (((said += chunk).match(/in progress/g) ?? []).length === 2 && !child.killed) child.kill('SIGINT');
+  assert.deepEqual(await ended, [130, null]);
+  assert.deepEqual(readFileSync(join(hub, 'calls'), 'utf8').match(/runs\/\d+\/cancel/g).sort(), ['runs/2/cancel', 'runs/3/cancel']);
 });
 
 test('inside the action, an error is also a note on the job', () => {
@@ -425,7 +527,7 @@ test('--repeat says whether a flow passes every time, and why not', () => {
   assert.match(result.stderr, /2 of 4 runs passed.*\n✅ good passed each of 2 runs\n❌ bad failed each of 2 runs, so this is not bad luck\n {3}2 times, step 2, assertVisible: .*\(bad-run-1, bad-run-2\)/);
   assert.match(readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8'), /<strong>bad failed each of 2 runs, so this is not bad luck<\/strong><\/p><ul><li>2 times, step 2/);
   assert.equal(run('run', 'good.yaml', '--repeat', '3').status, 0);
-  for (const [args, reason] of [[['run', 'good.yaml', '--repeat', '0'], /from 1 to 100/], [['run', 'good.yaml', '--repeat', 'often'], /from 1 to 100/], [['cloud', 'good.yaml', '--repeat', '3'], /with the command run only/]]) {
+  for (const [args, reason] of [[['run', 'good.yaml', '--repeat', '0'], /from 1 to 100/], [['run', 'good.yaml', '--repeat', 'often'], /from 1 to 100/], [['validate', 'good.yaml', '--repeat', '3'], /with the commands run and cloud only/]]) {
     const wrong = run(...args);
     assert.equal(wrong.status, 2);
     assert.match(JSON.parse(wrong.stdout).error.message, reason);
@@ -702,7 +804,7 @@ test('--tag runs only the flows that have the tag, and fails where none has it',
   assert.match(none.error, /no flow fits --tag "smok"\. The tags here are 2027, Smoke, admin, checkout, slow, smoke/);
   assert.match(run('run', 'flows/d.yaml', '--tag', 'smoke').error, /None has tags/);
   assert.match(run('run', 'flows', '--tag', 'smoke,').error, /--tag takes the tags to run/);
-  assert.match(run('explore', 'flows', '--tag', 'smoke').error, /run and validate only/);
+  assert.match(run('explore', 'flows', '--tag', 'smoke').error, /run, cloud and validate only/);
   const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
   assert.match(step.run, / --tag="\$TAG" /);
   assert.equal(step.env.TAG, '${{ inputs.tag }}');
@@ -733,6 +835,46 @@ test('--shard runs one part of the flows, the same with --failed and --repeat', 
   const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
   assert.match(step.run, / --shard="\$SHARD" /);
   assert.equal(step.env.SHARD, '${{ inputs.shard }}');
+});
+
+test('--times shares the flows by how long they took, and starts the longest first', () => {
+  const dir = newDir();
+  mkdirSync(join(dir, 'flows'));
+  for (const name of 'abcde') writeFileSync(join(dir, 'flows', `${name}.yaml`), name === 'e' ? '- open: "data:text/html,Hi"\n- assertVisible: {text: Bye, timeout: 0}' : '- wait: 1');
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli([...args, '--json'], { cwd: dir });
+    const { flows, error } = JSON.parse(stdout);
+    return { status, flows: flows?.map((f) => f.flow), stderr, error: error?.message };
+  };
+  const times = (folder = 'open-simulator-out') => JSON.parse(readFileSync(join(dir, folder, 'times.json'), 'utf8'));
+  run('run', 'flows', '--parallel', '5');
+  assert.deepEqual(Object.keys(times()), ['a', 'b', 'c', 'd'], 'a flow that failed says nothing about its time');
+  assert.ok(Object.values(times()).every((time) => time > 0 && time < 60));
+
+  writeFileSync(join(dir, 'took.json'), JSON.stringify({ a: 10, b: 20, c: 30, d: 60, gone: 900 }));
+  const first = run('run', 'flows', '--shard', '1/2', '--times', 'took.json', '--out', 'parts/1');
+  assert.deepEqual(first.flows, ['b', 'd']);
+  assert.match(first.stderr, /^took\.json has no time for e, so it counts as 30s$/m);
+  assert.match(first.stderr, /^Part 1\/2: 2 of 5 flows, about 80s: b, d$/m);
+  assert.deepEqual(run('run', 'flows', '--shard', '2/2', '--times', 'took.json', '--out', 'parts/2').flows, ['a', 'c', 'e']);
+  assert.deepEqual(run('merge', 'parts', '--out', 'whole').flows, [...'abcde'], 'in the order of one machine');
+  assert.deepEqual(Object.keys(times('whole')), ['a', 'b', 'c', 'd']);
+  run('run', 'flows', '--shard', '2/2', '--out', 'parts/2');
+  assert.match(run('merge', 'parts', '--out', 'whole').error, /^b ran in part 1 and in part 2\. All parts need/, 'one part had no --times');
+
+  const { stderr } = run('run', 'flows', '--parallel', '2', '--times', 'took.json');
+  assert.ok(stderr.indexOf('▶ d') < stderr.indexOf('▶ a'), stderr);
+  assert.deepEqual(run('run', 'flows', '--times', 'took.json').flows, [...'abcde'], 'the report keeps the order');
+  writeFileSync(join(dir, 'wrong.json'), '{"a":"10s"}');
+  for (const [args, reason] of [[['run', 'flows', '--times', 'none.json'], /no such file: none\.json/], [['run', 'flows', '--times', 'wrong.json'], /does not hold the seconds/], [['validate', 'flows', '--times', 'took.json'], /with the command run only/]]) {
+    const wrong = run(...args);
+    assert.equal(wrong.status, 2);
+    assert.match(wrong.error, reason);
+  }
+  const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
+  assert.match(step.run, / --times="\$TIMES" /);
+  assert.equal(step.env.TIMES, '${{ inputs.times }}');
+  assert.equal(run('run', 'flows/a.yaml', '--times=', '--shard=').status, 0, 'inputs that nobody filled in');
 });
 
 test('merge makes one report from the parts of a run, and tells when one is missing', () => {
@@ -849,7 +991,7 @@ test('a flow runs on every device it is given, each with a report of its own', (
     [['validate', 'wait.yaml', '--device', 'Pixel 7, Toaster'], /Toaster/],
     [['validate', 'wait.yaml', '--device', ' , '], /at least one device/],
     [['validate', '{"device": [], "steps": ["home"]}'], /a name or a list of names/],
-    [['cloud', 'narrow.yaml'], /a cloud run takes one device/],
+    [['cloud', 'narrow.yaml', '--push'], /--push starts one run/],
     [['run', 'wait.yaml', '--target', 'android', '--serial', 'emulator-5554', '--device', 'pixel_7, pixel_9'], /--serial says which devices to use/],
   ]) {
     const wrong = run(...args);
@@ -1054,7 +1196,7 @@ test('a folder stands for the flows in it', () => {
   const empty = run('run', 'empty');
   assert.equal(empty.status, 2);
   assert.match(JSON.parse(empty.stdout).error.message, /the folder empty has no/);
-  assert.match(JSON.parse(run('cloud', 'flows').stdout).error.message, /flows is a folder/);
+  assert.match(JSON.parse(run('convert', 'flows').stdout).error.message, /no such file: flows/);
 });
 
 test('init in a subfolder puts the workflow where GitHub reads it', () => {

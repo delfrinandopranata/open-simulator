@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { test } from 'node:test';
 import { parse } from 'yaml';
 import { groups, slug } from '../site/worker.js';
-import { ACTIONS, parseFlow } from '../src/flow.js';
+import { ACTIONS, oneForEach, parseFlow } from '../src/flow.js';
 
 const read = (name) => readFileSync(new URL(`../${name}`, import.meta.url), 'utf8');
 const folder = (path) => readdirSync(new URL(`../${path}`, import.meta.url), { recursive: true }).filter((name) => name.endsWith('.md')).map((name) => `${path}${name}`);
@@ -36,7 +36,9 @@ test('the reference lists every input of the action and every tool for agents', 
 test('every flow in the documentation is right, and every file and heading that it links to is there', () => {
   const flows = PAGES.flatMap((page) => [...read(page).matchAll(/```yaml\n([^]*?)```/g)].map(([, text]) => text)).filter((text) => /^steps:/m.test(text) && !/ file: | run: shared/.test(text));
   assert.ok(flows.length > 4, `only ${flows.length} flows`);
-  for (const flow of flows) assert.doesNotThrow(() => parseFlow(flow), flow);
+  // The table of an example stands beside it, and not in this folder.
+  const first = (flow) => oneForEach(flow.replace(/^each: \S+\.csv$/m, 'each: [{ email: ada, message: No }]'))[0].source;
+  for (const flow of flows) assert.doesNotThrow(() => parseFlow(first(flow)), flow);
   const ids = (page) => read(page).replace(/```[^]*?```/g, '').match(/^#+ .+/gm).map((line) => slug(line.replace(/^#+ /, '')));
   for (const page of PAGES) {
     for (const [, link, id] of read(page).replace(/```[^]*?```/g, '').matchAll(/\]\((?!https?:)([^)#]*)#?([^)]*)\)/g)) {

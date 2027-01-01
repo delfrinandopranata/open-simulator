@@ -1,3 +1,4 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
@@ -27,20 +28,32 @@ import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
 import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
+import { isRefusal } from '../retries.js';
+import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
+import { chosenFiles, rulesOf } from './rules.js';
+import { asksPassword, openDialogs, savedFields, yesButton } from './saved-fields.js';
+import { uploadSigns } from './upload-signs.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
-import { fieldNow, focusField, typingFields } from './typing.js';
+import { passBy, poorPictures } from './pictures.js';
+import { beforeExpand, expandNow } from './expands.js';
+import { afterPicks, beforePicks, picksNow } from './picks.js';
+import { beforeHover, hoverNow } from './hovers.js';
+import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
+import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
+import { textsNow } from './amounts.js';
 import { columnNow, headAt } from './column.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
-import { changedList, isSamePage } from '../pages.js';
+import { changedList, isSamePage, narrowedList, sameList } from '../pages.js';
+import { beforeMessage, messagesNow } from './announces.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
@@ -50,11 +63,15 @@ import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
 import { speed } from './speed.js';
+import { untilGone } from './gone.js';
+import { judgeWait, watchHeld } from '../loading.js';
+import { LiveLine } from './live-line.js';
+import { HOW, mediaProblems } from './plays.js';
 import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
-import { atStop, focusAgain, unreachable } from './keyboard.js';
-import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { atStop, focusAgain, hasBars, hiddenBehind, unreachable } from './keyboard.js';
+import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, staysInPlace, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 import { written } from './written.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
@@ -80,6 +97,12 @@ const FILE_TYPES = {
   mp4: 'video/mp4', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
+/** How long `assertUploads` waits for the page to say something about a file, and how long it has to rest then, in milliseconds. */
+const UPLOAD_TIME = 4_000;
+const UPLOAD_REST = 1_000;
+/** How long an answer that `assertRetries` loses waits before that, and how long the server may take for it, in milliseconds. */
+const LOST_AFTER = 500;
+const LOST_TIME = 30_000;
 /** Whether a file field with this `accept` offers a file. True too where the kind of the file is not known. */
 export function isAccepted(name, accept) {
   const kind = (ending) => FILE_TYPES[ending] ?? ending;
@@ -101,6 +124,14 @@ const TAB_TIME = 10_000;
 /** For `assertSendsOnce`, in milliseconds: how long after the first tap the second one comes, how long the page has to send something, and how long to look for a second time. */
 const TWICE_GAP = 150;
 const SENDING_TIME = 3_000;
+/** For `assertServerChecks`: so many bytes of files at most go out once more with each wrong value. */
+const MOST_BYTES = 10_000_000;
+/** How long a reload takes to begin, or to ask, in milliseconds. */
+const RELOAD_STARTS = 500;
+/** How servers refuse who is not signed in: also 419 as in Laravel, 440 as in IIS, and 400 or 422 for a token that does not fit. */
+const EXPIRED = [400, 401, 403, 404, 419, 422, 440];
+/** For `assertSaves`: how long to look for one more request after an answer, in milliseconds. */
+const SAVED_REST = 300;
 const TWICE_TIME = 700;
 /** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
 const FOCUS_TIME = 1_500;
@@ -268,6 +299,8 @@ const LINK_TIME = 15_000;
 const PRESS_STARTS = 50;
 /** How long a button can look pressed after a tap, in milliseconds. A page may hold it longer, and is not waited for. */
 const PRESSED_TIME = 500;
+/** The longest page that fits into one picture, in pixels. Chromium draws a longer one wrong. */
+const MAX_PAGE = 16_000;
 /** Runs in the page: a browser draws a tapped button as pressed for a moment, also when the page has answered already. */
 async function untilReleased(most) {
   const until = performance.now() + most;
@@ -295,6 +328,8 @@ const PRINT_TIME = 300;
 
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
+/** How long a page that scrolls gently gets to arrive at the control with the focus, in milliseconds. */
+const SCROLL_REST = 600;
 
 /** What sites call the cookie or the entry that holds the language which somebody chose, such as i18nextLng and NEXT_LOCALE. */
 const LANGUAGE_NAME = /lang|locale|i18n|lng/i;
@@ -304,6 +339,17 @@ const DIALOG_TIME = 1_000;
 const DIALOG_STOPS = 60;
 /** For `assertExplains`: how long the answer to a form has to stay the same, and how long that may take, in milliseconds. */
 const ANSWER_REST = 400;
+/** How many screens down pictures are looked for, how long each stays, and how long a picture may take, in milliseconds. Up to so many times its size, a picture still looks fine. */
+const PICTURE_SCREENS = 30;
+const PICTURE_REST = 60;
+const PICTURE_TIME = 8_000;
+const PICTURE_SOFT = 1.2;
+/** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
+const HOVER_REST = 500;
+/** How long what opens may take to slide, in milliseconds. */
+const OPEN_REST = 500;
+const HOVER_STEPS = 8;
+const HOVER_STEP_TIME = 10;
 const ANSWER_TIME = 5_000;
 /** For `assertTyping`: how long a page has to handle a letter, in milliseconds. */
 const LETTER_TIME = 40;
@@ -382,7 +428,13 @@ export class BrowserDriver {
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
   answerPatience = 60_000;
   #pages = [];
-  #mailTabs = new WeakSet();
+  #mayConflict = false;
+  /** Whether a step ended the session, so that the server has to refuse what comes. */
+  #isExpired = false;
+  /** The questions of the browser while a step leaves a page, which then stays. */
+  #leaving;
+  #questions = 0;
+  #ownTabs = new WeakSet();
   /** Whether a step opens tabs of its own, for `#aside`. They are not for the flow, and what goes wrong now is no fault of its page. */
   #isAside = false;
   #hasLogin = false;
@@ -604,7 +656,7 @@ export class BrowserDriver {
     const stop = new AbortController();
     const unknown = sleep(1_000, stop.signal).then(() => Infinity);
     const started = await Promise.race([tab.evaluate(() => performance.timeOrigin), unknown]).finally(() => stop.abort());
-    if (this.#mailTabs.has(tab)) return; // the flow itself opened it
+    if (this.#ownTabs.has(tab)) return; // the flow itself opened it
     const early = started < this.#openedAt;
     if (this.#pages.at(-1) === (early ? tab : front)) place(early);
   }
@@ -696,6 +748,8 @@ export class BrowserDriver {
   #answered(response) {
     const request = response.request();
     if (response.status() < 400 || this.#mocked.has(request)) return;
+    if (this.#mayConflict && [409, 412, 428].includes(response.status())) return; // the answer that the step hopes for
+    if (this.#isExpired && EXPIRED.includes(response.status())) return;
     const answer = `answered ${response.status()} ${response.statusText()}`.trim();
     if (opensPage(request)) this.#wrong(`the server ${answer}`);
     else this.#wrong(`${request.method()} ${readable(request.url())} ${answer}`, MAX_LOADING_NOTES);
@@ -735,8 +789,13 @@ export class BrowserDriver {
   }
 
   async #answer(dialog) {
+    if (this.#leaving && ['beforeunload', 'confirm'].includes(dialog.type())) {
+      this.#leaving.push(dialog.type() === 'confirm' ? dialog.message() : '');
+      return dialog.dismiss();
+    }
     // Leaving a page is what the flow asked for.
     if (dialog.type() === 'beforeunload') return dialog.accept();
+    this.#questions++;
     const accept = this.dialogAnswer === 'accept';
     this.#note(`the page showed the ${dialog.type()} "${dialog.message()}", answered with ${accept ? 'accept' : 'dismiss'}`);
     return accept ? dialog.accept(dialog.type() === 'prompt' ? dialog.defaultValue() : undefined) : dialog.dismiss();
@@ -784,7 +843,7 @@ export class BrowserDriver {
   /** Show a mail in a tab of its own, as people read it beside the app. */
   async openMail({ page: html }) {
     const tab = this.hasOpened ? await this.context.newPage() : this.page;
-    this.#mailTabs.add(tab);
+    this.#ownTabs.add(tab);
     this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
     const address = `${MAIL_ADDRESS}${++this.#shownMails}`;
     await tab.route(address, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
@@ -1025,6 +1084,291 @@ export class BrowserDriver {
     }
   }
 
+  /**
+   * Tap something that sends. The server gets it and answers, and the answer is lost on its way, as when a train enters a tunnel. Then `again`
+   * sends it once more, with what the page made of the loss. Resolves to the `first` answer and to the `second` one, if something went out again.
+   */
+  async tapLosing(x, y, again) {
+    const { page } = this;
+    // `watchAnswer` waits longer once something failed.
+    const state = { failed: new Set() };
+    const answers = [];
+    const nameOf = ({ method, address }) => `${method} ${address.split(/[?#]/)[0]}`;
+    const watch = async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      const one = { method: request.method(), address: request.url(), type: request.resourceType(), contentType: headers['content-type'], body: request.postDataBuffer()?.toString('latin1') ?? '' };
+      if (state.isOver || !isSending(one) || (answers.length && nameOf(answers[0].one) !== nameOf(one))) return route.fallback();
+      // A form without a script leaves the page, so nobody is there to send it again.
+      if (request.isNavigationRequest()) {
+        state.isPlain = true;
+        return route.fulfill({ status: 204 });
+      }
+      const answer = { one, short: `${one.method} ${readable(one.address)}`, key: headers['idempotency-key'] };
+      const isFirst = !answers.length;
+      answers.push(answer);
+      if (isFirst) state.failed.add(answer.short);
+      const response = await route.fetch();
+      Object.assign(answer, { status: response.status(), location: response.headers().location, body: await response.text() });
+      if (!isFirst) return route.fulfill({ response });
+      // Words such as "Sending" show before, and do not count as a message.
+      await sleep(LOST_AFTER);
+      state.answeredAt = Date.now();
+      return route.abort('connectionreset');
+    };
+    const handler = (route) => watch(route).catch(() => route.abort().catch(() => {})); // a page can give up a request that waits
+    let spoke = false;
+    const onDialog = () => { spoke = true; };
+    const before = await this.place();
+    const lines = await page.evaluate(readLines);
+    const button = await page.evaluateHandle(([left, top]) => document.elementFromPoint(left, top)?.closest('button, input, a, [role=button]'), [x, y]);
+    const isOff = () => button.evaluate((el) => Boolean(el?.isConnected && (el.disabled || el.ariaDisabled === 'true'))).catch(() => false);
+    const wasOff = await isOff();
+    const come = async (count) => {
+      for (const until = Date.now() + SENDING_TIME; answers.length < count && !state.isPlain && Date.now() < until; ) await sleep(50);
+      for (const until = Date.now() + LOST_TIME; answers[count - 1] && answers[count - 1].body === undefined && Date.now() < until; ) await sleep(50);
+    };
+    page.on('dialog', onDialog);
+    await page.route('**/*', handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      await come(1);
+      const [first] = answers;
+      if (state.isPlain || first?.body === undefined) return { isPlain: state.isPlain, sent: first?.short };
+      if (isRefusal(first)) return { first, isRefused: true };
+      const seen = await watchAnswer(page, state, { before: lines, isOff: async () => !wasOff && (await isOff()) });
+      const after = await this.place();
+      const byItself = answers.length > 1;
+      const problems = byItself ? [] : judgeRefusal({ before, after, spoke, answer: 'none', ...seen });
+      if (!byItself && !(await again({ problems, said: seen.said }))) return { first, problems, said: seen.said };
+      await come(2);
+      await this.#react();
+      return { first, second: answers[1]?.body === undefined ? undefined : answers[1], problems, said: byItself ? [] : seen.said, byItself };
+    } finally {
+      state.isOver = true;
+      page.off('dialog', onDialog);
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
+  }
+
+  /** Do something in a second tab of the same person, which is in front meanwhile. It closes after that, and the first one is in front again. */
+  async beside(work) {
+    const front = this.page;
+    const kept = await this.#keptInTab();
+    const tab = await this.context.newPage();
+    this.#ownTabs.add(tab);
+    this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
+    try {
+      await this.#giveToTab(tab, kept);
+      return await work();
+    } finally {
+      await tab.close().catch(() => {});
+      this.#pages = [...this.#pages.filter((p) => p !== tab && p !== front), ...(front.isClosed() ? [] : [front])];
+      if (!front.isClosed()) await front.bringToFront().catch(() => {});
+    }
+  }
+
+  /** Whether the page asks before it deletes something, and where its button for yes is. */
+  async yesButton(name, at) {
+    return this.#answerOf((page) => page.evaluate(yesButton, { name, at }));
+  }
+
+  /** Say yes to the questions of the browser's own that come meanwhile. Resolves to how many there were. */
+  async sayingYes(work) {
+    const { dialogAnswer } = this;
+    this.dialogAnswer = 'accept';
+    const before = this.#questions;
+    try {
+      await work();
+      return this.#questions - before;
+    } finally {
+      this.dialogAnswer = dialogAnswer;
+    }
+  }
+
+  /** What stands in the fields of this page, or of the form that the button at this place sends. */
+  async fieldsNow(at, { show } = {}) {
+    return this.#answerOfNext((page) => page.evaluate(savedFields, { at, show }));
+  }
+
+  /** Tap a button that saves something, and wait for the answers to what it sends. Resolves to what was `sent`, and what a server `refused`. */
+  async tapSaving(x, y, how) {
+    return this.whileSaving(() => this.tap(x, y), how);
+  }
+
+  /** Do something that saves, and wait for the answers to what it sends. `within` is how long it may take to send something. */
+  async whileSaving(work, { timeout, mayConflict = false, within = SENDING_TIME }) {
+    const { page } = this;
+    this.#mayConflict = mayConflict;
+    const sent = [];
+    const watch = (request) => {
+      if (/^https?:/.test(request.url()) && changesServer(request) && request.resourceType() !== 'ping' && !trackerOf(request.url())) sent.push(request);
+    };
+    page.on('request', watch);
+    try {
+      await work();
+      for (const started = Date.now(); !sent.length && Date.now() - started < within; ) await sleep(50);
+      const refused = [];
+      // Some forms save one thing after the other.
+      for (let i = 0, until = Date.now() + timeout; i < sent.length && Date.now() < until; i++) {
+        const answer = await Promise.race([sent[i].response(), new Promise((resolve) => setTimeout(resolve, until - Date.now()).unref())]).catch(() => undefined);
+        const line = `${sent[i].method()} ${readable(sent[i].url())}`;
+        if (!answer) refused.push(`${line} got no answer`);
+        else if (answer.status() >= 400) refused.push(`${line} answered ${answer.status()}`);
+        await sleep(SAVED_REST);
+      }
+      await this.#react();
+      return { sent: sent.length, refused };
+    } finally {
+      this.#mayConflict = false;
+      page.off('request', watch);
+    }
+  }
+
+  /**
+   * Do something after the session ended, as it does by itself when a form was open for long: its cookies are gone, and requests go out without
+   * their keys. `bringBack` afterwards gives the old session back.
+   */
+  async withoutSession(work, { bringBack }) {
+    const { page } = this;
+    const cookies = await this.context.cookies();
+    // A token against forged requests lives longer than the session, and so does a note that somebody closed a banner.
+    const others = cookies.filter(({ name }) => !/csrf|xsrf/i.test(name));
+    const keys = others.filter(({ name, httpOnly }) => httpOnly || /sess|sid$|auth|token|jwt|login|remember/i.test(name));
+    const ended = keys.length ? keys : others;
+    const handler = async (route) => {
+      const headers = route.request().headers();
+      const open = withoutKeys(headers);
+      await route.fallback(Object.keys(open).length < Object.keys(headers).length ? { headers: open } : undefined).catch(() => {}); // the page can be closed
+    };
+    this.#isExpired = true;
+    await page.route('**/*', handler);
+    try {
+      for (const { name, domain, path } of ended) await this.context.clearCookies({ name, domain, path });
+      return await work();
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      if (bringBack()) await this.context.addCookies(ended).catch(() => {});
+      this.#isExpired = false;
+    }
+  }
+
+  /** Whether a page sets out for this host during the work, which gets a function that tells so at any time. */
+  async leadsTo(host, work) {
+    let isThere = false;
+    const look = (request) => {
+      if (request.isNavigationRequest() && new URL(request.url()).hostname === host) isThere = true;
+    };
+    this.context.on('request', look);
+    try {
+      await work(() => isThere);
+      return isThere;
+    } finally {
+      this.context.off('request', look);
+    }
+  }
+
+  /** Do something that leaves the page. Resolves to what it asked in a dialog of the browser, and then the page stays. Browsers use words of their own for the first kind, so that one is empty. */
+  async leaving(work) {
+    const asked = [];
+    this.#leaving = asked;
+    try {
+      await work();
+      await this.#react();
+      return asked;
+    } catch (err) {
+      if (asked.length) return asked; // what was to come did not, since the page stays
+      throw err;
+    } finally {
+      this.#leaving = undefined;
+    }
+  }
+
+  /** Reload as a person does, who can say no to it. */
+  async tryReload() {
+    await this.page.evaluate(() => setTimeout(() => location.reload()));
+    await sleep(RELOAD_STARTS);
+  }
+
+  openDialogs() {
+    return this.#answerOfNext((page) => page.evaluate(openDialogs));
+  }
+
+  /** Whether the page asks for a password. */
+  asksToSignIn() {
+    return this.#answerOfNext((page) => page.evaluate(asksPassword));
+  }
+
+  /**
+   * Tap a button that sends a form. Before that goes out, its server gets the same with one wrong value at a time, `with` more of them by the
+   * names of their fields, and `to` a server of another site if the form goes there. Resolves to what the server did with each.
+   */
+  async tapWrong(x, y, { with: given, to }) {
+    const { page } = this;
+    const { fields, unknown } = await page.evaluate(rulesOf, { at: [x, y], given });
+    const rules = fields.flatMap(({ wrong, ...field }) => wrong.map((one) => ({ ...field, right: field.value, ...one })));
+    const found = { fields: fields.length, unknown, rules: rules.length, tried: [], strangers: [], unsent: [], left: 0, right: { error: 'no answer came' } };
+    if (!fields.length || unknown.length || !rules.length) return found;
+    const files = await page.evaluate(chosenFiles, MOST_BYTES).catch(() => []);
+    let request;
+    let settle;
+    const settled = new Promise((resolve) => { settle = resolve; });
+    const { send, leave } = await this.#stranger();
+    const tryAll = async (asked, body) => {
+      const { 'content-length': _, ...headers } = await asked.allHeaders();
+      const tries = rules.map((rule) => ({ ...rule, parts: partsFor({ ...rule, value: rule.right }, body.parts) }));
+      found.unsent = [...new Set(tries.filter(({ parts }) => !parts.length).map(({ label }) => label))];
+      const sendable = tries.filter(({ parts }) => parts.length);
+      found.left = Math.max(0, sendable.length - MOST_WRONG);
+      for (const one of sendable.slice(0, MOST_WRONG)) {
+        // With the same key, the server would only repeat its last answer.
+        const own = Object.fromEntries(Object.entries(headers).filter(([name]) => !name.startsWith(':')).map(([name, value]) => [name, name === 'idempotency-key' ? randomUUID() : value]));
+        const answer = await send(asked.url(), { method: asked.method(), headers: own, body: body.write(new Map(one.parts.map((part) => [part, one.value]))) });
+        found.tried.push({ ...one, answer });
+        if (answer.status === 429) break;
+      }
+    };
+    const watch = async (route) => {
+      const asked = route.request();
+      const address = asked.url();
+      if (request || !/^https?:/.test(address) || trackerOf(address) || !changesServer(asked)) return route.fallback();
+      const body = readBody(asked.postDataBuffer() ?? '', asked.headers()['content-type']);
+      if (!body || !fields.some((field) => field.value && partsFor(field, body.parts).length)) return route.fallback();
+      if (!isSameSite(address, page.url()) && !(to && address.includes(to))) {
+        found.strangers.push(new URL(address).host);
+        return route.fallback();
+      }
+      request = asked;
+      found.sent = `${asked.method()} ${readable(address)}`;
+      found.isMocked = this.#mocks.some((mock) => mock.isOwn && mock.left && decoded(address).includes(mock.address) && (!mock.method || mock.method === asked.method()));
+      // Whatever goes wrong here, the form of the flow still has to go out. It does so when this function ends.
+      found.isUnread = body.fill?.(files) === false;
+      if (!found.isMocked && !found.isUnread) await tryAll(asked, body).catch(() => {});
+      settle();
+      return route.fallback();
+    };
+    const handler = (route) => watch(route).catch(() => {}); // a page can give up a request that waits
+    await page.route('**/*', handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      for (const started = Date.now(); !request && Date.now() - started < SENDING_TIME; ) await sleep(50);
+      if (request) {
+        await settled;
+        const response = await Promise.race([request.response(), new Promise((resolve) => setTimeout(resolve, STRANGER_TIME).unref())]).catch(() => undefined);
+        const isPlain = response && (response.status() < 300 || response.status() >= 400);
+        if (response) found.right = { status: response.status(), location: response.headers().location, text: isPlain ? await response.text().catch(() => '') : '' };
+      }
+      await this.#react();
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await leave();
+    }
+    const { right } = found;
+    found.isTaken = hasTaken(right);
+    found.tried = found.tried.map(({ answer, ...one }) => ({ ...one, status: answer.status, verdict: found.isTaken ? judgeAnswer(answer, right, one) : 'unclear' }));
+    return found;
+  }
+
   /** The options of the list that the last tap opened. It is the browser's own, so no page shows them. */
   async openOptions() {
     if (!this.#listAt) return [];
@@ -1094,10 +1438,16 @@ export class BrowserDriver {
       // In the other engines two touches are no double click, which is what most pages listen to.
       if (!this.#hasFingers) return page.mouse.dblclick(x, y, { delay: 50 }); // Flutter takes two clicks less than 40 ms apart for one
       const { left, top } = await this.#glass(page);
+      const session = await this.context.newCDPSession(page);
+      const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
       // A page that is busy with the first tap answers late, and a finger does not wait for that.
-      const first = page.touchscreen.tap(x - left, y - top);
-      const second = sleep(DOUBLE_TAP_GAP).then(() => page.touchscreen.tap(x - left, y - top));
+      const tap = () => Promise.all([touch('touchStart', { x: x - left, y: y - top }), touch('touchEnd')]);
+      const first = tap();
+      // A browser that is busy itself would pass on both at once. It answers this as soon as it took the first, whatever the page does.
+      await session.send('Browser.getVersion');
+      const second = sleep(DOUBLE_TAP_GAP).then(tap);
       await Promise.all([first, second]);
+      await session.detach();
       this.#zoomed = true; // which is what a page made for desktops does then
     });
   }
@@ -1105,6 +1455,154 @@ export class BrowserDriver {
   /** Point at something without clicking, which opens the menus of many desktop pages. */
   async hover(x, y) {
     if (!(await this.approach(x, y))) throw new Error('a phone has no mouse to point with. Tap instead, or use a desktop such as "Desktop Chrome"');
+  }
+
+  /**
+   * Point at this place from afar, and look at what comes up. Resolves to its `text` and its place, and to whether it stays while the pointer goes to it,
+   * goes away on Escape and comes with the focus of the keyboard too. Without a text nothing came up, and `title` is what the browser itself would show.
+   */
+  async tryHover(x, y, { timeout }) {
+    const { page } = this;
+    const leave = async () => {
+      await page.mouse.move(1, 1);
+      await sleep(HOVER_REST);
+    };
+    await leave();
+    const state = await page.evaluateHandle(beforeHover, [x, y]);
+    const now = () => state.evaluate(hoverNow);
+    /** Resolves to what shows once it is `there`, or to nothing once it is gone. */
+    const wait = async (isThere, within, text) => {
+      for (const until = Date.now() + within; ; await sleep(50)) {
+        const one = (await now()).find((each) => text === undefined || each.text === text);
+        if (Boolean(one) === isThere || Date.now() > until) return one;
+      }
+    };
+    const point = () => page.mouse.move(x, y, { steps: 5 });
+    try {
+      const { title, hasStop } = await state.evaluate(({ title, stop }) => ({ title, hasStop: Boolean(stop) }));
+      await point();
+      if (!(await wait(true, timeout))) return { title };
+      await sleep(HOVER_REST); // it can slide in, and load what it says
+      const [first] = await now();
+      if (!first) return { title, flashes: true };
+      const { text, box, beyond, covers } = first;
+      const size = page.viewportSize();
+      const inside = (from, to, at) => Math.round(Math.min(Math.max(at, from + Math.min(4, (to - from) / 2)), to - Math.min(4, (to - from) / 2)));
+      const to = { x: inside(Math.max(box.left, 0), Math.min(box.right, size.width), x), y: inside(Math.max(box.top, 0), Math.min(box.bottom, size.height), y) };
+      for (let n = 1; n <= HOVER_STEPS; n++) {
+        await page.mouse.move(x + ((to.x - x) * n) / HOVER_STEPS, y + ((to.y - y) * n) / HOVER_STEPS);
+        await sleep(HOVER_STEP_TIME);
+      }
+      await sleep(HOVER_REST);
+      const stays = (await now()).some((each) => each.text === text);
+
+      let closes = true;
+      if (covers) {
+        await leave();
+        await wait(false, timeout, text);
+        await point();
+        if (await wait(true, timeout, text)) {
+          await page.keyboard.press('Escape');
+          closes = !(await wait(false, HOVER_REST * 2, text));
+        }
+      }
+      await leave();
+      await wait(false, timeout, text);
+      let focuses = false;
+      if (hasStop) {
+        // Pages tell the keyboard from a click by the last key.
+        await page.keyboard.press('Tab');
+        await state.evaluate(({ stop }) => {
+          stop.blur();
+          stop.focus();
+        });
+        focuses = Boolean(await wait(true, timeout, text));
+        if (!focuses && (await state.evaluate(({ stop }) => stop.hasAttribute('aria-haspopup') || stop.hasAttribute('aria-expanded')))) {
+          // A menu opens with a key, so that nobody has to go through it.
+          for (const key of ['Enter', 'ArrowDown']) {
+            if (await state.evaluate(({ stop }) => stop.matches('a[href]')) && key === 'Enter') continue;
+            await page.keyboard.press(key);
+            if ((focuses = Boolean(await wait(true, HOVER_REST * 2, text)))) break;
+          }
+          if (focuses) await page.keyboard.press('Escape');
+        }
+        await state.evaluate(({ stop }) => stop.blur());
+      }
+      return { title, text, beyond, stays, closes, hasStop, focuses };
+    } finally {
+      await state.dispose().catch(() => {});
+    }
+  }
+
+  /**
+   * Open and close what the control at this place opens, with taps and then with the keyboard. Resolves to nothing if nothing opens. `open` and
+   * `closed` are what shows then, `closes` tells whether a second tap closes it, and `opensByKey` whether a key opens it.
+   */
+  async tryExpanding(x, y, { timeout }) {
+    const { page } = this;
+    const address = page.url();
+    const state = await page.evaluateHandle(beforeExpand, [x, y]);
+    const leaves = () => new Error('the tap leads to another page, so nothing opens on this one');
+    const now = (how) => state.evaluate(expandNow, how).catch((err) => { throw MOVING.test(err.message) ? leaves() : err; });
+    const wait = async (isDone) => {
+      for (const until = Date.now() + timeout; ; await sleep(50)) {
+        if (page.url() !== address) throw leaves();
+        const one = await now();
+        if (!isDone(one) && Date.now() < until) continue;
+        await sleep(OPEN_REST);
+        return now();
+      }
+    };
+    const isOpen = ({ texts }) => texts.length > 0;
+    const act = async (work, isDone) => {
+      await work();
+      return wait(isDone);
+    };
+    const tap = async () => {
+      const at = await now();
+      if (!at.isGone) await this.tap(at.x, at.y);
+    };
+    try {
+      let closed = await now({ mark: true });
+      let open = await act(tap, (one) => isOpen(one) || one.gone > 0);
+      if (!isOpen(open) && open.gone) {
+        // It was open already.
+        closed = await now({ mark: true });
+        open = await act(tap, isOpen);
+      }
+      if (!isOpen(open)) return undefined;
+      const hasStop = await state.evaluate(({ hasStop: has }) => has);
+      const after = open.isGone ? open : await act(tap, (one) => one.isGone || !isOpen(one));
+      if (after.isGone) return { open, closed, hasStop, isGone: true };
+      if (isOpen(after)) return { open, closed, after, hasStop, closes: false };
+      let opensByKey = false;
+      if (hasStop) {
+        for (const key of ['Enter', 'Space']) {
+          await now({ focus: true });
+          opensByKey = isOpen(await act(() => page.keyboard.press(key), isOpen));
+          if (opensByKey) break;
+        }
+      }
+      return { open, closed, after, hasStop, closes: true, opensByKey };
+    } finally {
+      await state.dispose().catch(() => {}); // the page can be another one
+    }
+  }
+
+  /** Watch what the field at this place suggests while `work` goes on, which gets a function that looks. Forms are not sent meanwhile. */
+  async watchPicks([x, y], work) {
+    const { page } = this;
+    const address = page.url();
+    const state = await page.evaluateHandle(beforePicks, [x, y]);
+    try {
+      return await work(async () => {
+        const now = page.url() === address ? await state.evaluate(picksNow).catch(() => undefined) : undefined;
+        return now ?? { hasLeft: true, options: [], values: [], value: '', sent: 0 };
+      });
+    } finally {
+      await state.evaluate(afterPicks).catch(() => {}); // the page can be another one
+      await state.dispose().catch(() => {});
+    }
   }
 
   async rightClick(x, y) {
@@ -1279,6 +1777,7 @@ export class BrowserDriver {
     const missing = files.find((name) => !existsSync(name));
     if (missing) throw new Error(`no such file: ${missing}`);
     const { page } = this;
+    this.picker = undefined;
     const own = new Promise((resolve) => (this.#uploading = () => resolve('own')));
     try {
       const picker = page.waitForEvent('filechooser', { timeout: PICKER_TIMEOUT }).catch(() => null);
@@ -1299,10 +1798,54 @@ export class BrowserDriver {
       if (files.length > 1 && !chooser.isMultiple()) throw new Error(ONE_FILE);
       const accept = await chooser.element().getAttribute('accept').catch(() => null);
       await chooser.setFiles(files.map((name) => resolve(name)));
+      this.picker = { accept, field: chooser.element(), isAccepted: (name) => isAccepted(name, accept ?? '*') };
       const odd = accept?.trim() && files.find((name) => !isAccepted(name, accept));
       return odd ? `the page asks for ${accept}, so a person could not easily pick ${basename(odd)}` : undefined;
     } finally {
       this.#uploading = undefined;
+    }
+  }
+
+  /** Whether the field that took the last file is still on the page and holds one. A browser does not tell the page when the same file is picked again. */
+  async holdsFile() {
+    return Boolean(await this.picker?.field.evaluate((el) => el.isConnected && el.files.length > 0).catch(() => false)); // the page can be another one by now
+  }
+
+  /**
+   * Do something with a file, and tell what people see of it: new `texts` that show at any time until the page rests, the `questions` of its
+   * scripts, whether it `hasNewPicture`, `holdsFile` in a field that shows, `hasMoved` to another address, `hasSent` something, and how many fields are `invalid`.
+   */
+  async seeUpload(work, { timeout = UPLOAD_TIME, signal } = {}) {
+    const { page } = this;
+    const look = () => this.#answerOfNext((tab) => tab.evaluate(uploadSigns));
+    const before = await look();
+    const address = page.url();
+    const [texts, pictures, questions] = [new Set(), new Set(), []];
+    const [knownTexts, knownPictures] = [new Set(before.texts), new Set(before.pictures)];
+    let hasSent = false;
+    const onDialog = (dialog) => questions.push(dialog.message());
+    const onRequest = (request) => { hasSent ||= changesServer(request) && !trackerOf(request.url()); };
+    page.on('dialog', onDialog);
+    page.on('request', onRequest);
+    try {
+      await work();
+      let last;
+      let restsSince = Date.now();
+      for (const until = Date.now() + timeout; ; await sleep(150, signal)) {
+        const now = await look();
+        for (const text of now.texts) if (!knownTexts.has(text)) texts.add(text);
+        for (const one of now.pictures) if (!knownPictures.has(one)) pictures.add(one);
+        const state = JSON.stringify(now);
+        if (state !== last || this.loading()) restsSince = Date.now();
+        last = state;
+        const hasMoved = page.url().split('#')[0] !== address.split('#')[0];
+        const isSaid = texts.size > 0 || questions.length > 0 || pictures.size > 0;
+        // Silence needs a longer look than an answer.
+        if (Date.now() > until || (isSaid && Date.now() - restsSince > UPLOAD_REST)) return { texts: [...texts], questions, hasNewPicture: pictures.size > 0, holdsFile: now.holdsFile, hasMoved, hasSent, invalid: now.invalid };
+      }
+    } finally {
+      page.off('dialog', onDialog);
+      page.off('request', onRequest);
     }
   }
 
@@ -1426,6 +1969,13 @@ export class BrowserDriver {
     await this.#answerSockets();
   }
 
+  /** The live connections of this tab, from the next page on. They go to the real server. */
+  async liveLine(address) {
+    const line = new LiveLine(address);
+    await line.route(this.page);
+    return line;
+  }
+
   async #answerSockets() {
     if (this.#answersSockets || !this.#sockets.isUsed) return;
     this.#answersSockets = true;
@@ -1435,7 +1985,7 @@ export class BrowserDriver {
   /** Take every request first, for the answers of `mock` and for a slow network. */
   async #takeRequests() {
     await this.context.unrouteAll();
-    await this.context.route('**/*', async (route) => {
+    await this.context.route('**/*', untilGone(async (route) => {
       if (this.#isCut) return route.abort('internetdisconnected');
       const request = route.request();
       const address = decoded(request.url());
@@ -1470,7 +2020,7 @@ export class BrowserDriver {
         return route.fulfill({ status: 204, headers });
       }
       await send(route.fulfill({ status: mock.status, body: mock.body, contentType: mock.contentType, headers }));
-    });
+    }));
   }
 
   /** Leave a cookie or an entry of `localStorage` for a site, as if the browser had been there before. */
@@ -2108,6 +2658,18 @@ export class BrowserDriver {
     return result;
   }
 
+  /** The same, asked again where the next page came in between. */
+  async #answerOfNext(ask, tries = 20) {
+    for (let i = 1; ; i++) {
+      try {
+        return await this.#answerOf(ask);
+      } catch (err) {
+        if (i === tries || !/context was destroyed|Cannot find context/i.test(err.message)) throw err;
+        await sleep(100);
+      }
+    }
+  }
+
   /** `tapScale` draws one pixel per tap position, instead of the sharper picture of a phone's screen. */
   async screenshot({ tapScale = false } = {}) {
     // The limit is the one above, and not Playwright's own of 30 seconds.
@@ -2116,6 +2678,35 @@ export class BrowserDriver {
       await page.evaluate(untilReleased, PRESSED_TIME).catch(() => {}); // a page that is just changing has no such button
       return page.screenshot({ scale: tapScale ? 'css' : 'device', timeout: 0 });
     });
+  }
+
+  /**
+   * The whole page as one picture, also what lies below the screen. `boxesIn` picks boxes from the elements in sight, and they come back
+   * by their place in the page, whose width goes along. With `looks`, the page is gone through first, which also loads what waits for that.
+   */
+  async wholePage(boxesIn, { looks, signal } = {}) {
+    const sizeOf = () => this.#answerOf((page) => page.evaluate(() => ({ width: innerWidth, height: document.scrollingElement.scrollHeight, view: innerHeight, x: scrollX, y: scrollY })));
+    const goTo = (x, y) => this.#answerOf((page) => page.evaluate(([left, top]) => (scrollTo({ left, top, behavior: 'instant' }), new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(scrollY))))), [x, y]));
+    let size = await sizeOf();
+    const { x, y: start } = size;
+    const boxes = [];
+    for (let y = 0; looks && y < Math.min(size.height, MAX_PAGE); y += size.view) {
+      await sleep(0, signal);
+      const top = await goTo(0, y);
+      const found = boxesIn(await this.elements());
+      // What stays in its place while the page scrolls is in the picture once, where it is at the top.
+      const stays = y && found.length ? await this.#answerOf((page) => page.evaluate(staysInPlace, found)) : [];
+      boxes.push(...found.filter((_, i) => !stays[i]).map((box) => ({ ...box, y: box.y + top })));
+      size = await sizeOf();
+    }
+    if (size.height > MAX_PAGE) throw new Error(`the page is ${size.height} pixels long, and a picture has room for ${MAX_PAGE}. Compare parts of it with of, such as of: { id: prices }`);
+    await goTo(0, 0);
+    try {
+      const png = await this.#answerOf((page) => page.screenshot({ fullPage: true, scale: 'css', timeout: 0 }));
+      return { png, boxes, width: png.readUInt32BE(16) };
+    } finally {
+      await goTo(x, start);
+    }
   }
 
   async elements() {
@@ -2389,9 +2980,11 @@ export class BrowserDriver {
     try {
       const all = await fields.evaluate((list) => list.map(({ el: _, ...one }) => one));
       let tried = 0;
+      // A box for one letter of a code says so by its size only, and keeps the last letter that it gets.
+      const inCode = new Set(codeBoxes(all).boxes.flat());
       for (const [i, field] of all.entries()) {
         // What somebody formatted in an editor would be plain afterwards.
-        if (tried === most || (field.isEditor && field.before)) continue;
+        if (tried === most || inCode.has(field) || (field.isEditor && field.before)) continue;
         const at = (behind) => page.evaluate(focusField, { fields, i, behind });
         const look = () => page.evaluate(fieldNow, { fields, i });
         const type = async (text) => {
@@ -2446,6 +3039,89 @@ export class BrowserDriver {
   }
 
   /**
+   * Paste into the text fields of the page what people copy. Resolves to how many there were and to what went wrong. What stood in them before
+   * is there again afterwards.
+   */
+  async tryPasting({ most }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(typingFields);
+    const found = [];
+    let tried = 0;
+    try {
+      const all = (await fields.evaluate((list) => list.map(({ el: _, ...one }) => one))).map((field, i) => ({ ...field, i }));
+      const at = (i) => page.evaluate(focusField, { fields, i });
+      const look = (i) => page.evaluate(fieldNow, { fields, i });
+      const empty = async (i) => (await at(i)) && page.keyboard.press('Delete');
+      /** What is there once the page had its time, or the most that stood there: a page can send a whole code by itself and empty the boxes. */
+      const settled = async (read) => {
+        let best = await read();
+        for (let n = 0; n < 4; n++) {
+          await sleep(ANSWER_REST / 4);
+          const now = await read();
+          if (now.value.length >= best.value.length) best = now;
+        }
+        return best;
+      };
+      const paste = async (i, text) => {
+        await empty(i);
+        if (!(await at(i))) return undefined;
+        await page.evaluate(pasteText, text);
+        return settled(() => look(i));
+      };
+      // Boxes for one digit each are one field for people. They come last, because a whole code is often sent at once.
+      const { boxes, single } = codeBoxes(all);
+      for (const field of single) {
+        // What somebody formatted in an editor would be plain afterwards.
+        if (tried === most || (field.isEditor && field.before)) continue;
+        const sample = samplesFor(field);
+        const { i } = field;
+        const say = (why) => found.push({ text: field.text, tag: field.tag, why });
+        let { plain } = sample;
+        let first = await paste(i, plain);
+        if (!first) continue;
+        tried += 1;
+        if (!first.value.trim() && !sample.what && !field.isNumber && field.type !== 'password') {
+          // Some take digits only and do not say so.
+          plain = '1234';
+          first = (await paste(i, plain)) ?? first;
+        }
+        if (!first.value.trim()) {
+          // A field with rules of its own can refuse all that is made up, also when somebody types it.
+          for (const key of plain.slice(0, 4)) await page.keyboard.press(key === ' ' ? 'Space' : key);
+          if ((await settled(() => look(i))).value.trim()) say('it takes nothing of what somebody pastes, also from a password manager, although people can type into it');
+        } else if (sample.written) {
+          const second = await paste(i, sample.written);
+          const why = second && judgeWritten({ ...sample, kept: first.value, got: second.value, isWrong: sample.what === 'address' && second.isWrong && !first.isWrong });
+          if (why) say(why);
+        }
+        await empty(i);
+        if (field.before && (await at(i))) await page.keyboard.insertText(field.before);
+      }
+      for (const box of boxes) {
+        if (tried === most) break;
+        const code = '123456789'.slice(0, box.length);
+        for (const { i } of box) await empty(i);
+        if (!(await at(box[0].i))) continue;
+        tried += 1;
+        await page.evaluate(pasteText, code);
+        const whole = async () => ({ value: (await Promise.all(box.map(({ i }) => look(i)))).map(({ value }) => value).join('') });
+        // A page that leads on took the code.
+        const got = await settled(whole).catch((err) => (!/context was destroyed|navigat|JSHandle/i.test(err.message) ? Promise.reject(err) : undefined));
+        if (!got) break;
+        const why = judgeBoxes({ code, got: got.value });
+        if (why) found.push({ text: box[0].text, tag: box[0].tag, why });
+        for (const { i, before } of box) {
+          await empty(i);
+          if (before && (await at(i))) await page.keyboard.insertText(before);
+        }
+      }
+      return { tried, found };
+    } finally {
+      await fields.dispose().catch(() => {}); // a code can have led to another page
+    }
+  }
+
+  /**
    * Go through a list with the button at `point`, or by scrolling to the end without one, over `most` pages. Resolves to what each
    * page shows, and to how it ended: the button is `off`, `still` nothing changes after a tap, the next page is `empty`, it is one that was
    * there before, `again`, or there were enough, `most`.
@@ -2482,6 +3158,26 @@ export class BrowserDriver {
     return { looks, end: button && !at ? 'off' : 'most' };
   }
 
+  /** Every text of the page with its place, for `assertAddsUp`. Resolves to nothing while the next page is on its way. */
+  textsNow(options) {
+    return this.page.evaluate(textsNow, options).catch((err) => {
+      if (/context was destroyed|navigation/i.test(err.message)) return undefined;
+      throw err;
+    });
+  }
+
+  /** What a list holds before and after `work`, such as choosing a filter. Resolves to nothing if no list changes. */
+  async listChange(work, { timeout }) {
+    const before = await this.#nextPage({ timeout, least: 1 });
+    await work();
+    const after = await this.#nextPage({ timeout, least: 1, before: JSON.stringify(before?.lists) });
+    if (!before || !after) return undefined;
+    // A filter takes entries away, so the list is the one that lost most.
+    const place = narrowedList(before.lists, after.lists) ?? changedList(before.lists, after.lists);
+    const old = before.lists.find((list) => list.place === place)?.entries ?? [];
+    return { before: old, after: sameList(old, after.lists, place), numbers: after.numbers, earlier: before.numbers };
+  }
+
   /** What is on the page that a step can try, for `suggest`. */
   async whatIsHere() {
     const [here, { lists }] = [await this.page.evaluate(whatIsHere), await this.page.evaluate(listsNow, {})];
@@ -2489,12 +3185,12 @@ export class BrowserDriver {
   }
 
   /** What the page shows once its lists are others than `before` and stay so. Resolves to nothing if they do not change. */
-  async #nextPage({ button, only, before, timeout }) {
+  async #nextPage({ button, only, least, before, timeout }) {
     const started = Date.now();
     let last;
     let since = 0;
     for (;;) {
-      const look = await this.page.evaluate(listsNow, { button, only }).catch(() => undefined); // the next page can be on its way
+      const look = await this.page.evaluate(listsNow, { button, only, least }).catch(() => undefined); // the next page can be on its way
       const now = look && JSON.stringify(look.lists);
       if (now !== last) [last, since] = [now, Date.now()];
       const rest = look?.lists.some(({ entries }) => entries.length) ? ANSWER_REST : EMPTY_REST;
@@ -2535,6 +3231,25 @@ export class BrowserDriver {
         return { fields: before.fields.length, refused, isNew, ...answer };
       }
       await sleep(100);
+    }
+  }
+
+  /** Taps, and tells what the page says then: see `messagesNow`. `isOver` looks at that, and says when nothing more is of interest. */
+  async tapForMessage(x, y, isOver) {
+    const { page } = this;
+    const state = await page.evaluateHandle(beforeMessage, [x, y]);
+    await this.tap(x, y);
+    let last = { button: false, messages: [] };
+    for (;;) {
+      const seen = await state.evaluate(messagesNow).catch(() => undefined);
+      // The button can lead to a new page, which is read from its start.
+      const isNew = !seen && !(await state.evaluate(() => true).catch(() => false));
+      if (seen) last = seen;
+      if (isNew || isOver({ ...last, isLoading: this.loading() })) {
+        await state.dispose().catch(() => {});
+        return { isNew, ...last };
+      }
+      await sleep(80);
     }
   }
 
@@ -2650,6 +3365,13 @@ export class BrowserDriver {
     return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
   }
 
+  /** The pictures of the page that did not load, that are out of shape or that are blurry. */
+  async poorPictures() {
+    await this.page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
+    await this.#answerOf((page) => page.evaluate(passBy, { most: PICTURE_SCREENS, rest: PICTURE_REST }));
+    return this.#answerOf((page) => page.evaluate(poorPictures, { patience: PICTURE_TIME, soft: PICTURE_SOFT }));
+  }
+
   /** Where the page and its frames show a text with this mark, and what they made of the tag in it. */
   async echoes(mark) {
     return this.#answerOf(async (page) => (await Promise.all(page.frames().map((frame) => frame.evaluate(echoes, mark).catch(() => undefined)))).filter(Boolean));
@@ -2657,7 +3379,7 @@ export class BrowserDriver {
 
   /** Where the person is: the address, how far they scrolled, what they filled in and which dialogs are open. */
   async place() {
-    return this.#answerOf((page) => page.evaluate(placeHere));
+    return this.#answerOfNext((page) => page.evaluate(placeHere)); // Back can still be on its way
   }
 
   /** What moves by itself on the open page for somebody who asked their device for less motion. */
@@ -2723,7 +3445,16 @@ export class BrowserDriver {
         return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.(get|post): /, '') };
       }
     };
-    return { ask, leave: () => stranger.dispose() };
+    /** Send exactly this, and follow no redirect. */
+    const send = async (to, { method, headers, body }) => {
+      try {
+        const answer = await stranger.fetch(to, { method, headers, data: body, maxRedirects: 0 });
+        return { status: answer.status(), location: answer.headers().location, text: await answer.text() };
+      } catch (err) {
+        return { error: err.message.split('\n')[0] };
+      }
+    };
+    return { ask, send, leave: () => stranger.dispose() };
   }
 
   /** What other apps show of this page. They ask the server for it as strangers: without cookies, and without running scripts. */
@@ -2845,7 +3576,8 @@ export class BrowserDriver {
         await session.send('Network.enable');
         await session.send('Network.setBypassServiceWorker', { bypass: true });
       }
-      return watchLoad(tab, address, ...how);
+      const { watch } = how.at(-1) ?? {};
+      return watch ? watch(tab, address) : watchLoad(tab, address, ...how);
     });
   }
 
@@ -2869,6 +3601,44 @@ export class BrowserDriver {
         }
       }));
       return { problems: found.flat(), tried: found.length, more: changes.slice(MOST_CHANGED).filter(({ weight }) => weight !== 0).length, asked: usual.asked.length };
+    });
+  }
+
+  /** What people read on the page and what stands in its fields, once it rests: `{lines, fields}`. */
+  async atRest({ timeout }) {
+    let last;
+    let same = 0;
+    for (const until = Date.now() + timeout; ; await new Promise((resolve) => setTimeout(resolve, 150))) {
+      const now = await this.#answerOfNext((page) => Promise.all([page.evaluate(readLines), page.evaluate(savedFields, { search: true })]));
+      const state = JSON.stringify([now[0].lines, now[1].fields, this.page.url()]);
+      same = state === last && !this.loading() && !now[0].turns ? same + 1 : 0;
+      last = state;
+      if (same >= 4 || Date.now() > until) return { lines: now[0].lines, fields: now[1].fields };
+    }
+  }
+
+  /** The same for somebody else, who opens this address in a tab that knows nothing of this one. */
+  async asOther(address) {
+    return this.#aside((inTab) => inTab((tab) => watchLoad(tab, address, undefined, undefined, { finish: async (page) => ({ fields: (await page.evaluate(savedFields, { search: true })).fields, landed: page.url() }) })));
+  }
+
+  /** Starts each video and sound of the page for a moment. */
+  async plays() {
+    return this.#answerOf((page) => page.evaluate(mediaProblems, HOW));
+  }
+
+  /** What the page shows while its data is still on the way: `{problems, held}`. */
+  async loadsWell() {
+    const load = await this.#loader();
+    return this.#aside(async (inTab) => {
+      const answers = new Answers();
+      const usual = await load(inTab, undefined, undefined, { prepare: (tab) => answers.listen(tab) });
+      await answers.read();
+      const held = answers.shown(usual.lines);
+      if (!held.length) return { problems: [], held: [], asked: usual.asked.length };
+      const seen = await load(inTab, undefined, undefined, { watch: async (tab, address) => watchHeld(tab, address, await answers.hold(tab, held)) });
+      const names = [...new Set(held.map(({ name }) => readable(name)))];
+      return { problems: seen.asked ? judgeWait({ ...seen, errors: seen.errors.filter((one) => !usual.errors.includes(one)) }) : [], held: seen.asked ? names : [], asked: usual.asked.length };
     });
   }
 
@@ -3186,7 +3956,7 @@ export class BrowserDriver {
     }
   }
 
-  /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */
+  /** What Tab never reaches, what lies `behind` something when it has the focus, and, in the order of the way that it takes, what does not show the focus or keeps it. */
   async offKeyboard() {
     const missed = await this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(unreachable) }))));
     const trail = await this.page.evaluateHandle(() => {
@@ -3194,19 +3964,35 @@ export class BrowserDriver {
       return [];
     });
     const unseen = [];
+    const behind = new Map();
+    const bars = await this.page.evaluate(hasBars);
+    const lookBehind = async () => {
+      if (!bars || !(await this.page.evaluate(hiddenBehind))) return;
+      await new Promise((resolve) => setTimeout(resolve, SCROLL_REST)); // the page can still be on its way there
+      const found = await this.page.evaluate(hiddenBehind);
+      if (found && !found.isAway) behind.set(`${found.tag} ${found.text}`, found);
+    };
     let stuck;
+    let stops = 0;
     for (let i = 0; i < MOST_STOPS; i++) {
       await this.#input((page) => page.keyboard.press('Tab'));
+      await lookBehind();
+      stops++;
       const stop = await trail.evaluate(atStop);
       if (stop.unseen !== undefined) unseen.push(stop.unseen);
       if (stop.stuck) ({ stuck } = stop);
       if (stop.done) break;
     }
+    // On the way back, the page scrolls up, and controls come out below the bar at its top.
+    if (bars && !stuck) for (let i = 0; i < stops; i++) {
+      await this.#input((page) => page.keyboard.press('Shift+Tab'));
+      await lookBehind();
+    }
     const alike = [];
     for (const index of unseen) if (await this.#looksAlike(trail, index)) alike.push(await trail.evaluate((stops, index) => stops[index].name, index));
     await trail.evaluate(() => document.activeElement?.blur());
     await trail.dispose();
-    return { missed, unseen: alike, stuck };
+    return { missed, unseen: alike, behind: [...behind.values()], stuck };
   }
 
   /** Whether a stop is the same picture with the focus and without. Browsers draw it on buttons and boxes of their own without a trace in the styles. */

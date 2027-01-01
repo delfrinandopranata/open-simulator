@@ -75,3 +75,48 @@ export function judgePages(looks) {
 }
 
 export const isSamePage = same;
+
+/** The list that lost most, and not a box around it, whose only entry that changed holds all of that list. */
+export function narrowedList(before, after) {
+  const wordsOf = (entries) => entries.flatMap(({ text }) => text.split(' '));
+  const lost = before.map(({ place, entries }) => {
+    const now = after.find((list) => list.place === place)?.entries ?? [];
+    const left = new Map();
+    for (const word of wordsOf(now)) left.set(word, (left.get(word) ?? 0) + 1);
+    const words = wordsOf(entries).filter((word) => {
+      const count = left.get(word) ?? 0;
+      left.set(word, count - 1);
+      return count <= 0;
+    });
+    const keys = new Set(now.map(keyOf));
+    return { place, isShorter: entries.length > 2 && now.length > 0 && now.length < entries.length, gone: entries.filter((entry) => !keys.has(keyOf(entry))).length, words: words.join('').length };
+  });
+  // The cells of a row that left or moved up are no list of their own.
+  const lists = lost.filter(({ place, words }) => words && !lost.some((outer) => outer.isShorter && place.startsWith(`${outer.place} `)));
+  const most = Math.max(0, ...lists.map(({ words }) => words));
+  return lists.filter(({ words }) => words >= most * 0.7).sort((a, b) => b.gone - a.gone || b.words - a.words)[0]?.place;
+}
+
+/** The entries of the same list later. A new part of the page above it, such as the filter that was chosen, moves it to another place. */
+export function sameList(before, lists, place) {
+  const keys = new Set(before.map(keyOf));
+  const known = (entries) => entries.filter((entry) => keys.has(keyOf(entry))).length;
+  const [best] = lists.filter(({ entries }) => known(entries)).sort((a, b) => known(b.entries) - known(a.entries));
+  return (best ?? lists.find((list) => list.place === place))?.entries ?? [];
+}
+
+/**
+ * Judges a list that a filter narrows to the entries that hold one of these `texts`: the `wrong` ones that show although they do not,
+ * and the `missing` ones that fit and showed before. An entry can also be on the next page now, if the list is as long as before or counts more.
+ */
+export function judgeFilter({ before, after, numbers = [], earlier = [] }, texts) {
+  const plain = (text) => text.normalize('NFC').replace(/\s+/g, ' ').trim().toLowerCase();
+  const wanted = texts.map(plain);
+  // A yes or a colour is often a picture.
+  const fits = ({ text, pictures = '' }) => wanted.some((part) => plain(`${text} ${pictures}`).includes(part));
+  const keys = new Set(after.map(keyOf));
+  // "2 results (201 total)" still counts what the filter leaves out.
+  const everywhere = new Set(earlier.flat());
+  const hasMore = after.length > 0 && (after.length >= before.length || numbers.some((all) => all.includes(after.length) && all.some((total) => total > after.length && !everywhere.has(total))));
+  return { wrong: after.filter((entry) => !fits(entry)), missing: hasMore ? [] : before.filter((entry) => fits(entry) && !keys.has(keyOf(entry))), hasMore };
+}

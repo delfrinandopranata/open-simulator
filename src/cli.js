@@ -3,13 +3,13 @@ import { appendFile, mkdir, readdir, readFile } from 'node:fs/promises';
 import { basename, dirname, extname, join, relative } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { parseArgs } from 'node:util';
-import { collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
+import { checkCloudRequest, collectCloudRun, startCloudRun, stoppedWaiting } from './cloud.js';
 import { forgetDevice, listDevices, savedDevice, savedFor, useDevice } from './devices.js';
 import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { connectedDevices, usableDevices } from './drivers/android.js';
 import { EXIT, UsageError } from './errors.js';
-import { checkOpens, checkRequest, normalizeStep, parseFlow, placesOf } from './flow.js';
+import { checkOpens, checkRequest, inOneFile, normalizeStep, oneForEach, parseFlow, placesOf } from './flow.js';
 import { baseUrlOf, movedTo } from './base-url.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
@@ -21,20 +21,24 @@ import { checkSecrets } from './redact.js';
 import { cell, timeSpent, writeOverview, writeSummary } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
+import { commentOnPullRequest } from './pr-comment.js';
 import { prove } from './proof.js';
 import { MOST_PAGES } from './check.js';
 import { taggedAs, tagsOf } from './tags.js';
-import { countOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
+import { countOf, partOf, reasonOf, repeated, shareOf, steadiness, together, verdict } from './repeat.js';
 import { ENGINES, idOf, TARGETS } from './targets.js';
 import { COMMAND, PROGRAM, VERSION } from './version.js';
+import { expected, fairShare, readTimes, startOrder, writeTimes } from './times.js';
+import { collectCloudRuns, MOST_CLOUD_RUNS, readCloudRuns, startCloudRuns } from './cloud-runs.js';
 import { addTries, clearTries, keepTry, unsteady } from './tries.js';
 import { inOrder, missingIn } from './needs.js';
+import { savedIn, takePictures } from './saved-pictures.js';
 import { SETTINGS_FILE, withSettings } from './settings.js';
 import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'tag', 'start', 'base-url', 'max-failures', 'out', 'repo', 'ref', 'runner'];
-const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'upgrade', 'version', 'watch'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'before', 'shard', 'times', 'tag', 'start', 'base-url', 'max-failures', 'out', 'repo', 'ref', 'runner'];
+const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'update-pictures', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
   ...Object.fromEntries(FLAGS.map((name) => [name, { type: 'boolean' }])),
@@ -249,7 +253,7 @@ async function command(argv) {
     return EXIT.ok;
   }
   if (!isCommand(name)) throw unknownCommand(name);
-  if (extra.length && !['run', 'explore', 'check', 'suggest', 'validate', 'proof', 'merge'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  if (extra.length && !['run', 'cloud', 'explore', 'check', 'suggest', 'validate', 'proof', 'merge'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
   if (name === 'demo') {
     if (arg) throw new UsageError(`demo takes no flow. For your own: ${PROGRAM} run ${arg}`);
     if ((opt.target ?? 'browser') !== 'browser') throw new UsageError('demo runs in a browser only, on any device of list-devices --target browser');
@@ -257,12 +261,14 @@ async function command(argv) {
   const settings = await withSettings(name, opt, positionals.slice(1));
   opt = settings.opt;
   if (settings.flows.length) [arg, ...extra] = settings.flows;
-  const flowArgs = ['run', 'explore', 'check', 'suggest', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
+  const flowArgs = ['run', 'cloud', 'explore', 'check', 'suggest', 'validate', 'setup'].includes(name) ? await flowsIn([arg, ...extra]) : [arg];
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check', 'suggest'].includes(name);
-  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
-  if (opt.tag !== undefined && !['run', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run and validate only');
+  for (const both of ['repeat', 'failed']) if (opt[both] !== undefined && !['run', 'cloud'].includes(name)) throw new UsageError(`--${both} works with the commands run and cloud only`);
+  for (const only of ['retries', 'parallel', 'shard', 'times', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  if (opt['update-pictures'] && !['run', 'cloud', 'result'].includes(name)) throw new UsageError('--update-pictures works with the commands run, cloud and result only');
+  if (opt.tag !== undefined && !['run', 'cloud', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run, cloud and validate only');
   if (opt['base-url'] !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--base-url works with the commands run, explore and check only');
   const baseUrl = opt['base-url'] && baseUrlOf(opt['base-url']);
   const replaced = new Set();
@@ -277,6 +283,7 @@ async function command(argv) {
   const atOnce = countOf('parallel', opt.parallel, { most: 20, example: 4 });
   const mostFailures = opt['max-failures'] === undefined ? Infinity : countOf('max-failures', opt['max-failures'], { most: 1000, example: 3 });
   shareOf([], opt.shard); // Checks it before anything is read.
+  const took = opt.times === undefined ? undefined : await readTimes(opt.times);
   const isWanted = taggedAs(opt.tag);
   const outDir = opt.out ?? (name === 'proof' ? 'open-simulator-proof' : 'open-simulator-out');
   // With --json, the result is the only thing on standard output.
@@ -310,9 +317,20 @@ async function command(argv) {
     }
   };
 
-  /** The flow with the options from the command line, checked together: one request for each device. */
+  /** The flow with the options from the command line, checked together: one request for each device, and for each row of `each`. */
   const requestsOf = async (from) => {
     const source = ['explore', 'check'].includes(name) && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
+    const rows = oneForEach(source);
+    return (await Promise.all(rows.map(({ source: own, row, place }) => naming(place, () => requestsFor(from, own, row, place))))).flat();
+  };
+  const naming = async (what, work) => {
+    try {
+      return await work();
+    } catch (err) {
+      throw what && err instanceof UsageError ? new UsageError(`${what}: ${err.message}`, { cause: err }) : err;
+    }
+  };
+  const requestsFor = async (from, source, row, place) => {
     const flow = parseFlow(source);
     if (baseUrl) {
       const { from: site, steps } = movedTo(baseUrl, flow.steps);
@@ -338,7 +356,7 @@ async function command(argv) {
       const chosen = { target, device, engine, api: opt.api ?? flow.api };
       checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
       if (target === 'browser') new BrowserDriver(chosen); // Checks the device name, and starts nothing.
-      return { source, flow: { ...flow, steps }, chosen, usual, places };
+      return { source, row, place, isOneOfDevices: devices.length > 1, flow: { ...flow, steps }, chosen, usual, places };
     });
   };
 
@@ -350,32 +368,29 @@ async function command(argv) {
     const tags = new Set();
     const wanted = [];
     const others = [];
-    const naming = async (i, work) => {
-      try {
-        return await work();
-      } catch (err) {
-        if (manyFlows && err instanceof UsageError) throw new UsageError(`${existsSync(flowArgs[i]) ? flowArgs[i] : labels[i]}: ${err.message}`, { cause: err });
-        throw err;
-      }
-    };
+    const inFlow = (i, work) => naming(manyFlows && (existsSync(flowArgs[i]) ? flowArgs[i] : labels[i]), work);
     const take = (i, found) =>
-      naming(i, async () => {
+      inFlow(i, async () => {
         if (isRun) {
-          checkOpens(found[0].chosen.target, found[0].flow.steps);
-          checkSecrets(found[0].flow.steps);
-          checkFiles(found[0].flow.steps);
+          for (const { place, chosen, flow } of found.filter((each, at) => each.row !== found[at - 1]?.row)) {
+            await naming(place, () => {
+              checkOpens(chosen.target, flow.steps);
+              checkSecrets(flow.steps);
+              checkFiles(flow.steps);
+            });
+          }
         }
         serials ??= isRun && opt.serial ? await serialsOf(opt.serial, opt['allow-physical'], opt.api, log) : [opt.serial];
         for (const each of found) {
           for (const serial of serials) {
-            const onDevice = (found.length > 1 && folderName(each.chosen.device)) || (serials.length > 1 && folderName(serial));
-            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, label: labels[i], name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
+            const onDevice = (each.isOneOfDevices && folderName(each.chosen.device)) || (serials.length > 1 && folderName(serial));
+            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, label: labels[i], name: [manyFlows || each.row || !onDevice ? labels[i] : '', each.row, onDevice].filter(Boolean).join('-') });
           }
         }
       });
     for (const [i, from] of flowArgs.entries()) {
-      const found = await naming(i, () => requestsOf(from));
-      const own = await naming(i, () => tagsOf(found[0].flow.tags));
+      const found = await inFlow(i, () => requestsOf(from));
+      const own = await inFlow(i, () => tagsOf(found[0].flow.tags));
       for (const tag of own) tags.add(tag);
       // What does not run needs no secrets and no files either.
       if (!isWanted(own)) {
@@ -396,16 +411,22 @@ async function command(argv) {
     const phone = atOnce > 1 && opt.serial !== 'any' && checked.find((each) => each.chosen.target !== 'browser');
     if (phone) throw new UsageError(`--parallel works with browsers only, and ${phone.name} runs on ${phone.chosen.target}. New phones run one after the other, because one keeps a computer busy. Connected ones share the flows with --serial any`);
     const usual = checked.find((each) => each.usual)?.usual;
-    if (usual && isRun) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
+    if (usual && (isRun || name === 'cloud')) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
     const folders = foldersFor(checked.map((each) => each.name));
-    const all = checked.map((each, i) => ({ ...each, name: folders[i] }));
+    const all = checked.map((each, i) => ({ ...each, name: folders[i], at: i }));
     // Parts share the flows, so every connected phone of a part runs all of its flows.
     const phones = serials?.length || 1;
-    const share = shareOf(all.filter((_, i) => i % phones === 0), opt.shard).flatMap((first) => all.slice(all.indexOf(first), all.indexOf(first) + phones));
-    if (opt.shard) log(`Part ${opt.shard}: ${share.length} of ${all.length} ${all.length === 1 ? 'flow' : 'flows'}${share.length ? `: ${share.map((each) => each.name).join(', ')}` : ''}`);
+    const firsts = all.filter((_, i) => i % phones === 0);
+    const planned = took && expected(firsts.map((each) => each.name), took);
+    if (planned?.missing.length && (opt.shard || atOnce > 1)) log(`${opt.times} has no time for ${planned.missing.join(', ')}, so ${planned.missing.length === 1 ? 'it counts' : 'they count'} as ${planned.middle}s`);
+    const { part, parts } = opt.shard ? partOf(opt.shard) : {};
+    const fair = planned && opt.shard && fairShare(firsts, planned.seconds, part, parts);
+    const share = (fair ? fair.share : shareOf(firsts, opt.shard)).flatMap((first) => all.slice(first.at, first.at + phones));
+    if (opt.shard) log(`Part ${opt.shard}: ${share.length} of ${all.length} ${all.length === 1 ? 'flow' : 'flows'}${fair && share.length ? `, about ${Math.round(fair.total)}s` : ''}${share.length ? `: ${share.map((each) => each.name).join(', ')}` : ''}`);
     // The parts of a run have the same layout, also one with a single flow.
-    const several = manyFlows || all.length * times > 1 || Boolean(opt.shard);
-    const chosen = opt.failed ? share.filter(({ name: folder }) => !passedBefore(manyFlows || all.length > 1 || opt.shard ? join(outDir, folder) : outDir)) : share;
+    const hasRows = all.some((each) => each.row);
+    const several = manyFlows || hasRows || all.length * times > 1 || Boolean(opt.shard);
+    const chosen = opt.failed ? share.filter(({ name: folder }) => !passedBefore(manyFlows || hasRows || all.length > 1 || opt.shard ? join(outDir, folder) : outDir)) : share;
     if (opt.failed && chosen.length) log(`${chosen.length} of ${share.length} did not pass last time: ${chosen.map((each) => each.name).join(', ')}`);
     // What a part of its own signs in stays with that part. After --failed, the session of the last time is still there.
     const helpers = opt.failed ? [] : missingIn(chosen, all);
@@ -415,9 +436,10 @@ async function command(argv) {
       checked: runs,
       needs,
       several,
+      names: all.map((each) => each.name),
       part: opt.shard && { shard: opt.shard, times, planned: all.length * times, flows: repeated(share, times) },
       // What the runs are, to count them.
-      noun: times > 1 ? 'runs' : checked.length === new Set(checked.map((each) => each.label)).size ? 'flows' : manyFlows ? 'runs' : 'devices',
+      noun: times > 1 ? 'runs' : checked.length === new Set(checked.map((each) => each.label)).size ? 'flows' : manyFlows || hasRows ? 'runs' : 'devices',
     };
   };
 
@@ -436,6 +458,11 @@ async function command(argv) {
     return code;
   };
 
+  const showSaved = (files) => {
+    const [what, them] = files.length === 1 ? ['1 picture', 'it'] : [`${files.length} pictures`, 'them'];
+    log(files.length ? `📷 Saved ${what}: ${files.join(', ')}. Look at ${them} before you commit ${them}` : '📷 No picture had to be saved');
+  };
+
   const collect = async ({ warnings, name: flow = 'flow', ...run }) => {
     let result;
     await clearJunit(outDir);
@@ -452,6 +479,7 @@ async function command(argv) {
     }
     result.steps.forEach((entry) => log(say(entry)));
     await writeJunit(outDir, [{ name: flow, report: result }]);
+    if (opt['update-pictures']) showSaved(await takePictures(result, outDir));
     if (result.run.sha) log(`Tested ${result.run.branch} at ${result.run.sha.slice(0, 7)}`);
     return finish(warnings?.length ? { ...result, warnings } : result, ` on ${result.device}`);
   };
@@ -462,8 +490,90 @@ async function command(argv) {
     for (const flow of flows) log([`${flow.runs && flow.passed === flow.runs ? '✅' : '❌'} ${flow.verdict}`, ...flow.failures.map((failure) => `   ${reasonOf(failure)}`)].join('\n'));
     return flows;
   };
+  const nothingFailed = 'every flow passed last time. To run them all again, leave out --failed';
   const showUnsteady = (flows) => flows.forEach(({ verdict: line, reasons }) => log([`🔁 ${line}`, ...reasons.map((reason) => `   ${reason}`)].join('\n')));
   const inWords = (flow) => ({ verdict: flow.verdict, reasons: flow.failures.map(reasonOf) });
+
+  /** The command that gets the runs of several flows, whose ids are in the report folder. */
+  const again = `${COMMAND} result${opt.out ? ` --out ${opt.out}` : ''}${opt['update-pictures'] ? ' --update-pictures' : ''}`;
+  /** Wait for several cloud runs, and make one report of them. */
+  const collectAll = async (cloud, { signal, cancel }) => {
+    await clearJunit(outDir);
+    await clearReport(outDir);
+    const saved = [];
+    let results;
+    try {
+      results = await collectCloudRuns(cloud, {
+        dir: outDir,
+        ...(opt['no-wait'] && { waitMs: 0 }),
+        cancel,
+        signal,
+        onStatus: log,
+        onResult: async (flow, report) => {
+          // Runs end at the same time, so their lines come together.
+          const lines = [`\n▶ ${flow}`, ...report.steps.map(say)];
+          show(report, ` ${flow} on ${report.device}`, join(outDir, flow), (line) => lines.push(line));
+          log(lines.join('\n'));
+          if (opt['update-pictures']) saved.push(...(await takePictures(report, join(outDir, flow))));
+        },
+      });
+    } catch (err) {
+      if (stoppedWaiting(signal)) log(`The runs go on. Get their results with: ${again}`);
+      throw err;
+    }
+    const waiting = results.filter(({ report }) => report.pending);
+    const done = results.filter(({ report }) => !report.pending);
+    const passed = done.filter(({ report }) => report.ok).length;
+    const failed = done.filter(({ report }) => !report.ok).map((each) => each.name);
+    if (opt['update-pictures']) showSaved([...new Set(saved)]);
+    const flows = results.map(({ name: flow, report }) => ({ flow, folder: join(outDir, flow), ...(report.pending ? { ok: null, state: 'pending', url: report.url, progress: report.progress } : report) }));
+    if (waiting.length) {
+      for (const each of waiting) log(`Not finished: ${each.name}, ${each.report.progress}${each.report.url ? `. ${each.report.url}` : ''}`);
+      log(`${done.length} of ${results.length} have ended${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}. Look again with: ${again}`);
+      print({ ok: null, state: 'pending', version: VERSION, planned: results.length, flows });
+      return EXIT.pending;
+    }
+    const isRepeated = cloud.runs.some((run) => run.of);
+    const noun = isRepeated ? 'runs' : 'flows';
+    const result = `${passed === results.length ? '✅' : '❌'} ${passed} of ${results.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}`;
+    log(`\n${result}. Report: ${join(outDir, 'index.html')}`);
+    await writeJunit(outDir, results.map((each) => ({ name: each.name, folder: each.name, device: each.report.device, report: each.report })));
+    // Where GitHub brought no report, nobody knows how the flow would have ended.
+    const lost = results.filter(({ code }) => code === EXIT.cloud).map((each) => each.name);
+    const repeats = isRepeated ? judge(results.flatMap((each, i) => (each.code === EXIT.cloud ? [] : [{ ...each, of: cloud.runs[i].of ?? each.name }]))) : undefined;
+    if (repeats && lost.length) log(`❌ No report came from ${lost.join(', ')}, so ${lost.length === 1 ? 'this run does' : 'these runs do'} not count for or against the flow`);
+    await writeOverview(outDir, { flows: results, planned: results.length, noun, repeats: (repeats ?? []).map(inWords) });
+    print({ ok: passed === results.length, version: VERSION, planned: results.length, ...(repeats && { repeats }), flows });
+    const codes = new Set(results.filter(({ report }) => !report.ok).map(({ code }) => code));
+    return codes.size > 1 ? EXIT.failed : ([...codes][0] ?? EXIT.ok);
+  };
+
+  /** Each flow on a machine of its own, all at the same time. */
+  const runAllInCloud = async ({ checked, needs }) => {
+    if (opt.push) throw new UsageError('--push starts one run, with one commit. Pass one flow and one device, or leave it out');
+    if (checked.length > MOST_CLOUD_RUNS) throw new UsageError(`these are ${checked.length} runs, and the cloud command starts up to ${MOST_CLOUD_RUNS} at once. Choose some with --tag${times > 1 ? ', take a lower number for --repeat' : ''}, or let several jobs share them with shard in the GitHub action`);
+    const bound = checked[needs.findIndex((others) => others.length)];
+    if (bound) throw new UsageError(`${bound.name} starts with a session that another flow keeps, and in the cloud each flow has a machine of its own. Let it sign in itself, or use the GitHub action, which runs a folder on one machine`);
+    const options = { app: opt.app, runner: opt.runner, repo: opt.repo, ref: opt.ref, allowPaid: opt['allow-paid'] };
+    const asked = checked.map(({ name: flow, of, source, chosen, flow: { steps } }) => ({ name: flow, of, flow: source, target: chosen.target, device: chosen.device, engine: chosen.engine, ...options, updatePictures: opt['update-pictures'] && steps.some((step) => step.action === 'compare') }));
+    if (opt['update-pictures'] && !asked.some((each) => each.updatePictures)) throw new UsageError('--update-pictures saves what compare steps look at, and these flows have none');
+    // A mistake in the last one has to show before the first machine starts.
+    for (const each of asked) {
+      try {
+        checkCloudRequest({ ...each, flow: inOneFile(each.flow) });
+      } catch (err) {
+        throw err instanceof UsageError ? new UsageError(`${each.name}: ${err.message}`, { cause: err }) : err;
+      }
+    }
+    return reporting(async (signal) => {
+      const cloud = await startCloudRuns(asked, { dir: outDir, signal, onStatus: log });
+      if (!opt['no-wait']) return collectAll(cloud, { signal, cancel: true });
+      const wrong = cloud.runs.filter((run) => run.error).length;
+      log(`Started ${cloud.runs.length - wrong} of ${cloud.runs.length} runs. Get the results with: ${again}`);
+      print({ ok: null, state: 'requested', version: VERSION, repo: cloud.repo, flows: cloud.runs.map(({ name: flow, ...run }) => ({ flow, ...run })) });
+      return wrong ? EXIT.cloud : EXIT.ok;
+    });
+  };
 
   switch (name) {
     case 'merge': {
@@ -489,6 +599,7 @@ async function command(argv) {
           ...missing.map((part, i) => ({ name: `Part ${part} of ${parts}`, report: never(gone[i]) })),
         ]);
         await writeOverview(outDir, { flows: done, planned, noun, repeats: [...gone.map((verdict) => ({ verdict, reasons: [] })), ...shaky, ...(flows ?? []).map(inWords)] });
+        await writeTimes(outDir, done, runs.map((run) => run.of ?? run.name));
         if (process.env.GITHUB_STEP_SUMMARY) await appendFile(process.env.GITHUB_STEP_SUMMARY, `### open-simulator: ${cell(result)}\n\n${gone.map((line) => `❌ ${line}\n\n`).join('')}`);
         print({ ok, version: VERSION, planned, ...(missing.length && { missing }), ...(flows && { repeats: flows }), flows: runs.map((run) => ({ flow: run.name, folder: join(outDir, run.name), ...(run.report ?? { ok: false, state: 'missing' }) })) });
         return ok ? EXIT.ok : EXIT.failed;
@@ -502,6 +613,12 @@ async function command(argv) {
       log(`For a pull request: ${join(outDir, 'proof.md')}${proof.picture ? ` and ${join(outDir, proof.picture)}` : ''}. Page: ${join(outDir, 'index.html')}`);
       print(proof);
       return proof.ok ? EXIT.ok : EXIT.failed;
+    }
+    case 'comment': {
+      const comment = await cancellable((signal) => commentOnPullRequest(arg ?? outDir, { before: opt.before, signal }));
+      log(comment ? `✅ The pull request has the result: ${comment.url}` : '✅ This job is for no pull request, so there is nothing to comment on');
+      print({ ok: true, version: VERSION, ...(comment ?? { state: 'none' }) });
+      return EXIT.ok;
     }
     case 'convert': {
       if (!arg) throw new UsageError(`convert takes a file: ${PROGRAM} convert recording.json > flow.yaml`);
@@ -525,10 +642,10 @@ async function command(argv) {
     case 'check':
     case 'suggest':
     case 'run': {
-      const { checked, needs, several, noun, part } = await requests();
+      const { checked, needs, several, names, noun, part } = await requests();
       if (!checked.length) {
         if (part) await reporting(() => writePart(outDir, part));
-        log(`✅ Nothing to run: ${opt.failed ? 'every flow passed last time. To run them all again, leave out --failed' : 'there are more parts than flows'}`);
+        log(`✅ Nothing to run: ${opt.failed ? nothingFailed : 'there are more parts than flows'}`);
         print({ ok: true, version: VERSION, planned: 0, flows: [] });
         return EXIT.ok;
       }
@@ -556,7 +673,7 @@ async function command(argv) {
         let report;
         try {
           write(`Ready: ${driver.device}`);
-          report = await runFlow(driver, flow, { outDir: dir, signal, places, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
+          report = await runFlow(driver, flow, { outDir: dir, signal, places, updatePictures: opt['update-pictures'] || flow.updatePictures, deviceName: isOneOfSeveral ? serial : chosen.device, onStep: (entry) => write(say(entry)) });
           await addTries(dir, report, tries);
           await summarize();
         } finally {
@@ -578,7 +695,7 @@ async function command(argv) {
           writeJunit(outDir, checked.map(({ name: label, flow, chosen, serial }, i) => ({ name: flow.name ?? label, folder: several ? label : '', device: (serial === 'any' ? results[i]?.report?.device : serial) ?? chosen.device ?? chosen.target, report: results[i]?.report })));
         // Each connected phone does its own runs one after the other, and all phones work at the same time.
         const phones = [...new Set(checked.map((each) => each.serial).filter(Boolean))];
-        const queues = phones.length > 1 ? phones.map((serial) => checked.flatMap((each, i) => (each.serial === serial ? [i] : []))) : checked.map((_, i) => [i]);
+        const queues = phones.length > 1 ? phones.map((serial) => checked.flatMap((each, i) => (each.serial === serial ? [i] : []))) : (took && atOnce > 1 ? startOrder(expected(checked.map((each) => each.of ?? each.name), took).seconds, needs) : checked.map((_, i) => i)).map((i) => [i]);
         const lanes = phones.length > 1 ? phones.length : atOnce;
         const doOne = async (i) => {
           const each = checked[i];
@@ -647,6 +764,9 @@ async function command(argv) {
         }
         const done = results.filter(Boolean);
         await junit();
+        if (opt['update-pictures']) {
+          showSaved([...new Set(done.flatMap((d) => savedIn(d.report)))]);
+        }
         if (!several) {
           if (name === 'demo' && done[0].report.ok) log(`Now your own page: ${PROGRAM} run index.html, or its address such as localhost:3000`);
           const shaky = unsteady([{ ...done[0], name: 'The flow' }]);
@@ -668,6 +788,7 @@ async function command(argv) {
         await mkdir(outDir, { recursive: true });
         const verdicts = [...shaky, ...(repeats ?? []).map(inWords)];
         await writeOverview(outDir, { flows: done, planned: checked.length, noun, repeats: verdicts });
+        await writeTimes(outDir, done, names);
         if (summary) await writeSummary(summary, before, outDir, { flows: done, title: result, repeats: verdicts });
         print({ ok: passed === checked.length, version: VERSION, planned: checked.length, ...(repeats && { repeats }), flows: done.map((d) => ({ flow: d.name, folder: join(outDir, d.name), ...d.report })) });
         if (signal.aborted) return EXIT.cancelled;
@@ -676,9 +797,14 @@ async function command(argv) {
       });
     }
     case 'cloud': {
-      const [{ source, chosen, usual }, another] = await requestsOf(arg);
-      if (another) throw new UsageError('a cloud run takes one device. Start one run for each, with --no-wait to have them at the same time');
-      if (usual) log(`Device: ${usual}, saved with "${PROGRAM} use"`);
+      const all = await requests();
+      if (!all.checked.length) {
+        log(`✅ Nothing to run: ${nothingFailed}`);
+        print({ ok: true, version: VERSION, planned: 0, flows: [] });
+        return EXIT.ok;
+      }
+      if (all.several) return runAllInCloud(all);
+      const [{ source, chosen }] = all.checked;
       return (opt['no-wait'] ? cancellable : reporting)(async (signal) => {
         const run = await startCloudRun({
           ...opt,
@@ -687,11 +813,12 @@ async function command(argv) {
           device: chosen.device,
           engine: chosen.engine,
           allowPaid: opt['allow-paid'],
+          updatePictures: opt['update-pictures'],
           signal,
           onStatus: log,
         });
         if (opt['no-wait']) {
-          log(`Get the result with: ${COMMAND} result ${run.id} --repo ${run.repo}`);
+          log(`Get the result with: ${COMMAND} result ${run.id} --repo ${run.repo}${opt['update-pictures'] ? ' --update-pictures' : ''}`);
           print({ ok: null, state: 'requested', version: VERSION, ...run });
           return EXIT.ok;
         }
@@ -746,7 +873,11 @@ async function command(argv) {
       return EXIT.ok;
     }
     case 'result': {
-      if (!arg) throw new UsageError('pass the id that the cloud command printed');
+      if (!arg) {
+        const cloud = await readCloudRuns(outDir);
+        if (!cloud) throw new UsageError('pass the id that the cloud command printed. Without an id, result gets the runs of several flows, from the folder where cloud was started');
+        return reporting((signal) => collectAll(cloud, { signal }));
+      }
       return reporting((signal) => collect({ id: arg, repo: opt.repo, signal, ...(opt['no-wait'] && { waitMs: 0 }) }));
     }
     case 'init': {

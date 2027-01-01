@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseFlow } from '../src/flow.js';
-import { stepsFor, SUGGESTED, suggestSteps, wordToFind } from '../src/suggest.js';
+import { filterToTry, stepsFor, SUGGESTED, suggestSteps, wordToFind } from '../src/suggest.js';
 
 const BIN = fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url));
 const TEAS = [['Jasmine', 12], ['Assam', 9], ['Darjeeling', 104], ['Oolong', 31], ['Rooibos', 7], ['Sencha', 58]];
@@ -57,6 +57,39 @@ before(async () => {
       open.onclick = () => { fetch('/opened', { method: 'POST' }).catch(() => {}); dialog.showModal(); };
       close.onclick = () => dialog.close();
     </script></html>`);
+    if (req.url === '/api/teas') return res.setHeader('content-type', 'application/json').end('[{"name":"Assam"},{"name":"Sencha"},{"name":"Rooibos"}]');
+    if (req.url === '/data') return res.end(`<!doctype html><html lang="en"><title>Data</title><h1>Teas</h1><ul></ul><script>
+      fetch('/api/teas').then((answer) => answer.ok ? answer.json() : Promise.reject(new Error('no'))).then((teas) => { document.querySelector('ul').innerHTML = teas.map(({ name }) => '<li>' + name + '</li>').join(''); }, () => { document.querySelector('ul').textContent = 'Something went wrong'; });
+    </script></html>`);
+    if (req.url.startsWith('/filter')) {
+      const way = ['wrong', 'select', 'other'].find((one) => req.url.endsWith(one));
+      const keeps = { wrong: "kind === 'Green' || name === 'Assam'", other: "kind === 'Black'" }[way] ?? "kind === 'Green'";
+      return res.end(`<!doctype html><html lang="en"><title>Teas</title><h1>Teas</h1>${way === 'select' ? '<label>Kind <select onchange="choose()"><option value="">All<option value="g">Green</select></label>' : '<ul id="chips"><li><button onclick="choose()">Green</button></li></ul>'}<ul id="teas"></ul><script>
+        const teas = [['Sencha', 'Green'], ['Assam', 'Black'], ['Matcha', 'Green'], ['Keemun', 'Black'], ['Bancha', 'Green'], ['Lapsang', 'Black']];
+        const draw = (some) => { document.querySelector('#teas').innerHTML = some.map(([name, kind]) => '<li><b>' + name + '</b> <i>' + kind + '</i></li>').join(''); };
+        const choose = () => draw(teas.filter(([name, kind]) => ${keeps}));
+        draw(teas);
+      </script></html>`);
+    }
+    if (req.url === '/sum') return res.end('<!doctype html><html lang="en"><title>Cart</title><h1>Cart</h1><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>$4.50</td></tr><tr><td>Assam</td><td>$3.25</td></tr><tr><td>Total</td><td>$7.75</td></tr></table></html>');
+    if (req.url.startsWith('/trip')) return res.end(`<!doctype html><html lang="en"><title>Trip</title><style>body { margin: 60px } .box { position: relative; display: inline-block } .tip { position: absolute; top: 100%; left: 0; width: 200px; background: white; display: none } .box:hover .tip${req.url.endsWith('mouse') ? '' : ', .box:focus-within .tip'} { display: block }</style>
+      <div class="box"><button>Prices</button><div class="tip">Taxes are in it</div></div><p>&nbsp;</p><details><summary>Luggage</summary><p>Two bags</p></details><button aria-label="Star"><svg width="20" height="20"></svg></button>
+      <label>City <input id="f" autocomplete="off" role="combobox" aria-expanded="false"></label><ul id="list" role="listbox" hidden></ul><label>Code <input autocomplete="one-time-code"></label><script>
+      let at = -1;
+      const close = () => { list.hidden = true; at = -1; f.removeAttribute('aria-activedescendant'); };
+      const take = (town) => { f.value = town; close(); };
+      f.oninput = () => {
+        const fits = f.value ? ['Bogor', 'Bandung', 'Medan'].filter((town) => town.toLowerCase().includes(f.value.toLowerCase())) : [];
+        list.replaceChildren(...fits.map((town, i) => { const li = document.createElement('li'); li.id = 'o' + i; li.role = 'option'; li.textContent = town; li.onmousedown = (e) => { e.preventDefault(); take(town); }; return li; }));
+        list.hidden = !fits.length;
+      };
+      f.onkeydown = (e) => {
+        if (e.key === 'Escape') close();
+        if (e.key === 'ArrowDown') { at = Math.min(at + 1, list.children.length - 1); f.setAttribute('aria-activedescendant', 'o' + at); }
+        if (e.key === 'Enter' && at >= 0) take(list.children[at].textContent);
+      };
+      f.onblur = close;
+    </script></html>`);
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
     res.statusCode = 404;
     return res.end();
@@ -103,11 +136,44 @@ test('suggest passes a page without anything to try, and writes no flow', async 
   await assert.rejects(readFile(join(out, 'suggested.yaml')));
 });
 
+test('suggest opens a page that loads data with other data, and with a server that fails', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/data`, '--out', out);
+  assert.equal(code, 1, said);
+  assert.match(said, /2 of 4 do not work:\n\s*1\. what it says while data is on the way: while GET \S+\/api\/teas is still on the way:\n\s*nothing says that something is coming\b.*\n\s*2\. other data than today: .*\n\s*GET \S+\/api\/teas with an empty list: nothing says that there is nothing\n\s*these work:\n\s*- assertAsksOnce\n\s*- assertHandlesErrors/);
+});
+
+test('a step that found nothing to do is not suggested', async () => {
+  const here = { hasData: true, heads: [], dialogs: [], forms: [], links: [], lists: [] };
+  const tools = { address: 'https://shop.example/', open: async () => {}, look: async () => here, heldBack: () => 0, run: async (step) => (step === 'assertCopes' ? { text: 'the page asks for no data while it loads' } : {}) };
+  assert.equal((await suggestSteps({}, tools)).text, 'these work:\n- assertAsksOnce\n- assertLoading\n- assertHandlesErrors');
+});
+
 test('a word to search for is one that only some entries have', () => {
   const list = (...texts) => [{ place: 'x', entries: texts.map((text) => ({ text })) }];
   assert.equal(wordToFind(list('Green tea Sencha', 'Green tea Matcha', 'Green tea Gunpowder')), 'Sencha');
   assert.equal(wordToFind(list('Tea 1', 'Tea 2')), undefined);
   assert.equal(wordToFind([]), undefined);
+});
+
+test('a filter to try is one whose name some entries hold', () => {
+  const lists = [{ place: 'x', entries: ['Sencha Green', 'Matcha Green', 'Assam Black', 'Help'].map((text) => ({ text })) }];
+  const pick = (...names) => filterToTry(names.map((name) => ({ name })), lists)?.name;
+  assert.equal(pick('Cart', 'Assam', 'Help', 'Gree', 'Green'), 'Green');
+  assert.equal(pick('Red'), undefined);
+  assert.equal(filterToTry([{ name: 'Green' }], []), undefined);
+});
+
+test('suggest tries a filter, and leaves out a button that does something else', async () => {
+  for (const [path, code, words] of [['/filter', 0, /- assertFilters: \{"steps":\[\{"tap":\{"text":"Green","exact":true\}\}\],"shows":"Green"\}/], ['/filter?wrong', 1, /the filter "Green": the filter is not right:\s+"Assam Black" shows/], ['/filter?select', 0, /- assertFilters: \{"steps":\[\{"select":\{"text":"Kind","option":"Green"\}\}\]/]]) {
+    const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+    const said = await cli('suggest', base + path, '--out', out);
+    assert.equal(said.code, code, said.out);
+    assert.match(said.out, words);
+  }
+  const other = await cli('suggest', `${base}/filter?other`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(other.code, 0, other.out);
+  assert.doesNotMatch(other.out, /assertFilters/);
 });
 
 test('what sends something to the server is neither right nor wrong, and what does not fit is left out', async () => {
@@ -155,4 +221,26 @@ test('without takes only steps that suggest tries', () => {
   const flow = (without) => parseFlow(JSON.stringify([{ open: 'https://shop.example' }, { suggest: { without } }]));
   assert.deepEqual(flow('assertTyping').steps[1].without, ['assertTyping']);
   assert.throws(() => flow(['assertLabels']), new RegExp(`They are ${SUGGESTED.join(', ')}`));
+});
+
+test('suggest tries a field with suggestions, what comes up under the pointer, and a code', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const [{ code, out: said }, mouse, phone] = await Promise.all([['/trip', 'Desktop Chrome'], ['/trip?mouse', 'Desktop Chrome'], ['/trip?mouse', 'Pixel 9']].map(([path, device], i) => cli('suggest', base + path, '--device', device, '--out', i ? join(out, String(i)) : out)));
+  assert.equal(code, 0, said);
+  // The button that is a picture has no tooltip, which is no mistake.
+  assert.match(said, /these work:\n\s*- assertExpands: \{"text":"Luggage","exact":true\}\n\s*- assertPicks: \{"text":"Ban","into":"City"\}\n\s*- assertHover: \{"text":"Prices","exact":true\}\n\s*- assertTyping\n\s*- assertPastes\n/);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--device', 'Desktop Chrome', '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
+  assert.match(mouse.out, /1 of 5 does not work:\n\s*1\. what comes up at "Prices": .*\n\s*"Taxes are in it" never comes for people without a mouse/);
+  assert.equal(phone.code, 0, phone.out);
+  assert.doesNotMatch(phone.out, /assertHover/);
+});
+
+test('suggest writes a test for a total that is right', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/sum`, '--out', out);
+  assert.equal(code, 0, said);
+  assert.match(said, /- assertAddsUp: \{"text":"Total","of":"Price"\}/);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
 });

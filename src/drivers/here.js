@@ -8,7 +8,13 @@ export function whatIsHere() {
   });
   const labelOf = (el) => (el.getAttribute('aria-labelledby') ?? '').split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.innerText).join(' ');
   const nameOf = (el) => words([el.ariaLabel, labelOf(el), el.innerText, el.value, el.title].find((text) => words(text)));
-  const fieldName = (el) => words([el.ariaLabel, labelOf(el), el.labels?.[0]?.innerText, el.placeholder].find((text) => words(text)));
+  /** The words of a label around a list are also those of its options. */
+  const ownWords = (label) => {
+    const copy = label?.querySelector('select') && label.cloneNode(true);
+    for (const one of copy?.querySelectorAll('select') ?? []) one.remove();
+    return copy ? copy.textContent : label?.innerText;
+  };
+  const fieldName = (el) => words([el.ariaLabel, labelOf(el), ownWords(el.labels?.[0]), el.placeholder].find((text) => words(text)));
   const isOn = (el) => !el.matches(':disabled, [aria-disabled=true]') && !el.closest('[aria-disabled=true], .disabled, [inert]');
   const buttons = all.filter((el) => el.matches('button, a[href], [role=button], input[type=submit], input[type=button]') && isOn(el));
   const names = buttons.map(nameOf);
@@ -30,6 +36,42 @@ export function whatIsHere() {
   const hasPages = second && [second.parentElement, second.parentElement?.parentElement].some((box) => box && [...box.querySelectorAll('*')].some((one) => !one.children.length && ['1', '3'].includes(one.textContent.trim())));
   const heads = all.filter((el) => el.matches('thead th, [role=columnheader], tr:not(:has(td)) > th:not([scope=row])') && (el.hasAttribute('aria-sort') || el.querySelector('button, a[href], [role=button]') || getComputedStyle(el).cursor === 'pointer') && isOn(el));
   const dialogs = buttons.filter((el) => el.getAttribute('aria-haspopup') === 'dialog' || el.dataset.bsToggle === 'modal');
+  // A link to another page leads to an article as often as it narrows a list.
+  const inEntry = (el) => el.closest('td, article, thead, form:has([type=submit], button:not([type=button])), nav, header, footer, [role=navigation], dialog') !== null;
+  const chips = [...buttons.filter((el) => !el.matches('a[href]') || (el.origin === location.origin && el.pathname === location.pathname && el.search !== location.search)), ...all.filter((el) => el.matches('label') && /^(checkbox|radio)$/.test(el.control?.type) && isOn(el.control))];
+  const filters = [
+    ...chips.filter((el) => !inEntry(el)).map((el) => (el.matches('label') ? words(el.innerText) : alone(el))).filter((name) => name && name.length <= 30).map((name) => ({ name })),
+    ...all.filter((el) => el.matches('select') && isOn(el) && !inEntry(el) && fieldName(el)).flatMap((el) => [...el.options].filter((option) => !option.selected && !option.disabled && option.value).slice(0, 20).map((option) => ({ name: words(option.text), list: fieldName(el) }))),
+  ];
+  // The browser itself draws the list of a field with `list`, and lets the keyboard choose from it.
+  const suggesting = fields.filter((el) => (el.role === 'combobox' || /^(list|both)$/.test(el.getAttribute('aria-autocomplete')) || el.getAttribute('aria-haspopup') === 'listbox') && !el.list && !el.value && (fieldName(el) || el.id));
+  // What people mostly copy from a message, a card or a password manager.
+  const PASTED = /^(email|tel|password)$/;
+  const isPasted = (el) => PASTED.test(el.type) || el.maxLength === 1 || /\b(one-time-code|cc-number|tel|email)\b/.test(el.autocomplete) || /\b(iban|otp|code|card number)\b/i.test(`${fieldName(el)} ${el.name} ${el.id}`);
+  /** What the styles of the page show on hover only: the part of each such rule that the pointer has to be on. */
+  const hoverRules = [...document.styleSheets].flatMap((sheet) => {
+    const rulesOf = (list) => [...list].flatMap((rule) => (rule.selectorText ? [rule] : rule.cssRules ? rulesOf(rule.cssRules) : []));
+    try {
+      return rulesOf(sheet.cssRules);
+    } catch {
+      return []; // from another site
+    }
+  }).filter(({ selectorText, style }) => selectorText.includes(':hover') && ['display', 'visibility', 'opacity'].some((name) => style.getPropertyValue(name) && !/^(none|hidden|0)$/.test(style.getPropertyValue(name))))
+    .flatMap(({ selectorText }) => selectorText.split(',')).map((one) => one.trim().split(':hover')).filter(([owner, part]) => owner && /^[\s>+~]/.test(part ?? '') && part.trim());
+  const isHidden = (el) => !el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const bringsUp = (el) => hoverRules.some(([owner, part]) => {
+    try {
+      const at = el.closest(owner);
+      return at && [...at.parentElement.querySelectorAll(`:scope > ${owner}${part}`)].some((one) => isHidden(one) && words(one.textContent) && (at.contains(one) || /^\s*[+~]/.test(part)));
+    } catch {
+      return false; // a selector with a comma in brackets is cut in two
+    }
+  });
+  // A button that is only a picture mostly has a tooltip that a script shows.
+  const isPicture = (el) => !words(el.innerText) && el.querySelector('svg, img, i') !== null;
+  const opensMenu = (el) => /^(true|menu)$/.test(el.getAttribute('aria-haspopup'));
+  const expands = all.filter((el) => (el.matches('summary') || (buttons.includes(el) && el.ariaExpanded === 'false' && !el.hasAttribute('aria-haspopup'))) && !el.closest('dialog'));
+  const hovers = [bringsUp, (el) => isPicture(el) || opensMenu(el)].flatMap((fits) => buttons.filter((el) => fits(el) && el.tabIndex >= 0));
   // Only what has to be filled in makes a page refuse a form that is empty.
   const forms = all.filter((el) => el.matches('form') && !el.contains(search ?? null)).flatMap((form) => {
     const needed = [...form.elements].filter((el) => el.matches('[required], [aria-required=true]') && 'value' in el && !el.value && all.includes(el));
@@ -38,13 +80,19 @@ export function whatIsHere() {
   });
   return {
     search: search && (fieldName(search) || search.id) ? { name: fieldName(search) || undefined, id: search.id || undefined } : undefined,
+    filters,
     typing: fields.length > 0,
+    suggesting: suggesting.map((el) => (fieldName(el) ? fieldName(el) : { id: el.id })),
+    hovers: [...new Set(hovers.map(alone).filter(Boolean))],
+    expands: expands.map((el) => (el.matches('summary') ? words(el.innerText) : alone(el))).filter((name) => name && name.length <= 60),
+    pastes: fields.some(isPasted),
     next: (next && alone(next)) || (hasPages && alone(second)) || undefined,
     sorted: heads.filter((el) => el.hasAttribute('aria-sort')).map((el) => words(el.innerText)),
     heads: [...new Set(heads.map((el) => words(el.innerText)).filter((name) => name && name.length <= 40))],
     dialogs: dialogs.map(alone).filter(Boolean),
     forms,
     links: all.filter((el) => el.matches('main a[href], [role=main] a[href], li a[href], td a[href], article a[href]') && !el.closest('nav, header, footer, [role=navigation]') && el.origin === location.origin && el.pathname !== location.pathname && !el.target && !el.hasAttribute('download')).map(alone).filter(Boolean),
+    hasData: performance.getEntriesByType('resource').some(({ initiatorType }) => /^(fetch|xmlhttprequest)$/.test(initiatorType)),
     hasDates: all.some((el) => el.matches('time')) || /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[./]\d{1,2}[./]\d{4}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}, \d{4}\b/i.test(document.body.innerText),
   };
 }

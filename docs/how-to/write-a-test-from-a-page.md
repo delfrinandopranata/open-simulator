@@ -25,10 +25,17 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A field to search in, above a list | `assertSearch`, with a word from the list |
 | Heads of a table that can be tapped, the first four | `assertSorts` |
 | "Next", "Load more", or page numbers | `assertPages` |
+| A button, a box to tick or an option whose name some entries of a list hold | `assertFilters` |
+| A total that is the sum of a column, or of the lines above it | `assertAddsUp` |
 | A link to another page of the site | `assertBack` |
 | Buttons that say that they open a dialog, the first three | `assertDialog` |
+| A question of an FAQ, an accordion or a "Show more" that says whether it is open, the first three | `assertExpands` |
+| A field that is marked as one with suggestions, the first two | `assertPicks`, with the first letters of a suggestion |
+| A tooltip or a menu that comes up under the pointer, the first three, on a desktop | `assertHover` |
+| Data that a script asks the server for | `assertAsksOnce`, `assertLoading`, `assertCopes`, `assertHandlesErrors` |
 | Dates | `assertSameDay` |
 | Text fields | `assertTyping` |
+| A field for a mail address, a password, a phone number, a code, a card or an IBAN | `assertPastes` |
 | A form with fields that have to be filled in | `assertExplains`, while the form is empty |
 
 [Steps](../reference/steps.md) says what each of them looks for.
@@ -67,4 +74,5 @@ steps:
 ## See also
 
 - [Check a page in every respect](check-a-page.md) looks at the page without using it: speed, contrast, links and more.
+- [Test a form](test-a-form.md) goes deeper into one form: what the server takes, and what is there after saving.
 - [Find what is broken without writing a test](explore-a-web-app.md) goes through all pages of an app.

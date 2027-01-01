@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 import { test } from 'node:test';
 import { deflateSync } from 'node:zlib';
-import { differences, readPicture } from '../src/picture.js';
+import { pngOf } from '../src/film.js';
+import { cutOut, differences, enlarged, leaveOut, markDifferences, readPicture } from '../src/picture.js';
 
 const chunk = (type, data) => {
   const head = Buffer.alloc(8);
@@ -76,4 +77,43 @@ test('only what a person could see counts as different', () => {
   const picture = (change = {}) => ({ width: 10, height: 10, pixels: Buffer.from(Array.from({ length: 300 }, (_, i) => change[i] ?? 100)) });
   assert.deepEqual(differences(picture(), picture({ 5: 110, 7: 80 })), { percent: 0, area: undefined });
   assert.deepEqual(differences(picture(), picture({ [(2 * 10 + 3) * 3]: 200, [(4 * 10 + 6) * 3 + 2]: 0 })), { percent: 2, area: { left: 3, top: 2, right: 7, bottom: 5 } });
+});
+
+const plainPicture = (width, height, color = [255, 255, 255]) => ({ width, height, pixels: Buffer.from(Array.from({ length: width * height }, () => color).flat()) });
+const at = ({ width, pixels }, x, y) => [...pixels.subarray((y * width + x) * 3, (y * width + x) * 3 + 3)];
+
+test('a part that was left out in one of two pictures does not count, also after it was saved', () => {
+  const [old, now] = [plainPicture(20, 10), plainPicture(20, 10)];
+  now.pixels.fill(0, (2 * 20 + 3) * 3, (2 * 20 + 9) * 3);
+  assert.equal(differences(old, now, { except: true }).percent, 3);
+  leaveOut(old, [{ x: 2.5, y: 1.2, width: 4, height: 2 }]);
+  const saved = readPicture(pngOf(old), 'saved.png');
+  assert.deepEqual(saved.pixels, old.pixels);
+  assert.deepEqual(differences(saved, now, { except: true }), { percent: 1, area: { left: 7, top: 2, right: 9, bottom: 3 } });
+  assert.ok(differences(saved, now).percent > 1, 'without except the box is a difference like any other');
+  leaveOut(now, [{ x: 7, y: -5, width: 100, height: 100 }]);
+  assert.equal(differences(saved, now, { except: true }).percent, 0);
+});
+
+test('what changed is red in a frame on the pale picture, and nothing else is', () => {
+  const [old, now] = [plainPicture(60, 60), plainPicture(60, 60)];
+  now.pixels.fill(0, (30 * 60 + 30) * 3, (30 * 60 + 31) * 3);
+  const marked = markDifferences(old, now);
+  const red = [214, 0, 28];
+  assert.deepEqual(at(marked, 30, 30), red);
+  assert.deepEqual(at(marked, 22, 22), red);
+  assert.deepEqual(at(marked, 38, 30), red);
+  assert.deepEqual(at(marked, 27, 30), [255, 255, 255]);
+  assert.deepEqual(at(marked, 21, 30), [255, 255, 255]);
+  assert.ok(!markDifferences(old, old).pixels.includes(214));
+});
+
+test('a part is cut out at the edge of the picture, and a picture grows without moving', () => {
+  const picture = plainPicture(10, 8, [0, 0, 0]);
+  picture.pixels.fill(255, (3 * 10 + 4) * 3, (3 * 10 + 5) * 3);
+  const part = cutOut(picture, { x: 3.4, y: 2.2, width: 100, height: 3 });
+  assert.deepEqual([part.width, part.height], [7, 3]);
+  assert.deepEqual([at(part, 1, 1), at(part, 0, 1), at(part, 1, 2)], [[255, 255, 255], [0, 0, 0], [0, 0, 0]]);
+  const large = enlarged(part, 9, 4);
+  assert.deepEqual([at(large, 1, 1), at(large, 0, 0), at(large, 8, 0), at(large, 0, 3)], [[255, 255, 255], [0, 0, 0], [255, 255, 255], [255, 255, 255]]);
 });

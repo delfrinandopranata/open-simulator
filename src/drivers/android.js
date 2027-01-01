@@ -96,6 +96,8 @@ const LOG_LINES = 100;
 const ANIMATIONS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'];
 // Android asks for permissions in an app of its own, on top of the one that was launched.
 const PERMISSION_APP = /\.(permissioncontroller|packageinstaller)$/;
+/** How long a question may take until touches reach it, in milliseconds. */
+const QUESTION_TIME = 3_000;
 
 /** Quote for the shell on the device: `adb shell` joins its arguments into one command line. */
 export const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -240,6 +242,11 @@ export function wayClear(xml, element, height, floor = height) {
   const to = from.y * 2 - target.y + Math.sign(from.y - target.y) * height * 0.12;
   const end = Math.round(Math.min(Math.max(to, height * 0.12), height * 0.88));
   return Math.abs(end - from.y) < height * 0.04 ? undefined : [from, { x: from.x, y: end }];
+}
+
+/** The window that Android sends keys and touches to, such as "com.example.app/.Main", from `dumpsys input`. Undefined if it does not say. */
+export function touchedWindow(dump) {
+  return dump.match(/^ *FocusedWindows:[^\S\n]*\n[^\n]*\bname='(?:\S+ )?([^'\n]*)'/m)?.[1];
 }
 
 /** Where the keyboard begins, from `dumpsys window displays`, or undefined without one. */
@@ -1213,8 +1220,9 @@ export class AndroidDriver {
       const said = `${stdout}\n${stderr}`;
       if (/not debuggable/i.test(said)) throw new UsageError(`a real phone shows what ${this.#app} keeps in memory only if the app is a build for development. Use one, or an emulator`);
       const file = join(dir, 'memory');
-      const { code } = await this.adb(['pull', there, file], { check: false, timeout: DUMP_TIMEOUT });
-      if (code) throw new Error(`Android did not show the memory of ${this.#app}: ${said.trim() || 'it gave no reason'}`);
+      await this.#copy(there, file).catch((error) => {
+        throw new Error(`Android did not show the memory of ${this.#app}: ${error.message}. Before that it said: ${said.trim() || 'nothing'}`);
+      });
       return { since: pid, ...readHeap(await readFile(file)) };
     } finally {
       await this.shell(`rm -f ${there}`, { check: false });
@@ -1424,7 +1432,17 @@ export class AndroidDriver {
 
   async tap(x, y) {
     this.#slider = this.#screen && sliderAt(readNodes(this.#screen), { x, y }) && { x, y };
+    await this.#questionTakesTouches();
     await this.shell(`input tap ${x} ${y}`);
+  }
+
+  /** Android lists a question about a permission a moment before it takes touches, and a tap went to the app behind it then. */
+  async #questionTakesTouches() {
+    const asks = PERMISSION_APP.test(readNodes(this.#screen ?? '')[0]?.attr('package') ?? '');
+    for (const until = Date.now() + QUESTION_TIME; asks && Date.now() < until; await sleep(100)) {
+      const front = touchedWindow((await this.shell('dumpsys input', { check: false })).stdout);
+      if (!front || PERMISSION_APP.test(front.split('/')[0])) return;
+    }
   }
 
   async doubleTap(x, y) {

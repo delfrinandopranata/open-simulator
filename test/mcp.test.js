@@ -2,17 +2,21 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
-import { writeFile } from 'node:fs/promises';
+import { mkdtemp, readFile, symlink, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
-import { fakeGitHub } from './helpers/fake-github.js';
+import { parseFlow } from '../src/flow.js';
+import { adviceFor } from '../src/save-steps.js';
+import { fakeGitHub, goodReport, zipOf } from './helpers/fake-github.js';
 
 const bin = fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url));
 
-async function connect(env = {}) {
+async function connect(env = {}, cwd) {
   const client = new Client({ name: 'test', version: '1' });
-  const transport = new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], env: { ...process.env, ...env } });
+  const transport = new StdioClientTransport({ command: process.execPath, args: [bin, 'mcp'], cwd, env: { ...process.env, ...env } });
   await client.connect(transport);
   const call = (name, args = {}, options) => client.callTool({ name, arguments: args }, undefined, options);
   return { client, call, pid: transport.pid };
@@ -138,4 +142,64 @@ test('on a phone, a position in the screenshot is the position to tap', async ()
   } finally {
     await client.close();
   }
+});
+
+test('simulator_save writes the steps that passed as a flow, and tries it in a new browser', async (t) => {
+  const dir = await mkdtemp(join(tmpdir(), 'os-save-'));
+  const { client, call } = await connect({}, dir);
+  t.after(() => client.close());
+  const read = (file) => readFile(join(dir, file), 'utf8');
+  assert.match(text(await call('simulator_save', { file: 'a.yaml' })), /nothing to save/);
+
+  const form = page('<label>Name <input></label><button onclick="o.textContent=\'Hello \'+document.querySelector(\'input\').value">Greet</button><p id=o></p>');
+  await call('simulator_start', { target: 'browser', device: 'Pixel 7' });
+  await call('simulator_do', { steps: [{ open: form }, { type: { text: 'Ann', into: 'Name' } }] });
+  // What fails and what comes after it are no part of the test, also where a group of steps failed halfway.
+  const failed = await call('simulator_do', { steps: ['tree', { tap: { text: 'Send', timeout: 100 } }, 'back'] });
+  assert.ok(failed.isError);
+  await call('simulator_do', { steps: [{ run: { steps: [{ wait: 1 }, { wait: 2 }] } }, { run: { steps: [{ wait: 3 }, { tap: { text: 'Send', timeout: 100 } }] } }] });
+  await call('simulator_do', { steps: [{ tap: 'Greet' }] });
+  const early = await call('simulator_save', { file: 'tests/greet.yaml' });
+  assert.ok(!early.isError, text(early));
+  assert.match(text(early), /does not end with a check/);
+  await call('simulator_do', { steps: [{ assertVisible: 'Hello Ann' }] });
+  assert.match(text(await call('simulator_save', { file: 'tests/greet.yaml' })), /exists already/);
+  const saved = await call('simulator_save', { file: 'tests/greet.yaml', replace: true });
+  assert.ok(!saved.isError, text(saved));
+  assert.match(text(saved), /^Saved 6 steps as tests\/greet\.yaml:[^]*the text of a type step[^]*passes from the start in a new browser\. Run it with: .* run tests\/greet\.yaml/);
+  assert.doesNotMatch(text(saved), /end with a check/);
+  const flow = parseFlow(await read('tests/greet.yaml'));
+  assert.deepEqual([flow.target, flow.device, flow.steps.map((s) => s.action)], ['browser', 'Pixel 7', ['open', 'type', 'tree', 'wait', 'wait', 'tap', 'assertVisible']]);
+  // The simulator of the agent is still where it was.
+  assert.match(text(await call('simulator_do', { steps: ['tree'] })), /Hello •••/);
+
+  assert.deepEqual(adviceFor([{ open: bin }, { assertAddress: '/thanks' }]).length, 1, 'a path of this computer, and not each text with a slash');
+
+  for (const file of ['../out.yaml', '/tmp/out.yaml', 'notes.txt']) assert.ok((await call('simulator_save', { file })).isError, file);
+  await symlink(tmpdir(), join(dir, 'away'));
+  assert.match(text(await call('simulator_save', { file: 'away/new/out.yaml' })), /must be in the folder/);
+
+  // A cloud run began from the start, so one that passed needs no other try.
+  await fakeGitHub(t, { artifact: zipOf(goodReport({ steps: ['install', 'launch', 'assertVisible'].map((action) => ({ action, ok: true, ms: 1 })) })), title: 'open-simulator ios' });
+  const other = await connect({}, dir);
+  t.after(() => other.client.close());
+  const cloud = { target: 'ios', device: 'iPhone 17', app: 'build/My.app', repo: 'me/app' };
+  const ran = await other.call('simulator_cloud_run', { ...cloud, steps: [{ launch: 'com.example.app' }, { assertVisible: 'Hello' }] });
+  assert.ok(!ran.isError, text(ran));
+  assert.match(text(await other.call('simulator_save', { file: 'phone.yaml' })), /^Saved 3 steps[^]*passed from the start in the cloud, on iPhone 17, iOS 26\.5\. Run it again with: .* cloud phone\.yaml/);
+  const phone = parseFlow(await read('phone.yaml'));
+  assert.deepEqual([phone.target, phone.device, phone.steps.map((s) => s.action)], ['ios', 'iPhone 17', ['install', 'launch', 'assertVisible']]);
+
+  // A page that is another one the second time.
+  let visits = 0;
+  const server = createServer((_, res) => res.writeHead(200, { 'content-type': 'text/html' }).end(visits++ ? 'Welcome back' : 'First visit'));
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  t.after(() => server.close());
+  await call('simulator_start', { target: 'browser' });
+  await call('simulator_do', { steps: [{ open: `http://127.0.0.1:${server.address().port}/` }, { assertVisible: { text: 'First visit', timeout: 500 } }] });
+  const once = await call('simulator_save', { file: 'once.yaml' });
+  assert.ok(once.isError);
+  assert.match(text(once), /does not pass, see below/);
+  assert.match(once.content[1].text, /FAILED assertVisible[^]*Welcome back/);
+  assert.match(await read('once.yaml'), /First visit/, 'the file stays, to be changed');
 });

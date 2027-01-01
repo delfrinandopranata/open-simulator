@@ -39,7 +39,7 @@ export function movedTo(base, steps) {
     const fields = Object.fromEntries(ADDRESS_FIELDS.filter((name) => typeof step[name] === 'string').map((name) => [name, move(step[name])]));
     // What has no scheme gets one, since http is only right for this computer.
     if (step.action === 'open' || step.action === 'request') if (own.test(step.url)) fields.url = move(webAddress(step.url)?.href ?? step.url);
-    return { ...step, ...fields, ...(step.steps && { steps: step.steps.map(moved) }) };
+    return { ...step, ...fields, ...(step.steps && { steps: step.steps.map(moved) }), ...(step.meanwhile && { meanwhile: step.meanwhile.map(moved) }) };
   };
   return { from: site.origin, steps: steps.map(moved) };
 }

@@ -50,6 +50,9 @@ function pack({ width, height, pixels }) {
   return deflateSync(raw);
 }
 
+/** A picture as `readPicture` returns it, as a PNG file. */
+export const pngOf = (picture) => Buffer.concat([SIGNATURE, chunk('IHDR', headOf(picture.width, picture.height)), chunk('IDAT', pack(picture)), chunk('IEND', Buffer.alloc(0))]);
+
 export const blank = (width, height, [r, g, b] = [128, 128, 128]) => {
   const pixels = Buffer.alloc(width * height * 3);
   for (let i = 0; i < pixels.length; i += 3) pixels.set([r, g, b], i);

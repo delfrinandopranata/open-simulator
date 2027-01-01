@@ -11,6 +11,7 @@ import { ACTIONS, checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
 import { timeSpent } from './report.js';
 import { runFlow } from './runner.js';
+import { adviceFor, passedSteps, saveFlow } from './save-steps.js';
 import { ENGINES } from './targets.js';
 import { VERSION } from './version.js';
 
@@ -76,38 +77,61 @@ const STEPS_HELP = `Steps, in order. Each is an action name or an object with on
 "assertSameDay" (browser, Chromium: opens the page again in three time zones and fails if a date without a time shows a day too early in one; also takes "except"), \
 "assertLight" (browser: the open page loaded 3 MB or less, no text without compression and no picture far larger than it shows; {"assertLight":"1MB"} allows less; phone app: no file is there twice and no picture has far more pixels than the screen, and with {"assertLight":"50MB"} the whole app has no more than that; also takes "except"), \
 "assertLinks" (browser: no link of the page leads nowhere, also those to other sites; also takes "except"), \
-{"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ), \
+{"compare":"shots/home.png"} (the screen looks like this saved picture; if there is none yet, the step fails and its screenshot in the report is the one to save; "allow" is the percentage that may differ, "of" compares only one part, such as {"of":{"id":"cart"}}, "whole":true the whole page in a browser, and "except" leaves out what always changes, such as {"except":["Last updated",{"id":"ad"}]}), \
 "assertLabels" (no button, link or field without a name for screen readers; also takes "except"), \
 "assertCleanText" (no text shows what only a program should see, such as "undefined", "NaN", "[object Object]", "{{name}}", the key of a translation or "CafÃ©"; also takes "except"), \
 "assertCalm" (browser: nothing keeps moving for people who asked their device for less motion; watches for 11 seconds; also takes "except"), \
 "assertContrast" (no words too pale to read by WCAG AA; also takes "except"), \
 "assertScreenReader" (browser: no picture without a description, frame without a title, missing page language, or headings that skip a level; also takes "except"), \
+"assertPictures" (browser: no picture that does not load, that is drawn in another shape than its own, or that is enlarged until it looks blurry, also further down the page; also takes "except"), \
 "assertLinksShow" (browser: no link inside a text that only its color tells from the words around, which people who do not see colors well miss; also takes "except"), \
 "explore" (goes through the app by itself, a web app from the page that is open and a phone app from its first screen, opens links, taps buttons, fills in forms with made-up answers, and lists what is broken with the way to get there: crashes, script errors, failed requests, dead links, empty screens, what does not fit or has no name; saves a flow like problem-1.yaml that repeats each, to run again after the repair; sends nothing that could change something on the server, and taps no "Buy" or "Delete" in a phone app, unless {"explore":{"send":true}}; "known":"known-problems.txt" passes over the problems in that file, saved from problems.txt in the report; also "screens":20, "time":"2m" and "except"), \
 "check" (runs every check that needs no settings on the open page or screen in one go, such as assertFast, assertLabels, assertContrast, assertLinks and assertSecure, and lists what fails by topic; {"check":{"pages":20}} does so on 20 pages of the site, {"check":{"without":["assertFindable"],"except":["ads.example"]}} leaves some out, and {"check":{"known":"known-problems.txt"}} fails only for problems that are not in that list), \
-"suggest" (browser: tries what the open page can do, such as its search, the heads of its tables, its list with more pages, dialogs, dates, text fields and empty forms, lists the steps that work and what does not, and saves them as the flow suggested.yaml; sends nothing that could change something on the server; {"suggest":{"without":["assertExplains"]}} leaves steps out), \
+"suggest" (browser: tries what the open page can do, such as its search, the heads of its tables, its list with more pages, dialogs, tooltips, suggestions, dates, text fields and empty forms, lists the steps that work and what does not, and saves them as the flow suggested.yaml; sends nothing that could change something on the server; {"suggest":{"without":["assertExplains"]}} leaves steps out), \
 "assertFits" (browser: the page does not scroll sideways, and no edge cuts off words or buttons; also takes "except"), \
 "assertTapSize" (no button or link too small or too close to others for a finger, by WCAG AA; {"assertTapSize":44} asks for 44 pixels, in apps pt or dp; also takes "except"), \
 {"assertTranslated":[{"tap":"Deutsch"}]} (does these steps, which switch the language, and lists the texts that nobody translated; in phone apps [{"language":"de-DE"},{"launch":"com.example.app"}]; also takes "except", as {"steps":[...],"except":"Ada"}), \
 "assertRoom" (browser: spaces all texts wider and makes them 35% longer, as in a translation, and lists what is then cut off or lies over other words; also takes "longer", in percent, and "except"), \
 {"assertDialog":"Settings"} (browser: taps this button, which opens a dialog, and fails if the dialog has no name, does not take the focus, lets Tab or the wheel reach the page behind it, has buttons off the screen, stays open on Escape or does not give the focus back; closes it; also takes "except"), \
+{"assertAnnounces":"Add to cart"} (browser: taps the button, and fails if screen readers do not say what the page says then, such as a toast, or if it is gone before people can read it or use its Undo button; also takes "says", a text of the message, and "except"; use it in place of the tap), \
+{"assertExpands":"Delivery"} (browser: opens and closes a question of an FAQ, an accordion or a "Show more", and fails if the keyboard cannot do it, if aria-expanded does not say so, if the text in it is cut off, if Tab leads into it while it is closed, or if a second tap does not close it), \
+{"assertHover":"Products"} (desktop browser: points at this, and fails if the tooltip or menu that comes up closes when the pointer goes to it, goes over the edge of the window, stays on Escape although it lies over other words, or never comes for the keyboard; also takes "except"), \
 {"assertExplains":"Sign up"} (browser: taps the button of a form that was left empty or filled in wrongly, and fails if no text says what is wrong, if it is off the screen or screen readers do not say it, or if filled fields are empty again; also takes "except"), \
 {"assertSorts":"Price"} (browser: taps the head of a table column and fails if the column is then not in order, such as 10 before 9 or dates sorted as text; also takes "except"), \
 {"assertPages":"Next"} (browser: taps this button, such as Next or Load more, until the list ends, 10 pages at most or as "pages" says, and fails if entries stand on two pages, if fewer show than the page counts, or if the last page leads nowhere; without a value it scrolls to the end instead; also takes "except"), \
+{"assertAddsUp":{"text":"Total","of":"Price"}} (browser: fails if a total is not the sum of its amounts; "of" is the head of a column, a list of names such as ["Subtotal","Tax"], or {"list":"Green tea"}, a text of one entry of a cart; also takes "minus" such as "Discount", "times" such as "Quantity", and "offBy"), \
+{"assertShareable":[{"tap":"Green"}]} (browser: does these steps, such as a search, a filter, a tab or an opened entry, opens the address of the page in a fresh tab, and fails if somebody who gets that address does not see the same; also takes type steps, and "except", as {"steps":[...],"except":"Updated"}), \
+{"assertFilters":{"steps":[{"tap":"Green"}],"shows":"Green"}} (browser: chooses a filter, and fails if entries of the list then hold none of the texts in "shows", or if fitting ones from before are gone), \
+{"assertPicks":{"text":"Bog","into":"City"}} (browser: types into a field with suggestions, and fails if the arrow keys and Enter do not choose one, if Enter sends the form instead, if Escape does not close the list, or if the choice is gone when the person goes on; also takes "option", the suggestion to choose, and "except"), \
 {"assertSearch":{"text":"Jasmine","into":"Search"}} (browser: types something that the search finds, and fails if it is not found in small letters, with a space after it or without accents, if nothing says so when there is no result, if the entries do not come back once the field is empty, or if "(" breaks it; also takes "except"), \
 "assertFields" (browser: no field makes an iPhone zoom in, brings up the wrong keyboard, keeps password managers and codes from messages out, or refuses a paste; also takes "except"), \
+"assertPastes" (browser: pastes into each text field what people copy, and fails if a field refuses it, if only the first digit of a code arrives in its boxes, or if a card number, an IBAN, a phone number or a code is cut off because of its spaces; also takes "except"), \
 "assertTyping" (browser: types into each text field, and fails if the focus is gone after a letter, the cursor jumps to the end when somebody types in the middle, or letters or spaces get lost; also takes "except"), \
 "assertAsksOnce" (browser: opens the page again, and fails if it asks its server for the same data twice, or sends 5 or more requests that differ only in an id, one for each entry of a list; also takes "except"), \
+"assertPlays" (browser: starts each video and sound of the page for a moment, and fails if one does not play, if nothing starts it, if a video with sound has no captions, or if it is meant to start by itself and browsers do not let it; takes "except"), \
+"assertLoading" (browser: opens the page again, holds the answers with its data back for 4 seconds, and fails if the page meanwhile shows no sign that something is coming, or says something untrue, such as "No orders yet" or "0 items"; takes "except"), \
 "assertCopes" (browser: opens the page again with other data in the answers of its server, empty lists and very long texts, and fails if it breaks, stays empty, no longer fits or does not say that there is nothing; {"assertCopes":"missing"} leaves out each value that shows, one after the other; also takes "except"), \
 {"assertPrivate":"Order 1042"} (browser: name a text of the open page that only this person may see, after another "person" step has signed somebody else in; asks the server for it again with their session and without any, opens the address as they do, and fails if one of them gets it; also takes "from" and "except"), \
+{"assertSignsIn":[{"type":{"into":"Email","text":"ada@example.com"}},{"type":{"into":"Password","secret":"test_password"}},{"tap":"Sign in"}]} (browser: put it on a page that only people who are signed in see; forgets the session, opens the same address, does these steps, and fails if people then land on another page than they asked for, or if the sign-in page sends them to a foreign site that stands in its address), \
 {"assertSignsOut":[{"tap":"Account"},{"tap":"Sign out"}]} (browser: put it on a page that only people who are signed in see; does these steps, and fails if Back or the address still shows private data, the server still answers with the old session, or its key stays in the browser; also takes "except"), \
 "assertHandlesErrors" (browser: opens the page again with each of its requests for data answered by 500, and fails if it stays empty, loads forever or silently leaves something out; also takes "except"; with {"tap":"Send"} it taps that button instead, answers what it sends by 500 without reaching the server, and fails if the page says nothing, moves on, loses what was filled in or keeps the button off; "answer":"none" is a lost connection in place of the 500, and 401 or 429 another code), \
 "assertSecure" (browser: no sign-in cookie that scripts can read or that travels without encryption, no password in an address, nothing loaded or sent over http://; phone app: no setting that allows http:// or lets other apps in; also takes "except"), \
 {"assertEscapes":{"into":"Comment","steps":[{"tap":"Send"}]}} (browser: types a harmless tag, quotes and an ampersand, does the steps, and fails if the page takes them for HTML or shows codes such as &amp;), \
+{"assertSaves":"Save"} (browser: taps the button that saves a filled form, opens the page again, and fails if a field no longer holds what was filled in; use it in place of the tap; "steps":[{"tap":"Edit"}] leads back to a form that opens in a dialog), \
+{"assertNoOverwrite":"Save"} (browser: a second tab changes another field of the same form and saves first, then this one saves; fails if the first change is gone; use it in place of the tap, after changing a field; "with":{"Notes":"Call back"} says what the other person writes, "steps":[{"tap":"Edit"}] leads to a form in a dialog; both changes are really saved), \
+"assertUnsaved" (browser: reloads a page with a filled-in form, and fails if it neither asks nor has the texts again; {"assertUnsaved":[{"tap":"Home"}]} leaves it with these steps instead, and "again" has the steps that lead to the form once more), \
+{"assertCancels":{"text":"Cancel","steps":[{"tap":"Edit"}]}} (browser: with a form open and a text in it changed, taps the button, and fails if the change still shows on the page, in the form when "steps" open it again, or after the page is opened anew; also takes "confirm", the button that gives up the change if the page asks, such as "Discard"; use it in place of the tap), \
+{"assertExpires":{"text":"Save","steps":[{"type":{"into":"Password","secret":"test_password"}},{"tap":"Sign in"}]}} (browser: ends the session while a form is filled in, taps the button, and fails if the page says nothing, says that it is saved, or loses what was filled in; "steps" sign in again and are needed if the page leads to a sign-in; use it in place of the tap), \
+{"assertUndoes":{"text":"Archive","near":"Green tea"}} (browser: taps the button and then the undo that the page offers, and fails if not everything comes back in its old place, or if it is gone again when the page is opened anew; "undo" names that button if it does not say Undo or Restore, "confirm" and "steps" as in assertDeletes; use it in place of the tap), \
+{"assertDeletes":{"text":"Delete","near":"Green tea"}} (browser: taps the button, says yes if the page asks, and fails if it neither asks nor offers an undo, or if the thing is there again when the page is opened anew; "gone" is a text of the thing if "near" does not name it, "confirm" the button for yes, "steps" lead to the thing; it is really deleted; use it in place of the tap), \
+{"assertUploads":{"text":"Choose photo","file":"photo.png"}} (browser: picks the file, then in other tabs one of a wrong kind and an empty one, and fails if the page says nothing; "max":"5MB" tries a larger one, "remove" is the button that takes the file away, after which the same one is picked again, "send" the button of a form that only its server checks, "steps" lead to the field or fill in the rest; use it in place of upload), \
+{"assertRetries":"Place order"} (browser: the server gets what the tap sends, its answer is lost, and the button is tapped again; fails if people cannot try again, if the old error stays, or if the server did it twice; "again" is another button that tries again, or a list of steps, "once" a text that has to be there one time more afterwards, "steps" lead to it; it really sends, so use a test server; use it in place of the tap), \
+{"assertReconnects":"/live"} (browser: opens the page in a second tab, cuts its WebSocket for 3 seconds as a restart of the server does, and fails if the page does not connect again, asks without a pause, does not subscribe again, or holds two connections then; with "meanwhile":[{"request":{"url":"http://localhost:3000/messages","body":{"text":"Hello"}}}] and "once":"Hello" it also fails if the page misses that text or shows it twice; "steps" lead to the place), \
+{"assertServerChecks":"Place order"} (browser: taps the button of a filled form; before the form goes out, its server gets it with one wrong value at a time, such as an empty required field or less than "min", and the step fails if the server takes one; "with":{"Quantity":-1} adds wrong values by labels, "to" names a server of another site that is yours; a wrong form that is taken is really saved, so use a test server; use it in place of the tap), \
 {"assertSendsOnce":"Place order"} (browser: taps the button twice before the server answers, and fails if the order goes out twice; the first one is really sent; use it in place of the tap), \
 {"assertLatestWins":[{"tap":"Tea"},{"tap":"Coffee"}]} (browser: does these steps, lets the answer to the first one arrive last, and fails if the page then shows the old result; for searches, filters and tabs; also takes type steps, and "except", as {"steps":[...],"except":"Updated"}), \
 "assertReacts" (browser: the open page showed something new within 200 ms after each tap and key so far; {"assertReacts":"500ms"} allows more; put it after the taps), \
-"assertKeyboard" (browser: Tab reaches every control, leaves it again and shows where it is; also takes "except"), \
+"assertKeyboard" (browser: Tab reaches every control, leaves it again and shows where it is, not hidden behind a fixed bar; also takes "except"), \
 "assertFast" (browser and Android; browser: the largest part of the page showed within 2.5 seconds, and nothing jumped while it loaded; {"assertFast":"4s"} allows more time; Android: the app started within 5 seconds, or 2 if it was still in memory; put it after launch), \
 {"assertBack":[{"tap":"Shoes"}]} (browser: does these steps, goes back, and fails if the address, the place in a list or what was filled in is not as before; scroll down first), \
 "assertKeeps" (phone apps: turns the phone and back, on Android also lets the system end the app in the background, and fails if what was typed or ticked or the screen itself is gone; put it after the steps that fill something in; "turned" or "ended" does one of them; also takes "except", as {"assertKeeps":{"except":"Newsletter"}}), \
@@ -237,16 +261,26 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
   let idle;
   let stoppedIdle = false;
   let lastStart = { target: 'browser', options: {} };
+  // What passed on this simulator since it started, for simulator_save.
+  let passed = [];
+  // The cloud run whose result came after that, as `{flow, ok, device}`.
+  let inCloud;
   // Runs this server asked for, so that an id is enough to find one again.
   const cloudRuns = new Map();
   let lastRun;
+  // The flow of each of them.
+  const cloudFlows = new Map();
 
   /** Wait a while for a cloud run, then return its result or how to ask again. */
   const collect = async (run, { started, wait = CLOUD_WAIT, ...options }) => {
     const outDir = await newDir();
     const waitMs = Math.max(wait * 1000 - (Date.now() - started), 0);
     const result = await collectCloudRun({ ...run, outDir, waitMs, ...options });
-    if (!result.pending) return reply({ ...result, warnings: run.warnings }, outDir);
+    if (!result.pending) {
+      const flow = cloudFlows.get(run.id);
+      if (flow) inCloud = { flow: { ...flow, steps: passedSteps(flow.steps, result) }, ok: result.ok, device: result.device };
+      return reply({ ...result, warnings: run.warnings }, outDir);
+    }
     const lines = [
       `Not finished yet, so neither passed nor failed: ${result.progress}.`,
       `Call simulator_cloud_result with id "${result.id}"${cloudRuns.has(result.id) ? '' : ` and repo "${result.repo}"`} to get the result. The run goes on meanwhile, so you can do other work first. Do not start it again.`,
@@ -303,6 +337,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       return exclusive(extra, async (signal) => {
         await stopDriver();
         stoppedIdle = false;
+        passed = [];
         driver = await createDriver(target, options, { signal });
         deviceName = options.device;
         lastStart = { target, options };
@@ -325,6 +360,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         // A page needs no choice of a device first. After a rest, the same browser comes back.
         if (!driver && flow.steps[0].action === 'open' && lastStart.target === 'browser') {
           stoppedIdle = false;
+          passed = [];
           driver = await createDriver('browser', lastStart.options, { signal });
           deviceName = lastStart.options.device;
         }
@@ -334,9 +370,50 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         checkRequest({ target: driver.target, steps: flow.steps });
         const outDir = await newDir();
         const onStep = (entry, i) => progress(`step ${i + 1} of ${flow.steps.length}: ${entry.action} ${entry.ok ? 'ok' : 'failed'}`);
-        return reply(await runFlow(driver, flow, { outDir, signal, deviceName, onStep, tapScale: true }), outDir);
+        const report = await runFlow(driver, flow, { outDir, signal, deviceName, onStep, tapScale: true });
+        passed.push(...passedSteps(steps, report));
+        inCloud = undefined;
+        return reply(report, outDir);
       });
     },
+  );
+
+  server.registerTool(
+    'simulator_save',
+    {
+      description:
+        'Save what you did with simulator_do since the simulator started, or the steps of the cloud run whose result came last, as a flow file, a test that anybody can run again. Steps that failed are left out. For a browser on this machine it then runs the file once in a new one and says whether it passes. End with a step that checks the result, such as assertVisible, before you save.',
+      inputSchema: {
+        file: z.string().describe('Where to write it, in the folder of the project, such as tests/checkout.yaml'),
+        replace: z.boolean().optional().describe('Write over a file that exists'),
+      },
+    },
+    async ({ file, replace }, extra) =>
+      exclusive(extra, async (signal) => {
+        const { options } = lastStart;
+        const flow = inCloud?.flow ?? { target: lastStart.target, ...(options.device && { device: options.device }), ...(options.engine && { engine: options.engine }), steps: passed };
+        const { target, device } = flow;
+        if (!flow.steps.length) throw new Error(`no step passed ${inCloud ? 'in the last cloud run' : 'since the simulator started'}, so there is nothing to save; call simulator_do or simulator_cloud_run first`);
+        const text = await saveFlow(file, flow, { replace });
+        const notes = adviceFor(flow.steps).map((line) => `Note: ${line}`);
+        const saved = [`Saved ${flow.steps.length} ${flow.steps.length === 1 ? 'step' : 'steps'} as ${file}:`, '', text.trimEnd(), '', ...notes].join('\n');
+        const command = `npx -y github:delfrinandopranata/open-simulator#v1 ${target === 'browser' ? 'run' : 'run or cloud'} ${file}`;
+        if (inCloud?.ok) return say(`${saved}\nIt passed from the start in the cloud, on ${inCloud.device}. Run it again with: ${command.replace('run or cloud', 'cloud')}`);
+        if (target !== 'browser') return say(`${saved}\nNot tried from the start yet. Do that once, with: ${command}`);
+        // The one that the agent uses stays as it is.
+        const fresh = await createDriver('browser', { device, engine: flow.engine }, { signal });
+        try {
+          const outDir = await newDir();
+          const report = await runFlow(fresh, parseFlow(text), { outDir, signal, deviceName: device, onStep: () => {} });
+          const result = report.ok
+            ? `It passes from the start in a new browser. Run it with: ${command}`
+            : 'In a new browser it does not pass, see below. Mostly the steps need something that an earlier one left behind, such as an account that exists now. Change the file, and run it again.';
+          const { content, isError } = await reply(report, outDir);
+          return { content: [{ type: 'text', text: `${saved}\n${result}` }, ...(report.ok ? [] : content)], isError };
+        } finally {
+          await fresh.stop();
+        }
+      }),
   );
 
   server.registerTool('simulator_stop', { description: 'Stop the simulator.', inputSchema: {} }, (_, extra) =>
@@ -375,6 +452,8 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       const start = () => startCloudRun({ ...options, flow: JSON.stringify(steps), signal, onStatus });
       const run = await (options.push ? onCheckout(signal, start) : start());
       cloudRuns.set(run.id, run);
+      const { target, device, engine, app } = options;
+      cloudFlows.set(run.id, { target, ...(device && { device }), ...(engine && { engine }), steps: app ? [{ install: app }, ...steps] : steps });
       lastRun = run.id;
       return collect(run, { started, wait, cancelRun: true, signal, onStatus });
     },

@@ -30,6 +30,7 @@ Settings from open-simulator.yaml: flows, start, parallel
 | `parallel` | How many browser flows [run at the same time](run-several-flows.md#save-time) |
 | `retries` | How often [a flow that failed runs again](run-several-flows.md#run-a-failed-flow-again) |
 | `max-failures` | How many failures [are enough](run-several-flows.md#save-time) |
+| `times` | The file that says [how long each flow takes](run-several-flows.md#let-all-machines-finish-at-the-same-time) |
 | `tag` | [Only the flows with these tags](run-several-flows.md#choose-flows-by-tag), such as `not slow` |
 | `out` | The report folder |
 | `film` | `true` saves an animated picture of each run |

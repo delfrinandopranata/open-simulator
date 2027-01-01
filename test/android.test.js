@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, windowSize, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readNotifications, readyTime, smallOnScreen, startWith, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, windowSize, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readNotifications, readyTime, smallOnScreen, startWith, touchedWindow, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest, normalizeStep } from '../src/flow.js';
 import { zip } from './helpers/zip.js';
@@ -115,7 +115,7 @@ if (args[0] === '-s') {
   else if (state.shade && command.startsWith('uiautomator')) console.log(state.shown);
   else if (state.shade && command.startsWith('input tap')) (state.tapped = command), (state.shade = false);
   else if (command === 'wm size') console.log('Physical size: 1080x2400');
-  else if (args[2] === 'pull' && state.heap) fs.writeFileSync(args[4], Buffer.concat([Buffer.from('JAVA PROFILE 1.0.3\\0'), Buffer.from([0, 0, 0, 4]), Buffer.alloc(8)]));
+  else if (args[2] === 'pull' && state.heap && !state.broken) fs.writeFileSync(args[4], Buffer.concat([Buffer.from('JAVA PROFILE 1.0.3\\0'), Buffer.from([0, 0, 0, 4]), Buffer.alloc(8)]));
   else if (args[2] === 'pull' && state.broken) {
     state.broken--;
     save();
@@ -355,6 +355,10 @@ test('the memory of an Android app is read from a file on the phone, which goes 
   const said = (await calls()).map((args) => args.slice(2).join(' '));
   const file = said.find((line) => line.includes('am dumpheap')).match(/am dumpheap -g 77 (\S+)/)[1];
   assert.ok(said.some((line) => line === `shell rm -f ${file}`));
+  await change({ broken: 2 });
+  assert.equal((await driver.memory()).bytes, 0, 'a copy that breaks off is made again');
+  await change({ broken: 3 });
+  await assert.rejects(driver.memory(), /^Error: Android did not show the memory of com\.example: \S+\.hprof could not be copied from the device in 3 tries: \[ {2}1%\] \S+\.hprof\. Before that it said: nothing$/);
   await change({ heap: false });
   await assert.rejects(driver.memory(), /^UsageError: a real phone shows what com\.example keeps in memory only if the app is a build for development/);
   await change({ pid: '' });
@@ -1267,4 +1271,29 @@ if (fs.readFileSync(${JSON.stringify(join(dir, 'tries'))}, 'utf8').trim().split(
   await manager('Warning: Failed to find package nothing', 9);
   await assert.rejects(installPackages(file, ['nothing'], { pause: 1 }), /Failed to find package/);
   assert.equal((await tries()).length, 1);
+});
+
+test('a tap on a question about a permission waits until touches reach it', async () => {
+  const dump = (window) => `INPUT MANAGER (dumpsys input)\n  FocusedDisplayId: 0\n  FocusedWindows:\n    displayId=0, name='d2f1a0c ${window}'\n  TouchStates: <no displays touched>\n`;
+  assert.equal(touchedWindow(dump('tea/tea.Main')), 'tea/tea.Main');
+  assert.equal(touchedWindow('  FocusedWindows: <none>\n'), undefined);
+  const phoneWith = async (app, windows) => {
+    const driver = new AndroidDriver();
+    const asked = [];
+    driver.adb = async (args, { binary } = {}) => {
+      const command = args.at(-1);
+      let stdout = '';
+      if (command.startsWith('uiautomator dump')) stdout = `<hierarchy rotation="0"><node index="0" text="Don't allow" resource-id="" class="android.widget.Button" package="${app}" content-desc="" clickable="true" enabled="true" bounds="[100,1500][980,1600]" /></hierarchy>`;
+      else if (command === 'dumpsys input') asked.push('look'), (stdout = windows.length > 1 ? windows.shift() : windows[0]);
+      else if (command.startsWith('input tap')) asked.push('tap');
+      return { code: 0, stdout: binary ? Buffer.from(stdout) : stdout, stderr: '' };
+    };
+    await driver.elements();
+    await driver.tap(540, 1552);
+    return asked;
+  };
+  const question = 'com.google.android.permissioncontroller';
+  assert.deepEqual(await phoneWith(question, [dump('tea/tea.Main'), dump(`${question}/com.android.Grant`)]), ['look', 'look', 'tap']);
+  assert.deepEqual(await phoneWith(question, ['']), ['look', 'tap'], 'an Android version that does not say');
+  assert.deepEqual(await phoneWith('tea', [dump('other/.Main')]), ['tap'], 'an app of its own');
 });

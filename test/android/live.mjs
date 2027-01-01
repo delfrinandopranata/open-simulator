@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { copyFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createDriver } from '../../src/drivers/index.js';
+import { touchedWindow } from '../../src/drivers/android.js';
 import { ScreenReader } from '../../src/drivers/android-reader.js';
 import { framesOf } from '../../src/film.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
@@ -22,15 +23,15 @@ const adb = driver.adb.bind(driver);
 driver.adb = (args, options) => ((theirs += /uiautomator dump/.test(args[1]) ? 1 : 0), adb(args, options));
 assert.match(driver.device, /^pixel_7, Android \d+$/);
 
-async function flow(name, steps) {
+async function flow(name, steps, options) {
   console.log(`\n${name}`);
   const parsed = parseFlow(steps);
   checkRequest({ target: 'android', steps: parsed.steps });
   const onStep = (e) => console.log(`${e.ok ? 'ok    ' : 'FAILED'} ${e.action} ${e.error ?? e.output ?? ''}`);
-  return runFlow(driver, parsed, { outDir: join(out, name), onStep });
+  return runFlow(driver, parsed, { outDir: join(out, name), onStep, ...options });
 }
-const passes = async (name, steps) => {
-  const report = await flow(name, steps);
+const passes = async (name, steps, options) => {
+  const report = await flow(name, steps, options);
   assert.ok(report.ok, `${name} failed. On screen: ${report.finalElements}`);
   return report;
 };
@@ -50,6 +51,10 @@ try {
   ]);
   assert.equal(first.steps[0].output, `installed ${APP}`);
   assert.match(first.steps.at(-1).output, /I\/Sample *: opened with 1 visits/);
+
+  // A tap on such a question waits for this, and would not wait at all if Android wrote it in another way.
+  const front = touchedWindow((await driver.shell('dumpsys input')).stdout);
+  assert.ok(front?.startsWith(`${APP}/`), `the window that takes touches is ${front}`);
 
   const ask = { tap: 'Ask for camera' };
   const denied = await passes('permissions', [
@@ -264,6 +269,13 @@ env: { NAME: Ada }
   await passes('compare-same', ['home', { launch: { app: APP, restart: false } }, { compare: { file: picture, timeout: SLOW } }]);
   const other = await flow('compare-other', [{ longPress: 'Hold me' }, see('Held'), { compare: { file: picture, timeout: 0 } }]);
   assert.match(other.steps[2].error, /% of the screen differs from .*saved\.png, all of it between \d+,\d+ and \d+,\d+/);
+  const [part, rest] = [join(out, 'part.png'), join(out, 'rest.png')];
+  const places = [{ compare: { file: part, of: 'Hold me', timeout: SLOW } }, { compare: { file: rest, except: ['Hold me', 'Held'], timeout: SLOW } }];
+  await passes('compare-save', [{ launch: { app: APP, restart: true } }, see('Zoom: none'), ...places], { updatePictures: true });
+  await passes('compare-part', places);
+  await passes('compare-rest', [{ longPress: 'Hold me' }, see('Held'), places[1]]);
+  const changed = await flow('compare-changed', [{ compare: { file: part, of: 'Held', timeout: 0 } }]);
+  assert.match(changed.steps[0].error, /% of the part differs from .*part\.png|and the part \d+ x \d+/);
   await passes('photo', [
     { addMedia: 'test/fixtures/photo.png' },
     { tap: 'Choose photo' },

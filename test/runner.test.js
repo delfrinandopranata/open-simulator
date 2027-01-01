@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import { test } from 'node:test';
 import { parseFlow } from '../src/flow.js';
 import { toMarkdown } from '../src/report.js';
+import { pngOf } from '../src/film.js';
+import { readPicture } from '../src/picture.js';
 import { runFlow, runStep } from '../src/runner.js';
 import { box, fakeDriver } from './helpers/fake-driver.js';
 
@@ -84,6 +86,37 @@ test('a comparison that fails leaves its picture in the report, unless a secret 
   assert.deepEqual(hidden.steps.map((s) => s.ok), [true, true, false]);
   assert.match(hidden.steps[2].error, /the screen is hidden/);
   assert.deepEqual((await readdir(outDir)).filter((f) => f.endsWith('.png')), []);
+});
+
+test('--update-pictures saves what is missing or differs, and leaves the others alone', async (t) => {
+  const photo = await readFile('test/fixtures/photo.png');
+  const { width, height } = readPicture(photo, 'photo.png');
+  const dark = pngOf({ width, height, pixels: Buffer.alloc(width * height * 3) });
+  const dir = await newDir();
+  const file = join(dir, 'shots', 'home.png');
+  const outDir = await newDir();
+  const compare = async (png, steps = [{ compare: { file, timeout: '1s' } }], options = { updatePictures: true }) => (await runFlow(fakeDriver({ screenshot: async () => png, copy: async () => {} }), parseFlow(steps), { outDir, ...options })).steps.at(-1);
+  assert.equal((await compare(photo)).output, `saved ${file}`);
+  assert.deepEqual(await readFile(file), photo);
+  assert.equal((await compare(photo)).output, undefined);
+  const failed = await compare(dark, undefined, {});
+  assert.match(failed.error, /of the screen differs from .*--update-pictures$/);
+  assert.deepEqual(failed.pictures.map((p) => p.name), ['The saved picture', 'What changed, in red']);
+  assert.deepEqual(await readFile(join(outDir, failed.pictures[0].screenshot)), photo);
+  assert.deepEqual(await readFile(file), photo, 'nothing is replaced without the option');
+  assert.match((await compare(dark)).output, /^replaced .*home\.png: \d+\.\d\d% of it was different$/);
+  assert.deepEqual(await readFile(file), dark);
+  // A screen that moves all the time is no picture to compare with.
+  let looks = 0;
+  const moving = await runFlow(fakeDriver({ screenshot: async () => (looks++ % 2 ? dark : photo) }), parseFlow([{ compare: { file: join(dir, 'moving.png'), timeout: '1s' } }]), { outDir, updatePictures: true });
+  assert.match(moving.steps[0].error, /does not come to rest within 1s, so .*moving\.png was not saved/);
+  // Neither a secret nor a name that the page chose gets onto the disk.
+  process.env.OPEN_SIMULATOR_SECRET_LOGIN = 'synthetic-secret';
+  t.after(() => delete process.env.OPEN_SIMULATOR_SECRET_LOGIN);
+  assert.match((await compare(photo, [{ type: { secret: 'login' } }, { compare: join(dir, 'secret.png') }])).error, /the screen is hidden/);
+  const chosen = await compare(photo, [{ clipboard: { text: join(dir, 'chosen'), as: 'name' } }, { compare: '${name}.png' }]);
+  assert.match(chosen.error, /is outside this folder, and a text from the screen is part of its name/);
+  assert.deepEqual(await readdir(join(dir)), ['shots']);
 });
 
 test('each device compares with a picture of its own', async () => {
