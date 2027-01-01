@@ -4587,6 +4587,71 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertStepper": {
+      "description": "Tap the + beside an amount, and fail if quick taps get lost, if the amount goes below zero or if somebody who types 3 gets 13",
+      "markdownDescription": "Tap the + beside an amount, and fail if quick taps get lost, if the amount goes below zero or if somebody who types 3 gets 13.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "least": {
+         "$ref": "#/definitions/assertStepper.least"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertConsent": {
       "description": "Refuse cookies, and fail if the page follows people all the same, asks again, or makes it harder than to agree",
       "markdownDescription": "Refuse cookies, and fail if the page follows people all the same, asks again, or makes it harder than to agree.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -9689,6 +9754,7 @@
       "assertExpands",
       "assertSelectsAll",
       "assertRange",
+      "assertStepper",
       "assertSwitch",
       "assertPicks",
       "assertHover",
@@ -9724,6 +9790,7 @@
        "assertExpands",
        "assertSelectsAll",
        "assertRange",
+       "assertStepper",
        "assertSwitch",
        "assertPicks",
        "assertHover",
@@ -10321,6 +10388,11 @@
    "type": "string",
    "pattern": "\\S",
    "description": "The head of the column with how many of each"
+  },
+  "assertStepper.least": {
+   "type": "number",
+   "minimum": 0,
+   "description": "The amount at which the other button is not tapped any more, such as 1 in a cart, where that tap takes the entry out"
   },
   "assertAddsUp.offBy": {
    "type": "number",

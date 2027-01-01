@@ -99,6 +99,7 @@ export function whatIsHere() {
   let beside = top && top.closest('th, [role=columnheader]')?.nextElementSibling;
   while (beside && !words(beside.innerText)) beside = beside.nextElementSibling;
   const selectAll = top && (isLone(controlName(top)) ? { text: controlName(top), exact: true } : top.id ? { id: top.id } : words(beside?.innerText) ? { leftOf: words(beside.innerText) } : undefined);
+  const hasAmount = (el) => [el.parentElement, el.parentElement?.parentElement].some((box) => box && [...box.querySelectorAll('*')].some((one) => one !== el && !one.children.length && /^\d{1,4}$/.test(words('value' in one && one.localName === 'input' ? one.value : one.textContent))));
   const REFUSE = /^(reject|refuse|decline|deny)( all| cookies| optional| non-essential)*$|^(only|accept only|use only) (necessary|essential|required)|^necessary (cookies )?only$|^(alle )?ablehnen$|^nur (notwendige|erforderliche|essenzielle)|^(tout )?refuser|^rechazar|^(rejeitar|recusar)|^rifiuta|^(alles )?weigeren|^tolak/i;
   const ACCEPT = /^(accept|allow|agree)( all| cookies)*$|^i agree$|^alle(s)? (akzeptieren|zulassen|accepteren|toestaan)$|^akzeptieren$|^(tout )?accepter|^aceptar|^aceitar|^accetta|^terima|^setuju/i;
   const aboutCookies = (el) => {
@@ -111,6 +112,7 @@ export function whatIsHere() {
   return {
     selectAll,
     switches: loneNames('[role=switch]'),
+    stepper: buttons.filter((el) => /^\+$|^(increase|increment|add one|one more|erhöhen|mehr|augmenter|aumentar|tambah)\b/i.test(nameOf(el)) && hasAmount(el)).map(alone).find(Boolean),
     ranges: loneNames('input[type=range], [role=slider]'),
     consent: refusal && { text: refusal, ...(agreement && { accept: agreement }) },
     search: search && (fieldName(search) || search.id) ? { name: fieldName(search) || undefined, id: search.id || undefined } : undefined,

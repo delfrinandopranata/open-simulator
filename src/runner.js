@@ -2753,6 +2753,87 @@ async function checkSwitch(driver, step, { privacy, signal }) {
   return { text: how };
 }
 
+const QUICK_TAPS = 4;
+/** So many taps at most lead an amount down to its end. */
+const MOST_DOWN = 12;
+
+/** Makes an amount larger and smaller and types one, and fails if taps get lost, if it goes below zero or if it becomes another one. */
+async function checkStepper(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, { ...step, action: 'tap' }, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const at = await driver.stepperHere(x, y, { timeout: SWITCH_WAIT });
+  const problems = [];
+  const name = describe(step);
+  try {
+    const first = await at.now();
+    let now = await at.tap('more');
+    if (now.isGone) throw new Error(`the amount is gone after a tap on ${name}, so this is no button for an amount`);
+    const i = now.amounts.findIndex(({ value }, n) => value > first.amounts[n].value);
+    if (i < 0) {
+      const fell = now.amounts.some(({ value }, n) => value < first.amounts[n].value);
+      throw new Error(fell ? `the amount goes down after a tap on ${name}. Name the button that makes it larger` : `no amount beside ${name} goes up after a tap. Name the button that makes it larger, and if it is off because nothing more is left, start with less`);
+    }
+    const start = first.amounts[i].value;
+    const by = Number((now.amounts[i].value - start).toFixed(6));
+    const amount = () => now.amounts[i].value;
+    const plus = (value, times) => Number((value + by * times).toFixed(6));
+    const { isHeard, isField, max, hasStop } = now.amounts[i];
+    if (!isHeard) problems.push('screen readers do not say the new amount after a tap. Put it into an element with role="status"');
+    if (!hasStop && !now.more.hasStop) problems.push('the Tab key reaches neither the button nor the amount, so nobody can change it without a mouse or a finger');
+
+    const before = amount();
+    now = await at.tapQuickly(QUICK_TAPS);
+    const wanted = plus(before, QUICK_TAPS);
+    if (amount() !== wanted && !now.wasOff && !now.more.isOff && !(max < wanted)) {
+      const reached = amount();
+      now = await at.tap('more');
+      // One that goes no further has its end there, as when nothing more is left.
+      if (amount() > reached) problems.push(`${QUICK_TAPS} quick taps lead from ${before} to ${reached}, and not to ${wanted}, while the server takes 0.4 s to answer. Count on from what was tapped last, and not from what shows or what the server said`);
+    }
+
+    if (isField) {
+      const digit = [3, 2, 4].find((one) => one !== amount() && !(one > max)) ?? 1;
+      const wrote = await at.write(i, String(digit));
+      now = wrote;
+      const isLess = amount() < digit && now.more.isOff;
+      if (wrote.typed.value !== digit) problems.push(`somebody who empties the field and types ${digit} gets ${JSON.stringify(wrote.typed.text)}. Let the field be empty while somebody types, and set the least amount when it loses the focus`);
+      else if (amount() !== digit && !isLess) problems.push(`somebody types ${digit}, and the field holds ${JSON.stringify(now.amounts[i].text)} once the focus is gone`);
+      else if (!isLess && !now.more.isOff) {
+        now = await at.tap('more');
+        if (amount() !== plus(digit, 1)) problems.push(`after somebody typed ${digit}, a tap on ${name} leads to ${now.amounts[i].text}, and not to ${plus(digit, 1)}. Turn what was typed into a number first`);
+      }
+      if (start >= 0) {
+        now = await at.write(i, '-5');
+        if (amount() < 0 && !now.amounts[i].isWrong) problems.push('the field takes -5 and does not call it wrong');
+      }
+      if (amount() !== start) now = await at.write(i, String(Math.max(start, 1)));
+    }
+
+    const least = step.least ?? 0;
+    let isOut = false;
+    if (now.less) {
+      for (let n = 0; n < MOST_DOWN && start >= 0 && !now.less.isOff && amount() > -1; n++) {
+        const from = amount();
+        // A tap at 1 can take the entry out of the cart.
+        if (from <= least && (step.least !== undefined || from < 0)) break;
+        now = await at.tap('less');
+        if (now.isGone || amount() === undefined) {
+          isOut = true;
+          break;
+        }
+        if (amount() === from) break;
+      }
+      if (!isOut && amount() < 0) problems.push('the amount goes below zero. Switch the button off at the least amount');
+      for (let n = 0; !isOut && amount() < start && n <= MOST_DOWN && !now.more.isOff; n++) now = await at.tap('more');
+    }
+    const lines = problems.filter((line) => !step.except?.some((part) => line.includes(part)));
+    if (lines.length) throw new Error(`the amount beside ${name} does not do what people ask for:\n${privacy.clean(lines).join('\n')}`);
+    return { text: isOut ? `${QUICK_TAPS} quick taps all count, and less than ${by} takes the entry out` : `${QUICK_TAPS} quick taps all count` };
+  } finally {
+    await at.end();
+  }
+}
+
 /** Ticks the box for all entries of a list, and fails if it and the entries do not say the same. */
 async function checkSelectsAll(driver, step, { privacy, signal }) {
   const { except } = step;
@@ -4235,6 +4316,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkLinks(driver, step, { privacy });
     case 'assertNoTracking':
       return checkTracking(driver, step, { privacy, since });
+    case 'assertStepper':
+      return checkStepper(driver, step, { privacy, signal });
     case 'assertSwitch':
       return checkSwitch(driver, step, { privacy, signal });
     case 'assertSelectsAll':
