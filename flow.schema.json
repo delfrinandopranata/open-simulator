@@ -5358,6 +5358,25 @@
        "type": "null"
       }
      },
+     "assertNotFound": {
+      "description": "Fail if people are lost at an address of the site that does not exist, such as a deleted entry",
+      "markdownDescription": "Fail if people are lost at an address of the site that does not exist, such as a deleted entry.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertAutofills": {
       "description": "Fail if a form does not take what the browser fills in by itself, such as an address or a password",
       "markdownDescription": "Fail if a form does not take what the browser fills in by itself, such as an address or a password.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -5863,6 +5882,7 @@
      "assertFields",
      "assertTyping",
      "assertPastes",
+     "assertNotFound",
      "assertAutofills",
      "assertHandlesErrors",
      "assertCopes",
