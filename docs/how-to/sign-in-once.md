@@ -27,7 +27,7 @@ steps:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows
 ```
 
-Flows run in the order of their names, so the one that signs in needs the first name. With `--parallel`, run it on its own before the others.
+The flow with `saveSession` runs before those with `useSession`, whatever their names are. With `--parallel`, they wait for it. If you choose only some flows with `--tag` or `--shard`, the one that signs in runs as well, once on each machine.
 
 A session holds the cookies of all sites in the flow and what they put into `localStorage` and IndexedDB. Put the `assertVisible` before `saveSession`, so that the sign-in has ended by then.
 
@@ -44,13 +44,29 @@ steps:
   - assertNotVisible: Remove member
 ```
 
+## Check where the sign-in leads
+
+Somebody taps a link to an order in a mail, signs in, and lands on the start page. `assertSignsIn` finds that. Put it on a page that only people who are signed in see:
+
+```yaml
+steps:
+  - useSession: ada
+  - open: http://localhost:3000/orders?status=open
+  - assertSignsIn:
+      - type: { text: ada@example.com, into: Email }
+      - type: { secret: login_password, into: Password }
+      - tap: Sign in
+```
+
+It also finds a sign-in page that sends people to any site that stands in its address, as in `/login?next=https://...`. To see whether the sign-out works, use `assertSignsOut`. To see whether a second open tab notices it, use `assertOtherTab`.
+
 ## Where a session is kept
 
 A kept session opens the account without a password. open-simulator writes it into your home folder, in `~/.local/state/open-simulator/sessions`, readable only by you. It is not in your project, so it cannot be committed, and not in the report. What looks like a key in it shows as `•••` in reports, though a screenshot still shows whatever your app displays.
 
 - Each project folder has sessions of its own.
 - Saving under the same name replaces the older one. To remove all of them, delete that folder.
-- On GitHub, a session lasts as long as the job. The flow that signs in and the flows that use it have to run in the same job.
+- On GitHub, a session lasts as long as the job. With [several jobs](test-in-github-actions.md#share-the-flows-between-jobs), each signs in for its own flows.
 - Use an account made for tests, never one of a real person.
 
 [Limits](../reference/limits.md) says what a session leaves out.

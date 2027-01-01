@@ -7,7 +7,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 check http://localhost:3000
 ```
 
 ```
-❌ check: 3 checks of 21 failed:
+❌ check: 3 checks of 22 failed:
 1. Contrast (assertContrast): 1 text is too pale to read well:
    "Tea from small farms" at 77,88: #bbbbbb on #ffffff is 1.91:1, needs 4.5:1
    Make the words darker or the background lighter, or the other way round in a dark design
@@ -29,7 +29,7 @@ npx -y github:delfrinandopranata/open-simulator#v1 check http://localhost:3000 -
 ```
 
 ```
-❌ check: 2 checks of 21 failed on 20 pages:
+❌ check: 2 checks of 22 failed on 20 pages:
 1. Contrast (assertContrast):
    "© 2026 Tea shop": #bbbbbb on #ffffff is 1.91:1, needs 4.5:1 (every page)
    "Sold out": #ffffff on #f6c23e is 1.65:1, needs 4.5:1 (3 pages, such as /teas/assam)
@@ -86,5 +86,6 @@ Where a check shows only a part of a long list, its last line says how many more
 
 ## Go on from here
 
+- [Write a test from a page](write-a-test-from-a-page.md) tries its search, tables, dialogs and forms.
 - [Find what is broken without writing a test](explore-a-web-app.md) goes through all pages, with fewer checks on each.
 - [Test in GitHub Actions](test-in-github-actions.md) runs a flow with `check` for every pull request.

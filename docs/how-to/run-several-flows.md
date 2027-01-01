@@ -8,7 +8,7 @@ Run several flows with one command:
 npx -y github:delfrinandopranata/open-simulator#v1 run flows
 ```
 
-`flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, where `index.html` shows them all, and a flow that fails, or whose simulator does not start, does not stop the next. Add `--parallel 4` to run four at the same time, as [below](#save-time). `validate` takes several flows too, and `flow: flows` works in the [GitHub action](../reference/github-action.md).
+`flows` is a folder of `.yaml`, `.yml` or `.json` files; you can also list the files. All of them are checked before the first one starts. Each gets a new simulator and its own folder in `open-simulator-out`, where `index.html` shows them all, those that did not pass first. The summary of a GitHub job has the same order. A flow that fails, or whose simulator does not start, does not stop the next. Add `--parallel 4` to run four at the same time, as [below](#save-time). `validate` takes several flows too, and `flow: flows` works in the [GitHub action](../reference/github-action.md).
 
 ## Choose flows by tag
 
@@ -84,6 +84,39 @@ steps:
 
 The first entry that fails ends the flow, and the report shows its values. A flow has room for 500 steps, all entries together. A name that `with` does not give stays for `remember`.
 
+## Make a test of each line of a table
+
+With `each` at the top of a flow, every entry is a test of its own, with a new simulator and a report. One that fails does not hide the next:
+
+```yaml
+name: Join
+target: browser
+each: tests/people.csv
+steps:
+  - open: http://localhost:3000/join
+  - type: { text: '${email}', into: Email }
+  - tap: Join
+  - assertVisible: ${message}
+```
+
+```text
+email,message
+ada@example.com,Welcome
+ada,This is no email address
+ada@example,The end of the address is missing
+```
+
+```text
+❌ 2 of 3 runs passed. Not passed: join-ada-example. Report: open-simulator-out/index.html
+```
+
+- The first line of the file names the columns. Excel's files with semicolons work too. A `.yaml` or `.json` file holds a list instead, and the list can also stand in the flow: `each: [{ email: ada, message: This is no email address }]`.
+- The first column names the tests in the reports, so take one that says what the test is about and that differs in each line. Then the names stay when you add a line, and `--failed`, `--times` and the [comparison with the main branch](test-in-github-actions.md#see-what-the-pull-request-broke) still know the tests. Without it, a test is called by the number of its line. Typed text is hidden in reports, but a name is not. A column called `password`, `secret`, `token`, `code` or `pin` never becomes a name.
+- A value can also choose the device or the address, such as `device: ${device}`.
+- `--parallel`, `--retries`, `--failed`, `--shard` and the [cloud](run-in-the-cloud.md) treat each entry as a flow. Up to 200 are possible.
+
+To run the steps for all entries in one go, in the same simulator, use the list in `with` [above](#run-steps-for-each-of-several-values).
+
 ## Run steps only if something is on screen
 
 With `when`, steps run only if something is on screen, or only on one simulator:
@@ -121,7 +154,7 @@ Run a flow on several devices, to find a layout that breaks on one of them:
 npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --device "iPhone 17, Pixel 9, Desktop Chrome"
 ```
 
-It runs on one after the other, each with its own report, and `open-simulator-out/index.html` shows the final screens together. A flow can also name them itself, with `device: [iPhone 17, Pixel 9]`, and the [action](../reference/github-action.md) takes the same text as `device`. `setup` with the same device names installs every browser they need. The `cloud` command takes one device; start one run for each with `--no-wait`.
+It runs on one after the other, each with its own report, and `open-simulator-out/index.html` shows the final screens together. A flow can also name them itself, with `device: [iPhone 17, Pixel 9]`, and the [action](../reference/github-action.md) takes the same text as `device`. `setup` with the same device names installs every browser they need. The `cloud` command gives [each device a machine of its own](run-in-the-cloud.md#run-several-flows-at-the-same-time).
 
 ## Run on all your connected phones
 
@@ -158,7 +191,7 @@ Each run gets a new simulator and a report of its own. The end says how many pas
    1 time, step 5, assertVisible: "Thank you" not found after 5000 ms (flow-run-06)
 ```
 
-The command fails if one of the runs fails. A flow that fails once in ten runs still passes ten of them a third of the time, so take 30 to be more sure. It works with several flows and devices too, on this computer; the `cloud` command runs a flow once.
+The command fails if one of the runs fails. A flow that fails once in ten runs still passes ten of them a third of the time, so take 30 to be more sure. It works with several flows and devices too. On free machines of GitHub, all runs go [at the same time](run-in-the-cloud.md#see-whether-a-flow-passes-every-time).
 
 ## Run a failed flow again
 
@@ -207,6 +240,8 @@ In GitHub Actions, [a few lines](test-in-github-actions.md#share-the-flows-betwe
 npx -y github:delfrinandopranata/open-simulator#v1 merge parts
 ```
 
+If one machine takes much longer than the others, [share the flows by how long they take](#let-all-machines-finish-at-the-same-time).
+
 After a repair, run only the flows that did not pass last time:
 
 ```bash
@@ -224,3 +259,18 @@ npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --watch
 It watches the folder you start it in, with the folders inside it, and those of the flows. Folders of tools such as `node_modules`, folders whose names begin with a dot, databases and logs do not count, and neither does a file that changes during three runs in a row. A change during a run starts the next one when it ends. Ctrl-C stops it. It does not start or build your app: keep the server of your project running beside it, or let [`--start`](start-your-server.md) start it for each run.
 
 With `--parallel`, what a flow says appears when it has ended, so that the lines do not mix. The flows share your server: two that change the same cart or account at the same time can disturb each other, so give each an account of its own. If flows fail only with `--parallel`, the computer may be too busy; take a lower number. Phones run one after the other, because one keeps a computer busy.
+
+## Let all machines finish at the same time
+
+`--shard` gives each machine the same number of flows, and one with the long ones keeps everybody waiting. A run of several flows, and `merge`, write `times.json` into the report folder, with the seconds that each flow took. Copy it into your project and commit it:
+
+```bash
+cp open-simulator-out/times.json flow-times.json
+npx -y github:delfrinandopranata/open-simulator#v1 run flows --shard 1/3 --times flow-times.json
+```
+
+```text
+Part 1/3: 2 of 9 flows, about 95s: checkout, search
+```
+
+Each machine then takes the flows that fill its time, and all of them need the same file. A new flow needs no entry: it counts as much as the middle of the others. Copy the file again when flows have become much longer or shorter. With `--parallel`, the longest flows start first, so that none of them is left for the end. `times: flow-times.json` in [`open-simulator.yaml`](save-settings.md) saves typing it.

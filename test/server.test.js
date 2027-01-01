@@ -100,9 +100,28 @@ test('run --start runs the flows against the server, and shows its words when on
   assert.match(bad.stdout, /1 of 2 flows passed/);
   assert.match(bad.stdout, /The last that your server wrote:\nthe shop is open/);
   assert.equal(await answers(port), 'nothing');
-  assert.match(run('validate', 'good.yaml').stderr, /--start works with the commands run, explore and check only/);
+  assert.match(run('validate', 'good.yaml').stderr, /--start works with the commands run, explore, check and suggest only/);
 
   const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
   assert.match(step.run, / --start="\$START" /);
   assert.equal(step.env.START, '${{ inputs.start }}');
+});
+
+test('--base-url runs flows of one site on another, here on another port', async () => {
+  const [old, port] = [await freePort(), await freePort()];
+  const dir = newDir();
+  for (const name of ['a', 'b']) writeFileSync(join(dir, `${name}.yaml`), `- open: http://127.0.0.1:${old}/${name}\n- assertVisible: Tea\n- assertAddress: 127.0.0.1:${old}/${name}`);
+  const run = (...args) => spawnSync(process.execPath, [join(root, 'bin/open-simulator.js'), ...args], { encoding: 'utf8', cwd: dir });
+  const other = `http://127.0.0.1:${port}`;
+  const there = run('run', 'a.yaml', 'b.yaml', '--start', slowServer(port), '--base-url', other);
+  assert.equal(there.status, 0, there.stdout + there.stderr);
+  assert.equal(there.stdout.split(`Testing ${other} instead of http://127.0.0.1:${old}\n`).length, 2, 'said once');
+  assert.match(readFileSync(join(dir, 'open-simulator-out/b/report.json'), 'utf8'), new RegExp(`"url": "${other}/b"`));
+  assert.equal(run('explore', 'a.yaml', '--base-url', 'nonsense').status, 2);
+  assert.match(run('validate', 'a.yaml', '--base-url', other).stderr, /--base-url works with the commands run, explore and check only/);
+  assert.equal(run('validate', 'a.yaml', '--base-url=').status, 0, 'the action passes an empty one');
+
+  const step = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs.steps.find((s) => s.name === 'Run the flow');
+  assert.match(step.run, / --base-url="\$BASE_URL" /);
+  assert.equal(step.env.BASE_URL, '${{ inputs.base-url }}');
 });

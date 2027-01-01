@@ -1,6 +1,8 @@
+import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import playwright from 'playwright-core';
 import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
@@ -14,6 +16,9 @@ import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
+import { Answers, judgeChange, MOST_CHANGED, sayChange } from '../copes.js';
+import { isInDevelopment, judgeAsked, listenTo } from '../asks-once.js';
+import { holds, leftovers, privateLines, Session, textIn, withoutKeys } from '../signs-out.js';
 import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { readIn, shiftedDays, textsOf, ZONES } from '../same-day.js';
@@ -24,15 +29,46 @@ import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
 import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
+import { isRefusal } from '../retries.js';
+import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
+import { chosenFiles, rulesOf } from './rules.js';
+import { asksPassword, openDialogs, savedFields, yesButton } from './saved-fields.js';
+import { uploadSigns } from './upload-signs.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
+import { passBy, poorPictures } from './pictures.js';
+import { beforeMenu, menuNow } from './menus.js';
+import { slidesAt, slidesNow } from './slides.js';
+import { tabsAt, tabsNow } from './tabs.js';
+import { beforeExpand, expandNow } from './expands.js';
+import { afterPicks, beforePicks, picksNow } from './picks.js';
+import { beforeHover, hoverNow } from './hovers.js';
+import { boxesNow } from './select-all.js';
+import { switchAt, switchNow } from './switch.js';
+import { whereOn } from './where-on.js';
+import { autofilled, fillable, fillIn } from './autofill.js';
+import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
+import { ALSO, meaningOf, PERSON } from '../autofill.js';
+import { judgeMissing, wrongAddresses } from '../not-found.js';
+import { judgeTyped, jumped, sampleFor } from '../typing.js';
+import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
+import { textsNow } from './amounts.js';
+import { calendarField, calendarNow } from './calendar.js';
+import { entriesAt, orderNow } from './reorders.js';
+import { jumpLinks, jumpNow } from './jumps.js';
+import { rangeNow, sliderNear } from './range.js';
+import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
+import { whatIsHere } from './here.js';
+import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
+import { changedList, isSamePage, narrowedList, sameList } from '../pages.js';
+import { beforeMessage, messagesNow } from './announces.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
@@ -42,11 +78,15 @@ import { plainLinks } from './plain-links.js';
 import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
 import { speed } from './speed.js';
+import { untilGone } from './gone.js';
+import { judgeWait, watchHeld } from '../loading.js';
+import { LiveLine } from './live-line.js';
+import { HOW, mediaProblems } from './plays.js';
 import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
-import { atStop, focusAgain, unreachable } from './keyboard.js';
-import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
+import { atStop, focusAgain, hasBars, hiddenBehind, unreachable } from './keyboard.js';
+import { answerPicker, ASKED, asWanted, canPlay, clearSide, clearSpecial, closedBranchIn, declineQuestions, dropAt, editorNamedAt, emptySpotBeside, fillNumberParts, fillSpecial, focused, focusLabelled, focusMoves, focusSlider, isDraggableAt, isInFlutter, isMixedUp, isMovingIn, isOtherDay, isPast, keepFromTappingAt, keepOutOfApps, keepsValue, lacksDigits, listsInSight, markText, missingValue, openMenuAt, openPicker, optionsAt, OTHER_APP, pickHere, playDevices, readFrame, hoverPlaceIn, revealIn, scrollAreaAt, scrollAt, scrollList, selectAt, setDrawnSlider, SHARED, shareHere, stayOnPage, staysInPlace, takesFingersAt, textField, typeInPieces, uncoverAt, untaken, wordsAt } from './page.js';
 import { written } from './written.js';
 
 // On an emulated phone, Chromium gives a frame from another site the wrong size and sends it touches in the wrong place,
@@ -72,6 +112,12 @@ const FILE_TYPES = {
   mp4: 'video/mp4', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
+/** How long `assertUploads` waits for the page to say something about a file, and how long it has to rest then, in milliseconds. */
+const UPLOAD_TIME = 4_000;
+const UPLOAD_REST = 1_000;
+/** How long an answer that `assertRetries` loses waits before that, and how long the server may take for it, in milliseconds. */
+const LOST_AFTER = 500;
+const LOST_TIME = 30_000;
 /** Whether a file field with this `accept` offers a file. True too where the kind of the file is not known. */
 export function isAccepted(name, accept) {
   const kind = (ending) => FILE_TYPES[ending] ?? ending;
@@ -93,6 +139,14 @@ const TAB_TIME = 10_000;
 /** For `assertSendsOnce`, in milliseconds: how long after the first tap the second one comes, how long the page has to send something, and how long to look for a second time. */
 const TWICE_GAP = 150;
 const SENDING_TIME = 3_000;
+/** For `assertServerChecks`: so many bytes of files at most go out once more with each wrong value. */
+const MOST_BYTES = 10_000_000;
+/** How long a reload takes to begin, or to ask, in milliseconds. */
+const RELOAD_STARTS = 500;
+/** How servers refuse who is not signed in: also 419 as in Laravel, 440 as in IIS, and 400 or 422 for a token that does not fit. */
+const EXPIRED = [400, 401, 403, 404, 419, 422, 440];
+/** For `assertSaves`: how long to look for one more request after an answer, in milliseconds. */
+const SAVED_REST = 300;
 const TWICE_TIME = 700;
 /** How long typing waits for a field after a tap, and how long the pauses in one text are at most, in milliseconds. */
 const FOCUS_TIME = 1_500;
@@ -120,6 +174,9 @@ const WHEEL_NOTCH = 100;
 const PAN_REST = 100;
 // Chromium keeps moving after a finger that left at speed, and takes a tap in that time only as the sign to stop.
 const GLIDE_TIME = 600;
+// How long a page gets to hide what is private after somebody signed out, and how long nothing of it may appear.
+const LEAVE_TIME = 5_000;
+const SETTLE_TIME = 1_500;
 const MAX_NOTES = 10;
 /** A page can log errors without end. */
 const MAX_ERRORS = 500;
@@ -257,6 +314,8 @@ const LINK_TIME = 15_000;
 const PRESS_STARTS = 50;
 /** How long a button can look pressed after a tap, in milliseconds. A page may hold it longer, and is not waited for. */
 const PRESSED_TIME = 500;
+/** The longest page that fits into one picture, in pixels. Chromium draws a longer one wrong. */
+const MAX_PAGE = 16_000;
 /** Runs in the page: a browser draws a tapped button as pressed for a moment, also when the page has answered already. */
 async function untilReleased(most) {
   const until = performance.now() + most;
@@ -284,6 +343,8 @@ const PRINT_TIME = 300;
 
 /** How often `assertKeyboard` presses Tab. Longer lists repeat what came before. */
 const MOST_STOPS = 200;
+/** How long a page that scrolls gently gets to arrive at the control with the focus, in milliseconds. */
+const SCROLL_REST = 600;
 
 /** What sites call the cookie or the entry that holds the language which somebody chose, such as i18nextLng and NEXT_LOCALE. */
 const LANGUAGE_NAME = /lang|locale|i18n|lng/i;
@@ -293,7 +354,46 @@ const DIALOG_TIME = 1_000;
 const DIALOG_STOPS = 60;
 /** For `assertExplains`: how long the answer to a form has to stay the same, and how long that may take, in milliseconds. */
 const ANSWER_REST = 400;
+/** How many screens down pictures are looked for, how long each stays, and how long a picture may take, in milliseconds. Up to so many times its size, a picture still looks fine. */
+const PICTURE_SCREENS = 30;
+const PICTURE_REST = 60;
+const PICTURE_TIME = 8_000;
+const PICTURE_SOFT = 1.2;
+/** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
+const HOVER_REST = 500;
+/** How long what opens may take to slide, in milliseconds. */
+const OPEN_REST = 500;
+/** How long a menu may take to follow a key, in milliseconds. */
+const MENU_KEY_REST = 100;
+/** How long a field gets to show the day that was chosen, and a calendar to open after a key, in milliseconds. */
+const CHOICE_TIME = 1_000;
+const KEY_TIME = 400;
+/** How many times Tab may be pressed on the way to the days of a calendar. */
+const CALENDAR_STOPS = 8;
+/** How long a page may scroll to one of its parts, and how long it has to stand still then, in milliseconds. */
+const JUMP_TIME = 2_500;
+const JUMP_REST = 300;
+/** How many links to parts of the page are followed, and how many of their addresses are opened as well. */
+const MOST_JUMPS = 10;
+const MOST_ADDRESSES = 5;
+/** How long a list gets to move an entry after each key, in milliseconds. */
+const KEY_REST = 250;
+/** How long a carousel may take to follow a finger, in milliseconds. */
+const FINGER_TIME = 1_000;
+/** How long a carousel is watched before anybody touches it, in milliseconds. Most wait 3 to 5 seconds before they turn. */
+const SLIDES_WATCH = 6_500;
+/** How many hidden links of a carousel the keyboard is put on. */
+const SLIDES_STOPS = 12;
+/** What is typed into a tab to see whether it stays. */
+const TAB_TEXT = 'tea';
+const HOVER_STEPS = 8;
+const HOVER_STEP_TIME = 10;
 const ANSWER_TIME = 5_000;
+/** For `assertTyping`: how long a page has to handle a letter, in milliseconds. */
+const LETTER_TIME = 40;
+/** For `assertPages`: how long a page that shows no entries has to stay so, and how long one may load, in milliseconds. */
+const EMPTY_REST = 1_200;
+const PAGE_TIME = 15_000;
 
 /** What `look` finds in each frame that shows, with the places counted from the corner of the page. */
 async function inFrames(page, look) {
@@ -366,9 +466,17 @@ export class BrowserDriver {
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
   answerPatience = 60_000;
   #pages = [];
-  #mailTabs = new WeakSet();
+  #mayConflict = false;
+  /** Whether a step ended the session, so that the server has to refuse what comes. */
+  #isExpired = false;
+  /** The questions of the browser while a step leaves a page, which then stays. */
+  #leaving;
+  #questions = 0;
+  #ownTabs = new WeakSet();
   /** Whether a step opens tabs of its own, for `#aside`. They are not for the flow, and what goes wrong now is no fault of its page. */
   #isAside = false;
+  #hasLogin = false;
+  #asksNobody = false;
   /** Whether `assertWorksOffline` took the network away. */
   #isCut = false;
   #firstTab;
@@ -446,6 +554,8 @@ export class BrowserDriver {
   });
   /** What was not sent, while nothing may change on a server. */
   #held;
+  /** What a page sends by itself as soon as it opens, which `holdBack` can let through. */
+  #usual;
   /** What makes Chromium load past the service workers of pages, for as long as they last. */
   #workerSessions = [];
   /** While the network is slow: `ended` resolves once it is not any more, and `sessions` keep Chromium slow. */
@@ -483,7 +593,10 @@ export class BrowserDriver {
     if (this.engine === 'firefox') delete profile.isMobile;
     // A full Chrome asks a person for the password of a site, or of a picture in a page, and the page never loads.
     // Playwright's own browser does not ask. An answer that the site refuses lets the page go on in both.
-    if (executablePath && this.engine === 'chromium') profile.httpCredentials = NOBODY;
+    if (executablePath && this.engine === 'chromium') {
+      profile.httpCredentials = NOBODY;
+      this.#asksNobody = true;
+    }
     await this.#openContext();
     if (this.engine === 'chromium') await this.#watchTabs();
     this.#comingTabs.clear();
@@ -581,7 +694,7 @@ export class BrowserDriver {
     const stop = new AbortController();
     const unknown = sleep(1_000, stop.signal).then(() => Infinity);
     const started = await Promise.race([tab.evaluate(() => performance.timeOrigin), unknown]).finally(() => stop.abort());
-    if (this.#mailTabs.has(tab)) return; // the flow itself opened it
+    if (this.#ownTabs.has(tab)) return; // the flow itself opened it
     const early = started < this.#openedAt;
     if (this.#pages.at(-1) === (early ? tab : front)) place(early);
   }
@@ -673,6 +786,8 @@ export class BrowserDriver {
   #answered(response) {
     const request = response.request();
     if (response.status() < 400 || this.#mocked.has(request)) return;
+    if (this.#mayConflict && [409, 412, 428].includes(response.status())) return; // the answer that the step hopes for
+    if (this.#isExpired && EXPIRED.includes(response.status())) return;
     const answer = `answered ${response.status()} ${response.statusText()}`.trim();
     if (opensPage(request)) this.#wrong(`the server ${answer}`);
     else this.#wrong(`${request.method()} ${readable(request.url())} ${answer}`, MAX_LOADING_NOTES);
@@ -712,8 +827,13 @@ export class BrowserDriver {
   }
 
   async #answer(dialog) {
+    if (this.#leaving && ['beforeunload', 'confirm'].includes(dialog.type())) {
+      this.#leaving.push(dialog.type() === 'confirm' ? dialog.message() : '');
+      return dialog.dismiss();
+    }
     // Leaving a page is what the flow asked for.
     if (dialog.type() === 'beforeunload') return dialog.accept();
+    this.#questions++;
     const accept = this.dialogAnswer === 'accept';
     this.#note(`the page showed the ${dialog.type()} "${dialog.message()}", answered with ${accept ? 'accept' : 'dismiss'}`);
     return accept ? dialog.accept(dialog.type() === 'prompt' ? dialog.defaultValue() : undefined) : dialog.dismiss();
@@ -761,7 +881,7 @@ export class BrowserDriver {
   /** Show a mail in a tab of its own, as people read it beside the app. */
   async openMail({ page: html }) {
     const tab = this.hasOpened ? await this.context.newPage() : this.page;
-    this.#mailTabs.add(tab);
+    this.#ownTabs.add(tab);
     this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
     const address = `${MAIL_ADDRESS}${++this.#shownMails}`;
     await tab.route(address, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
@@ -817,6 +937,7 @@ export class BrowserDriver {
     this.#hasClock = Boolean(this.#clock);
     // For this site only: a page can load things from others, which must not get the password. Those that ask for one
     // get the empty one.
+    if (login) this.#hasLogin = true;
     if (login) await this.context.setHTTPCredentials([{ ...login, origin: new URL(address).origin }, NOBODY]);
     const { page } = this;
     if (this.#used) await this.#stopLoading(page); // what a tap just opened
@@ -1001,6 +1122,291 @@ export class BrowserDriver {
     }
   }
 
+  /**
+   * Tap something that sends. The server gets it and answers, and the answer is lost on its way, as when a train enters a tunnel. Then `again`
+   * sends it once more, with what the page made of the loss. Resolves to the `first` answer and to the `second` one, if something went out again.
+   */
+  async tapLosing(x, y, again) {
+    const { page } = this;
+    // `watchAnswer` waits longer once something failed.
+    const state = { failed: new Set() };
+    const answers = [];
+    const nameOf = ({ method, address }) => `${method} ${address.split(/[?#]/)[0]}`;
+    const watch = async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      const one = { method: request.method(), address: request.url(), type: request.resourceType(), contentType: headers['content-type'], body: request.postDataBuffer()?.toString('latin1') ?? '' };
+      if (state.isOver || !isSending(one) || (answers.length && nameOf(answers[0].one) !== nameOf(one))) return route.fallback();
+      // A form without a script leaves the page, so nobody is there to send it again.
+      if (request.isNavigationRequest()) {
+        state.isPlain = true;
+        return route.fulfill({ status: 204 });
+      }
+      const answer = { one, short: `${one.method} ${readable(one.address)}`, key: headers['idempotency-key'] };
+      const isFirst = !answers.length;
+      answers.push(answer);
+      if (isFirst) state.failed.add(answer.short);
+      const response = await route.fetch();
+      Object.assign(answer, { status: response.status(), location: response.headers().location, body: await response.text() });
+      if (!isFirst) return route.fulfill({ response });
+      // Words such as "Sending" show before, and do not count as a message.
+      await sleep(LOST_AFTER);
+      state.answeredAt = Date.now();
+      return route.abort('connectionreset');
+    };
+    const handler = (route) => watch(route).catch(() => route.abort().catch(() => {})); // a page can give up a request that waits
+    let spoke = false;
+    const onDialog = () => { spoke = true; };
+    const before = await this.place();
+    const lines = await page.evaluate(readLines);
+    const button = await page.evaluateHandle(([left, top]) => document.elementFromPoint(left, top)?.closest('button, input, a, [role=button]'), [x, y]);
+    const isOff = () => button.evaluate((el) => Boolean(el?.isConnected && (el.disabled || el.ariaDisabled === 'true'))).catch(() => false);
+    const wasOff = await isOff();
+    const come = async (count) => {
+      for (const until = Date.now() + SENDING_TIME; answers.length < count && !state.isPlain && Date.now() < until; ) await sleep(50);
+      for (const until = Date.now() + LOST_TIME; answers[count - 1] && answers[count - 1].body === undefined && Date.now() < until; ) await sleep(50);
+    };
+    page.on('dialog', onDialog);
+    await page.route('**/*', handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      await come(1);
+      const [first] = answers;
+      if (state.isPlain || first?.body === undefined) return { isPlain: state.isPlain, sent: first?.short };
+      if (isRefusal(first)) return { first, isRefused: true };
+      const seen = await watchAnswer(page, state, { before: lines, isOff: async () => !wasOff && (await isOff()) });
+      const after = await this.place();
+      const byItself = answers.length > 1;
+      const problems = byItself ? [] : judgeRefusal({ before, after, spoke, answer: 'none', ...seen });
+      if (!byItself && !(await again({ problems, said: seen.said }))) return { first, problems, said: seen.said };
+      await come(2);
+      await this.#react();
+      return { first, second: answers[1]?.body === undefined ? undefined : answers[1], problems, said: byItself ? [] : seen.said, byItself };
+    } finally {
+      state.isOver = true;
+      page.off('dialog', onDialog);
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
+  }
+
+  /** Do something in a second tab of the same person, which is in front meanwhile. It closes after that, and the first one is in front again. */
+  async beside(work) {
+    const front = this.page;
+    const kept = await this.#keptInTab();
+    const tab = await this.context.newPage();
+    this.#ownTabs.add(tab);
+    this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
+    try {
+      await this.#giveToTab(tab, kept);
+      return await work();
+    } finally {
+      await tab.close().catch(() => {});
+      this.#pages = [...this.#pages.filter((p) => p !== tab && p !== front), ...(front.isClosed() ? [] : [front])];
+      if (!front.isClosed()) await front.bringToFront().catch(() => {});
+    }
+  }
+
+  /** Whether the page asks before it deletes something, and where its button for yes is. */
+  async yesButton(name, at) {
+    return this.#answerOf((page) => page.evaluate(yesButton, { name, at }));
+  }
+
+  /** Say yes to the questions of the browser's own that come meanwhile. Resolves to how many there were. */
+  async sayingYes(work) {
+    const { dialogAnswer } = this;
+    this.dialogAnswer = 'accept';
+    const before = this.#questions;
+    try {
+      await work();
+      return this.#questions - before;
+    } finally {
+      this.dialogAnswer = dialogAnswer;
+    }
+  }
+
+  /** What stands in the fields of this page, or of the form that the button at this place sends. */
+  async fieldsNow(at, { show } = {}) {
+    return this.#answerOfNext((page) => page.evaluate(savedFields, { at, show }));
+  }
+
+  /** Tap a button that saves something, and wait for the answers to what it sends. Resolves to what was `sent`, and what a server `refused`. */
+  async tapSaving(x, y, how) {
+    return this.whileSaving(() => this.tap(x, y), how);
+  }
+
+  /** Do something that saves, and wait for the answers to what it sends. `within` is how long it may take to send something. */
+  async whileSaving(work, { timeout, mayConflict = false, within = SENDING_TIME }) {
+    const { page } = this;
+    this.#mayConflict = mayConflict;
+    const sent = [];
+    const watch = (request) => {
+      if (/^https?:/.test(request.url()) && changesServer(request) && request.resourceType() !== 'ping' && !trackerOf(request.url())) sent.push(request);
+    };
+    page.on('request', watch);
+    try {
+      await work();
+      for (const started = Date.now(); !sent.length && Date.now() - started < within; ) await sleep(50);
+      const refused = [];
+      // Some forms save one thing after the other.
+      for (let i = 0, until = Date.now() + timeout; i < sent.length && Date.now() < until; i++) {
+        const answer = await Promise.race([sent[i].response(), new Promise((resolve) => setTimeout(resolve, until - Date.now()).unref())]).catch(() => undefined);
+        const line = `${sent[i].method()} ${readable(sent[i].url())}`;
+        if (!answer) refused.push(`${line} got no answer`);
+        else if (answer.status() >= 400) refused.push(`${line} answered ${answer.status()}`);
+        await sleep(SAVED_REST);
+      }
+      await this.#react();
+      return { sent: sent.length, refused };
+    } finally {
+      this.#mayConflict = false;
+      page.off('request', watch);
+    }
+  }
+
+  /**
+   * Do something after the session ended, as it does by itself when a form was open for long: its cookies are gone, and requests go out without
+   * their keys. `bringBack` afterwards gives the old session back.
+   */
+  async withoutSession(work, { bringBack }) {
+    const { page } = this;
+    const cookies = await this.context.cookies();
+    // A token against forged requests lives longer than the session, and so does a note that somebody closed a banner.
+    const others = cookies.filter(({ name }) => !/csrf|xsrf/i.test(name));
+    const keys = others.filter(({ name, httpOnly }) => httpOnly || /sess|sid$|auth|token|jwt|login|remember/i.test(name));
+    const ended = keys.length ? keys : others;
+    const handler = async (route) => {
+      const headers = route.request().headers();
+      const open = withoutKeys(headers);
+      await route.fallback(Object.keys(open).length < Object.keys(headers).length ? { headers: open } : undefined).catch(() => {}); // the page can be closed
+    };
+    this.#isExpired = true;
+    await page.route('**/*', handler);
+    try {
+      for (const { name, domain, path } of ended) await this.context.clearCookies({ name, domain, path });
+      return await work();
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      if (bringBack()) await this.context.addCookies(ended).catch(() => {});
+      this.#isExpired = false;
+    }
+  }
+
+  /** Whether a page sets out for this host during the work, which gets a function that tells so at any time. */
+  async leadsTo(host, work) {
+    let isThere = false;
+    const look = (request) => {
+      if (request.isNavigationRequest() && new URL(request.url()).hostname === host) isThere = true;
+    };
+    this.context.on('request', look);
+    try {
+      await work(() => isThere);
+      return isThere;
+    } finally {
+      this.context.off('request', look);
+    }
+  }
+
+  /** Do something that leaves the page. Resolves to what it asked in a dialog of the browser, and then the page stays. Browsers use words of their own for the first kind, so that one is empty. */
+  async leaving(work) {
+    const asked = [];
+    this.#leaving = asked;
+    try {
+      await work();
+      await this.#react();
+      return asked;
+    } catch (err) {
+      if (asked.length) return asked; // what was to come did not, since the page stays
+      throw err;
+    } finally {
+      this.#leaving = undefined;
+    }
+  }
+
+  /** Reload as a person does, who can say no to it. */
+  async tryReload() {
+    await this.page.evaluate(() => setTimeout(() => location.reload()));
+    await sleep(RELOAD_STARTS);
+  }
+
+  openDialogs() {
+    return this.#answerOfNext((page) => page.evaluate(openDialogs));
+  }
+
+  /** Whether the page asks for a password. */
+  asksToSignIn() {
+    return this.#answerOfNext((page) => page.evaluate(asksPassword));
+  }
+
+  /**
+   * Tap a button that sends a form. Before that goes out, its server gets the same with one wrong value at a time, `with` more of them by the
+   * names of their fields, and `to` a server of another site if the form goes there. Resolves to what the server did with each.
+   */
+  async tapWrong(x, y, { with: given, to }) {
+    const { page } = this;
+    const { fields, unknown } = await page.evaluate(rulesOf, { at: [x, y], given });
+    const rules = fields.flatMap(({ wrong, ...field }) => wrong.map((one) => ({ ...field, right: field.value, ...one })));
+    const found = { fields: fields.length, unknown, rules: rules.length, tried: [], strangers: [], unsent: [], left: 0, right: { error: 'no answer came' } };
+    if (!fields.length || unknown.length || !rules.length) return found;
+    const files = await page.evaluate(chosenFiles, MOST_BYTES).catch(() => []);
+    let request;
+    let settle;
+    const settled = new Promise((resolve) => { settle = resolve; });
+    const { send, leave } = await this.#stranger();
+    const tryAll = async (asked, body) => {
+      const { 'content-length': _, ...headers } = await asked.allHeaders();
+      const tries = rules.map((rule) => ({ ...rule, parts: partsFor({ ...rule, value: rule.right }, body.parts) }));
+      found.unsent = [...new Set(tries.filter(({ parts }) => !parts.length).map(({ label }) => label))];
+      const sendable = tries.filter(({ parts }) => parts.length);
+      found.left = Math.max(0, sendable.length - MOST_WRONG);
+      for (const one of sendable.slice(0, MOST_WRONG)) {
+        // With the same key, the server would only repeat its last answer.
+        const own = Object.fromEntries(Object.entries(headers).filter(([name]) => !name.startsWith(':')).map(([name, value]) => [name, name === 'idempotency-key' ? randomUUID() : value]));
+        const answer = await send(asked.url(), { method: asked.method(), headers: own, body: body.write(new Map(one.parts.map((part) => [part, one.value]))) });
+        found.tried.push({ ...one, answer });
+        if (answer.status === 429) break;
+      }
+    };
+    const watch = async (route) => {
+      const asked = route.request();
+      const address = asked.url();
+      if (request || !/^https?:/.test(address) || trackerOf(address) || !changesServer(asked)) return route.fallback();
+      const body = readBody(asked.postDataBuffer() ?? '', asked.headers()['content-type']);
+      if (!body || !fields.some((field) => field.value && partsFor(field, body.parts).length)) return route.fallback();
+      if (!isSameSite(address, page.url()) && !(to && address.includes(to))) {
+        found.strangers.push(new URL(address).host);
+        return route.fallback();
+      }
+      request = asked;
+      found.sent = `${asked.method()} ${readable(address)}`;
+      found.isMocked = this.#mocks.some((mock) => mock.isOwn && mock.left && decoded(address).includes(mock.address) && (!mock.method || mock.method === asked.method()));
+      // Whatever goes wrong here, the form of the flow still has to go out. It does so when this function ends.
+      found.isUnread = body.fill?.(files) === false;
+      if (!found.isMocked && !found.isUnread) await tryAll(asked, body).catch(() => {});
+      settle();
+      return route.fallback();
+    };
+    const handler = (route) => watch(route).catch(() => {}); // a page can give up a request that waits
+    await page.route('**/*', handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      for (const started = Date.now(); !request && Date.now() - started < SENDING_TIME; ) await sleep(50);
+      if (request) {
+        await settled;
+        const response = await Promise.race([request.response(), new Promise((resolve) => setTimeout(resolve, STRANGER_TIME).unref())]).catch(() => undefined);
+        const isPlain = response && (response.status() < 300 || response.status() >= 400);
+        if (response) found.right = { status: response.status(), location: response.headers().location, text: isPlain ? await response.text().catch(() => '') : '' };
+      }
+      await this.#react();
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await leave();
+    }
+    const { right } = found;
+    found.isTaken = hasTaken(right);
+    found.tried = found.tried.map(({ answer, ...one }) => ({ ...one, status: answer.status, verdict: found.isTaken ? judgeAnswer(answer, right, one) : 'unclear' }));
+    return found;
+  }
+
   /** The options of the list that the last tap opened. It is the browser's own, so no page shows them. */
   async openOptions() {
     if (!this.#listAt) return [];
@@ -1070,10 +1476,16 @@ export class BrowserDriver {
       // In the other engines two touches are no double click, which is what most pages listen to.
       if (!this.#hasFingers) return page.mouse.dblclick(x, y, { delay: 50 }); // Flutter takes two clicks less than 40 ms apart for one
       const { left, top } = await this.#glass(page);
+      const session = await this.context.newCDPSession(page);
+      const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
       // A page that is busy with the first tap answers late, and a finger does not wait for that.
-      const first = page.touchscreen.tap(x - left, y - top);
-      const second = sleep(DOUBLE_TAP_GAP).then(() => page.touchscreen.tap(x - left, y - top));
+      const tap = () => Promise.all([touch('touchStart', { x: x - left, y: y - top }), touch('touchEnd')]);
+      const first = tap();
+      // A browser that is busy itself would pass on both at once. It answers this as soon as it took the first, whatever the page does.
+      await session.send('Browser.getVersion');
+      const second = sleep(DOUBLE_TAP_GAP).then(tap);
       await Promise.all([first, second]);
+      await session.detach();
       this.#zoomed = true; // which is what a page made for desktops does then
     });
   }
@@ -1081,6 +1493,531 @@ export class BrowserDriver {
   /** Point at something without clicking, which opens the menus of many desktop pages. */
   async hover(x, y) {
     if (!(await this.approach(x, y))) throw new Error('a phone has no mouse to point with. Tap instead, or use a desktop such as "Desktop Chrome"');
+  }
+
+  /**
+   * Point at this place from afar, and look at what comes up. Resolves to its `text` and its place, and to whether it stays while the pointer goes to it,
+   * goes away on Escape and comes with the focus of the keyboard too. Without a text nothing came up, and `title` is what the browser itself would show.
+   */
+  async tryHover(x, y, { timeout }) {
+    const { page } = this;
+    const leave = async () => {
+      await page.mouse.move(1, 1);
+      await sleep(HOVER_REST);
+    };
+    await leave();
+    const state = await page.evaluateHandle(beforeHover, [x, y]);
+    const now = () => state.evaluate(hoverNow);
+    /** Resolves to what shows once it is `there`, or to nothing once it is gone. */
+    const wait = async (isThere, within, text) => {
+      for (const until = Date.now() + within; ; await sleep(50)) {
+        const one = (await now()).find((each) => text === undefined || each.text === text);
+        if (Boolean(one) === isThere || Date.now() > until) return one;
+      }
+    };
+    const point = () => page.mouse.move(x, y, { steps: 5 });
+    try {
+      const { title, hasStop } = await state.evaluate(({ title, stop }) => ({ title, hasStop: Boolean(stop) }));
+      await point();
+      if (!(await wait(true, timeout))) return { title };
+      await sleep(HOVER_REST); // it can slide in, and load what it says
+      const [first] = await now();
+      if (!first) return { title, flashes: true };
+      const { text, box, beyond, covers } = first;
+      const size = page.viewportSize();
+      const inside = (from, to, at) => Math.round(Math.min(Math.max(at, from + Math.min(4, (to - from) / 2)), to - Math.min(4, (to - from) / 2)));
+      const to = { x: inside(Math.max(box.left, 0), Math.min(box.right, size.width), x), y: inside(Math.max(box.top, 0), Math.min(box.bottom, size.height), y) };
+      for (let n = 1; n <= HOVER_STEPS; n++) {
+        await page.mouse.move(x + ((to.x - x) * n) / HOVER_STEPS, y + ((to.y - y) * n) / HOVER_STEPS);
+        await sleep(HOVER_STEP_TIME);
+      }
+      await sleep(HOVER_REST);
+      const stays = (await now()).some((each) => each.text === text);
+
+      let closes = true;
+      if (covers) {
+        await leave();
+        await wait(false, timeout, text);
+        await point();
+        if (await wait(true, timeout, text)) {
+          await page.keyboard.press('Escape');
+          closes = !(await wait(false, HOVER_REST * 2, text));
+        }
+      }
+      await leave();
+      await wait(false, timeout, text);
+      let focuses = false;
+      if (hasStop) {
+        // Pages tell the keyboard from a click by the last key.
+        await page.keyboard.press('Tab');
+        await state.evaluate(({ stop }) => {
+          stop.blur();
+          stop.focus();
+        });
+        focuses = Boolean(await wait(true, timeout, text));
+        if (!focuses && (await state.evaluate(({ stop }) => stop.hasAttribute('aria-haspopup') || stop.hasAttribute('aria-expanded')))) {
+          // A menu opens with a key, so that nobody has to go through it.
+          for (const key of ['Enter', 'ArrowDown']) {
+            if (await state.evaluate(({ stop }) => stop.matches('a[href]')) && key === 'Enter') continue;
+            await page.keyboard.press(key);
+            if ((focuses = Boolean(await wait(true, HOVER_REST * 2, text)))) break;
+          }
+          if (focuses) await page.keyboard.press('Escape');
+        }
+        await state.evaluate(({ stop }) => stop.blur());
+      }
+      return { title, text, beyond, stays, closes, hasStop, focuses };
+    } finally {
+      await state.dispose().catch(() => {});
+    }
+  }
+
+  /**
+   * Open and close what the control at this place opens, with taps and then with the keyboard. Resolves to nothing if nothing opens. `open` and
+   * `closed` are what shows then, `closes` tells whether a second tap closes it, and `opensByKey` whether a key opens it.
+   */
+  async tryExpanding(x, y, { timeout }) {
+    const { page } = this;
+    const address = page.url();
+    const state = await page.evaluateHandle(beforeExpand, [x, y]);
+    const leaves = () => new Error('the tap leads to another page, so nothing opens on this one');
+    const now = (how) => state.evaluate(expandNow, how).catch((err) => { throw MOVING.test(err.message) ? leaves() : err; });
+    const wait = async (isDone) => {
+      for (const until = Date.now() + timeout; ; await sleep(50)) {
+        if (page.url() !== address) throw leaves();
+        const one = await now();
+        if (!isDone(one) && Date.now() < until) continue;
+        await sleep(OPEN_REST);
+        return now();
+      }
+    };
+    const isOpen = ({ texts }) => texts.length > 0;
+    const act = async (work, isDone) => {
+      await work();
+      return wait(isDone);
+    };
+    const tap = async () => {
+      const at = await now();
+      if (!at.isGone) await this.tap(at.x, at.y);
+    };
+    try {
+      let closed = await now({ mark: true });
+      let open = await act(tap, (one) => isOpen(one) || one.gone > 0);
+      if (!isOpen(open) && open.gone) {
+        // It was open already.
+        closed = await now({ mark: true });
+        open = await act(tap, isOpen);
+      }
+      if (!isOpen(open)) return undefined;
+      const hasStop = await state.evaluate(({ hasStop: has }) => has);
+      const after = open.isGone ? open : await act(tap, (one) => one.isGone || !isOpen(one));
+      if (after.isGone) return { open, closed, hasStop, isGone: true };
+      if (isOpen(after)) return { open, closed, after, hasStop, closes: false };
+      let opensByKey = false;
+      if (hasStop) {
+        for (const key of ['Enter', 'Space']) {
+          await now({ focus: true });
+          opensByKey = isOpen(await act(() => page.keyboard.press(key), isOpen));
+          if (opensByKey) break;
+        }
+      }
+      return { open, closed, after, hasStop, closes: true, opensByKey };
+    } finally {
+      await state.dispose().catch(() => {}); // the page can be another one
+    }
+  }
+
+  /**
+   * Follow the switch at this place. `now` tells how it is, `turn` does something and tells whether it is the other way then and whether that
+   * was sent to the server or kept in the browser. With `byLooks`, what it says about itself does not count.
+   */
+  async switchHere(x, y, { timeout, byLooks }) {
+    const { page } = this;
+    // With a mouse, it looks different as soon as that is over it.
+    if (!this.profile.hasTouch) await this.hover(x, y);
+    const state = await page.evaluateHandle(switchAt, [x, y]);
+    const now = (how) => state.evaluate(switchNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so this is no switch') : err; });
+    const turn = async (work) => {
+      const before = await now();
+      const from = this.#sent.length;
+      const last = this.#sent.at(-1);
+      await work();
+      let after = await now();
+      const isOther = (one) => one.isGone || (byLooks || before.on === undefined ? one.looks !== before.looks || one.name !== before.name : one.on !== before.on);
+      for (const until = Date.now() + timeout; !isOther(after) && Date.now() < until; after = await now()) await sleep(50);
+      await sleep(OPEN_REST); // it can slide, and a request can wait for a second tap
+      for (const until = Date.now() + ANSWER_TIME; this.loading() && Date.now() < until; ) await sleep(50);
+      const sent = this.#sent.slice(last === this.#sent[from - 1] ? from : this.#sent.lastIndexOf(last) + 1).filter((request) => changesServer(request) && !trackerOf(request.url()));
+      // Where a finger was, some paint a circle that fades.
+      for (let last = await now(), until = Date.now() + timeout; ; last = after) {
+        await sleep(OPEN_REST / 2);
+        after = await now();
+        if (after.looks === last.looks || Date.now() > until) break;
+      }
+      return { before, after, isTurned: isOther(after), looksOther: after.looks !== before.looks, isSent: sent.length > 0, isKept: after.kept !== before.kept };
+    };
+    return { now, turn, tap: () => turn(() => this.tap(x, y)), press: (key) => turn(() => page.keyboard.press(key)), end: () => state.dispose().catch(() => {}) };
+  }
+
+  /** The box at this place that ticks all entries of a list, with ways to tap it or one of them. Each resolves to how all are afterwards. */
+  async boxesHere(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(switchAt, [x, y]);
+    const now = (how) => state.evaluate(boxesNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so this is no list to choose from') : err; });
+    const turn = async (work) => {
+      const signOf = ({ on, entries, counted }) => JSON.stringify([on, entries.map((one) => one.on), counted]);
+      const before = await now();
+      await work();
+      let after = await now();
+      for (const until = Date.now() + timeout; signOf(after) === signOf(before) && Date.now() < until; after = await now()) await sleep(50);
+      // The boxes come first and a count beside them later.
+      for (let last, until = Date.now() + timeout; last !== signOf(after) && Date.now() < until; after = await now()) {
+        last = signOf(after);
+        await sleep(OPEN_REST);
+      }
+      return { ...after, isSame: signOf(after) === signOf(before) };
+    };
+    const tap = (which) =>
+      turn(async () => {
+        const { at } = await now({ bring: which });
+        if (!at) throw new Error('a box of the list is too small to tap');
+        await this.tap(at.x, at.y);
+      });
+    return { now, tap, press: (key) => turn(() => page.keyboard.press(key)), end: () => state.dispose().catch(() => {}) };
+  }
+
+  /**
+   * Turn a carousel with the button at this place, by the keyboard, by a tap and by a finger, after it was left alone for a while.
+   * Resolves to nothing if nothing else shows afterwards.
+   */
+  async trySlides(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(slidesAt, [x, y]);
+    const now = (how) => state.evaluate(slidesNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so this is no carousel') : err; });
+    /** Whether something else shows after this, once it rests. */
+    const turns = async (work, time = timeout) => {
+      await now({ mark: true });
+      await work();
+      for (const until = Date.now() + time; ; await sleep(50)) {
+        const one = await now();
+        if (!one.changed && Date.now() < until) continue;
+        await sleep(OPEN_REST);
+        return one.changed > 0;
+      }
+    };
+    try {
+      const { hasStop } = await state.evaluate(({ hasStop: has }) => ({ hasStop: has }));
+      await now({ mark: true });
+      for (const until = Date.now() + SLIDES_WATCH; Date.now() < until && !(await now({ watch: true })).changed; await sleep(200));
+      const seen = { hasStop };
+      for (const key of hasStop ? ['Enter', 'Space'] : []) {
+        seen.byKey = await turns(async () => {
+          await now({ focus: true });
+          await this.#input((tab) => tab.keyboard.press(key));
+        });
+        if (seen.byKey) break;
+      }
+      if (!seen.byKey && !(await turns(() => this.tap(x, y)))) return undefined;
+      await now({ learn: true });
+      const learnt = await now();
+      Object.assign(seen, { moves: learnt.moves, canPause: learnt.canPause });
+
+      const { frame, row } = learnt;
+      if (this.#hasFingers && frame && row !== undefined && frame.right - frame.left > 60) {
+        const wide = frame.right - frame.left;
+        const at = (share) => ({ x: Math.round(frame.left + wide * share), y: Math.round(row) });
+        // At the last slide it goes back only.
+        seen.byFinger = (await turns(() => this.#slide(at(0.8), at(0.15)), FINGER_TIME)) || (await turns(() => this.#slide(at(0.2), at(0.85)), FINGER_TIME));
+        const before = await now();
+        if (before.room > 150 && row > 110) {
+          await this.#slide(at(0.5), { x: at(0.5).x, y: Math.round(row) - 100 });
+          await sleep(OPEN_REST);
+          seen.letsScroll = before.top - (await now()).top > 20;
+        }
+      }
+
+      seen.lost = [];
+      const { stops } = await now();
+      for (let i = 0, tried = 0; i < stops.length && tried < SLIDES_STOPS; i++) {
+        if (stops[i].part >= 0.3) continue;
+        tried++;
+        await now({ stop: i });
+        let one;
+        for (let wait = 0; wait < 5; wait++) {
+          await sleep(150);
+          one = (await now()).stops[i];
+          if (!one || one.part >= 0.3) break;
+        }
+        if (one?.has && one.part < 0.3) seen.lost.push(one.name);
+      }
+      return seen;
+    } finally {
+      await state.dispose().catch(() => {}); // the page can be another one
+    }
+  }
+
+  /** The two entries of a list at these places, for `tryReorder`. Resolves to nothing if they are in no list together. */
+  async orderAt(from, to, names) {
+    const { page } = this;
+    const state = await page.evaluateHandle(entriesAt, [[from.x, from.y], [to.x, to.y]]);
+    const known = await state.evaluate(({ names: all }) => all);
+    if (!known || known[0] === known[1]) return undefined;
+    // The name of an entry can hold its number, which changes when it moves.
+    const told = names.map((name, i) => (name && known[i].toLowerCase().includes(name.toLowerCase()) && !known[1 - i].toLowerCase().includes(name.toLowerCase()) ? name : known[i]));
+    return { now: (how) => state.evaluate(orderNow, { names: told, ...how }), end: () => state.dispose().catch(() => {}) };
+  }
+
+  /** Waits until the order is as wanted and rests, or the time is over. Resolves to the last look. */
+  async #ordered(now, isDone, timeout) {
+    let last;
+    let since = Date.now();
+    for (const until = Date.now() + timeout; ; await sleep(50)) {
+      const look = await now();
+      const text = JSON.stringify([look.at, look.to, look.copies, look.count]);
+      if (text !== last) [last, since] = [text, Date.now()];
+      if ((isDone(look) && Date.now() - since >= OPEN_REST) || Date.now() > until) return look;
+    }
+  }
+
+  /** Drag the first entry to the place of the second. Resolves to how they stood before and after. */
+  async dragEntry({ now }, { timeout }) {
+    const before = await now();
+    // Some show the handle only while the pointer is on the entry.
+    if (!this.#hasFingers) await this.page.mouse.move(before.from.x, before.from.y);
+    const grip = before.handle ?? before.from;
+    await this.drag(grip, { x: grip.x + before.by.x, y: grip.y + before.by.y });
+    const isDown = before.at < before.to;
+    const after = await this.#ordered(now, (look) => look.copies !== 1 || look.at < look.to !== isDown, timeout);
+    return { before, after, byFinger: this.#hasFingers };
+  }
+
+  /** Scroll with a finger that starts on an entry. Resolves to nothing where that cannot be tried. */
+  async scrollOverEntries({ now }) {
+    const before = await now();
+    if (!this.#hasFingers || before.room < 150 || before.below.y < 120) return undefined;
+    await this.#slide(before.below, { x: before.below.x, y: before.below.y - 100 });
+    await sleep(OPEN_REST);
+    const { top } = await now();
+    await this.page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), before.top);
+    await sleep(SAVED_REST);
+    return top - before.top > 20;
+  }
+
+  /** Move the first entry to the other side of the second with the keyboard alone. */
+  async moveByKeys({ now }, { timeout }) {
+    const start = await now();
+    const { at, to, isRow, keyed, buttons, hasMenu } = start;
+    const isDown = at < to;
+    const key = (isRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'])[Number(isDown)];
+    const isMoved = (look) => look.at >= 0 && look.to >= 0 && look.at < look.to !== isDown;
+    const press = async (name) => {
+      await this.#input((tab) => tab.keyboard.press(name));
+      await sleep(KEY_REST);
+    };
+    for (let i = 0; i < keyed; i++) {
+      for (const pick of ['Space', 'Enter', undefined]) {
+        await now({ focus: i });
+        if (pick) await press(pick);
+        for (let step = 0; step < Math.abs(at - to); step++) await press(pick ? key : `Alt+${key}`);
+        if (pick) await press(pick);
+        if (isMoved(await this.#ordered(now, isMoved, timeout))) return { byKey: true };
+        await press('Escape');
+      }
+    }
+    return { byKey: false, buttons, hasMenu, canFocus: keyed > 0 };
+  }
+
+  /**
+   * Open the menu of the button at this place with a tap, tap beside it, and then use it with the keyboard alone. Nothing in it is chosen.
+   * Resolves to nothing if none opens.
+   */
+  async tryMenu(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(beforeMenu, [x, y]);
+    const now = (how) => state.evaluate(menuNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so no menu opens on this one') : err; });
+    /** What is there once that is as wanted and rests, or when the time is over. */
+    const wait = async (isDone, time = timeout) => {
+      for (const until = Date.now() + time; ; await sleep(50)) {
+        const one = await now();
+        if (!isDone(one) && Date.now() < until) continue;
+        await sleep(OPEN_REST);
+        return now();
+      }
+    };
+    const isOpen = ({ items }) => items.length > 0;
+    const isClosed = (one) => !isOpen(one);
+    const press = async (key) => {
+      await this.#input((tab) => tab.keyboard.press(key));
+      await sleep(MENU_KEY_REST);
+      return now();
+    };
+    try {
+      await this.tap(x, y);
+      if (isClosed(await wait(isOpen))) return undefined;
+      const open = await now({ edges: true });
+      if (open.isDialog) return { open };
+      const seen = { open, hasStop: await state.evaluate(({ hasStop }) => hasStop) };
+      let last = open;
+      if (open.outside) {
+        await this.tap(open.outside.x, open.outside.y);
+        last = await wait(isClosed);
+        seen.closesOutside = isClosed(last);
+      }
+      if (isOpen(last)) {
+        await this.tap(last.x, last.y);
+        last = await wait(isClosed);
+      }
+      if (isOpen(last)) {
+        await press('Escape');
+        last = await wait(isClosed);
+      }
+      if (!seen.hasStop || isOpen(last) || last.isGone) return seen;
+      for (const key of ['Enter', 'Space', 'ArrowDown']) {
+        await now({ focus: true });
+        await press(key);
+        last = await wait(isOpen);
+        seen.opensByKey = isOpen(last);
+        if (seen.opensByKey) break;
+      }
+      if (!seen.opensByKey) return seen;
+      seen.byKey = last;
+      if (last.isList) {
+        const goThrough = async (at) => {
+          const places = [at];
+          for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) places.push((await press(key)).at);
+          // A menu that closes meanwhile has no place in it.
+          return new Set(places.filter((place) => place >= 0)).size >= Math.min(2, last.items.length);
+        };
+        // In some, Tab leads from the button into the menu first.
+        seen.reaches = (await goThrough(last.at)) || (last.place === 'button' && (await goThrough((await press('Tab')).at)));
+      } else {
+        let { at } = last;
+        for (let i = 0; i < 3 && at < 0; i++) {
+          const one = await press('Tab');
+          at = one.at;
+          if (at < 0 && one.place !== 'menu') {
+            seen.leaves = one.on ?? 'nothing';
+            break;
+          }
+        }
+        seen.reaches = at >= 0;
+      }
+      // From the entry or the button, and not from where a lost Tab went.
+      if (seen.leaves) await now({ focus: true });
+      if (isClosed(await now())) return seen; // the page scrolled with the arrow keys, for example
+      await press('Escape');
+      seen.end = await wait(isClosed);
+      seen.closes = isClosed(seen.end);
+      return seen;
+    } finally {
+      await state.dispose().catch(() => {}); // the page can be another one
+    }
+  }
+
+  /**
+   * Go from one tab to the one at this place and back, with taps and with the keyboard, and with something typed in one of them. Resolves to
+   * nothing if it has no others beside it. `first` and `there` are what shows in the tabs, `back` is the first one again, and `lost` names the
+   * field that is empty after that.
+   */
+  async tryTabs(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(tabsAt, [x, y]);
+    const leaves = () => new Error('the tap leads to another page, so it is a link and no tab');
+    const now = (how) => state.evaluate(tabsNow, how).catch((err) => { throw MOVING.test(err.message) ? leaves() : err; });
+    /** What shows once that is something else than `before` and stays so. */
+    const settled = async (before) => {
+      let one;
+      let last;
+      let since = Date.now();
+      for (const until = Date.now() + timeout; ; await sleep(100)) {
+        one = await now();
+        const text = JSON.stringify(one.texts);
+        if (text !== last) [last, since] = [text, Date.now()];
+        const isOther = text !== JSON.stringify(before.texts);
+        if (isOther && !this.loading() && Date.now() - since >= OPEN_REST) return one;
+        if (Date.now() > until && !(isOther && this.loading() && Date.now() < until + PAGE_TIME)) return one;
+      }
+    };
+    try {
+      const { at: wanted, isTab, isVertical } = await state.evaluate(({ tab, tabs, isTab: is, isVertical: down }) => ({ at: tabs?.indexOf(tab) ?? -1, isTab: is, isVertical: down }));
+      if (wanted < 0) return undefined;
+      const to = async (i, before) => {
+        const { tabs } = await now({ focus: i });
+        await this.tap(tabs[i].x, tabs[i].y);
+        return settled(before);
+      };
+      let first = await now();
+      const open = first.tabs.findIndex((tab, i) => tab.says && i !== wanted);
+      const from = open >= 0 ? open : first.tabs.findIndex((tab, i) => i !== wanted && !tab.isOff);
+      if (from < 0) return undefined;
+      // Without a mark nobody knows which one is open, and with one it can be the wanted one.
+      if (open < 0) first = await to(from, first);
+      const there = await to(wanted, first);
+      const names = { from: first.tabs[from].name, to: first.tabs[wanted].name };
+      if (JSON.stringify(there.texts) === JSON.stringify(first.texts)) return { names, isSame: true };
+      const back = await to(from, there);
+      const seen = { names, first, there, back, from, wanted, isTab };
+
+      const hasField = (look, field) => look.fields.find((one) => one.name === field.name && one.nth === field.nth);
+      const own = (look, other) => look.fields.findIndex((field) => !field.value && !hasField(other, field));
+      for (const [here, away, look, other] of [[from, wanted, back, there], [wanted, from, there, back]]) {
+        const i = own(look, other);
+        if (i < 0) continue;
+        if (here === wanted) await to(wanted, back);
+        await now({ field: i });
+        await page.keyboard.type(TAB_TEXT);
+        const typed = await now();
+        if (typed.fields[i]?.value !== TAB_TEXT) break; // one with rules of its own
+        await to(away, typed);
+        const again = await to(here, await now());
+        const field = hasField(again, look.fields[i]);
+        if (field && field.value !== TAB_TEXT) seen.lost = { name: look.fields[i].name, tab: here === from ? names.from : names.to };
+        if (here === wanted) await to(from, again);
+        break;
+      }
+
+      const before = await now({ focus: isTab ? from : wanted });
+      seen.isStop = before.tabs[wanted].isStop || isTab;
+      if (isTab) {
+        const key = (isVertical ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'])[Number(wanted > from)];
+        for (let i = 0; i < before.tabs.length && (await now()).at !== wanted; i++) {
+          await page.keyboard.press(key);
+          await sleep(60);
+        }
+        seen.goes = (await now()).at === wanted;
+      }
+      if (isTab ? seen.goes : before.at === wanted) {
+        const isThere = (look) => JSON.stringify(look.texts) !== JSON.stringify(before.texts);
+        let look = isTab ? await now() : before;
+        if (isTab && !isThere(look)) await sleep(OPEN_REST);
+        look = await now();
+        for (const key of ['Enter', 'Space']) {
+          if (isThere(look)) break;
+          await page.keyboard.press(key);
+          look = await settled(before);
+        }
+        seen.opensByKey = isThere(look);
+      }
+      return seen;
+    } finally {
+      await state.dispose().catch(() => {}); // the page can be another one
+    }
+  }
+
+  /** Watch what the field at this place suggests while `work` goes on, which gets a function that looks. Forms are not sent meanwhile. */
+  async watchPicks([x, y], work) {
+    const { page } = this;
+    const address = page.url();
+    const state = await page.evaluateHandle(beforePicks, [x, y]);
+    try {
+      return await work(async () => {
+        const now = page.url() === address ? await state.evaluate(picksNow).catch(() => undefined) : undefined;
+        return now ?? { hasLeft: true, options: [], values: [], value: '', sent: 0 };
+      });
+    } finally {
+      await state.evaluate(afterPicks).catch(() => {}); // the page can be another one
+      await state.dispose().catch(() => {});
+    }
   }
 
   async rightClick(x, y) {
@@ -1255,6 +2192,7 @@ export class BrowserDriver {
     const missing = files.find((name) => !existsSync(name));
     if (missing) throw new Error(`no such file: ${missing}`);
     const { page } = this;
+    this.picker = undefined;
     const own = new Promise((resolve) => (this.#uploading = () => resolve('own')));
     try {
       const picker = page.waitForEvent('filechooser', { timeout: PICKER_TIMEOUT }).catch(() => null);
@@ -1275,10 +2213,54 @@ export class BrowserDriver {
       if (files.length > 1 && !chooser.isMultiple()) throw new Error(ONE_FILE);
       const accept = await chooser.element().getAttribute('accept').catch(() => null);
       await chooser.setFiles(files.map((name) => resolve(name)));
+      this.picker = { accept, field: chooser.element(), isAccepted: (name) => isAccepted(name, accept ?? '*') };
       const odd = accept?.trim() && files.find((name) => !isAccepted(name, accept));
       return odd ? `the page asks for ${accept}, so a person could not easily pick ${basename(odd)}` : undefined;
     } finally {
       this.#uploading = undefined;
+    }
+  }
+
+  /** Whether the field that took the last file is still on the page and holds one. A browser does not tell the page when the same file is picked again. */
+  async holdsFile() {
+    return Boolean(await this.picker?.field.evaluate((el) => el.isConnected && el.files.length > 0).catch(() => false)); // the page can be another one by now
+  }
+
+  /**
+   * Do something with a file, and tell what people see of it: new `texts` that show at any time until the page rests, the `questions` of its
+   * scripts, whether it `hasNewPicture`, `holdsFile` in a field that shows, `hasMoved` to another address, `hasSent` something, and how many fields are `invalid`.
+   */
+  async seeUpload(work, { timeout = UPLOAD_TIME, signal } = {}) {
+    const { page } = this;
+    const look = () => this.#answerOfNext((tab) => tab.evaluate(uploadSigns));
+    const before = await look();
+    const address = page.url();
+    const [texts, pictures, questions] = [new Set(), new Set(), []];
+    const [knownTexts, knownPictures] = [new Set(before.texts), new Set(before.pictures)];
+    let hasSent = false;
+    const onDialog = (dialog) => questions.push(dialog.message());
+    const onRequest = (request) => { hasSent ||= changesServer(request) && !trackerOf(request.url()); };
+    page.on('dialog', onDialog);
+    page.on('request', onRequest);
+    try {
+      await work();
+      let last;
+      let restsSince = Date.now();
+      for (const until = Date.now() + timeout; ; await sleep(150, signal)) {
+        const now = await look();
+        for (const text of now.texts) if (!knownTexts.has(text)) texts.add(text);
+        for (const one of now.pictures) if (!knownPictures.has(one)) pictures.add(one);
+        const state = JSON.stringify(now);
+        if (state !== last || this.loading()) restsSince = Date.now();
+        last = state;
+        const hasMoved = page.url().split('#')[0] !== address.split('#')[0];
+        const isSaid = texts.size > 0 || questions.length > 0 || pictures.size > 0;
+        // Silence needs a longer look than an answer.
+        if (Date.now() > until || (isSaid && Date.now() - restsSince > UPLOAD_REST)) return { texts: [...texts], questions, hasNewPicture: pictures.size > 0, holdsFile: now.holdsFile, hasMoved, hasSent, invalid: now.invalid };
+      }
+    } finally {
+      page.off('dialog', onDialog);
+      page.off('request', onRequest);
     }
   }
 
@@ -1329,6 +2311,243 @@ export class BrowserDriver {
       const empty = await page.evaluate(() => !document.body?.hasChildNodes()).catch(() => false);
       if (empty) await page.close().catch(() => {});
     }
+  }
+
+  /** The calendar of the field at this place, for `assertCalendar`, with what can be done with it. */
+  async calendarOf(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(calendarField, [x, y]);
+    const now = (how) => state.evaluate(calendarNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so no calendar opens there') : err; });
+    const wait = async (isDone, time = timeout) => {
+      for (const until = Date.now() + time; ; await sleep(50)) {
+        if (!isDone(await now()) && Date.now() < until) continue;
+        await sleep(SAVED_REST);
+        return now();
+      }
+    };
+    const isOpen = ({ days }) => days.length > 0;
+    const press = async (key) => {
+      await this.#input((tab) => tab.keyboard.press(key));
+      await sleep(MENU_KEY_REST);
+      return now();
+    };
+    /** Resolves to what the field holds after something was chosen, once more with the button that confirms it. */
+    const chosen = async (before) => {
+      const isOther = (look) => look.value !== before.value;
+      const look = await wait(isOther, CHOICE_TIME);
+      if (isOther(look) || !look.confirm) return look;
+      await this.tap(look.confirm.x, look.confirm.y);
+      return wait(isOther, CHOICE_TIME);
+    };
+    let opener = { x, y };
+    return {
+      isNative: await state.evaluate(({ isNative }) => isNative),
+      end: () => state.dispose().catch(() => {}),
+      /** Opens the calendar with a tap, and taps a day. Resolves to nothing if none opens. */
+      pick: async () => {
+        await now({ remember: true });
+        await this.tap(x, y);
+        let open = await wait(isOpen);
+        if (!isOpen(open) && open.beside) {
+          opener = open.beside;
+          await this.tap(opener.x, opener.y);
+          open = await wait(isOpen);
+        }
+        if (!isOpen(open)) return undefined;
+        const free = open.days.filter(({ isOff, isIn, isHere }) => !isOff && isIn && !isHere);
+        // One that cannot be a month or the end of a year.
+        const isClear = ({ day }) => day > 12 && day < 24 && !open.value.includes(String(day));
+        const day = free.find((one) => isClear(one) && one.day > 14) ?? free.find(isClear) ?? free.find((one) => one.day > 12) ?? free[0];
+        if (!day) return { isFull: true };
+        await this.tap(day.x, day.y);
+        const after = await chosen(open);
+        return { day: day.day, before: open, after, other: free.find(({ day: one }) => one > 12 && one !== day.day && Math.abs(one - day.day) < 3)?.day };
+      },
+      /** Writes a date into the field as it stands there, with another day. */
+      write: async (text) => {
+        await now({ focus: true });
+        await this.#input(async (tab) => {
+          await tab.keyboard.press('ControlOrMeta+a');
+          await tab.keyboard.type(text);
+          await tab.keyboard.press('Tab');
+        });
+        await sleep(OPEN_REST);
+        const { value } = await now();
+        await press('Escape');
+        return value;
+      },
+      /** Opens the calendar with keys alone and chooses another day with them. */
+      byKeys: async () => {
+        await press('Escape');
+        await this.page.evaluate(() => document.activeElement?.blur());
+        await sleep(SAVED_REST);
+        let look = await now({ remember: true });
+        if (isOpen(look)) return { isStuck: true };
+        const before = look;
+        look = await now({ focus: true });
+        // Enter in a text field would send the form.
+        const keys = !look.hasStop ? [] : look.isField ? ['', 'ArrowDown', 'Alt+ArrowDown'] : ['', 'Enter', 'Space', 'ArrowDown'];
+        for (const key of keys) {
+          if (key) await press(key);
+          look = await wait(isOpen, KEY_TIME);
+          if (isOpen(look)) break;
+        }
+        // The button with the calendar on it stands beside the field.
+        for (let i = 0; i < 2 && !isOpen(look) && (look.isField || !look.hasStop); i++) {
+          look = await press('Tab');
+          if (!look.onButton) continue;
+          await press('Enter');
+          look = await wait(isOpen, KEY_TIME);
+        }
+        if (!isOpen(look)) return { opens: false, noStop: !before.hasStop };
+        const seen = { opens: true };
+        // Some keep the keyboard in the field and only mark the day.
+        if (look.at === undefined) {
+          const { marked } = look;
+          look = await press('ArrowRight');
+          if (isOpen(look) && look.at === undefined && look.marked !== undefined && look.marked !== marked) {
+            await press('Enter');
+            const { value } = await chosen(before);
+            return { ...seen, moves: true, day: look.marked, value, takes: value !== before.value };
+          }
+        }
+        for (let i = 0; i < CALENDAR_STOPS && isOpen(look) && look.at === undefined; i++) look = await press(i || !look.isField ? 'Tab' : 'ArrowDown');
+        if (look.at !== undefined) {
+          const from = look.at;
+          for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
+            look = await press(key);
+            if (!isOpen(look) || (look.at !== undefined && look.at !== from)) break;
+          }
+          seen.moves = isOpen(look) && look.at !== undefined && look.at !== from;
+          if (seen.moves) {
+            seen.day = look.at;
+            await press('Enter');
+            seen.value = (await chosen(before)).value;
+            seen.takes = seen.value !== before.value;
+          }
+        }
+        return seen;
+      },
+      /** Whether Escape closes the calendar and leaves the keyboard somewhere. */
+      close: async () => {
+        await now({ remember: true });
+        await this.tap(opener.x, opener.y);
+        if (!isOpen(await wait(isOpen))) return undefined;
+        await press('Escape');
+        return !isOpen(await wait((look) => !isOpen(look), CHOICE_TIME));
+      },
+    };
+  }
+
+  /** Does the work with the page as somebody in this time zone sees it when it is opened anew. Resolves to nothing where no zone can be set. */
+  async inZone(timezoneId, work) {
+    if (this.engine !== 'chromium' || this.#settings.timezoneId) return undefined;
+    const session = await this.context.newCDPSession(this.page);
+    try {
+      await session.send('Emulation.setTimezoneOverride', { timezoneId });
+      await this.reload();
+      return await work();
+    } finally {
+      await session.send('Emulation.setTimezoneOverride', { timezoneId: '' }).catch(() => {});
+      await session.detach().catch(() => {});
+    }
+  }
+
+  /** The slider at this place, for `assertRange`, with what can be done with it. Resolves to nothing if there is none. */
+  async rangeOf(x, y) {
+    const state = await this.page.evaluateHandle(sliderNear, [x, y]);
+    const end = () => state.dispose().catch(() => {});
+    if (!(await state.evaluate(({ knobs }) => Boolean(knobs)))) return void (await end());
+    const now = (how) => state.evaluate(rangeNow, how);
+    /** Resolves to the slider once it rests. */
+    const rest = async () => {
+      let last;
+      for (const until = Date.now() + CHOICE_TIME; ; ) {
+        await sleep(KEY_REST);
+        const look = await now();
+        const text = JSON.stringify(look.knobs.map(({ share, said }) => [share, said]));
+        if (text === last || Date.now() > until) return look;
+        last = text;
+      }
+    };
+    const placeAt = ({ line, isVertical }, share) => {
+      const along = line.start + line.length * share;
+      return isVertical ? { x: line.across, y: along } : { x: along, y: line.across };
+    };
+    return {
+      now,
+      end,
+      byFinger: this.#hasFingers,
+      /** Takes the knob of this number to a share of the way. */
+      drag: async (knob, share) => {
+        const look = await now();
+        const { at } = look.knobs[knob];
+        const to = placeAt(look, share);
+        await this.#slide(at, look.isVertical ? { x: at.x, y: to.y } : { x: to.x, y: at.y });
+        return rest();
+      },
+      tap: async (share) => {
+        const { x: left, y: top } = placeAt(await now(), share);
+        await this.tap(left, top);
+        return rest();
+      },
+      press: async (knob, key) => {
+        const before = await now({ focus: knob });
+        await this.#input((tab) => tab.keyboard.press(key));
+        return { before, after: await rest() };
+      },
+    };
+  }
+
+  /** Follows the links to parts of the page, and opens the addresses of these parts. Resolves to where people land each time. */
+  async followJumps() {
+    const { page } = this;
+    const links = await page.evaluateHandle(jumpLinks);
+    const rest = async (now) => {
+      let last;
+      let since = Date.now();
+      for (const until = Date.now() + JUMP_TIME; ; await sleep(50)) {
+        const look = await now();
+        const text = JSON.stringify(look);
+        if (text !== last) [last, since] = [text, Date.now()];
+        if ((look.isIn && Date.now() - since >= JUMP_REST) || Date.now() > until) return look;
+      }
+    };
+    try {
+      const all = await links.evaluate((found) => found.map(({ hash, name }) => ({ hash, name })));
+      const start = await page.evaluate(() => scrollY);
+      const jumps = [];
+      for (const [i, { hash, name }] of all.slice(0, MOST_JUMPS).entries()) {
+        const now = (how) => links.evaluate(jumpNow, { i, ...how });
+        const { at } = await now({ go: true });
+        await (at ? this.tap(at.x, at.y) : this.#input((tab) => tab.keyboard.press('Enter')));
+        const landed = await rest(now);
+        // Safari's Tab key passes over links.
+        let focus;
+        if (landed.isIn && this.engine !== 'webkit') {
+          await this.#input((tab) => tab.keyboard.press('Tab'));
+          ({ focus } = await now());
+        }
+        jumps.push({ hash, name, landed, focus });
+      }
+      const address = page.url().split('#')[0];
+      await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), start);
+      await this.#aside(async (inTab) => {
+        for (const jump of jumps.slice(0, MOST_ADDRESSES)) jump.opened = await inTab(async (tab) => {
+          await tab.goto(address + jump.hash, { waitUntil: 'load' });
+          const nothing = await tab.evaluateHandle(() => undefined);
+          return rest(() => nothing.evaluate(jumpNow, { hash: jump.hash }));
+        });
+      });
+      return { jumps, more: all.length - jumps.length };
+    } finally {
+      await links.dispose().catch(() => {});
+    }
+  }
+
+  /** What the tables of the page show, for `assertExports`. */
+  async tablesShown() {
+    return (await this.#answerOf((page) => page.evaluate(tablesShown))) ?? { tables: [] };
   }
 
   /** Tap what starts a download, and wait for the whole file. */
@@ -1402,6 +2621,13 @@ export class BrowserDriver {
     await this.#answerSockets();
   }
 
+  /** The live connections of this tab, from the next page on. They go to the real server. */
+  async liveLine(address) {
+    const line = new LiveLine(address);
+    await line.route(this.page);
+    return line;
+  }
+
   async #answerSockets() {
     if (this.#answersSockets || !this.#sockets.isUsed) return;
     this.#answersSockets = true;
@@ -1411,7 +2637,7 @@ export class BrowserDriver {
   /** Take every request first, for the answers of `mock` and for a slow network. */
   async #takeRequests() {
     await this.context.unrouteAll();
-    await this.context.route('**/*', async (route) => {
+    await this.context.route('**/*', untilGone(async (route) => {
       if (this.#isCut) return route.abort('internetdisconnected');
       const request = route.request();
       const address = decoded(request.url());
@@ -1421,8 +2647,12 @@ export class BrowserDriver {
       if (mock && !asked) mock.left--;
       if (mock?.isOwn) this.#mocked.add(request);
       if (this.#held && !mock?.isOwn && !asked && changesServer(request)) {
-        this.#held.push(`${request.method()} ${readable(request.url())}`);
-        return route.abort('aborted');
+        const line = `${request.method()} ${readable(request.url())}`;
+        if (this.#usual?.isOpening) this.#usual.lines.add(line);
+        else if (!this.#usual?.lines.has(line)) {
+          this.#held.push(line);
+          return route.abort('aborted');
+        }
       }
       // The timers must not keep the program alive at the end of a flow.
       const wait = (time, ended) => Promise.race([ended, new Promise((resolve) => setTimeout(resolve, time).unref())]);
@@ -1442,7 +2672,7 @@ export class BrowserDriver {
         return route.fulfill({ status: 204, headers });
       }
       await send(route.fulfill({ status: mock.status, body: mock.body, contentType: mock.contentType, headers }));
-    });
+    }));
   }
 
   /** Leave a cookie or an entry of `localStorage` for a site, as if the browser had been there before. */
@@ -2080,6 +3310,18 @@ export class BrowserDriver {
     return result;
   }
 
+  /** The same, asked again where the next page came in between. */
+  async #answerOfNext(ask, tries = 20) {
+    for (let i = 1; ; i++) {
+      try {
+        return await this.#answerOf(ask);
+      } catch (err) {
+        if (i === tries || !/context was destroyed|Cannot find context/i.test(err.message)) throw err;
+        await sleep(100);
+      }
+    }
+  }
+
   /** `tapScale` draws one pixel per tap position, instead of the sharper picture of a phone's screen. */
   async screenshot({ tapScale = false } = {}) {
     // The limit is the one above, and not Playwright's own of 30 seconds.
@@ -2088,6 +3330,35 @@ export class BrowserDriver {
       await page.evaluate(untilReleased, PRESSED_TIME).catch(() => {}); // a page that is just changing has no such button
       return page.screenshot({ scale: tapScale ? 'css' : 'device', timeout: 0 });
     });
+  }
+
+  /**
+   * The whole page as one picture, also what lies below the screen. `boxesIn` picks boxes from the elements in sight, and they come back
+   * by their place in the page, whose width goes along. With `looks`, the page is gone through first, which also loads what waits for that.
+   */
+  async wholePage(boxesIn, { looks, signal } = {}) {
+    const sizeOf = () => this.#answerOf((page) => page.evaluate(() => ({ width: innerWidth, height: document.scrollingElement.scrollHeight, view: innerHeight, x: scrollX, y: scrollY })));
+    const goTo = (x, y) => this.#answerOf((page) => page.evaluate(([left, top]) => (scrollTo({ left, top, behavior: 'instant' }), new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(() => done(scrollY))))), [x, y]));
+    let size = await sizeOf();
+    const { x, y: start } = size;
+    const boxes = [];
+    for (let y = 0; looks && y < Math.min(size.height, MAX_PAGE); y += size.view) {
+      await sleep(0, signal);
+      const top = await goTo(0, y);
+      const found = boxesIn(await this.elements());
+      // What stays in its place while the page scrolls is in the picture once, where it is at the top.
+      const stays = y && found.length ? await this.#answerOf((page) => page.evaluate(staysInPlace, found)) : [];
+      boxes.push(...found.filter((_, i) => !stays[i]).map((box) => ({ ...box, y: box.y + top })));
+      size = await sizeOf();
+    }
+    if (size.height > MAX_PAGE) throw new Error(`the page is ${size.height} pixels long, and a picture has room for ${MAX_PAGE}. Compare parts of it with of, such as of: { id: prices }`);
+    await goTo(0, 0);
+    try {
+      const png = await this.#answerOf((page) => page.screenshot({ fullPage: true, scale: 'css', timeout: 0 }));
+      return { png, boxes, width: png.readUInt32BE(16) };
+    } finally {
+      await goTo(x, start);
+    }
   }
 
   async elements() {
@@ -2181,6 +3452,7 @@ export class BrowserDriver {
     const wasOn = Boolean(this.#held);
     if (on === wasOn) return;
     this.#held = on ? [] : undefined;
+    this.#usual = undefined;
     if (on && !this.#mocks.length && !this.#slow) await this.#takeRequests();
     if (this.engine !== 'chromium') return;
     // A service worker sends for the page, past the place where requests can be stopped.
@@ -2197,6 +3469,17 @@ export class BrowserDriver {
 
   heldBack() {
     return this.#held ?? [];
+  }
+
+  /** Do something that a person does without a thought, such as opening the page, and let through now and later what the page sends then, such as the renewal of a session. */
+  async letThrough(work) {
+    this.#usual ??= { lines: new Set() };
+    this.#usual.isOpening = true;
+    try {
+      return await work();
+    } finally {
+      this.#usual.isOpening = false;
+    }
   }
 
   /** Every text anywhere on the page, also those that only a screen reader says, for `slipsOn`. */
@@ -2268,9 +3551,16 @@ export class BrowserDriver {
    */
   async trySorting(x, y, { timeout, isDone }) {
     const { page } = this;
-    const state = await page.evaluateHandle(headAt, [x, y]);
+    let state = await page.evaluateHandle(headAt, [x, y]);
     try {
       const looks = [await state.evaluate(columnNow)];
+      const name = await state.evaluate((head) => head.name);
+      const lookNow = () =>
+        state.evaluate(columnNow).catch(async (err) => {
+          if (page.isClosed()) throw err;
+          // The head was a link, and its table stands on the next page again.
+          state = await page.evaluateHandle((known) => ({ name: known }), name).catch(() => state);
+        });
       if (!looks[0]) return undefined;
       while (looks.length < 4 && !isDone(looks)) {
         const before = JSON.stringify([looks.at(-1).values, looks.at(-1).says]);
@@ -2279,7 +3569,7 @@ export class BrowserDriver {
         let last;
         let since = 0;
         for (;;) {
-          const look = await state.evaluate(columnNow);
+          const look = await lookNow();
           const now = JSON.stringify([look?.values, look?.says]);
           if (now !== last) [last, since] = [now, Date.now()];
           // While the server sorts, some tables are empty for a moment.
@@ -2295,6 +3585,327 @@ export class BrowserDriver {
       return looks;
     } finally {
       await state.dispose().catch(() => {}); // the tap can have led to another page
+    }
+  }
+
+  /** What the page shows, one text for each line, once it is at rest. After `least` milliseconds, a search that waits for the end of the typing has begun. */
+  async linesAtRest({ least = 0, most = PAGE_TIME } = {}) {
+    const started = Date.now();
+    let last;
+    let since = 0;
+    for (;;) {
+      const lines = await this.page.evaluate(linesNow).catch(() => undefined); // the next page can be on its way
+      const now = JSON.stringify(lines);
+      if (now !== last) [last, since] = [now, Date.now()];
+      const waited = Date.now() - started;
+      if (lines && ((waited >= least && !this.loading() && Date.now() - since >= ANSWER_REST) || waited > most)) return lines;
+      if (waited > most * 2) return [];
+      await sleep(100);
+    }
+  }
+
+  /** Do something, and tell the first error that a script of the page or its server has meanwhile. */
+  async errorDuring(act) {
+    const { page } = this;
+    let error;
+    const onError = (err) => { error ??= `error in the page: ${readable(String(err?.message ?? err))}`; };
+    const onAnswer = (answer) => { if (answer.status() >= 500) error ??= `the server answered ${answer.status()}`; };
+    page.on('pageerror', onError);
+    page.on('response', onAnswer);
+    try {
+      await act();
+    } finally {
+      page.off('pageerror', onError);
+      page.off('response', onAnswer);
+    }
+    return error;
+  }
+
+  /**
+   * Type into the text fields of the page, letter by letter, and once more in the middle. Resolves to how many there were and to what
+   * went wrong. What stood in them before is typed in again afterwards.
+   */
+  async tryTyping({ most }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(typingFields);
+    const found = [];
+    try {
+      const all = await fields.evaluate((list) => list.map(({ el: _, ...one }) => one));
+      let tried = 0;
+      // A box for one letter of a code says so by its size only, and keeps the last letter that it gets.
+      const inCode = new Set(codeBoxes(all).boxes.flat());
+      for (const [i, field] of all.entries()) {
+        // What somebody formatted in an editor would be plain afterwards.
+        if (tried === most || inCode.has(field) || (field.isEditor && field.before)) continue;
+        const at = (behind) => page.evaluate(focusField, { fields, i, behind });
+        const look = () => page.evaluate(fieldNow, { fields, i });
+        const type = async (text) => {
+          for (const [n, letter] of [...text].entries()) {
+            await page.keyboard.press(letter === ' ' ? 'Space' : letter);
+            await sleep(LETTER_TIME);
+            const now = await look();
+            if (!now.hasFocus) return { ...now, lostAt: n + 1 };
+          }
+          const now = await look();
+          if (now.value) return now;
+          await sleep(ANSWER_REST); // a busy page can take a moment longer
+          return look();
+        };
+        let kind = field;
+        let sample = sampleFor(kind);
+        if (!sample || !(await at())) continue;
+        tried += 1;
+        let first = await type(sample.first);
+        if (!first.lostAt && !first.value && !kind.isNumber) {
+          // Some take digits only and do not say so.
+          kind = { ...field, isNumber: true };
+          sample = sampleFor(kind);
+          await at();
+          first = await type(sample.first);
+          if (!first.value) kind = field;
+        }
+        // Boxes for one letter of a code each pass the focus on.
+        const judge = () => (first.isPassedOn ? undefined : judgeTyped({ ...first, first: sample.first, after: first.value, isNumber: kind.isNumber }));
+        let why = judge();
+        if (why && !first.lostAt) {
+          await sleep(ANSWER_REST);
+          first = await look();
+          why = judge();
+        }
+        if (!why && !first.isPassedOn && sample.middle && first.value) {
+          const how = await at(true);
+          if (how === 'keys') for (const key of ['Home', 'ArrowRight']) await page.keyboard.press(key);
+          const second = how ? await type(sample.middle) : first;
+          if (jumped({ after: first.value, middle: sample.middle, then: second.value })) why = `the cursor jumps to the end when somebody types in the middle, so "${sample.middle}" behind the first letter of "${first.value}" gives "${second.value}"`;
+        }
+        if (why) found.push({ text: field.text, tag: field.tag, why });
+        if (await at()) {
+          await page.keyboard.press('Delete');
+          if (field.before) await page.keyboard.insertText(field.before);
+        }
+      }
+      return { tried, found };
+    } finally {
+      await fields.dispose().catch(() => {}); // what was typed can have led to another page
+    }
+  }
+
+  /**
+   * Fill in the form of the page as the browser does with what it keeps of a person, and then type the same. Resolves to how the fields and the
+   * button were after each, or to undefined if there is nothing that a browser would fill in.
+   */
+  async tryAutofill({ most }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(fillable);
+    try {
+      const all = (await fields.evaluate(({ list }) => list.map(({ el: _, ...one }) => one))).map((field, i) => ({ ...field, i, meaning: meaningOf(field) }));
+      const known = all.filter(({ meaning }) => meaning);
+      // The browser fills in one form at a time.
+      const sizes = known.reduce((sizes, { form }) => sizes.set(form, (sizes.get(form) ?? 0) + 1), new Map());
+      const form = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0];
+      const wanted = known.filter((field) => field.form === form).slice(0, most).map((field) => ({ ...field, texts: [field.meaning === 'tel' && field.room < PERSON.tel.length ? PERSON['tel-national'] : PERSON[field.meaning], ...(ALSO[field.meaning] ?? [])] }));
+      if (!wanted.length) return undefined;
+      const fills = wanted.map(({ i, texts }) => ({ i, texts }));
+      const atRest = async () => {
+        let last;
+        for (const until = Date.now() + ANSWER_TIME; ; await sleep(ANSWER_REST)) {
+          const now = await page.evaluate(autofilled, { fields, form });
+          if ((last && isDeepStrictEqual(last, now)) || Date.now() > until) return now;
+          last = now;
+        }
+      };
+      const done = new Set(await page.evaluate(fillIn, { fields, fills }));
+      let filled = await atRest();
+      // A list such as the states can come only once the country is there. The browser fills in such a form once more.
+      const late = fills.filter(({ i }) => !done.has(i));
+      if (late.length && done.size) {
+        for (const i of await page.evaluate(fillIn, { fields, fills: late })) done.add(i);
+        filled = await atRest();
+      }
+      const tried = wanted.filter(({ i }) => done.has(i));
+      for (const { i, type, texts } of tried) {
+        if (type === 'select-one') {
+          // To choose the same once more would empty the lists that depend on it.
+          await atRest();
+          await page.evaluate(fillIn, { fields, fills: [{ i, texts }], isMissing: true });
+          continue;
+        }
+        const isOn = await page.evaluate(({ fields: { list }, i }) => {
+          list[i].el.focus();
+          list[i].el.select();
+          return list[i].el.matches(':focus');
+        }, { fields, i });
+        if (!isOn) continue;
+        await page.keyboard.press('Delete');
+        await page.keyboard.type(texts[0], { delay: LETTER_TIME });
+        await page.keyboard.press('Tab');
+      }
+      return { tried, filled, typed: await atRest() };
+    } finally {
+      await fields.dispose().catch(() => {}); // what was typed can have led to another page
+    }
+  }
+
+  /**
+   * Paste into the text fields of the page what people copy. Resolves to how many there were and to what went wrong. What stood in them before
+   * is there again afterwards.
+   */
+  async tryPasting({ most }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(typingFields);
+    const found = [];
+    let tried = 0;
+    try {
+      const all = (await fields.evaluate((list) => list.map(({ el: _, ...one }) => one))).map((field, i) => ({ ...field, i }));
+      const at = (i) => page.evaluate(focusField, { fields, i });
+      const look = (i) => page.evaluate(fieldNow, { fields, i });
+      const empty = async (i) => (await at(i)) && page.keyboard.press('Delete');
+      /** What is there once the page had its time, or the most that stood there: a page can send a whole code by itself and empty the boxes. */
+      const settled = async (read) => {
+        let best = await read();
+        for (let n = 0; n < 4; n++) {
+          await sleep(ANSWER_REST / 4);
+          const now = await read();
+          if (now.value.length >= best.value.length) best = now;
+        }
+        return best;
+      };
+      const paste = async (i, text) => {
+        await empty(i);
+        if (!(await at(i))) return undefined;
+        await page.evaluate(pasteText, text);
+        return settled(() => look(i));
+      };
+      // Boxes for one digit each are one field for people. They come last, because a whole code is often sent at once.
+      const { boxes, single } = codeBoxes(all);
+      for (const field of single) {
+        // What somebody formatted in an editor would be plain afterwards.
+        if (tried === most || (field.isEditor && field.before)) continue;
+        const sample = samplesFor(field);
+        const { i } = field;
+        const say = (why) => found.push({ text: field.text, tag: field.tag, why });
+        let { plain } = sample;
+        let first = await paste(i, plain);
+        if (!first) continue;
+        tried += 1;
+        if (!first.value.trim() && !sample.what && !field.isNumber && field.type !== 'password') {
+          // Some take digits only and do not say so.
+          plain = '1234';
+          first = (await paste(i, plain)) ?? first;
+        }
+        if (!first.value.trim()) {
+          // A field with rules of its own can refuse all that is made up, also when somebody types it.
+          for (const key of plain.slice(0, 4)) await page.keyboard.press(key === ' ' ? 'Space' : key);
+          if ((await settled(() => look(i))).value.trim()) say('it takes nothing of what somebody pastes, also from a password manager, although people can type into it');
+        } else if (sample.written) {
+          const second = await paste(i, sample.written);
+          const why = second && judgeWritten({ ...sample, kept: first.value, got: second.value, isWrong: sample.what === 'address' && second.isWrong && !first.isWrong });
+          if (why) say(why);
+        }
+        await empty(i);
+        if (field.before && (await at(i))) await page.keyboard.insertText(field.before);
+      }
+      for (const box of boxes) {
+        if (tried === most) break;
+        const code = '123456789'.slice(0, box.length);
+        for (const { i } of box) await empty(i);
+        if (!(await at(box[0].i))) continue;
+        tried += 1;
+        await page.evaluate(pasteText, code);
+        const whole = async () => ({ value: (await Promise.all(box.map(({ i }) => look(i)))).map(({ value }) => value).join('') });
+        // A page that leads on took the code.
+        const got = await settled(whole).catch((err) => (!/context was destroyed|navigat|JSHandle/i.test(err.message) ? Promise.reject(err) : undefined));
+        if (!got) break;
+        const why = judgeBoxes({ code, got: got.value });
+        if (why) found.push({ text: box[0].text, tag: box[0].tag, why });
+        for (const { i, before } of box) {
+          await empty(i);
+          if (before && (await at(i))) await page.keyboard.insertText(before);
+        }
+      }
+      return { tried, found };
+    } finally {
+      await fields.dispose().catch(() => {}); // a code can have led to another page
+    }
+  }
+
+  /**
+   * Go through a list with the button at `point`, or by scrolling to the end without one, over `most` pages. Resolves to what each
+   * page shows, and to how it ended: the button is `off`, `still` nothing changes after a tap, the next page is `empty`, it is one that was
+   * there before, `again`, or there were enough, `most`.
+   */
+  async turnPages(point, { timeout, most }) {
+    const { page } = this;
+    let button = point ? await page.evaluate(pagerAt, point) : undefined;
+    let now = await this.#nextPage({ button, timeout }); // the first page can still be on its way
+    if (!now) return { looks: [], end: 'still' };
+    let at = now.button ?? point;
+    let only;
+    const looks = [];
+    const entriesOf = ({ lists }) => lists.find(({ place }) => place === only)?.entries ?? [];
+    while (looks.length < most) {
+      if (button && !at) return { looks, end: 'off' };
+      if (button) await this.tap(...at);
+      else await page.evaluate(toTheEnd);
+      if (button?.number) button = { ...button, number: button.number + 1 };
+      const next = await this.#nextPage({ button, only, before: JSON.stringify(now.lists), timeout });
+      if (!next) return { looks, end: 'still' };
+      if (!only) {
+        const grown = changedList(now.lists, next.lists);
+        only = grown ?? changedList(next.lists, now.lists);
+        looks.push({ entries: entriesOf(now), numbers: now.numbers });
+      }
+      const entries = entriesOf(next);
+      if (!entries.length) return { looks, end: 'empty' };
+      if (looks.slice(0, -1).some((look) => isSamePage(look.entries, entries))) return { looks, end: 'again' };
+      if (isSamePage(looks.at(-1).entries, entries)) return { looks, end: 'still' };
+      looks.push({ entries, numbers: next.numbers });
+      now = { ...next, lists: next.lists.filter(({ place }) => place === only) };
+      at = next.button;
+    }
+    return { looks, end: button && !at ? 'off' : 'most' };
+  }
+
+  /** Every text of the page with its place, for `assertAddsUp`. Resolves to nothing while the next page is on its way. */
+  textsNow(options) {
+    return this.page.evaluate(textsNow, options).catch((err) => {
+      if (/context was destroyed|navigation/i.test(err.message)) return undefined;
+      throw err;
+    });
+  }
+
+  /** What a list holds before and after `work`, such as choosing a filter. Resolves to nothing if no list changes. */
+  async listChange(work, { timeout }) {
+    const before = await this.#nextPage({ timeout, least: 1 });
+    await work();
+    const after = await this.#nextPage({ timeout, least: 1, before: JSON.stringify(before?.lists) });
+    if (!before || !after) return undefined;
+    // A filter takes entries away, so the list is the one that lost most.
+    const place = narrowedList(before.lists, after.lists) ?? changedList(before.lists, after.lists);
+    const old = before.lists.find((list) => list.place === place)?.entries ?? [];
+    return { before: old, after: sameList(old, after.lists, place), numbers: after.numbers, earlier: before.numbers };
+  }
+
+  /** What is on the page that a step can try, for `suggest`. */
+  async whatIsHere() {
+    const [here, { lists }] = [await this.page.evaluate(whatIsHere), await this.page.evaluate(listsNow, {})];
+    return { ...here, lists };
+  }
+
+  /** What the page shows once its lists are others than `before` and stay so. Resolves to nothing if they do not change. */
+  async #nextPage({ button, only, least, before, timeout }) {
+    const started = Date.now();
+    let last;
+    let since = 0;
+    for (;;) {
+      const look = await this.page.evaluate(listsNow, { button, only, least }).catch(() => undefined); // the next page can be on its way
+      const now = look && JSON.stringify(look.lists);
+      if (now !== last) [last, since] = [now, Date.now()];
+      const rest = look?.lists.some(({ entries }) => entries.length) ? ANSWER_REST : EMPTY_REST;
+      if (look && now !== before && !this.loading() && Date.now() - since >= rest) return look;
+      const waited = Date.now() - started;
+      if (waited > PAGE_TIME || (waited > timeout && look && now === before && !this.loading())) return now === before ? undefined : look;
+      await sleep(100);
     }
   }
 
@@ -2328,6 +3939,25 @@ export class BrowserDriver {
         return { fields: before.fields.length, refused, isNew, ...answer };
       }
       await sleep(100);
+    }
+  }
+
+  /** Taps, and tells what the page says then: see `messagesNow`. `isOver` looks at that, and says when nothing more is of interest. */
+  async tapForMessage(x, y, isOver) {
+    const { page } = this;
+    const state = await page.evaluateHandle(beforeMessage, [x, y]);
+    await this.tap(x, y);
+    let last = { button: false, messages: [] };
+    for (;;) {
+      const seen = await state.evaluate(messagesNow).catch(() => undefined);
+      // The button can lead to a new page, which is read from its start.
+      const isNew = !seen && !(await state.evaluate(() => true).catch(() => false));
+      if (seen) last = seen;
+      if (isNew || isOver({ ...last, isLoading: this.loading() })) {
+        await state.dispose().catch(() => {});
+        return { isNew, ...last };
+      }
+      await sleep(80);
     }
   }
 
@@ -2443,6 +4073,13 @@ export class BrowserDriver {
     return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
   }
 
+  /** The pictures of the page that did not load, that are out of shape or that are blurry. */
+  async poorPictures() {
+    await this.page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
+    await this.#answerOf((page) => page.evaluate(passBy, { most: PICTURE_SCREENS, rest: PICTURE_REST }));
+    return this.#answerOf((page) => page.evaluate(poorPictures, { patience: PICTURE_TIME, soft: PICTURE_SOFT }));
+  }
+
   /** Where the page and its frames show a text with this mark, and what they made of the tag in it. */
   async echoes(mark) {
     return this.#answerOf(async (page) => (await Promise.all(page.frames().map((frame) => frame.evaluate(echoes, mark).catch(() => undefined)))).filter(Boolean));
@@ -2450,7 +4087,7 @@ export class BrowserDriver {
 
   /** Where the person is: the address, how far they scrolled, what they filled in and which dialogs are open. */
   async place() {
-    return this.#answerOf((page) => page.evaluate(placeHere));
+    return this.#answerOfNext((page) => page.evaluate(placeHere)); // Back can still be on its way
   }
 
   /** What moves by itself on the open page for somebody who asked their device for less motion. */
@@ -2508,15 +4145,24 @@ export class BrowserDriver {
   /** Asks servers as somebody who was never there: without cookies, and without running scripts. */
   async #stranger(more) {
     const stranger = await playwright.request.newContext({ ...more, ignoreHTTPSErrors: this.#settings.ignoreHTTPSErrors, proxy: proxy(), timeout: STRANGER_TIME });
-    const ask = async (from) => {
+    const ask = async (from, headers, data) => {
       try {
-        const answer = await stranger.get(from);
+        const answer = await (data === undefined ? stranger.get(from, { headers }) : stranger.post(from, { headers, data }));
         return { address: readable(from), url: answer.url(), status: answer.status(), headers: answer.headers(), data: await answer.body() };
       } catch (err) {
-        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, '') };
+        return { address: readable(from), error: err.message.split('\n')[0].replace(/^apiRequestContext\.(get|post): /, '') };
       }
     };
-    return { ask, leave: () => stranger.dispose() };
+    /** Send exactly this, and follow no redirect. */
+    const send = async (to, { method, headers, body }) => {
+      try {
+        const answer = await stranger.fetch(to, { method, headers, data: body, maxRedirects: 0 });
+        return { status: answer.status(), location: answer.headers().location, text: await answer.text() };
+      } catch (err) {
+        return { error: err.message.split('\n')[0] };
+      }
+    };
+    return { ask, send, leave: () => stranger.dispose() };
   }
 
   /** What other apps show of this page. They ask the server for it as strangers: without cookies, and without running scripts. */
@@ -2539,6 +4185,26 @@ export class BrowserDriver {
     } finally {
       await leave();
     }
+  }
+
+  /** Who follows the visitor from now on, while `action` runs and after it. What was known before counts again afterwards. */
+  async trackingDuring(action) {
+    const before = this.#trackers;
+    this.#trackers = new Set();
+    try {
+      await action();
+      return await this.tracking();
+    } finally {
+      this.#trackers = new Set([...before, ...this.#trackers]);
+    }
+  }
+
+  /** Whether the page is longer than the screen and may not be scrolled. */
+  async isScrollLocked() {
+    return this.#answerOf((page) => page.evaluate(() => {
+      const all = [document.documentElement, document.body].filter(Boolean);
+      return Math.max(...all.map((el) => el.scrollHeight)) > innerHeight + 50 && all.some((el) => /^(hidden|clip)$/.test(getComputedStyle(el).overflowY) || (el === document.body && getComputedStyle(el).position === 'fixed'));
+    }));
   }
 
   /** Who followed the visitor since the flow began. Such scripts often load last, so this waits until the page asks for nothing more. */
@@ -2626,12 +4292,11 @@ export class BrowserDriver {
     }, kept);
   }
 
-  /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
-  async failures(answer) {
-    const address = this.page.url();
+  /** Opens the page again in tabs of its own, each time with something else in its answers. `load` takes what `watchLoad` does. */
+  async #loader(address = this.page.url()) {
     if (!/^https?:/.test(address)) throw new Error('only a page that a server sends asks for data. Start your app, and open its address');
     const kept = await this.#keptInTab();
-    const load = (inTab, failing) => inTab(async (tab) => {
+    return (inTab, ...how) => inTab(async (tab) => {
       await this.#giveToTab(tab, kept);
       // A service worker would answer in the place of the server.
       if (this.engine === 'chromium') {
@@ -2639,8 +4304,303 @@ export class BrowserDriver {
         await session.send('Network.enable');
         await session.send('Network.setBypassServiceWorker', { bypass: true });
       }
-      return watchLoad(tab, address, failing, answer);
+      const { watch } = how.at(-1) ?? {};
+      return watch ? watch(tab, address) : watchLoad(tab, address, ...how);
     });
+  }
+
+  /** What the site shows at addresses that do not exist. Resolves to what is wrong with each: `{address, lines}`. */
+  async missing() {
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) throw new Error('only a site that a server sends can be asked for a page that it does not have. Start your app, and open its address');
+    return this.#aside(async (inTab) => {
+      const look = async (at) => {
+        const load = await this.#loader(at);
+        let status;
+        const prepare = (tab) => tab.on('response', (response) => {
+          if (response.request().isNavigationRequest() && response.frame() === tab.mainFrame()) status = response.status();
+        });
+        const finish = async (tab) => ({ landed: tab.url(), ...(await tab.evaluate(whereOn)) });
+        try {
+          const seen = await load(inTab, undefined, undefined, { prepare, finish });
+          const isElsewhere = at !== address && seen.landed !== at && /^https?:/.test(seen.landed) && !seen.asksIn;
+          return { ...seen, status, ...(isElsewhere && { there: await (await this.#loader(seen.landed))(inTab) }) };
+        } catch (err) {
+          if (!/net::|NS_ERROR/.test(err.message)) throw err;
+          return { failed: status ? `the server answers ${status} and sends nothing with it` : readable(err.message.split('\n')[0]) };
+        }
+      };
+      const [usual, ...shown] = await Promise.all([address, ...wrongAddresses(address)].map(look));
+      if (usual.failed) throw new Error(`the page did not open a second time: ${usual.failed}`);
+      return wrongAddresses(address).map((asked, i) => ({ address: readable(asked), lines: judgeMissing(asked, usual, shown[i]) }));
+    });
+  }
+
+  /** What the page does when its answers hold other data: empty lists, long texts or no value. `kinds` says which. */
+  async copes(kinds) {
+    const load = await this.#loader();
+    const isPhone = Boolean(this.profile.hasTouch);
+    const finish = async (tab) => ({ misfits: await tab.mainFrame().evaluate(misfits, { screenWidth: tab.viewportSize().width, isPhone }) });
+    return this.#aside(async (inTab) => {
+      const answers = new Answers();
+      const usual = await load(inTab, undefined, undefined, { prepare: (tab) => answers.listen(tab), finish });
+      await answers.read();
+      const changes = answers.changes(kinds, usual.lines);
+      const found = [];
+      const waiting = changes.slice(0, MOST_CHANGED).map((change, i) => ({ change, i }));
+      await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+        for (let next; (next = waiting.shift()); ) {
+          const { change, i } = next;
+          const now = await load(inTab, undefined, undefined, { prepare: (tab) => answers.replace(tab, change), finish });
+          found[i] = judgeChange(usual, now, change).map((problem) => ({ ...problem, how: sayChange(change), request: readable(change.name) }));
+        }
+      }));
+      return { problems: found.flat(), tried: found.length, more: changes.slice(MOST_CHANGED).filter(({ weight }) => weight !== 0).length, asked: usual.asked.length };
+    });
+  }
+
+  /** What people read on the page and what stands in its fields, once it rests: `{lines, fields}`. */
+  async atRest({ timeout }) {
+    let last;
+    let same = 0;
+    for (const until = Date.now() + timeout; ; await new Promise((resolve) => setTimeout(resolve, 150))) {
+      const now = await this.#answerOfNext((page) => Promise.all([page.evaluate(readLines), page.evaluate(savedFields, { search: true })]));
+      const state = JSON.stringify([now[0].lines, now[1].fields, this.page.url()]);
+      same = state === last && !this.loading() && !now[0].turns ? same + 1 : 0;
+      last = state;
+      if (same >= 4 || Date.now() > until) return { lines: now[0].lines, fields: now[1].fields };
+    }
+  }
+
+  /** The same for somebody else, who opens this address in a tab that knows nothing of this one. */
+  async asOther(address) {
+    return this.#aside((inTab) => inTab((tab) => watchLoad(tab, address, undefined, undefined, { finish: async (page) => ({ fields: (await page.evaluate(savedFields, { search: true })).fields, landed: page.url() }) })));
+  }
+
+  /** Opens this address in a second tab, as people do who work in two, and leaves it open. It has what this tab keeps for itself, like a copy of it. */
+  async secondTab(address, { timeout }) {
+    const kept = await this.#keptInTab();
+    const asked = new Set();
+    this.#isAside = true;
+    let tab;
+    try {
+      tab = await this.context.newPage();
+      tab.on('request', (request) => request.resourceType() !== 'eventsource' && asked.add(request));
+      for (const name of ['requestfinished', 'requestfailed']) tab.on(name, (request) => asked.delete(request));
+      await this.#giveToTab(tab, kept);
+      await tab.goto(address, { waitUntil: 'load' });
+      // In a page that lies behind another one, a tap on a menu that just opened can miss it (Verdaccio's, made with MUI).
+      await this.page.bringToFront();
+    } catch (err) {
+      await tab?.close().catch(() => {});
+      throw err;
+    } finally {
+      this.#isAside = false;
+    }
+    const lines = async () => {
+      for (let tries = 0; ; tries++) {
+        try {
+          return (await tab.evaluate(readLines)).lines;
+        } catch (err) {
+          if (!MOVING.test(err.message) || tries > 20) throw err;
+          await sleep(100);
+        }
+      }
+    };
+    return {
+      /** What it shows once it rests. */
+      atRest: async () => {
+        let last;
+        let same = 0;
+        for (const until = Date.now() + timeout; ; await sleep(150)) {
+          const now = await lines();
+          same = !asked.size && now.length && last?.join('\n') === now.join('\n') ? same + 1 : 0;
+          last = now;
+          if (same >= 4 || Date.now() > until) return now;
+        }
+      },
+      lines,
+      /** What a page hears when somebody comes back to its tab. Here no tab is ever out of sight, so it has to be told. */
+      wake: async () => {
+        await tab.bringToFront();
+        await tab.evaluate(() => {
+          document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+          window.dispatchEvent(new Event('focus'));
+        }).catch(() => {});
+      },
+      end: async () => {
+        await tab.close().catch(() => {});
+        await this.page.bringToFront().catch(() => {});
+      },
+    };
+  }
+
+  /** Starts each video and sound of the page for a moment. */
+  async plays() {
+    return this.#answerOf((page) => page.evaluate(mediaProblems, HOW));
+  }
+
+  /** What the page shows while its data is still on the way: `{problems, held}`. */
+  async loadsWell() {
+    const load = await this.#loader();
+    return this.#aside(async (inTab) => {
+      const answers = new Answers();
+      const usual = await load(inTab, undefined, undefined, { prepare: (tab) => answers.listen(tab) });
+      await answers.read();
+      const held = answers.shown(usual.lines);
+      if (!held.length) return { problems: [], held: [], asked: usual.asked.length };
+      const seen = await load(inTab, undefined, undefined, { watch: async (tab, address) => watchHeld(tab, address, await answers.hold(tab, held)) });
+      const names = [...new Set(held.map(({ name }) => readable(name)))];
+      return { problems: seen.asked ? judgeWait({ ...seen, errors: seen.errors.filter((one) => !usual.errors.includes(one)) }) : [], held: seen.asked ? names : [], asked: usual.asked.length };
+    });
+  }
+
+  /**
+   * Do something while the browser may give pages from its cache, as it does for people. Playwright switches the cache off as long as it
+   * has a password to give.
+   */
+  async #withCache(work) {
+    if (this.#hasLogin || !this.#asksNobody) return work();
+    await this.context.setHTTPCredentials(null);
+    try {
+      return await work();
+    } finally {
+      await this.context.setHTTPCredentials(NOBODY);
+    }
+  }
+
+  signedIn() {
+    return this.#withCache(() => this.#signedIn());
+  }
+
+  signedOut(before) {
+    return this.#withCache(() => this.#signedOut(before));
+  }
+
+  /** What the open page shows and gets because somebody is signed in. The page of the flow stays as it is. */
+  async #signedIn() {
+    const address = this.page.url();
+    const load = await this.#loader();
+    const session = new Session();
+    const { ask, leave } = await this.#stranger();
+    try {
+      const { lines } = await this.#aside((inTab) => load(inTab, undefined, undefined, { prepare: (tab) => session.listen(tab) }));
+      await session.sort(ask, lines, this.#cookiesFor);
+      const { lines: here } = await this.#answerOf((page) => page.evaluate(readLines));
+      return { address, session, lines, shown: privateLines([...here, ...lines], session.kept.map(({ facts }) => facts)) };
+    } finally {
+      await leave();
+    }
+  }
+
+  #cookiesFor = async (url) => (await this.context.cookies(url)).map(({ name, value }) => `${name}=${value}`).join('; ');
+
+  /** The other people of this flow who have a page open. */
+  get company() {
+    return [...(this.host ?? this).#people.values()].filter((one) => one !== this && one.hasOpened);
+  }
+
+  /**
+   * Open an address, or the page that this person sees, in a tab of its own, and hear what the server gives them. A page can rest before it
+   * asks for its data, so this waits up to `patience` milliseconds more for the text.
+   */
+  async #visit(address = this.page.url(), { awaited, patience = 0 } = {}) {
+    const session = new Session();
+    const load = await this.#loader(address);
+    const finish = async (tab) => {
+      const started = Date.now();
+      for (;;) {
+        const text = (await tab.evaluate(readLines).catch(() => undefined))?.lines.join(' ') ?? '';
+        const waited = Date.now() - started;
+        if (!awaited || text.includes(awaited) || waited >= patience) return { text, waited };
+        await sleep(100);
+      }
+    };
+    const { text, waited } = await this.#aside((inTab) => load(inTab, undefined, undefined, { prepare: (tab) => session.listen(tab), finish }));
+    return { session, text, waited };
+  }
+
+  /** Who else gets this text of the open page: these people with their own sessions, and somebody who is not signed in. */
+  async whoElseGets(text, people) {
+    const address = this.page.url();
+    const mine = await this.#visit(address, { awaited: text, patience: LEAVE_TIME });
+    const asked = await mine.session.withText(text, this.#cookiesFor);
+    const { ask, leave } = await this.#stranger();
+    const found = [];
+    try {
+      const tell = async (who, keysFor) => {
+        for (const { name, url, headers, data } of asked) {
+          const answer = await ask(url, { ...withoutKeys(headers), ...(await keysFor(url)) }, data);
+          if (holds(textIn(answer), text)) found.push({ who, name: readable(name) });
+        }
+      };
+      await tell(undefined, async () => ({}));
+      for (const person of people) {
+        const own = await person.#visit();
+        await tell(person.person, (url) => own.session.keysFor(url, person.#cookiesFor));
+        if ((await person.#visit(address, { awaited: text, patience: 2 * mine.waited })).text.includes(text)) found.push({ who: person.person, address: readable(address) });
+      }
+    } finally {
+      await leave();
+    }
+    return { found, asked: asked.length };
+  }
+
+  /** What is left of that after the flow signed out. It looks as somebody does who sits down at this computer next. */
+  async #signedOut({ address, session, lines, shown }) {
+    const look = async (least) => {
+      const started = Date.now();
+      for (;;) {
+        const now = await this.page.evaluate(readLines).catch(() => undefined); // it can go on to another page
+        const there = now && new Set(now.lines);
+        const left = there && shown.filter((line) => there.has(line));
+        const passed = Date.now() - started;
+        if ((left && !left.length && passed > least) || passed > LEAVE_TIME) return { left: left ?? [], lines: now?.lines ?? [] };
+        await sleep(200);
+      }
+    };
+    const out = await look(SETTLE_TIME);
+    const landing = this.page.url();
+    const isStill = landing.split('#')[0] === address.split('#')[0] && out.left.length >= Math.max(1, shown.length / 2);
+    const problems = isStill ? [{ where: 'here', text: out.left[0] }] : [];
+    // The page for everybody can have some of the same words.
+    if (!isStill) shown = shown.filter((line) => !out.left.includes(line));
+    const kept = await this.page.evaluate(leftovers, { keys: session.keys, addresses: session.kept.map(({ url }) => url) }).catch(() => []);
+    if (!problems.length && (await this.back())) {
+      const { left } = await look(SETTLE_TIME);
+      if (left.length) problems.push({ where: 'back', text: left[0] });
+    }
+    const { ask, leave } = await this.#stranger();
+    let answered;
+    try {
+      answered = await session.stillAnswered(ask, lines);
+    } finally {
+      await leave();
+    }
+    await this.open(address);
+    const { left } = await look(SETTLE_TIME);
+    if (left.length) problems.push({ where: 'again', text: left[0], address: readable(address) });
+    return { problems, answered: answered.map((one) => ({ ...one, name: readable(one.name) })), kept: kept.map((one) => ({ ...one, ...(one.address && { address: readable(one.address) }) })) };
+  }
+
+  /** What the page asks its server for too often while it loads. It is opened once more for that, in a tab of its own. */
+  async asksOften() {
+    const load = await this.#loader();
+    const all = [];
+    const { isDevelopment } = await this.#aside((inTab) => load(inTab, undefined, undefined, {
+      prepare: (tab) => listenTo(tab, all),
+      finish: async (tab) => {
+        await Promise.race([Promise.all(all.map(({ done }) => done)), sleep(REACTION_TIME)]);
+        return { isDevelopment: await tab.evaluate(isInDevelopment) };
+      },
+    }));
+    const { problems, doubled } = judgeAsked(all, isDevelopment);
+    return { problems: problems.map((one) => ({ ...one, name: readable(one.name) })), doubled, asked: all.length };
+  }
+
+  /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
+  async failures(answer) {
+    const load = await this.#loader();
     return this.#aside(async (inTab) => {
       const usual = await load(inTab);
       const names = usual.asked.slice(0, MOST_TRIED);
@@ -2648,7 +4608,7 @@ export class BrowserDriver {
       const waiting = names.map((name, i) => ({ name, i }));
       await Promise.all(Array.from({ length: AT_ONCE }, async () => {
         for (let next; (next = waiting.shift()); ) {
-          const problem = judgeFailure(usual, await load(inTab, next.name));
+          const problem = judgeFailure(usual, await load(inTab, next.name, answer));
           if (problem) problems[next.i] = `when ${readable(next.name)} fails${wayOf(answer)}, ${readable(problem)}`;
         }
       }));
@@ -2809,7 +4769,7 @@ export class BrowserDriver {
     }
   }
 
-  /** What Tab never reaches, and, in the order of the way that it takes, what does not show the focus or keeps it. */
+  /** What Tab never reaches, what lies `behind` something when it has the focus, and, in the order of the way that it takes, what does not show the focus or keeps it. */
   async offKeyboard() {
     const missed = await this.#answerOf(async (page) => inOrder(await inFrames(page, async (frame) => ({ found: await frame.evaluate(unreachable) }))));
     const trail = await this.page.evaluateHandle(() => {
@@ -2817,19 +4777,35 @@ export class BrowserDriver {
       return [];
     });
     const unseen = [];
+    const behind = new Map();
+    const bars = await this.page.evaluate(hasBars);
+    const lookBehind = async () => {
+      if (!bars || !(await this.page.evaluate(hiddenBehind))) return;
+      await new Promise((resolve) => setTimeout(resolve, SCROLL_REST)); // the page can still be on its way there
+      const found = await this.page.evaluate(hiddenBehind);
+      if (found && !found.isAway) behind.set(`${found.tag} ${found.text}`, found);
+    };
     let stuck;
+    let stops = 0;
     for (let i = 0; i < MOST_STOPS; i++) {
       await this.#input((page) => page.keyboard.press('Tab'));
+      await lookBehind();
+      stops++;
       const stop = await trail.evaluate(atStop);
       if (stop.unseen !== undefined) unseen.push(stop.unseen);
       if (stop.stuck) ({ stuck } = stop);
       if (stop.done) break;
     }
+    // On the way back, the page scrolls up, and controls come out below the bar at its top.
+    if (bars && !stuck) for (let i = 0; i < stops; i++) {
+      await this.#input((page) => page.keyboard.press('Shift+Tab'));
+      await lookBehind();
+    }
     const alike = [];
     for (const index of unseen) if (await this.#looksAlike(trail, index)) alike.push(await trail.evaluate((stops, index) => stops[index].name, index));
     await trail.evaluate(() => document.activeElement?.blur());
     await trail.dispose();
-    return { missed, unseen: alike, stuck };
+    return { missed, unseen: alike, behind: [...behind.values()], stuck };
   }
 
   /** Whether a stop is the same picture with the focus and without. Browsers draw it on buttons and boxes of their own without a trace in the styles. */

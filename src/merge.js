@@ -26,7 +26,7 @@ async function readPart(dir) {
 export async function writePart(dir, { shard, times, planned, flows }) {
   const [part, parts] = shard.split('/').map(Number);
   await mkdir(dir, { recursive: true });
-  await writeFile(join(dir, FILE), JSON.stringify({ program: 'open-simulator', version: VERSION, part, parts, times, planned, flows: flows.map(({ name, of }) => ({ name, of })) }, null, 2));
+  await writeFile(join(dir, FILE), JSON.stringify({ program: 'open-simulator', version: VERSION, part, parts, times, planned, flows: flows.map(({ name, of, at }) => ({ name, of, at })) }, null, 2));
 }
 
 /** Remove the note of an earlier run. */
@@ -69,8 +69,13 @@ export async function mergeParts(folders, outDir) {
   for (const { dir } of found) if (isInside(outDir, dir) || resolve(outDir) === resolve(dir)) throw new UsageError(`${outDir} is one of the parts. Pass --out <dir> to write the whole report to another folder`);
   const { parts, planned, times } = found[0];
   const runs = found
-    .flatMap(({ dir, part, flows }) => flows.map(({ name, of }, i) => ({ name, of, from: join(dir, name), at: Math.floor(i / times) * parts + part - 1 })))
+    .flatMap(({ dir, part, flows }) => flows.map(({ name, of, at }, i) => ({ name, of, from: join(dir, name), part, at: at ?? Math.floor(i / times) * parts + part - 1 })))
     .sort((a, b) => a.at - b.at);
+  // Then another flow ran in none of them.
+  for (const run of runs) {
+    const other = runs.find((each) => each.name === run.name);
+    if (other !== run) throw new UsageError(`${run.name} ran in part ${other.part} and in part ${run.part}. All parts need the same flows and the same file for --times`);
+  }
   // Only now, because a wrong folder must lose nothing.
   await clearJunit(outDir);
   await clearPart(outDir);

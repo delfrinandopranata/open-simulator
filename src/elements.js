@@ -8,6 +8,7 @@
  * from, and on their labels. `opens` stands on a list that the page draws itself. `untied` stands on a label that belongs to no field. `labelled` stands on such a field that has a name of its own,
  * and `hushed` where only screen readers get to know that name. `isNative` stands on an option of a list of the browser's own.
  * `unseen` stands on words that name a field and that nobody sees now, as those that an empty field showed. Only a step that looks for a field finds it by them.
+ * `labelFor` stands on a label and is the id of its field.
  * `wheels` counts the wheels that an iPhone shows in it, whose words nobody tells.
  * `shutBy` names an open menu that takes all taps from the page, also from this element. `atEnd` stands on a field that lies at the end of its line, however far from its words.
  */
@@ -325,7 +326,12 @@ const CONTROL = /^(Button|CheckBox|Link|MenuItem|PopUpButton|RadioButton|SearchF
 const reacts = (e) => Boolean(e.reacts) || (!e.untied && CONTROL.test(e.role));
 
 /** Of several with the same words, such as the title "Log in" above the button "Log in", those that a tap is meant for. */
-export const forTaps = (matches) => (matches.some((e) => reacts(e) && !e.coveredBy) ? matches.filter(reacts) : matches);
+export function forTaps(matches) {
+  const some = matches.some((e) => reacts(e) && !e.coveredBy) ? matches.filter(reacts) : matches;
+  // A switch and its label beside it can have the same name, and a tap on either does the same.
+  const isTwin = (e) => e.labelFor && some.some((other) => other !== e && other.id === e.labelFor && !other.coveredBy);
+  return some.filter((e) => !isTwin(e));
+}
 
 export const aimAt = (e) => e.aim ?? center(e);
 

@@ -1,0 +1,225 @@
+# Test a form
+
+People leave when a form loses their words, says nothing or orders twice. Each of these steps looks for one such fault, in a browser. Use a test server, because the forms are really sent.
+
+## A form that sends something
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/order
+  - assertFields
+  - assertTyping
+  - assertExplains: Place order
+  - type: { text: Ada Lee, into: Your name }
+  - type: { text: ada@example.com, into: Email }
+  - type: { text: 2, into: Pieces }
+  - assertHandlesErrors: { tap: Place order }
+  - assertServerChecks: Place order
+  - assertVisible: Thank you
+  - assertSendsOnce: Place order
+```
+
+| Step | What it finds |
+|---|---|
+| `assertFields` | The wrong keyboard on a phone, and fields that a password manager cannot fill in |
+| `assertCalendar` | A date picker that gives people in other time zones the day before, or that only a mouse can use. It picks a day, so put it before the field is filled in |
+| `assertRange` | A slider that no finger or no key moves, or that tells screen readers nothing. It leaves the knob somewhere else, so put it before the slider is set |
+| `assertTyping` | Letters that get lost, or a cursor that jumps |
+| `assertPastes` | A field that refuses a paste, and a code or card number that is cut off because of its spaces |
+| `assertAutofills` | A form that loses what the browser fills in, or whose button stays off then |
+| `assertPicks` | Suggestions, such as towns, that only a mouse can choose, or that are lost in the next field |
+| `assertExplains` | An empty form that is refused without a word. Put it before the fields are filled in |
+| `assertHandlesErrors` | Words that are gone when the server fails. The browser answers for the server, so nothing is sent |
+| `assertServerChecks` | A server that takes what the page would refuse. The right form goes out last |
+| `assertSendsOnce` | A second order when somebody taps twice |
+
+The last two send the form, so fill it in again between them if it is empty after the first one.
+
+If the server trusts its page, the flow ends like this:
+
+```
+❌ assertServerChecks: the server does not check what the page checks. POST http://localhost:3000/api/orders:
+it takes "Your name": nothing, although the field is required
+it takes "Email": a text that is no mail address ("nobody")
+it takes "Pieces": less than the smallest value ("0")
+Anybody can send this without the page, so check it on the server too
+```
+
+The step reads the rules from the page, such as `required` and `min`. Name wrong values yourself where the rules stand only in a script:
+
+```yaml
+steps:
+  - assertServerChecks: { text: Place order, with: { Pieces: [-1, 1000], Voucher: used } }
+```
+
+## When the answer gets lost
+
+A phone loses its connection right after somebody ordered. The server has the order, the page says "Try again", and then there are two. `assertRetries` plays that through:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/order
+  - type: { text: Ada Lee, into: Your name }
+  - type: { text: 2, into: Pieces }
+  - assertRetries: Place order
+```
+
+```
+❌ assertRetries: sending again after a lost answer goes wrong with "Place order", which sends POST http://localhost:3000/api/orders:
+the server did it twice: id is 1041 in its first answer and 1042 in the second
+Send an Idempotency-Key that stays the same when people try again, and let the server answer the second one with what it did for the first
+```
+
+If the answers hold no number, count a text on the page that lists the orders: `assertRetries: { text: Place order, once: Ada Lee, steps: [{ tap: Orders }] }`.
+
+## A form that saves something
+
+Change a field and save with `assertSaves`. It opens the page again and compares:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/profile
+  - tap: City
+  - clear
+  - type: Cologne
+  - assertSaves: Save
+```
+
+```
+❌ assertSaves: not all that "Save" saves is there when the page is opened again:
+"City" was "•••" and is "Bonn" now
+```
+
+Reports hide what a flow types. Write `type: { text: Cologne, reveal: true }` to see it there.
+
+If the form opens in a dialog, say how to get back to it:
+
+```yaml
+steps:
+  - assertSaves: { text: Save, steps: [{ tap: Edit }] }
+```
+
+## A form that several people use
+
+Two people open the same customer. One saves a note, the other a new city. Many apps send the whole form each time, so the second save puts the old note back. `assertNoOverwrite` tries it with a second tab:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/customers/7
+  - tap: City
+  - clear
+  - type: Cologne
+  - assertNoOverwrite: Save
+```
+
+```
+❌ assertNoOverwrite: "Save" wiped out what somebody else saved while this form was open:
+"Notes" was "Likes tea 2" after the other person saved, and is "Likes tea" again
+```
+
+Send only the fields that changed, or the version that the person saw, and let the server answer 409 if there is a newer one.
+
+## When somebody leaves too early
+
+A wrong tap on the logo, and a long text is gone. `assertUnsaved` leaves the form before it is saved. Without steps it reloads the page:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/customers/7
+  - type: { into: Notes, text: Likes green tea }
+  - assertUnsaved
+  - open: http://localhost:3000/customers/7
+  - type: { into: Notes, text: Likes green tea }
+  - assertUnsaved: [{ tap: Home }]
+```
+
+```
+❌ assertUnsaved: these steps leave the form without a question, and what was not saved is lost:
+"Notes" was filled in, and is not there any more when the person comes back
+```
+
+A page passes if it asks first, or if it keeps a draft.
+
+## When somebody changes their mind
+
+A form that writes straight into the data of the page looks fine until somebody taps Cancel: the old name is gone all the same. `assertCancels` takes the place of the tap on that button. `steps` lead from the page to the form:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/customers/7
+  - tap: Edit
+  - type: { into: Name, text: Matcha }
+  - assertCancels: { text: Cancel, steps: [{ tap: Edit }] }
+```
+
+```
+❌ assertCancels: "Cancel" does not give up the change:
+"Name" holds "Matcha" again when the form is opened again. Begin with the saved values each time, and change a copy of them
+```
+
+If the page asks first, name the button that gives up the change, as in `confirm: Discard`.
+
+## When the session ends
+
+Somebody writes for an hour, taps Save, and lands on the sign-in with all of it gone. `assertExpires` ends the session right before the tap. If the page leads to a sign-in, `steps` signs in again:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/customers/7
+  - type: { into: Notes, text: Likes green tea }
+  - assertExpires:
+      text: Save
+      steps:
+        - type: { into: Password, secret: test_password }
+        - tap: Sign in
+```
+
+```
+❌ assertExpires: the page does not cope when the session ends before "Save":
+"Notes" was filled in, and is empty after the new sign-in
+```
+
+Ask for the password in a dialog above the form, or keep the text in `sessionStorage` and put it back after the sign-in.
+
+## A form that takes files
+
+People drop a document on a field for photos, pick an empty file, or take a photo away and pick it again. `assertUploads` does all of that. Put it in place of `upload`:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/profile
+  - assertUploads: { text: Choose photo, file: photo.png, max: 5MB, remove: Remove }
+```
+
+```
+❌ assertUploads: the page does not cope with what people pick for "Choose photo":
+an empty file: the page takes it as if it were right
+after "Remove" the field still holds the file, so picking the same one again does nothing, and a form would still send it. Empty the field too: input.value = ''
+```
+
+If only the server looks at the file, name the button that sends the form, and fill in the rest of it:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/profile
+  - assertUploads:
+      text: Photo
+      file: photo.png
+      send: Save
+      steps:
+        - type: { into: Name, text: Ada }
+```
+
+## See also
+
+- [Steps of a flow](../reference/steps.md) says what each step looks for, and [its limits](../reference/limits.md#browsers) what it cannot see.
+- [Write a test from a page](write-a-test-from-a-page.md) finds the fields and buttons for you.

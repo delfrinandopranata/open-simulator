@@ -7,10 +7,12 @@
  * can tell, such as two fields that exclude each other, `open-simulator validate` still has to check.
  */
 import {
-  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, LONGER, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  KEPT_AFTER, NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, LONGER, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_ROWS, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
+  KEPT_AFTER, NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, MEANWHILE, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
+import { DATA_KINDS } from './copes.js';
+import { SUGGESTED } from './suggest.js';
 import { ANSWERS as PERMISSION_ANSWERS, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { ENGINES, FOLDS, TARGETS } from './targets.js';
 import { CPU_SPEEDS, FORGETS } from './flow.js';
@@ -20,20 +22,35 @@ export const SCHEMA_URL = `https://raw.githubusercontent.com/${REPO}/v1/flow.sch
 const STEPS_PAGE = `https://github.com/${REPO}/blob/v1/docs/reference/steps.md`;
 
 /** What each step does, in one line that an editor shows. */
-const ABOUT = {
+export const ABOUT = {
   addMedia: 'Put a photo or video on the phone',
   allow: 'Allow what the page will ask for',
   appearance: 'Turn dark mode on or off',
   assertAddress: 'Wait until the address of the page holds this text',
+  assertOtherTab: 'Do the steps while a second tab is open, and fail if that tab still shows the old state when somebody comes back to it',
+  assertShareable: 'Choose something, and fail if somebody else who opens the address of the page does not see it',
+  assertFilters: 'Choose a filter, and fail if entries show that do not fit it, or if fitting ones are gone',
+  assertUnsaved: 'Leave a filled-in form, and fail if the page neither asks nor keeps what was typed',
   assertBack: 'Do the steps, go back, and fail if people do not land where they were',
   assertCalm: 'Fail if something moves by itself for people who asked for less motion',
   assertCleanText: 'Fail if the screen shows broken text, such as undefined or {{name}}',
   assertContrast: 'Fail if a text is hard to read on its background',
   assertCopied: 'Wait until the copied text holds this',
   assertFast: 'Fail if the page took too long to show, or jumps while it loads',
+  assertAutofills: 'Fail if a form does not take what the browser fills in by itself, such as an address or a password',
+  assertNotFound: 'Fail if people are lost at an address of the site that does not exist, such as a deleted entry',
+  assertPastes: 'Fail if a field refuses what somebody pastes, or cuts off a code, a card number or an IBAN with spaces in it',
+  assertTyping: 'Fail if a field loses letters, the focus or the place of the cursor while somebody types',
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
   assertFindable: 'Fail if search engines cannot find or show the page',
   assertFits: 'Fail if something is cut off or wider than the screen',
+  assertAsksOnce: 'Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself',
+  assertPlays: 'Fail if a video or a sound of the page does not play, cannot be started or has no captions',
+  assertLoading: 'Fail if the page says nothing, or something untrue, while its data is still on the way',
+  assertCopes: 'Fail if the page breaks when the server sends empty lists or long texts',
+  assertPrivate: 'Fail if other people of the flow, or somebody who is not signed in, get this text from the server',
+  assertSignsIn: 'Open the page without a session, sign in with the steps, and fail if people do not land on it',
+  assertSignsOut: 'Do the steps that sign out, and fail if private data can still be seen',
   assertHandlesErrors: 'Fail if the page does not cope when a request for data fails',
   assertInstallable: 'Fail if the page cannot be installed as an app',
   assertKeeps: 'Fail if the app loses what was typed when the phone turns or Android ends the app',
@@ -41,6 +58,8 @@ const ABOUT = {
   assertLabels: 'Fail if a button or a field has no name for screen readers',
   assertLight: 'Fail if the page or the app is heavier than it has to be',
   assertLinks: 'Fail if a link of the page leads nowhere',
+  assertPictures: 'Fail if a picture does not load, is squeezed or stretched, or looks blurry',
+  assertJumps: 'Follow the links to parts of the page, and fail if a part is hidden by a bar, or if its address or the keyboard does not lead there',
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertMailed: 'Wait until the app sent a mail with this text',
   assertNoErrors: 'Fail if a script broke, a request failed or a phone app logged an error',
@@ -56,11 +75,39 @@ const ABOUT = {
   assertSecure: 'Fail if the page or the app makes it easy to take over an account or to read along',
   assertEscapes: 'Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes',
   assertSendsOnce: 'Tap a button twice, and fail if what it sends goes out twice',
+  assertSaves: 'Tap the button that saves a form, open the page again, and fail if something that was filled in is gone',
+  assertNoOverwrite: 'Tap the button that saves a form after somebody else changed the same thing, and fail if their change is gone',
+  assertExpires: 'End the session, tap a button that saves, and fail if the page says nothing or what was filled in is lost',
+  assertRetries: 'Lose the answer to what a button sends, send it again, and fail if that is not possible or is done twice',
+  assertReconnects: 'Cut the live connection of the page, and fail if it does not connect again or misses something',
+  assertUploads: 'Pick a good and some wrong files in a file field, and fail if the page says nothing',
+  assertWizard: 'Go on in a form of several steps, back and on again, and fail if an answer is lost',
+  assertCancels: 'Tap Cancel in a form that was changed, and fail if the change is kept or still shows',
+  assertUndoes: 'Tap a button and then Undo, and fail if not everything is as before, also once the page is opened anew',
+  assertDeletes: 'Tap a button that deletes something, and fail if the page neither asks nor offers an undo, or if it comes back',
+  assertServerChecks: 'Tap the button of a filled form, and fail if the server takes it with a wrong value',
   assertSent: 'Wait until the page sent a request to an address that holds this text',
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
   assertDialog: 'Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit',
+  assertPicks: 'Type into a field with suggestions, and fail if the keyboard cannot choose one or the choice is lost',
+  assertSearch: 'Search for something in several ways, and fail if a field does not find it in all of them',
+  assertPages: 'Go through a list page by page, and fail if entries come twice or never',
+  assertAddsUp: 'Fail if a total is not the sum of its amounts, such as in a cart or an invoice',
+  assertExports: 'Tap a button for a CSV or Excel file, and fail if the file does not hold what the table on the page shows',
+  assertReorders: 'Drag an entry of a list to another place, and fail if the keyboard cannot do that or if the new order is not kept',
+  assertCalendar: 'Pick a day in the calendar of a field, and fail if the field then holds another one, also in other time zones, or if the keyboard cannot do it',
+  assertRange: 'Move the knob of a slider, and fail if a finger or the keyboard cannot, if screen readers do not hear its value, or if two knobs get past each other',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
+  assertConsent: 'Refuse cookies, and fail if the page follows people all the same, asks again, or makes it harder than to agree',
+  assertSelectsAll: 'Tick the box for all entries of a list, and fail if it and the entries do not fit together, or if a count beside it is wrong',
+  assertSwitch: 'Turn a switch on and off, and fail if the keyboard cannot, if screen readers do not hear it, or if it shows something else than what was saved',
+  assertAnnounces: 'Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon',
+  assertSlides: 'Turn a carousel, and fail if the keyboard or a finger cannot, if it never stops or if Tab leads to hidden slides',
+  assertMenu: 'Open and close a menu, and fail if the keyboard cannot use it, if it goes off the screen or if it stays open',
+  assertTabs: 'Switch between tabs, and fail if the keyboard cannot, if screen readers do not hear which is open or if what was typed is lost',
+  assertExpands: 'Open and close a part of the page, and fail if the keyboard cannot, if screen readers do not hear it or if text in it is cut off',
+  assertHover: 'Point at something, and fail if what comes up goes away too soon, or never comes for people without a mouse',
   assertExplains: 'Send a form that is filled in wrongly, and fail if people do not learn what is wrong',
   assertRoom: 'Fail if texts are cut off once they are longer, as in a translation, or spaced wider',
   assertLatestWins: 'Let the answer to the first of these steps arrive last, and fail if the page then shows it',
@@ -85,6 +132,7 @@ const ABOUT = {
   doubleTap: 'Tap something twice',
   download: 'Tap a button and check the file that comes',
   drag: 'Drag something onto something else',
+  suggest: 'Try the steps that fit what is on the page, and write a flow with them',
   explore: 'Go through the app by itself and list what is broken',
   fold: 'Close or open a foldable phone',
   forget: 'End the sign-in, or empty all that sites keep in the browser',
@@ -179,9 +227,14 @@ const KINDS = {
   ended: FLAG,
   exact: about(FLAG, 'Only this very text, with the same capital letters'),
   except: about(orList(WORDS), 'Pass over what holds this text, or one of a list'),
-  pages: about(whole(1, MOST_PAGES), 'How many pages of the site to check, from the open one on'),
+  'check.pages': about(whole(1, MOST_PAGES), 'How many pages of the site to check, from the open one on'),
+  pages: about(whole(2, MOST_PAGES), 'How many pages of the list to go through at most, 10 if not given'),
   'check.without': about(orList({ enum: CHECK_NAMES }), 'Leave out these checks'),
+  'suggest.without': about(orList({ enum: SUGGESTED }), 'Do not try these steps'),
   'compare.file': file('png'),
+  of: about(PLACE, 'Compare only this part of the screen'),
+  whole: about({ enum: [true] }, 'Compare the whole page, also what lies below the screen'),
+  'compare.except': about(orList(PLACE), 'Leave out what holds this text, or {id: ...}, such as a date or an ad'),
   device: WORDS,
   'camera.file': file('png|jpe?g|gif|webp'),
   'microphone.file': file('wav|mp3|ogg|flac'),
@@ -253,15 +306,54 @@ const KINDS = {
   timeout: TIME,
   times: whole(1),
   'assertEscapes.steps': { type: 'array', items: ref('repeatable') },
+  'assertAddsUp.text': about(WORDS, 'The name of the total, such as Total'),
+  'assertAddsUp.of': about({ anyOf: [WORDS, { type: 'array', minItems: 1, items: WORDS }, { type: 'object', required: ['list'], properties: { list: WORDS }, additionalProperties: false }] }, 'What it adds up: the head of a column, a list of names, or { list: a text of one entry }'),
+  'assertAddsUp.minus': about(orList(WORDS), 'What is taken off, such as Discount'),
+  'assertAddsUp.times': about(WORDS, 'The head of the column with how many of each'),
+  'assertAddsUp.offBy': about({ type: 'number', minimum: 0 }, 'How far the total may be off, such as 0.01'),
+  'assertOtherTab.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertShareable.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertFilters.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertFilters.shows': about(orList(WORDS), 'A text that each entry has to hold then, or a list of them'),
+  'assertUnsaved.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
+  'assertUnsaved.again': { type: 'array', minItems: 1, items: ref('repeatable') },
   'assertBack.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
   'assertRoom.longer': about(whole(0, LONGER.most), 'By how many percent the texts grow, 35 if left out. 0 only spaces them wider'),
   'assertLatestWins.steps': { type: 'array', minItems: 2, items: ref('replacing') },
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertNoOverwrite.with': about({ type: 'object', minProperties: 1, maxProperties: 1, additionalProperties: { type: ['string', 'number'] } }, 'What the other person writes, under the label of its field, such as Notes: Call back'),
+  'assertExpires.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertRetries.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertRetries.again': about({ anyOf: [ref('mark'), { type: 'array', minItems: 1, items: ref('repeatable') }] }, 'How people try again: another button, or a list of steps'),
+  'assertRetries.once': about(WORDS, 'A text that has to be there one time more afterwards, and not twice, such as what was ordered'),
+  'assertReconnects.address': about(WORDS, 'A part of the address of the connection, such as /live. Without it, every connection counts'),
+  'assertReconnects.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertReconnects.meanwhile': about({ type: 'array', minItems: 1, items: ref('meanwhile') }, 'What happens while the connection is away, such as a request that writes a message'),
+  'assertReconnects.once': about(WORDS, 'The text that this brings, which has to be there one time more afterwards'),
+  'assertUploads.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertUploads.max': about({ type: 'string', pattern: '^\\d+(\\.\\d+)?\\s*([kK][bB]|[mM][bB])$' }, 'The largest size that the page takes, such as 5MB. A larger file is tried then'),
+  'assertUploads.remove': about(ref('mark'), 'The button that takes the file away again. The same file is picked once more after it'),
+  'assertUploads.send': about(ref('mark'), 'The button that sends the form, if the page or its server looks at the file only then'),
+  'assertDeletes.gone': about(WORDS, 'A text of what is deleted. Not needed with near'),
+  'assertWizard.back': about(ref('mark'), 'The button that leads to the step before, if its name is not clear'),
+  'assertCancels.confirm': about(ref('mark'), 'The button that gives up the change, if the page asks'),
+  'assertUndoes.undo': about(ref('mark'), 'The button that undoes it, if its name is not clear'),
+  'assertUndoes.confirm': about(ref('mark'), 'The button that says yes, if the page asks and its name is not clear'),
+  'assertDeletes.confirm': about(ref('mark'), 'The button that says yes, if the page asks and its name is not clear'),
+  'assertServerChecks.with': about({ type: 'object', minProperties: 1, additionalProperties: orList({ type: ['string', 'number', 'boolean'] }) }, 'More wrong values, each under the label of its field, such as Quantity: -1'),
+  'assertServerChecks.to': about(WORDS, 'A part of the address of your server, if it belongs to another site'),
+  'assertPrivate.from': about(orList(WORDS), 'Other people of this flow, by their names. Without this, all of them'),
+  'assertConsent.accept': about(WORDS, 'The button that agrees, such as Accept all, to see that both are there at once'),
+  'assertAnnounces.says': about(WORDS, 'A text of the message, such as Added to cart'),
+  'assertSignsIn.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertSignsOut.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
+  'assertCopes.with': about(orList({ enum: DATA_KINDS }), 'What the data is: empty lists, long texts, or a value that is missing. Without this, the first two'),
   'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone. Android apps know none only'),
   'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,
   to: about(ref('elementOrPoint'), 'Where to drop it'),
+  'assertReorders.to': about(ref('elementOrPoint'), 'The entry of the same list whose place it takes'),
   'assertMailed.to': about(WORDS, 'Who got the mail'),
   'openMail.to': about(WORDS, 'Who got the mail'),
   update: FLAG,
@@ -279,9 +371,9 @@ const KINDS = {
 };
 
 /** Steps that always need fields, because their usual value alone says too little. */
-const NEEDS_FIELDS = { cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
+const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertFast', 'assertKeeps', 'assertLight', 'assertReacts', 'assertTapSize', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 
@@ -334,7 +426,8 @@ const page = (action) => `${ABOUT[action]}.\n\n[All about this step](${STEPS_PAG
 function stepOf(actions, more = {}) {
   const bare = actions.filter((action) => !ACTIONS[action] || NEEDS_NOTHING.includes(action));
   const properties = Object.fromEntries(actions.map((action) => [action, { description: ABOUT[action], markdownDescription: page(action), ...valueOf(action) }]));
-  return objectOr({ type: 'object', properties: { ...properties, ...more }, additionalProperties: false, minProperties: 1, maxProperties: 1 }, { enum: bare });
+  const step = { type: 'object', properties: { ...properties, ...more }, additionalProperties: false, minProperties: 1, maxProperties: 1 };
+  return bare.length ? objectOr(step, { enum: bare }) : step;
 }
 
 const element = (names) => objectOr({ type: 'object', properties: fieldsOf('tap', names), additionalProperties: false, minProperties: 1, ...both(names) }, TEXT);
@@ -347,6 +440,7 @@ const FLOW_KINDS = {
   engine: about(oneOf(ENGINES), 'The browser'),
   api: about({ type: ['number', 'string'] }, 'The version of Android, as API level'),
   film: about(FLAG, 'Save the screen after each step as an animated picture'),
+  each: about({ anyOf: [file('csv|ya?ml|json'), { type: 'array', minItems: 1, maxItems: MAX_ROWS, items: VALUES }] }, 'Values for ${name} in the steps. Each entry, or each line of a CSV file, is a test of its own'),
   steps: { type: 'array', items: ref('step'), minItems: 1, maxItems: MAX_STEPS },
 };
 
@@ -366,6 +460,7 @@ export function flowSchema() {
       repeatable: stepOf(REPEATABLE),
       replacing: stepOf(REPLACING),
       switching: stepOf(SWITCHING),
+      meanwhile: stepOf(MEANWHILE),
       mark: element(['text', 'id', 'exact', 'matches', 'idMatches']),
       element: element(parts),
       elementOrPoint: element([...parts, 'x', 'y']),

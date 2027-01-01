@@ -39,6 +39,7 @@ const OFFLINE = /^(adb: |error: )*device offline$/;
 const LOOKS = /^(exec-out |shell (dumpsys (?!battery )[^;]*$|getprop |wm (size|density)$|pidof |logcat |settings get \S+ \S+$))/;
 /** How long a lost connection may take to come back. */
 const RECONNECT_TIME = 30_000;
+const COPY_PAUSE = 1000;
 /** Ctrl+A and Delete. Android before 13 has no key combinations, so delete one by one from the end there. */
 const EMPTY_FIELD = `if input keycombination 113 29 >/dev/null 2>&1; then input keyevent ${KEYS.delete}; else input keyevent ${KEYCODE_MOVE_END} ${Array(200).fill(KEYS.delete).join(' ')}; fi`;
 const KEYCODE_FORWARD_DEL = 112;
@@ -95,6 +96,8 @@ const LOG_LINES = 100;
 const ANIMATIONS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'];
 // Android asks for permissions in an app of its own, on top of the one that was launched.
 const PERMISSION_APP = /\.(permissioncontroller|packageinstaller)$/;
+/** How long a question may take until touches reach it, in milliseconds. */
+const QUESTION_TIME = 3_000;
 
 /** Quote for the shell on the device: `adb shell` joins its arguments into one command line. */
 export const quote = (s) => `'${String(s).replace(/'/g, `'\\''`)}'`;
@@ -240,6 +243,14 @@ export function wayClear(xml, element, height, floor = height) {
   const end = Math.round(Math.min(Math.max(to, height * 0.12), height * 0.88));
   return Math.abs(end - from.y) < height * 0.04 ? undefined : [from, { x: from.x, y: end }];
 }
+
+/** The window that Android sends keys and touches to, such as "com.example.app/.Main", from `dumpsys input`. Undefined if it does not say. */
+export function touchedWindow(dump) {
+  return dump.match(/^ *FocusedWindows:[^\S\n]*\n[^\n]*\bname='(?:\S+ )?([^'\n]*)'/m)?.[1];
+}
+
+const middle = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
+const isAt = (a, b) => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
 
 /** Where the keyboard begins, from `dumpsys window displays`, or undefined without one. */
 export function keyboardTop(dump) {
@@ -1111,6 +1122,16 @@ export class AndroidDriver {
     return this.#app ?? this.#installedApp;
   }
 
+  /** Copy a large file from the device. A busy emulator can break off in the middle, and copying again changes nothing there. */
+  async #copy(from, to) {
+    for (let attempt = 1; ; attempt++) {
+      const { code, stdout, stderr } = await this.adb(['pull', from, to], { check: false, timeout: 5 * 60_000 });
+      if (code === 0) return;
+      if (attempt === 3) throw new Error(`${from} could not be copied from the device in ${attempt} tries: ${(stderr.trim() || stdout.trim()).slice(-300)}`);
+      await sleep(COPY_PAUSE);
+    }
+  }
+
   /** Gives the archives of the app that is tested, once. They are gone after the loop that takes them. */
   async *#archives() {
     const app = this.opened;
@@ -1121,7 +1142,7 @@ export class AndroidDriver {
     const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
     try {
       const paths = archives.map((_, i) => join(dir, `${i}.apk`));
-      for (const [i, archive] of archives.entries()) await this.adb(['pull', archive, paths[i]], { timeout: 5 * 60_000 });
+      for (const [i, archive] of archives.entries()) await this.#copy(archive, paths[i]);
       yield paths;
     } finally {
       await rm(dir, { recursive: true, force: true });
@@ -1202,8 +1223,9 @@ export class AndroidDriver {
       const said = `${stdout}\n${stderr}`;
       if (/not debuggable/i.test(said)) throw new UsageError(`a real phone shows what ${this.#app} keeps in memory only if the app is a build for development. Use one, or an emulator`);
       const file = join(dir, 'memory');
-      const { code } = await this.adb(['pull', there, file], { check: false, timeout: DUMP_TIMEOUT });
-      if (code) throw new Error(`Android did not show the memory of ${this.#app}: ${said.trim() || 'it gave no reason'}`);
+      await this.#copy(there, file).catch((error) => {
+        throw new Error(`Android did not show the memory of ${this.#app}: ${error.message}. Before that it said: ${said.trim() || 'nothing'}`);
+      });
       return { since: pid, ...readHeap(await readFile(file)) };
     } finally {
       await this.shell(`rm -f ${there}`, { check: false });
@@ -1417,7 +1439,32 @@ export class AndroidDriver {
 
   async tap(x, y) {
     this.#slider = this.#screen && sliderAt(readNodes(this.#screen), { x, y }) && { x, y };
-    await this.shell(`input tap ${x} ${y}`);
+    const place = await this.#placeInQuestion({ x, y });
+    await this.shell(`input tap ${place.x} ${place.y}`);
+  }
+
+  /**
+   * Where to tap in a question about a permission. Android lists it a moment before it takes touches, so that a tap went to the app behind it,
+   * and at times first near the bottom of the screen and then in its place, so that a tap went past it.
+   */
+  async #placeInQuestion(place) {
+    const first = readNodes(this.#screen ?? '');
+    if (!PERMISSION_APP.test(first[0]?.attr('package') ?? '')) return place;
+    const until = Date.now() + QUESTION_TIME;
+    for (; Date.now() < until; await sleep(100)) {
+      const front = touchedWindow((await this.shell('dumpsys input', { check: false })).stdout);
+      if (!front || PERMISSION_APP.test(front.split('/')[0])) break;
+    }
+    const meant = first.findLast((node) => node.box && isAt(middle(node.box), place));
+    const isSame = (node) => node.box && ['class', 'resource-id', 'text', 'content-desc'].every((name) => node.attr(name) === meant.attr(name));
+    for (let now = place; meant; ) {
+      const found = readNodes((this.#screen = await this.#dump())).filter(isSame);
+      if (found.length !== 1) return now;
+      const next = middle(found[0].box);
+      if (isAt(next, now) || Date.now() >= until) return next;
+      now = next;
+    }
+    return place;
   }
 
   async doubleTap(x, y) {

@@ -1,0 +1,302 @@
+import assert from 'node:assert/strict';
+import { execFile } from 'node:child_process';
+import { mkdtemp, readFile, writeFile } from 'node:fs/promises';
+import { createServer } from 'node:http';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import { after, before, test } from 'node:test';
+import { fileURLToPath } from 'node:url';
+import { parseFlow } from '../src/flow.js';
+import { filterToTry, stepsFor, SUGGESTED, suggestSteps, wordToFind } from '../src/suggest.js';
+
+const BIN = fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url));
+const TEAS = [['Jasmine', 12], ['Assam', 9], ['Darjeeling', 104], ['Oolong', 31], ['Rooibos', 7], ['Sencha', 58]];
+
+/** A shop with a search, a table, a dialog and a form. `sorts` is how its script orders the prices. */
+const shop = (sorts) => `<!doctype html><html lang="en"><title>Teas</title><meta name="viewport" content="width=device-width">
+<main><h1>Teas</h1><label>Search <input type="search" id="q"></label><p id="none" role="status"></p>
+<table><thead><tr><th>Tea</th><th aria-sort="none"><button id="price">Price</button></th></tr></thead><tbody></tbody></table>
+<button id="help" aria-haspopup="dialog">Delivery</button>
+<dialog aria-label="Delivery"><p>Two days</p><button>Close</button></dialog>
+<form action="/order" method="post"><label>Mail <input type="email" name="mail" required></label><button>Order</button></form>
+<button id="count">Count visit</button></main>
+<script>
+const teas = ${JSON.stringify(TEAS)};
+let up;
+const draw = () => {
+  const word = q.value.trim().toLowerCase();
+  const rows = teas.filter(([name]) => name.toLowerCase().includes(word));
+  document.querySelector('tbody').innerHTML = rows.map(([name, price]) => '<tr><td>' + name + '</td><td>' + price + '</td></tr>').join('');
+  none.textContent = rows.length ? '' : 'No tea found';
+};
+q.oninput = draw;
+price.onclick = () => {
+  up = !up;
+  teas.sort((a, b) => (${sorts}) * (up ? 1 : -1));
+  price.parentElement.ariaSort = up ? 'ascending' : 'descending';
+  draw();
+};
+const dialog = document.querySelector('dialog');
+help.onclick = () => dialog.showModal();
+dialog.querySelector('button').onclick = () => dialog.close();
+draw();
+</script></html>`;
+
+let server;
+let base;
+const sent = [];
+before(async () => {
+  server = createServer((req, res) => {
+    if (req.method === 'POST') sent.push(req.url);
+    res.setHeader('content-type', 'text/html');
+    if (req.url === '/right') return res.end(shop('a[1] - b[1]'));
+    if (req.url === '/wrong') return res.end(shop('String(a[1]) < String(b[1]) ? -1 : 1'));
+    if (req.url === '/kept') return res.end(`<!doctype html><html lang="en"><title>Kept</title><h1>Kept</h1><button aria-haspopup="dialog">Help</button><dialog aria-label="Help"><button>Close</button></dialog><script>
+      fetch('/session', { method: 'POST' });
+      const [open, close] = document.querySelectorAll('button'), dialog = document.querySelector('dialog');
+      open.onclick = () => { fetch('/opened', { method: 'POST' }).catch(() => {}); dialog.showModal(); };
+      close.onclick = () => dialog.close();
+    </script></html>`);
+    if (req.url === '/api/teas') return res.setHeader('content-type', 'application/json').end('[{"name":"Assam"},{"name":"Sencha"},{"name":"Rooibos"}]');
+    if (req.url === '/data') return res.end(`<!doctype html><html lang="en"><title>Data</title><h1>Teas</h1><ul></ul><script>
+      fetch('/api/teas').then((answer) => answer.ok ? answer.json() : Promise.reject(new Error('no'))).then((teas) => { document.querySelector('ul').innerHTML = teas.map(({ name }) => '<li>' + name + '</li>').join(''); }, () => { document.querySelector('ul').textContent = 'Something went wrong'; });
+    </script></html>`);
+    if (req.url.startsWith('/filter')) {
+      const way = ['wrong', 'select', 'other'].find((one) => req.url.endsWith(one));
+      const keeps = { wrong: "kind === 'Green' || name === 'Assam'", other: "kind === 'Black'" }[way] ?? "kind === 'Green'";
+      return res.end(`<!doctype html><html lang="en"><title>Teas</title><h1>Teas</h1>${way === 'select' ? '<label>Kind <select onchange="choose()"><option value="">All<option value="g">Green</select></label>' : '<ul id="chips"><li><button onclick="choose()">Green</button></li></ul>'}<ul id="teas"></ul><script>
+        const teas = [['Sencha', 'Green'], ['Assam', 'Black'], ['Matcha', 'Green'], ['Keemun', 'Black'], ['Bancha', 'Green'], ['Lapsang', 'Black']];
+        const draw = (some) => { document.querySelector('#teas').innerHTML = some.map(([name, kind]) => '<li><b>' + name + '</b> <i>' + kind + '</i></li>').join(''); };
+        const choose = () => draw(teas.filter(([name, kind]) => ${keeps}));
+        draw(teas);
+      </script></html>`);
+    }
+    if (req.url === '/parts') return res.end('<!doctype html><html lang="en"><title>Guide</title><header style="position:sticky;top:0;height:50px;background:#fff">Shop</header><h1>Guide</h1><a href="#brew">Brewing</a> <a href="#keep">Keeping</a><h2 id="brew" style="scroll-margin-top:60px">How to brew</h2><p style="height:1500px">Hot</p><h2 id="keep">How to keep</h2><p style="height:1500px">Dry</p></html>');
+    if (req.url === '/join') return res.end('<!doctype html><html lang="en"><title>Join</title><h1>Join</h1><form action="/joined" method="post"><label>Mail <input type="email" autocomplete="username" required></label><label>Password <input type="password" autocomplete="new-password" required></label><button>Join</button></form></html>');
+    if (req.url === '/export') return res.end('<!doctype html><html lang="en"><title>Stock</title><h1>Stock</h1><a href="data:text/csv,Tea,Price%0ASencha,5%0AAssam,3" download="stock.csv">Export as CSV</a><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>5</td></tr><tr><td>Assam</td><td>3</td></tr><tr><td>Rooibos</td><td>4</td></tr></table></html>');
+    if (req.url === '/sum') return res.end('<!doctype html><html lang="en"><title>Cart</title><h1>Cart</h1><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>$4.50</td></tr><tr><td>Assam</td><td>$3.25</td></tr><tr><td>Total</td><td>$7.75</td></tr></table></html>');
+    if (req.url === '/far') {
+      const tabs = (...names) => `<section><div role="tablist">${names.map((name, i) => `<button role="tab" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}</div><p>${names[0]} at nine</p></section>`;
+      return res.end(`<!doctype html><html lang="en"><title>Trip</title><meta name="viewport" content="width=device-width"><h1>Trip</h1><p style="height:2000px">Far</p>${tabs('Train', 'Bus')}${tabs('Ferry', 'Bus', 'Boat')}<details><summary>Luggage</summary><p>Two bags</p></details><p style="height:900px">End</p><script>
+        for (const tab of document.querySelectorAll('[role=tab]')) {
+          const all = [...tab.parentElement.children];
+          tab.onclick = () => { for (const one of all) { one.ariaSelected = one === tab; one.tabIndex = one === tab ? 0 : -1; } tab.parentElement.nextSibling.textContent = tab.textContent + ' at nine'; };
+          tab.onkeydown = ({ key }) => { const to = all[all.indexOf(tab) + { ArrowRight: 1, ArrowLeft: -1 }[key]]; to?.focus(); to?.click(); };
+        }
+      </script></html>`);
+    }
+    if (req.url.startsWith('/trip')) return res.end(`<!doctype html><html lang="en"><title>Trip</title><style>body { margin: 60px } .box { position: relative; display: inline-block } .tip { position: absolute; top: 100%; left: 0; width: 200px; background: white; display: none } .box:hover .tip${req.url.endsWith('mouse') ? '' : ', .box:focus-within .tip'} { display: block }</style>
+      <div class="box"><button>Prices</button><div class="tip">Taxes are in it</div></div><p>&nbsp;</p><details><summary>Luggage</summary><p>Two bags</p></details><div role="tablist"><button role="tab" aria-selected="true" onclick="show(this, 'Leaves at nine')">Train</button><button role="tab" aria-selected="false" onclick="show(this, 'Leaves at ten')">Bus</button></div><p id="leaves">Leaves at nine</p><script>function show(tab, text) { for (const one of tab.parentElement.children) one.ariaSelected = one === tab; leaves.textContent = text; } document.querySelector('[role=tablist]').onkeydown = ({ target, key }) => { const to = { ArrowRight: target.nextSibling, ArrowLeft: target.previousSibling }[key]; to?.focus(); to?.click(); };</script><button id="more" popovertarget="extra" aria-haspopup="true" aria-expanded="false">More</button><div popover id="extra"><a href="#fares">Fares</a></div><script>extra.ontoggle = ({ newState }) => { more.ariaExpanded = newState === 'open'; };</script><button aria-label="Star"><svg width="20" height="20"></svg></button>
+      <label>City <input id="f" autocomplete="off" role="combobox" aria-expanded="false"></label><ul id="list" role="listbox" hidden></ul><label>Code <input autocomplete="one-time-code"></label><script>
+      let at = -1;
+      const close = () => { list.hidden = true; at = -1; f.removeAttribute('aria-activedescendant'); };
+      const take = (town) => { f.value = town; close(); };
+      f.oninput = () => {
+        const fits = f.value ? ['Bogor', 'Bandung', 'Medan'].filter((town) => town.toLowerCase().includes(f.value.toLowerCase())) : [];
+        list.replaceChildren(...fits.map((town, i) => { const li = document.createElement('li'); li.id = 'o' + i; li.role = 'option'; li.textContent = town; li.onmousedown = (e) => { e.preventDefault(); take(town); }; return li; }));
+        list.hidden = !fits.length;
+      };
+      f.onkeydown = (e) => {
+        if (e.key === 'Escape') close();
+        if (e.key === 'ArrowDown') { at = Math.min(at + 1, list.children.length - 1); f.setAttribute('aria-activedescendant', 'o' + at); }
+        if (e.key === 'Enter' && at >= 0) take(list.children[at].textContent);
+      };
+      f.onblur = close;
+    </script></html>`);
+    if (req.url === '/office') return res.end(`<!doctype html><html lang="en"><title>Office</title><meta name="viewport" content="width=device-width"><style>[role=switch] { background: gray } [role=switch][aria-checked=true] { background: green }</style><h1>Office</h1>
+      <label>Volume <input type="range" id="volume"></label> <button role="switch" aria-checked="false" onclick="this.ariaChecked = String(this.ariaChecked !== 'true')">Mails</button>
+      <table><thead><tr><th><input type="checkbox" id="all"></th><th>Name</th></tr></thead><tbody>${['Ada', 'Ben', 'Cem'].map((name) => `<tr><td><input type="checkbox" aria-label="${name}"></td><td>${name}</td></tr>`).join('')}</tbody></table>
+      <section id="ask" style="position:fixed;bottom:0;background:#fff"><p>We use cookies</p><button>Reject all</button> <button>Accept all</button></section>
+      <script>const boxes = [...document.querySelectorAll('tbody input')]; all.onchange = () => { for (const box of boxes) box.checked = all.checked; };
+      if (localStorage.cookies) ask.remove(); for (const one of ask.querySelectorAll('button')) one.onclick = () => { localStorage.cookies = 1; ask.remove(); };</script></html>`);
+    if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
+    res.statusCode = 404;
+    return res.end();
+  }).listen(0);
+  await new Promise((done) => server.once('listening', done));
+  base = `http://localhost:${server.address().port}`;
+});
+after(() => {
+  server.closeAllConnections();
+  server.close();
+});
+
+const cli = (...args) => new Promise((done) => execFile(process.execPath, [BIN, ...args], (err, stdout, stderr) => done({ code: err?.code ?? 0, out: stdout + stderr })));
+
+test('suggest tries what is on the page, and writes a flow that passes', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/right`, '--out', out);
+  assert.equal(code, 0, said);
+  const flow = await readFile(join(out, 'suggested.yaml'), 'utf8');
+  const steps = parseFlow(flow).steps.map(({ action }) => action);
+  for (const name of ['assertSearch', 'assertSorts', 'assertDialog', 'assertTyping', 'assertExplains']) assert.ok(steps.includes(name), `${name} in\n${flow}`);
+  assert.ok(steps.every((name, i) => (i % 2 ? name.startsWith('assert') : name === 'open')), flow);
+  assert.deepEqual(sent, []);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
+});
+
+test('suggest says what does not work, and puts it at the end of the flow', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/wrong`, '--out', out);
+  assert.equal(code, 1, said);
+  assert.match(said, /1 of \d does not work:\n\s*1\. the column "Price": the column "Price" does not sort as it should/);
+  assert.match(said, /As a test: suggested\.yaml/);
+  const flow = await readFile(join(out, 'suggested.yaml'), 'utf8');
+  assert.match(flow, /^# .*\n# The last step fails today/);
+  assert.equal(parseFlow(flow).steps.at(-1).action, 'assertSorts');
+});
+
+test('suggest passes a page without anything to try, and writes no flow', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/text`, '--out', out);
+  assert.equal(code, 0, said);
+  assert.match(said, /nothing here that these steps could try/);
+  await assert.rejects(readFile(join(out, 'suggested.yaml')));
+});
+
+test('suggest opens a page that loads data with other data, and with a server that fails', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/data`, '--out', out);
+  assert.equal(code, 1, said);
+  assert.match(said, /2 of 4 do not work:\n\s*1\. what it says while data is on the way: while GET \S+\/api\/teas is still on the way:\n\s*nothing says that something is coming\b.*\n\s*2\. other data than today: .*\n\s*GET \S+\/api\/teas with an empty list: nothing says that there is nothing\n\s*these work:\n\s*- assertAsksOnce\n\s*- assertHandlesErrors/);
+});
+
+test('a step that found nothing to do is not suggested', async () => {
+  const here = { hasData: true, heads: [], dialogs: [], forms: [], links: [], lists: [] };
+  const tools = { address: 'https://shop.example/', open: async () => {}, look: async () => here, heldBack: () => 0, run: async (step) => (step === 'assertCopes' ? { text: 'the page asks for no data while it loads' } : {}) };
+  assert.equal((await suggestSteps({}, tools)).text, 'these work:\n- assertAsksOnce\n- assertLoading\n- assertHandlesErrors');
+});
+
+test('a word to search for is one that only some entries have', () => {
+  const list = (...texts) => [{ place: 'x', entries: texts.map((text) => ({ text })) }];
+  assert.equal(wordToFind(list('Green tea Sencha', 'Green tea Matcha', 'Green tea Gunpowder')), 'Sencha');
+  assert.equal(wordToFind(list('Tea 1', 'Tea 2')), undefined);
+  assert.equal(wordToFind([]), undefined);
+});
+
+test('a filter to try is one whose name some entries hold', () => {
+  const lists = [{ place: 'x', entries: ['Sencha Green', 'Matcha Green', 'Assam Black', 'Help'].map((text) => ({ text })) }];
+  const pick = (...names) => filterToTry(names.map((name) => ({ name })), lists)?.name;
+  assert.equal(pick('Cart', 'Assam', 'Help', 'Gree', 'Green'), 'Green');
+  assert.equal(pick('Red'), undefined);
+  assert.equal(filterToTry([{ name: 'Green' }], []), undefined);
+});
+
+test('suggest tries a filter, and leaves out a button that does something else', async () => {
+  for (const [path, code, words] of [['/filter', 0, /- assertFilters: \{"steps":\[\{"tap":\{"text":"Green","exact":true\}\}\],"shows":"Green"\}/], ['/filter?wrong', 1, /the filter "Green": the filter is not right:\s+"Assam Black" shows/], ['/filter?select', 0, /- assertFilters: \{"steps":\[\{"select":\{"text":"Kind","option":"Green"\}\}\]/]]) {
+    const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+    const said = await cli('suggest', base + path, '--out', out);
+    assert.equal(said.code, code, said.out);
+    assert.match(said.out, words);
+  }
+  const other = await cli('suggest', `${base}/filter?other`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(other.code, 0, other.out);
+  assert.doesNotMatch(other.out, /assertFilters/);
+});
+
+test('what sends something to the server is neither right nor wrong, and what does not fit is left out', async () => {
+  const here = { typing: true, heads: ['Name'], dialogs: ['Help'], forms: ['Send'], links: [], lists: [] };
+  assert.deepEqual(stepsFor(here).map(({ step }) => (typeof step === 'string' ? step : Object.keys(step)[0])), ['assertSorts', 'assertDialog', 'assertTyping', 'assertExplains']);
+  let held = 0;
+  const run = async (step) => {
+    if (step.assertExplains) held += 1;
+    if (step.assertSorts) throw new Error('the column "Name" shows fewer than three different values');
+    if (step.assertDialog) throw new Error('no dialog opened');
+  };
+  const tools = { address: 'https://shop.example/', look: async () => here, open: async () => {}, run, heldBack: () => held };
+  await assert.rejects(suggestSteps({}, tools), (err) => {
+    assert.match(err.message, /^1 of 2 does not work:\n1\. the dialog behind "Help": no dialog opened\nthese work:\n- assertTyping\nnot tried to the end.*\n- assertExplains/);
+    assert.equal(err.flow.failing, 1);
+    return true;
+  });
+  const { flow } = await suggestSteps({ without: ['assertDialog'] }, tools);
+  assert.deepEqual(flow.steps, [{ open: 'https://shop.example/' }, 'assertTyping']);
+  const inside = await suggestSteps({ without: ['assertDialog'] }, { ...tools, address: 'https://shop.example/#/teas' });
+  assert.deepEqual(inside.flow.steps, [{ open: 'https://shop.example/#/teas' }, 'reload', 'assertTyping']);
+  assert.match((await suggestSteps({ without: ['assertDialog', 'assertTyping'] }, tools)).text, /^not tried to the end/);
+});
+
+test('a head without aria-sort that does not sort can have a menu, so only one with aria-sort is a mistake', async () => {
+  const tools = { address: 'https://shop.example/', open: async () => {}, heldBack: () => 0, run: async () => { throw new Error('the column does not sort as it should:\nnothing moves after a tap on it'); } };
+  const here = { heads: ['Born'], dialogs: [], forms: [], links: [], lists: [] };
+  assert.match((await suggestSteps({}, { ...tools, look: async () => here })).text, /^nothing here/);
+  await assert.rejects(suggestSteps({}, { ...tools, look: async () => ({ ...here, sorted: ['Born'] }) }), /1 of 1 does not work/);
+});
+
+test('suggest goes down to what is further on, and so does the test that it writes', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/far`, '--out', out);
+  assert.equal(code, 0, said);
+  // Two sets of tabs have a "Bus", and only one has a "Boat".
+  assert.match(said, /these work:\n\s*- assertTabs: \{"text":"Boat","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}/);
+  assert.match(await readFile(join(out, 'suggested.yaml'), 'utf8'), /scrollTo:[^-]*Luggage/);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
+});
+
+test('what a page sends as it opens goes through, and what a tap sends does not', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { out: said } = await cli('suggest', `${base}/kept`, '--out', out);
+  assert.match(said, /not tried to the end.*\n- assertDialog/, said);
+  assert.ok(sent.length > 1 && sent.every((path) => path === '/session'), sent.join());
+  sent.length = 0;
+  const flow = join(out, 'flow.yaml');
+  await writeFile(flow, `- open: ${base}/kept\n- suggest: { send: true }\n`);
+  assert.match((await cli('run', flow, '--out', out)).out, /these work:\n- assertDialog/);
+  assert.ok(sent.includes('/opened'));
+});
+
+test('without takes only steps that suggest tries', () => {
+  const flow = (without) => parseFlow(JSON.stringify([{ open: 'https://shop.example' }, { suggest: { without } }]));
+  assert.deepEqual(flow('assertTyping').steps[1].without, ['assertTyping']);
+  assert.throws(() => flow(['assertLabels']), new RegExp(`They are ${SUGGESTED.join(', ')}`));
+});
+
+test('suggest tries a field with suggestions, what comes up under the pointer, and a code', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const [{ code, out: said }, mouse, phone] = await Promise.all([['/trip', 'Desktop Chrome'], ['/trip?mouse', 'Desktop Chrome'], ['/trip?mouse', 'Pixel 9']].map(([path, device], i) => cli('suggest', base + path, '--device', device, '--out', i ? join(out, String(i)) : out)));
+  assert.equal(code, 0, said);
+  // The button that is a picture has no tooltip, which is no mistake.
+  assert.match(said, /these work:\n\s*- assertMenu: \{"text":"More","exact":true\}\n\s*- assertTabs: \{"text":"Bus","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}\n\s*- assertPicks: \{"text":"Ban","into":"City"\}\n\s*- assertHover: \{"text":"Prices","exact":true\}\n\s*- assertTyping\n\s*- assertPastes\n/);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--device', 'Desktop Chrome', '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
+  assert.match(mouse.out, /1 of 7 does not work:\n\s*1\. what comes up at "Prices": .*\n\s*"Taxes are in it" never comes for people without a mouse/);
+  assert.equal(phone.code, 0, phone.out);
+  assert.doesNotMatch(phone.out, /assertHover/);
+});
+
+test('suggest writes a test for a total that is right', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/sum`, '--out', out);
+  assert.equal(code, 0, said);
+  assert.match(said, /- assertAddsUp: \{"text":"Total","of":"Price"\}/);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
+});
+
+test('suggest compares a CSV file with the table', async () => {
+  const { code, out } = await cli('suggest', `${base}/export`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the file behind "Export as CSV": .*\n\s*it lacks "Rooibos" of the 3 rows on the page/);
+});
+
+test('suggest follows the links to parts of the page', async () => {
+  const { code, out } = await cli('suggest', `${base}/parts`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the links to parts of the page: .*\n\s*"Keeping" leads to a part that lies behind "Shop" that stays at the top/);
+});
+
+test('suggest fills in a form with two fields that a browser knows', async () => {
+  const { code, out } = await cli('suggest', `${base}/join`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 0, out);
+  assert.match(out, /- assertPastes\n\s*- assertAutofills\n/);
+  assert.doesNotMatch(sent.join(), /joined/);
+});
+
+test('suggest tries what ticks all entries, a slider, a switch and the question about cookies', async () => {
+  const { code, out } = await cli('suggest', `${base}/office`, '--device', 'Pixel 9', '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /1 of 4 does not work:\n\s*1\. the box that ticks all entries: .*\n\s*it stays ticked when "Ada" is taken out/);
+  assert.match(out, /- assertConsent: \{"text":"Reject all","accept":"Accept all"\}\n\s*- assertRange: \{"text":"Volume","exact":true\}\n\s*- assertSwitch: \{"text":"Mails","exact":true\}/);
+});

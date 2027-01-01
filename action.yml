@@ -8,10 +8,13 @@ inputs:
   engine: { description: 'chromium, webkit or firefox (browser only)', default: '' }
   app: { description: 'Path of an .apk, .app or zipped .app to install first', default: '' }
   shard: { description: 'Which part of a folder of flows to run, such as 1/3, to share them between jobs', default: '' }
+  times: { description: 'How long each flow took, the times.json of an earlier report, so that all jobs of shard need about the same time', default: '' }
   max-failures: { description: 'Start no more flows once this many failed, such as 3', default: '' }
   start: { description: 'A command that starts your server, such as npm run dev; the flows begin when it answers, and it is stopped at the end', default: '' }
+  base-url: { description: 'Test this site instead of the one that the flows open first, such as the address of a preview deployment', default: '' }
   tag: { description: 'Run only the flows with one of these tags, such as smoke or "not slow"', default: '' }
   retries: { description: 'How often to run a flow that failed again, such as 2; the report still says that it is not reliable', default: '' }
+  comment: { description: 'Set to true to write the result on the pull request, in one comment that each run replaces; the job needs the permission pull-requests: write', default: 'false' }
   artifact: { description: 'Name of the uploaded report; must start with open-simulator to work with the cloud command', default: 'open-simulator' }
   retention-days: { description: 'Days GitHub keeps the report; empty uses the setting of the repository', default: '' }
   all-services: { description: 'Set to true to start an iPhone with all its services, such as Siri, widgets and push notifications; slower', default: 'false' }
@@ -73,6 +76,14 @@ runs:
       with:
         path: ${{ runner.temp }}/iphone.tar.zst
         key: ${{ steps.iphone.outputs.name }}
+    - name: Look whether this branch has run an iPhone before
+      id: before
+      if: steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true' && !(github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch)
+      continue-on-error: true
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/iphone-ran
+        key: ran-${{ steps.iphone.outputs.name }}
     - name: Start the iPhone
       if: inputs.target == 'ios'
       shell: bash
@@ -88,18 +99,22 @@ runs:
         ENGINE: ${{ inputs.engine }}
         APP: ${{ inputs.app }}
         SHARD: ${{ inputs.shard }}
+        TIMES: ${{ inputs.times }}
         TAG: ${{ inputs.tag }}
         START: ${{ inputs.start }}
+        BASE_URL: ${{ inputs.base-url }}
         MAX_FAILURES: ${{ inputs.max-failures }}
         RETRIES: ${{ inputs.retries }}
         OPEN_SIMULATOR_ALL_SERVICES: ${{ inputs.all-services }}
-        # Only on the default branch: all branches get what is kept there, while what another one keeps is for itself.
-        OPEN_SIMULATOR_KEEP: ${{ steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch) && format('{0}/iphone/data', runner.temp) || '' }}
+        # All branches get what the default branch keeps, while what another one keeps is for itself.
+        # So another branch keeps one in its second run only: many have just one, and it would only take longer.
+        OPEN_SIMULATOR_KEEP: ${{ steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true' && (github.event_name == 'schedule' || github.ref_name == github.event.repository.default_branch || steps.before.outputs.cache-hit == 'true') && format('{0}/iphone/data', runner.temp) || '' }}
         OPEN_SIMULATOR_ANNOTATE: '1'
       run: >-
         node "$GITHUB_ACTION_PATH/bin/open-simulator.js" run --target="$TARGET" --device="$DEVICE" --engine="$ENGINE"
-        --app="$APP" --shard="$SHARD" --tag="$TAG" --start="$START" --max-failures="$MAX_FAILURES" --retries="$RETRIES" --out="$RUNNER_TEMP/open-simulator" -- "$FLOW"
+        --app="$APP" --shard="$SHARD" --times="$TIMES" --tag="$TAG" --start="$START" --base-url="$BASE_URL" --max-failures="$MAX_FAILURES" --retries="$RETRIES" --out="$RUNNER_TEMP/open-simulator" -- "$FLOW"
     - name: Upload the report
+      id: report
       if: always()
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
       with:
@@ -107,6 +122,52 @@ runs:
         path: ${{ runner.temp }}/open-simulator
         if-no-files-found: ignore
         retention-days: ${{ inputs.retention-days }}
+    - name: Name the result for later runs
+      id: result
+      if: always() && inputs.comment == 'true'
+      continue-on-error: true
+      shell: bash
+      env: { NAME: '${{ github.workflow }}/${{ github.job }}/${{ inputs.artifact }}' }
+      # A key may not hold a comma, which a name can.
+      run: echo "key=open-simulator-result-$(printf %s "$NAME" | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+    - name: Get the result of the branch that it goes into
+      # GitHub gives a pull request what its target branch kept, then what the default branch did.
+      if: always() && steps.result.outputs.key && github.event.pull_request
+      continue-on-error: true
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/open-simulator-before
+        key: ${{ steps.result.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.result.outputs.key }}-
+    - name: Comment on the pull request
+      # In a pull request from a fork, GitHub lets no job write.
+      if: always() && inputs.comment == 'true' && github.event.pull_request && github.event.pull_request.head.repo.full_name == github.repository
+      continue-on-error: true
+      shell: bash
+      env:
+        GITHUB_TOKEN: ${{ github.token }}
+        OPEN_SIMULATOR_COMMENT: ${{ inputs.artifact }}
+        OPEN_SIMULATOR_REPORT_URL: ${{ steps.report.outputs.artifact-url }}
+        OPEN_SIMULATOR_ANNOTATE: '1'
+      run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" comment "$RUNNER_TEMP/open-simulator" --before "$RUNNER_TEMP/open-simulator-before"
+    - name: Pack the result for pull requests
+      id: keep
+      if: "!cancelled() && steps.result.outputs.key && (github.event_name == 'push' || github.event_name == 'schedule')"
+      continue-on-error: true
+      shell: bash
+      run: |
+        [ -f "$RUNNER_TEMP/open-simulator/junit.xml" ] || exit 0
+        mkdir -p "$RUNNER_TEMP/open-simulator-before"
+        cp "$RUNNER_TEMP/open-simulator/junit.xml" "$RUNNER_TEMP/open-simulator-before/"
+        printf '%s\n%s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" > "$RUNNER_TEMP/open-simulator-before/from.txt"
+        echo "done=true" >> "$GITHUB_OUTPUT"
+    - name: Keep the result for pull requests
+      if: "!cancelled() && steps.keep.outputs.done"
+      continue-on-error: true
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/open-simulator-before
+        key: ${{ steps.result.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
     - name: Pack the iPhone for the next run
       id: pack
       if: always() && steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true'
@@ -134,3 +195,16 @@ runs:
       with:
         path: ${{ runner.temp }}/iphone.tar.zst
         key: ${{ steps.iphone.outputs.name }}
+    - name: Remember that this branch has run an iPhone
+      id: ran
+      if: always() && steps.before.outcome == 'success' && steps.before.outputs.cache-hit != 'true'
+      continue-on-error: true
+      shell: bash
+      run: date > "$RUNNER_TEMP/iphone-ran" && echo "done=true" >> "$GITHUB_OUTPUT"
+    - name: Keep that for the next run
+      if: always() && steps.ran.outputs.done
+      continue-on-error: true
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/iphone-ran
+        key: ran-${{ steps.iphone.outputs.name }}

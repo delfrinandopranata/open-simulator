@@ -4,7 +4,7 @@ import { dirname, join } from 'node:path';
 import { CancelledError, CloudError, UsageError } from './errors.js';
 import { openReport, readReport } from './evidence.js';
 import { exec, sleep } from './exec.js';
-import { checkOpens, checkRequest, inOneFile, parseFlow } from './flow.js';
+import { askingForPictures, checkOpens, checkRequest, inOneFile, parseFlow } from './flow.js';
 import { currentRepo, github } from './github.js';
 import { refuseLiteralSecrets } from './redact.js';
 import { saveFlows } from './report.js';
@@ -169,11 +169,15 @@ async function checkoutWarnings({ push, ref, branchKnown }) {
  * Ask GitHub for a run, and return at once with the id that collects it.
  * The id works in any later session, on any machine that can read the repository.
  */
-export async function startCloudRun({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push, signal, onStatus = () => {} }) {
+export async function startCloudRun({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push, updatePictures, signal, onStatus = () => {} }) {
   // The machine has no files that are not committed, and none of this folder when another repository runs.
   flow = inOneFile(flow);
   // Report mistakes now, not after a machine has started.
   const parsed = checkCloudRequest({ target, flow, device, engine, app, runner, repo, ref, allowPaid, push });
+  if (updatePictures) {
+    if (!parsed.steps.some((step) => step.action === 'compare')) throw new UsageError('--update-pictures saves what compare steps look at, and this flow has none');
+    flow = askingForPictures(flow);
+  }
   const here = !repo;
   repo ??= await currentRepo();
   const info = await github('GET', `repos/${repo}`, { signal });
@@ -213,6 +217,14 @@ export async function startCloudRun({ target, flow, device, engine, app, runner,
 
 /** Whether the caller gave up waiting, rather than decided against the run. */
 export const stoppedWaiting = (signal) => Boolean(signal?.aborted) && /timed? ?out|SIGTERM|SIGHUP/i.test(String(signal.reason?.message ?? signal.reason));
+
+/** Stop the machines of these runs. Best effort: one that GitHub does not list yet, or that has ended, is passed over. */
+export async function cancelCloudRuns(repo, ids) {
+  const since = new Date(Math.min(...ids.map((id) => parseInt(id.slice(0, 8), 16) * 1000)) - 10 * 60_000).toISOString().replace(/\.\d+/, '');
+  const runs = await list(`repos/${repo}/actions/runs?created=${encodeURIComponent(`>=${since}`)}`, 'workflow_runs');
+  const ours = runs.filter((r) => r.status !== 'completed' && (r.path === undefined || r.path.split('@')[0] === `.github/workflows/${WORKFLOW}`) && (r.display_title ?? '').split(/\s+/).some((word) => ids.includes(word)));
+  await Promise.all(ours.map((r) => github('POST', `repos/${repo}/actions/runs/${r.id}/cancel`).catch(() => {})));
+}
 
 /** What an unfinished run is doing now. */
 async function describeProgress(repo, run, signal) {

@@ -8,6 +8,7 @@ const CHECKS = [
   ['assertNoErrors', 'Errors'],
   ['assertLight', 'Size'],
   ['assertFits', 'Layout'],
+  ['assertPictures', 'Pictures'],
   ['assertCleanText', 'Texts'],
   ['assertLabels', 'Names for screen readers'],
   ['assertScreenReader', 'Screen readers'],

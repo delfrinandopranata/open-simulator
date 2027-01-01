@@ -1,4 +1,4 @@
-/** All run in the page, so each brings all that it needs. The rules are those of WCAG 2.2: 2.1.1, 2.1.2 and 2.4.7. */
+/** All run in the page, so each brings all that it needs. The rules are those of WCAG 2.2: 2.1.1, 2.1.2, 2.4.7 and 2.4.11. */
 
 /** What a mouse or a finger can use and the Tab key never reaches, such as a <div> with a click handler. */
 export function unreachable() {
@@ -131,6 +131,54 @@ export function atStop(trail) {
   const showsItself = el.isContentEditable || el.matches('textarea, iframe, embed, object, audio, video') || (el.localName === 'input' && !/^(checkbox|radio|range|button|submit|reset|image|file|color)$/.test(el.type));
   trail.push({ el, name: describe(el), look: showsItself ? undefined : lookOf(el) });
   return answer;
+}
+
+/** Whether the page scrolls below something that stays in its place, such as a bar at the top or a question about cookies. */
+export function hasBars() {
+  const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
+  return within(document).some((el) => /^(fixed|sticky)$/.test(getComputedStyle(el).position) && el.checkVisibility({ visibilityProperty: true }));
+}
+
+/** What lies over all of the control that has the focus, and stays there while the page scrolls. Nothing if a part of the control shows, and `isAway` if it lies outside of the screen, where the page may still scroll to. */
+export function hiddenBehind() {
+  const above = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host;
+  const chain = (el) => {
+    const all = [];
+    for (let at = el; at; at = above(at)) all.push(at);
+    return all;
+  };
+  const words = (text) => (text ?? '').replace(/\s+/g, ' ').trim();
+  const nameOf = (el) => {
+    const mark = el.id ? `#${el.id}` : el.classList[0] ? `.${el.classList[0]}` : '';
+    const text = [el.ariaLabel, el.matches('input, select, textarea') ? '' : el.innerText, el.labels?.[0]?.innerText, el.placeholder, el.title, el.querySelector('img[alt]')?.alt].map(words).find(Boolean) ?? '';
+    return { tag: `${el.localName}${mark}`, text };
+  };
+  const isPainted = (el) => {
+    const { backgroundColor, backgroundImage, opacity } = getComputedStyle(el);
+    const alpha = /^transparent$/.test(backgroundColor) ? 0 : Number(/[,/] ?([\d.]+)%?\)$/.exec(backgroundColor.startsWith('rgb(') ? '' : backgroundColor)?.[1] ?? 1);
+    return Number(opacity) > 0.5 && (alpha > 0.5 || backgroundImage !== 'none' || el.matches('img, video, canvas, iframe'));
+  };
+  let el = document.activeElement;
+  while (el?.shadowRoot?.activeElement) el = el.shadowRoot.activeElement;
+  if (!el || el === document.body || el === document.documentElement) return undefined;
+  const own = new Set(chain(el));
+  const box = el.getBoundingClientRect();
+  const [left, top, right, bottom] = [Math.max(0, box.left), Math.max(0, box.top), Math.min(innerWidth, box.right), Math.min(innerHeight, box.bottom)];
+  if (right - left < 2 || bottom - top < 2) return box.width > 1 && box.height > 1 ? { isAway: true } : undefined;
+  let bar;
+  for (const across of [0.1, 0.5, 0.9]) for (const down of [0.1, 0.5, 0.9]) {
+    const [x, y] = [left + (right - left) * across, top + (bottom - top) * down];
+    let hit = document.elementFromPoint(x, y);
+    for (let inner; (inner = hit?.shadowRoot?.elementFromPoint(x, y)) && inner !== hit; ) hit = inner;
+    if (!hit || own.has(hit)) return undefined;
+    const over = chain(hit);
+    if (over.includes(el)) return undefined;
+    const at = over.findIndex((one) => /^(fixed|sticky)$/.test(getComputedStyle(one).position));
+    if (at < 0 || own.has(over[at]) || !over.slice(0, at + 1).some(isPainted)) return undefined;
+    bar = over[at];
+  }
+  const { x, y, width, height } = box;
+  return { ...nameOf(el), at: { x: x + width / 2, y: y + height / 2 }, bar: nameOf(bar) };
 }
 
 /** Gives a stop of the trail the focus once more, and answers with the part of the screen where that should show. */

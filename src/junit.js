@@ -61,3 +61,21 @@ export async function clearJunit(dir) {
   const old = await readFile(join(dir, FILE), 'utf8').catch(() => '');
   if (old.includes(OWN)) await rm(join(dir, FILE), { force: true });
 }
+
+const CODES = { amp: '&', lt: '<', gt: '>', quot: '"', '#9': '\t', '#10': '\n', '#13': '\r' };
+const plain = (s = '') => s.replace(/&(amp|lt|gt|quot|#9|#10|#13);/g, (_, code) => CODES[code]);
+
+/**
+ * The tests in the file that `writeJunit` left in `dir`, as `{name, device, seconds, state, message, tries}`.
+ * `state` is passed, failed or skipped. Undefined if there is none.
+ */
+export async function readJunit(dir) {
+  const xml = await readFile(join(dir, FILE), 'utf8').catch(() => '');
+  if (!xml.includes(OWN)) return undefined;
+  return [...xml.matchAll(/<testcase name="([^"]*)" classname="([^"]*)" time="([^"]*)">([^]*?)<\/testcase>/g)].map(([, name, device, time, inside]) => {
+    const [, tag, message] = /<(failure|error)[^>]*>([^]*?)<\/\1>/.exec(inside) ?? [];
+    const out = plain(/<system-out>([^]*?)<\/system-out>/.exec(inside)?.[1]);
+    const tries = out.split('\n').filter((line) => /^🔁 Try \d+ failed/.test(line)).join('\n');
+    return { name: plain(name), device: plain(device), seconds: Number(time), state: tag ? 'failed' : /^<skipped /.test(inside) ? 'skipped' : 'passed', ...(tag && { message: plain(message) }), ...(tries && { tries }) };
+  });
+}

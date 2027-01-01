@@ -74,7 +74,7 @@ test('a real page is checked in one go', async () => {
   try {
     await run({ open: `http://127.0.0.1:${server.address().port}/` });
     await assert.rejects(run({ check: { without: 'assertPreview' } }), ({ message }) => {
-      assert.match(message, /^2 checks of 20 failed:\n1\. Contrast \(assertContrast\): .*\n {3}"Tea from small farms"/);
+      assert.match(message, /^2 checks of 21 failed:\n1\. Contrast \(assertContrast\): .*\n {3}"Tea from small farms"/);
       assert.match(message, /\n2\. Links \(assertLinks\): a link leads nowhere:\n {3}"Help" leads to/);
       assert.match(message, /\nnot for this page or device: assertInstallable, assertWorksOffline$/);
       return true;

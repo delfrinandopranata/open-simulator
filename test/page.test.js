@@ -74,7 +74,8 @@ const pages = (port) => ({
   '/busy-photo': html(`<button style="width:150px;height:100px">Photo</button><p id="out"></p><script>let last = -1000;
     document.querySelector('button').onclick = ({ timeStamp }) => { if (timeStamp - last < 300) out.textContent = 'Liked'; last = timeStamp; const start = performance.now(); while (performance.now() - start < 250); }</script>`),
   '/photo': html(`<div style="height:500px;background:#ccc">Photo</div><button style="position:absolute;top:350px;left:190px" onclick="this.textContent = 'Liked'">Like</button>
-    <button style="position:absolute;top:0;left:0">Corner</button><div style="height:1500px"></div><button style="margin-left:190px" onclick="this.textContent = 'Sent'">Send</button>`),
+    <button style="position:absolute;top:0;left:0">Corner</button><div style="height:1500px"></div><button style="margin-left:190px" onclick="this.textContent = 'Sent'">Send</button>
+    <script>const seen = []; for (const type of ['touchstart', 'touchend', 'touchcancel', 'pointercancel', 'click', 'scroll']) addEventListener(type, (e) => seen.push(type + ' ' + e.target.nodeName + ' ' + Math.round(e.timeStamp) + ' ' + (e.touches?.[0] ?? e).clientX + ',' + (e.touches?.[0] ?? e).clientY), true);</script>`),
   // A click on "Products" leaves the page, so only pointing at it can open its menu.
   '/menu': html(`<style>ul { display: none; margin: 0; padding: 0; width: 150px } nav, li { width: 150px } nav:hover > ul, li:hover > ul, button:hover + p { display: block } button + p { display: none }</style>
     <nav><a href="/hidden">Products</a><ul><li>Shoes<ul><li onclick="out.textContent = 'Chose Boots'">Boots</li></ul></li></ul></nav><div style="height:120px"></div><button disabled>Pay</button><p>Add an address first</p><p id="out"></p>`),
@@ -994,7 +995,7 @@ const pages = (port) => ({
         const gap = Math.round(performance.now() - last);
         if (gap > 40 && gap < 300) say('Twice');
         // A failed double tap then tells whether a click got lost or came at the wrong time.
-        else if (document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.textContent === 'Hold me')) say('Clicked ' + gap + ' ms after the last click');
+        else if (document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.textContent === 'Hold me')) say('Clicked ' + gap + ' ms after the last click. ' + seen.slice(-6).join(', '));
         last = performance.now();
         const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('[flt-tappable]'))?.textContent;
         if (hit === 'City' || e.target.ariaLabel === 'Color') { open = true; draw(); }
@@ -1002,6 +1003,9 @@ const pages = (port) => ({
         if (hit) draw();
       };
       view.onwheel = (e) => move(e.deltaY);
+      // With the time that each event says it is from, and when it came.
+      const seen = [];
+      for (const type of ['touchstart', 'touchend', 'touchcancel', 'pointercancel', 'contextmenu', 'click']) addEventListener(type, (e) => seen.push(type + ' ' + Math.round(e.timeStamp) + '/' + Math.round(performance.now())), true);
       let from;
       view.ontouchstart = (e) => { from = e.touches[0].clientY; };
       view.ontouchend = (e) => { const by = from - e.changedTouches[0].clientY; if (Math.abs(by) > 20) move(by); };
@@ -1676,7 +1680,10 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         await see('Liked');
         await run({ scrollTo: 'Send' });
         await run({ tap: 'Send' });
-        await see('Sent');
+        // This tap got lost once on GitHub (PR 399), and what arrived tells why.
+        await see('Sent').catch(async (err) => {
+          throw new Error(`${err.message}. ${await driver.page.evaluate(() => `${seen.slice(-15).join(', ')}. Seen from ${visualViewport.offsetLeft},${visualViewport.offsetTop} at ${visualViewport.scale}, scrolled ${scrollY}, button ${JSON.stringify([...document.querySelectorAll('button')].at(-1).getBoundingClientRect())}`)}`, { cause: err });
+        });
         await run({ zoom: 'out' });
         await run({ zoom: 'out' });
         assert.equal(await scale(), 1);
@@ -1999,7 +2006,7 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         const file = join(dir, 'home.png');
         await run({ open: `${base}/named` });
         const first = await run({ compare: file }).catch((err) => err);
-        assert.match(first.message, /^there is no picture .*home\.png yet\. If the screenshot of this step looks right, save it there$/);
+        assert.match(first.message, /^there is no picture .*home\.png yet\. If the screenshot of this step looks right, save it there, or run the flow with --update-pictures$/);
         await writeFile(file, first.png);
         assert.ok((await run({ compare: file })).png);
         // A screen that comes to rest in time is the same.
@@ -2015,6 +2022,54 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         const near = (value, want) => assert.ok(Math.abs(value - want * scale) <= 1, `${value} is not ${want * scale}`);
         [100, 200, 130, 210].forEach((want, i) => near(Number(area[i]), want));
         await run({ compare: { file, allow: Number(percent) + 0.01, timeout: 0 } });
+        // What changes each time is left out by its text or its id, wherever it stands and whatever its size.
+        const except = ['Read at', { id: 'ad' }];
+        const show = (time, color) => driver.page.evaluate(([words, background]) => {
+          document.querySelector('#changing')?.remove();
+          document.body.insertAdjacentHTML('afterbegin', `<div id="changing" style="height:90px"><span>Read at ${words}</span><div id="ad" style="height:40px;background:${background}">Ad</div></div>`);
+        }, [time, color]);
+        await show('9:41', 'red');
+        await writeFile(file, (await run({ compare: { file: join(dir, 'none.png'), except } }).catch((err) => err)).png);
+        await show('twenty to ten', 'blue');
+        await run({ compare: { file, except } });
+        await writeFile(file, (await run({ compare: { file: join(dir, 'none.png'), except: except[0] } }).catch((err) => err)).png);
+        await show('9:41', 'red');
+        await assert.rejects(run({ compare: { file, except: except[0], timeout: 0 } }), /of the screen differs/);
+        await rm(dir, { recursive: true });
+      });
+      await t.test('comparing one part, and a whole page with a bar that stays', async () => {
+        const dir = await mkdtemp(join(tmpdir(), 'open-simulator-'));
+        const save = async (step) => writeFile(step.file, (await run({ compare: { ...step, file: join(dir, 'none.png') } }).catch((err) => err)).png);
+        const change = (words) => driver.page.evaluate((text) => {
+          document.documentElement.style.scrollBehavior = 'smooth';
+          document.body.innerHTML = `<div style="position:sticky;top:0;height:40px;background:#dfd"><b>Read at ${text.time}</b></div>${Array.from({ length: 12 }, (_, i) => `<div id="tea-${i}" style="height:200px;background:#eee">Tea ${i} <i>Seen ${text.time}</i></div>`).join('')}<p id="end" style="${text.style}">${text.end}</p>`;
+        }, { style: 'height:40px', ...words });
+        await run({ open: `${base}/named` });
+        await change({ time: '9:41', end: 'The end' });
+        await driver.page.evaluate(() => scrollTo({ top: 300, behavior: 'instant' }));
+        const whole = { file: join(dir, 'whole.png'), whole: true, except: ['Read at', 'Seen'] };
+        const part = { file: join(dir, 'part.png'), of: { id: 'tea-2' }, except: 'Seen' };
+        await save(whole);
+        assert.equal(await driver.page.evaluate(() => scrollY), 300, 'the page is where it was');
+        await save(part);
+        const size = await driver.page.evaluate(() => ({ width: innerWidth, height: document.documentElement.scrollHeight }));
+        const { width, height } = readPicture(await readFile(whole.file), 'whole.png');
+        assert.deepEqual({ width, height }, size);
+        // The time stands in every row and in the bar, and each differs.
+        await change({ time: 'twenty to ten', end: 'The end' });
+        await run({ compare: whole });
+        await run({ compare: part });
+        await change({ time: '9:41', end: 'Another end' });
+        await run({ compare: part });
+        await assert.rejects(run({ compare: { ...whole, timeout: 0 } }), /% of the page differs from .*whole\.png/);
+        // One that became longer shows what is new.
+        await change({ time: '9:41', end: 'The end', style: 'height:90px' });
+        const longer = await run({ compare: { ...whole, timeout: 0 } }).catch((err) => err);
+        assert.match(longer.message, new RegExp(`has ${width} x ${height} pixels and the page ${width} x ${height + 50}\\. If the change is meant`));
+        assert.deepEqual(longer.pictures.map(({ name }) => name), ['The saved picture', 'What changed, in red']);
+        await assert.rejects(run({ compare: { file: part.file, of: 'Coffee', timeout: 0 } }), /"Coffee" not on screen/);
+        await driver.page.evaluate(() => (document.body.style.height = '20000px'));
+        await assert.rejects(run({ compare: whole }), /the page is 20\d\d\d pixels long, and a picture has room for 16000/);
         await rm(dir, { recursive: true });
       });
       await t.test('controls without a name', async () => {
