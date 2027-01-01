@@ -16,6 +16,7 @@ import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
 import { judgeField } from './autofill.js';
+import { judgeOldTab } from './new-version.js';
 import { changesOf, unnoticed } from './other-tab.js';
 import { judgeFilter, judgePages } from './pages.js';
 import { isPicked, pickOf } from './picks.js';
@@ -3211,6 +3212,53 @@ async function checkOtherTab(driver, { steps, except, timeout = DEFAULT_TIMEOUT 
   }
 }
 
+/** Does the steps twice, the second time without the files that they load, as in a tab from before a release, and fails if people are stuck there. */
+async function checkNewVersion(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const address = driver.page.url();
+  const before = (await driver.atRest(rest)).lines;
+  const back = async () => {
+    for (const step of opening(address)) await runStep(driver, normalizeStep(step), { signal });
+    return (await driver.atRest(rest)).lines;
+  };
+  let usual;
+  const parts = await driver.partsFor(async () => {
+    await doInner(driver, steps, 'in the version that is online', { privacy, signal });
+    usual = (await driver.atRest(rest)).lines;
+  });
+  if (!parts.length) return { text: 'these steps load no further part of the app, so a tab from before a release has all that it needs for them' };
+  const first = await back();
+  const names = (all) => all.map((one) => privacy.clean(decodeURIComponent(new URL(one).pathname)));
+  let now;
+  const { asked, isNew, error } = await driver.withoutParts(parts, async () => {
+    try {
+      await doInner(driver, steps, 'in a tab from before a release', { privacy, signal });
+    } finally {
+      now = (await driver.atRest(rest)).lines;
+    }
+  });
+  if (signal?.aborted) throw error;
+  if (!asked.length) return { text: 'the browser kept all further parts of the app that these steps need' };
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  let problem;
+  let text = 'people learn that they have to load the page again';
+  if (isNew) {
+    // It can show the first page again, and then one more tap leads on.
+    text = 'the page opens itself anew and goes on';
+    const isThere = () => changesOf(first, usual).came.every((line) => now.includes(line) || except?.some((part) => line.includes(part)));
+    if (error || !isThere()) {
+      await doInner(driver, steps, 'after the page opened itself anew', { privacy, signal });
+      now = (await driver.atRest(rest)).lines;
+      if (!isThere()) problem = 'the page opens itself anew, but the steps do not lead on after that either';
+      text = 'the page opens itself anew, and doing the same once more leads on';
+    }
+  } else problem = judgeOldTab({ before: [...before, ...first], usual, now, parts: names(asked), say, passes: (line) => except?.some((part) => line.includes(part)) });
+  if (!isNew && usual.every((line) => now.includes(line))) text = 'the page does the same without the parts that are gone';
+  await back();
+  if (problem) throw new Error(`a tab that was open during a release breaks: ${problem}.\nLoad the page again once when a part of the app does not come, as with the event "vite:preloadError" or a catch behind import(), or keep the files of the last version online`);
+  return { text };
+}
+
 /** Follows the links to parts of the page, and fails if people do not land on one, or if its address does not lead there. */
 async function checkJumps(driver, { except }, { privacy }) {
   const { jumps, more } = await driver.followJumps();
@@ -4482,6 +4530,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
+    case 'assertNewVersion':
+      return checkNewVersion(driver, step, { privacy, signal });
     case 'assertOtherTab':
       return checkOtherTab(driver, step, { privacy, signal });
     case 'assertShareable':

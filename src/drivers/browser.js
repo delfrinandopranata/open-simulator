@@ -398,6 +398,8 @@ const ANSWER_TIME = 5_000;
 const LETTER_TIME = 40;
 /** What `assertShowsPassword` types. */
 const PASSWORD_TEXT = 'Green-tea-42';
+/** An address without what only tells caches apart. */
+const plainAddress = (address) => address.split(/[?#]/)[0];
 /** For `assertStepper`: how long an amount has to stay the same, how quickly people tap after each other, and how long the server takes meanwhile, in milliseconds. */
 const AMOUNT_REST = 150;
 const QUICK_GAP = 120;
@@ -1724,6 +1726,59 @@ export class BrowserDriver {
       await forms.evaluate(({ end }) => end()).catch(() => {}); // the page can be another one
       for (const one of [fields, forms]) await one.dispose().catch(() => {});
     }
+  }
+
+  /** Does this, and resolves to the scripts and designs of the app that the open page loaded for it and did not have before. */
+  async partsFor(work) {
+    const { page } = this;
+    const had = new Set((await page.evaluate(() => performance.getEntriesByType('resource').map(({ name }) => name))).map(plainAddress));
+    const parts = new Set();
+    let isOther = false;
+    const note = (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) isOther = true;
+      const address = plainAddress(request.url());
+      if (!isOther && /^(script|stylesheet)$/.test(request.resourceType()) && request.method() === 'GET' && !had.has(address)) parts.add(address);
+    };
+    page.on('request', note);
+    try {
+      await work();
+    } finally {
+      page.off('request', note);
+    }
+    return [...parts];
+  }
+
+  /**
+   * Does this while the server answers that it does not have these files, as after a release. Once the page is opened anew it is the new
+   * version, which has all it needs. Resolves to the files that it asked for, whether it opened itself anew, and the error that stopped the work.
+   */
+  async withoutParts(addresses, work) {
+    const { page } = this;
+    const gone = new Set(addresses);
+    const asked = new Set();
+    let isNew = false;
+    const handler = async (route) => {
+      const request = route.request();
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) isNew = true;
+      const address = plainAddress(request.url());
+      if (isNew || !gone.has(address)) return route.fallback().catch(() => {}); // a page can give up a request that waits
+      asked.add(address);
+      return route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html><title>Not found</title>' }).catch(() => {});
+    };
+    const errors = this.takeErrors();
+    await page.route('**/*', handler);
+    let error;
+    try {
+      await work();
+    } catch (err) {
+      error = err;
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      // These come from the files that this step took away.
+      this.takeErrors();
+      this.#errors.push(...errors);
+    }
+    return { asked: [...asked], isNew, error };
   }
 
   /** Notes all texts with a number, to find the one that counts down and to look at it. */

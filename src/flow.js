@@ -122,6 +122,7 @@ export const ACTIONS = {
   assertFilters: 'steps',
   assertShareable: 'steps',
   assertOtherTab: 'steps',
+  assertNewVersion: 'steps',
   assertCalm: null,
   assertContrast: null,
   assertLinksShow: null,
@@ -303,6 +304,7 @@ export const FIELDS = {
   assertFilters: ['steps', 'shows', 'timeout', 'except'],
   assertShareable: ['steps', 'timeout', 'except'],
   assertOtherTab: ['steps', 'timeout', 'except'],
+  assertNewVersion: ['steps', 'timeout', 'except'],
   assertCalm: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
@@ -408,6 +410,7 @@ const BROWSER_ONLY = {
   assertFilters: [],
   assertShareable: [],
   assertOtherTab: [],
+  assertNewVersion: [],
   assertCalm: [],
   assertPreview: [],
   assertPrints: [],
@@ -1021,12 +1024,12 @@ export function normalizeStep(step, index = 0) {
       });
     }
     if (params.again && !params.steps) fail('again needs steps that leave the form first, such as steps: [{ tap: Close }]');
-  } else if (action === 'assertOtherTab') {
-    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertOtherTab needs the steps that change something, such as [{ tap: Sign out }]');
+  } else if (action === 'assertOtherTab' || action === 'assertNewVersion') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail(action === 'assertOtherTab' ? 'assertOtherTab needs the steps that change something, such as [{ tap: Sign out }]' : 'assertNewVersion needs the steps that lead to another part of the app, such as [{ tap: Reports }]');
     params.steps = params.steps.map((step, i) => {
-      if (isRun(step)) fail('assertOtherTab cannot take run. Write its steps in the list');
+      if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);
       const inner = normalizeStep(step, i);
-      if (!REPLACING.includes(inner.action)) fail(`assertOtherTab cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      if (!REPLACING.includes(inner.action)) fail(`${action} cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
       return inner;
     });
   } else if (action === 'assertShareable') {

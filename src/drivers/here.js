@@ -136,6 +136,8 @@ export function whatIsHere() {
     dialogs: dialogs.map(alone).filter(Boolean),
     forms,
     links: all.filter((el) => el.matches('main a[href], [role=main] a[href], li a[href], td a[href], article a[href]') && !el.closest('nav, header, footer, [role=navigation]') && el.origin === location.origin && el.pathname !== location.pathname && !el.target && !el.hasAttribute('download')).map(alone).filter(Boolean),
+    // Another part of the app. One that the server sends whole has no parts that a release could take away.
+    area: all.filter((el) => el.matches('a[href]') && el.closest('nav, header, aside, [role=navigation]') && el.origin === location.origin && el.pathname !== location.pathname && !el.target && !el.hasAttribute('download') && !/log ?out|sign ?out|abmelden|keluar/i.test(nameOf(el))).map(alone).find(Boolean),
     hasJumps: all.filter((el) => el.matches('a[href*="#"]:not([role], [aria-expanded], [aria-controls])') && el.hash.length > 1 && el.href.split('#')[0] === location.href.split('#')[0] && document.getElementById(el.hash.slice(1)) && !document.getElementById(el.hash.slice(1)).contains(el)).length > 1,
     hasData: performance.getEntriesByType('resource').some(({ initiatorType }) => /^(fetch|xmlhttprequest)$/.test(initiatorType)),
     hasDates: all.some((el) => el.matches('time')) || /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[./]\d{1,2}[./]\d{4}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}, \d{4}\b/i.test(document.body.innerText),
