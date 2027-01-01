@@ -40,6 +40,7 @@ import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
 import { sayWrong } from './server-checks.js';
 import { fieldLike, isKept, judgeSaved, pickOther } from './saves.js';
+import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
 import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
@@ -255,6 +256,86 @@ async function checkUnsaved(driver, step, { privacy, signal }) {
   }
   return { text: `${count(filled.length, 'field is', 'fields are')} still filled in after ${step.steps ? 'the person left and came back' : 'a reload'}` };
 }
+
+/** Picks a good file in the field, and then wrong ones in tabs of their own, and fails if the page says nothing. */
+async function checkUploads(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text.trim()))}"`);
+  const field = describe(step);
+  const look = (work) => driver.seeUpload(work, { timeout: step.timeout, signal });
+  let isAside = false;
+  const pick = async (path) => {
+    const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true }).catch((err) => {
+      if (isAside && !step.steps) err.message += '. The address of this page alone does not lead to it, so add the steps that do, such as steps: [{ tap: Edit }]';
+      throw err;
+    });
+    const { x, y } = await approach(driver, step, found);
+    await driver.upload(x, y, path);
+  };
+  const press = (button, name) => doInner(driver, [button], name, { privacy, signal });
+  const address = driver.page.url();
+  const inNewTab = (work) => driver.beside(async () => {
+    isAside = true;
+    await driver.open(address);
+    if (step.steps) await doInner(driver, step.steps, 'in another tab', { privacy, signal });
+    return work();
+  });
+
+  const first = { ...(await look(() => pick(step.file))), path: step.file };
+  const { accept, isAccepted } = driver.picker ?? {};
+  const refusal = refusalIn(first);
+  if (refusal) throw new Error(`the page seems to refuse the good file ${basename(step.file)}: ${say(refusal)}. Name one that it should take`);
+  const lines = [];
+  const done = [];
+  if (isShown(first)) done.push(`${basename(step.file)} shows`);
+  else lines.push(`nothing on the page changes when ${basename(step.file)} is picked, so nobody knows whether it worked. Show its name or a small picture`);
+
+  const looksOnlyLater = !isTaken(first) && !step.send;
+  if (looksOnlyLater) done.push('the page looks at the file only when it is sent, so add send: with the name of that button to try wrong files');
+  else {
+    const { files, clean } = await wrongFiles(step.file, { accept, isAccepted, max: step.max });
+    try {
+      const trial = (path) => inNewTab(async () => ({
+        ...(await look(async () => {
+          await pick(path);
+          if (step.send) await press(step.send, 'sending the form');
+        })),
+        path,
+      }));
+      const good = step.send ? await trial(step.file) : first;
+      if (step.send && good.invalid) throw new Error(`the form is not sent with ${basename(step.file)} either, because ${count(good.invalid, 'field is', 'fields are')} not filled in rightly. Fill them in with steps: [{ type: { into: Name, text: Ada } }]`);
+      const no = step.send && refusalIn(good);
+      if (no) throw new Error(`the page seems to refuse the good file ${basename(step.file)}: ${say(no)}. Name one that it should take`);
+      for (const { what, short, path } of files) {
+        const wrong = judgeWrong(good, await trial(path));
+        if (wrong) lines.push(`${what}: ${wrong}`);
+        else done.push(`${short} is refused`);
+      }
+    } finally {
+      await clean();
+    }
+  }
+
+  if (step.remove) {
+    const problem = await inNewTab(async () => {
+      await look(() => pick(step.file));
+      await press(step.remove, 'taking the file away');
+      await sleep(REMOVED_TIME, signal);
+      const button = describe(step.remove);
+      if (await driver.holdsFile()) return `after ${button} the field still holds the file, so picking the same one again does nothing, and a form would still send it. Empty the field too: input.value = ''`;
+      const again = await look(() => pick(step.file));
+      return isShown(again) ? undefined : `picking the same file again after ${button} does nothing`;
+    });
+    if (problem) lines.push(problem);
+    else done.push('the same file can be picked again');
+  }
+  const left = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (left.length) throw new Error(`the page does not cope with what people pick for ${field}:\n${left.join('\n')}`);
+  return { text: done.join(', ') };
+}
+
+/** How long `assertUploads` gives the page to take a file away, in milliseconds. */
+const REMOVED_TIME = 500;
 
 /** How long `assertExpires` waits for a word of the page after the server refused, in milliseconds. */
 const REFUSED_TIME = 5_000;
@@ -2419,6 +2500,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
         await sleep(200, signal);
       }
     }
+    case 'assertUploads':
+      return checkUploads(driver, step, { privacy, signal });
     case 'upload': {
       const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
       const { x, y } = center(found);

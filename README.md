@@ -194,6 +194,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether a session may end while somebody types | `assertExpires: Save` ends the session before the tap, and tells if the page says nothing about it or loses what was filled in |
 | Whether two people can edit one thing | `assertNoOverwrite: Save` lets somebody else save another field while the form is open, and tells if this save wipes that out without a word |
 | Whether deleting is safe, and works | `assertDeletes: { text: Delete, near: Green tea }` tells if one tap deletes at once without a question or an undo, and if the thing is there again when the page is opened anew |
+| Whether an upload field takes the wrong files | `assertUploads: { text: Choose photo, file: photo.png }` picks the photo, then a file of the wrong kind and an empty one, and tells if the page says nothing. With `remove: Remove` it picks the same photo again, which many pages ignore |
 | Whether the server checks forms too | `assertServerChecks: Place order` sends your server the filled form with one wrong value at a time, such as -1 pieces or no mail address, to find what only the page refuses |
 | Whether an impatient person orders twice | `assertSendsOnce` taps a button twice before the server answers, and tells if the order goes out twice |
 | Whether an old answer replaces a new one | `assertLatestWins` lets the answer to the first of two searches or filters arrive last, and tells if the page then shows it |

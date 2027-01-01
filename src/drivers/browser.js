@@ -31,6 +31,7 @@ import { isSending, sameness } from '../twice.js';
 import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
 import { chosenFiles, rulesOf } from './rules.js';
 import { asksPassword, openDialogs, savedFields, yesButton } from './saved-fields.js';
+import { uploadSigns } from './upload-signs.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -86,6 +87,9 @@ const FILE_TYPES = {
   mp4: 'video/mp4', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
+/** How long `assertUploads` waits for the page to say something about a file, and how long it has to rest then, in milliseconds. */
+const UPLOAD_TIME = 4_000;
+const UPLOAD_REST = 1_000;
 /** Whether a file field with this `accept` offers a file. True too where the kind of the file is not known. */
 export function isAccepted(name, accept) {
   const kind = (ending) => FILE_TYPES[ending] ?? ending;
@@ -1511,6 +1515,7 @@ export class BrowserDriver {
     const missing = files.find((name) => !existsSync(name));
     if (missing) throw new Error(`no such file: ${missing}`);
     const { page } = this;
+    this.picker = undefined;
     const own = new Promise((resolve) => (this.#uploading = () => resolve('own')));
     try {
       const picker = page.waitForEvent('filechooser', { timeout: PICKER_TIMEOUT }).catch(() => null);
@@ -1531,10 +1536,54 @@ export class BrowserDriver {
       if (files.length > 1 && !chooser.isMultiple()) throw new Error(ONE_FILE);
       const accept = await chooser.element().getAttribute('accept').catch(() => null);
       await chooser.setFiles(files.map((name) => resolve(name)));
+      this.picker = { accept, field: chooser.element(), isAccepted: (name) => isAccepted(name, accept ?? '*') };
       const odd = accept?.trim() && files.find((name) => !isAccepted(name, accept));
       return odd ? `the page asks for ${accept}, so a person could not easily pick ${basename(odd)}` : undefined;
     } finally {
       this.#uploading = undefined;
+    }
+  }
+
+  /** Whether the field that took the last file is still on the page and holds one. A browser does not tell the page when the same file is picked again. */
+  async holdsFile() {
+    return Boolean(await this.picker?.field.evaluate((el) => el.isConnected && el.files.length > 0).catch(() => false)); // the page can be another one by now
+  }
+
+  /**
+   * Do something with a file, and tell what people see of it: new `texts` that show at any time until the page rests, the `questions` of its
+   * scripts, whether it `hasNewPicture`, `holdsFile` in a field that shows, `hasMoved` to another address, `hasSent` something, and how many fields are `invalid`.
+   */
+  async seeUpload(work, { timeout = UPLOAD_TIME, signal } = {}) {
+    const { page } = this;
+    const look = () => this.#answerOfNext((tab) => tab.evaluate(uploadSigns));
+    const before = await look();
+    const address = page.url();
+    const [texts, pictures, questions] = [new Set(), new Set(), []];
+    const [knownTexts, knownPictures] = [new Set(before.texts), new Set(before.pictures)];
+    let hasSent = false;
+    const onDialog = (dialog) => questions.push(dialog.message());
+    const onRequest = (request) => { hasSent ||= changesServer(request) && !trackerOf(request.url()); };
+    page.on('dialog', onDialog);
+    page.on('request', onRequest);
+    try {
+      await work();
+      let last;
+      let restsSince = Date.now();
+      for (const until = Date.now() + timeout; ; await sleep(150, signal)) {
+        const now = await look();
+        for (const text of now.texts) if (!knownTexts.has(text)) texts.add(text);
+        for (const one of now.pictures) if (!knownPictures.has(one)) pictures.add(one);
+        const state = JSON.stringify(now);
+        if (state !== last || this.loading()) restsSince = Date.now();
+        last = state;
+        const hasMoved = page.url().split('#')[0] !== address.split('#')[0];
+        const isSaid = texts.size > 0 || questions.length > 0 || pictures.size > 0;
+        // Silence needs a longer look than an answer.
+        if (Date.now() > until || (isSaid && Date.now() - restsSince > UPLOAD_REST)) return { texts: [...texts], questions, hasNewPicture: pictures.size > 0, holdsFile: now.holdsFile, hasMoved, hasSent, invalid: now.invalid };
+      }
+    } finally {
+      page.off('dialog', onDialog);
+      page.off('request', onRequest);
     }
   }
 

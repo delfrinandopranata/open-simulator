@@ -3121,6 +3121,78 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertUploads": {
+      "description": "Pick a good and some wrong files in a file field, and fail if the page says nothing",
+      "markdownDescription": "Pick a good and some wrong files in a file field, and fail if the page says nothing.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "type": "object",
+      "properties": {
+       "text": {
+        "$ref": "#/definitions/text"
+       },
+       "id": {
+        "$ref": "#/definitions/id"
+       },
+       "exact": {
+        "$ref": "#/definitions/exact"
+       },
+       "timeout": {
+        "$ref": "#/definitions/timeout"
+       },
+       "matches": {
+        "$ref": "#/definitions/matches"
+       },
+       "idMatches": {
+        "$ref": "#/definitions/idMatches"
+       },
+       "nth": {
+        "$ref": "#/definitions/nth"
+       },
+       "inside": {
+        "$ref": "#/definitions/inside"
+       },
+       "has": {
+        "$ref": "#/definitions/has"
+       },
+       "above": {
+        "$ref": "#/definitions/above"
+       },
+       "below": {
+        "$ref": "#/definitions/below"
+       },
+       "leftOf": {
+        "$ref": "#/definitions/leftOf"
+       },
+       "rightOf": {
+        "$ref": "#/definitions/rightOf"
+       },
+       "near": {
+        "$ref": "#/definitions/near"
+       },
+       "file": {
+        "$ref": "#/definitions/file"
+       },
+       "remove": {
+        "$ref": "#/definitions/assertUploads.remove"
+       },
+       "send": {
+        "$ref": "#/definitions/assertUploads.send"
+       },
+       "max": {
+        "$ref": "#/definitions/assertUploads.max"
+       },
+       "steps": {
+        "$ref": "#/definitions/assertUploads.steps"
+       },
+       "except": {
+        "$ref": "#/definitions/except"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "file"
+      ],
+      "minProperties": 1
+     },
      "assertPreview": {
       "description": "Fail if a shared link to the page shows no title, description or picture",
       "markdownDescription": "Fail if a shared link to the page shows no title, description or picture.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -8766,6 +8838,26 @@
    "items": {
     "$ref": "#/definitions/replacing"
    }
+  },
+  "assertUploads.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
+  },
+  "assertUploads.max": {
+   "type": "string",
+   "pattern": "^\\d+(\\.\\d+)?\\s*([kK][bB]|[mM][bB])$",
+   "description": "The largest size that the page takes, such as 5MB. A larger file is tried then"
+  },
+  "assertUploads.remove": {
+   "$ref": "#/definitions/mark",
+   "description": "The button that takes the file away again. The same file is picked once more after it"
+  },
+  "assertUploads.send": {
+   "$ref": "#/definitions/mark",
+   "description": "The button that sends the form, if the page or its server looks at the file only then"
   },
   "assertDeletes.gone": {
    "type": "string",

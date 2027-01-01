@@ -142,6 +142,37 @@ steps:
 
 Ask for the password in a dialog above the form, or keep the text in `sessionStorage` and put it back after the sign-in.
 
+## A form that takes files
+
+People drop a document on a field for photos, pick an empty file, or take a photo away and pick it again. `assertUploads` does all of that. Put it in place of `upload`:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/profile
+  - assertUploads: { text: Choose photo, file: photo.png, max: 5MB, remove: Remove }
+```
+
+```
+❌ assertUploads: the page does not cope with what people pick for "Choose photo":
+an empty file: the page takes it as if it were right
+after "Remove" the field still holds the file, so picking the same one again does nothing, and a form would still send it. Empty the field too: input.value = ''
+```
+
+If only the server looks at the file, name the button that sends the form, and fill in the rest of it:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/profile
+  - assertUploads:
+      text: Photo
+      file: photo.png
+      send: Save
+      steps:
+        - type: { into: Name, text: Ada }
+```
+
 ## See also
 
 - [Steps of a flow](../reference/steps.md) says what each step looks for, and [its limits](../reference/limits.md#browsers) what it cannot see.
