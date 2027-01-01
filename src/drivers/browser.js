@@ -52,6 +52,7 @@ import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { textsNow } from './amounts.js';
+import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
@@ -2156,6 +2157,11 @@ export class BrowserDriver {
       const empty = await page.evaluate(() => !document.body?.hasChildNodes()).catch(() => false);
       if (empty) await page.close().catch(() => {});
     }
+  }
+
+  /** What the tables of the page show, for `assertExports`. */
+  async tablesShown() {
+    return (await this.#answerOf((page) => page.evaluate(tablesShown))) ?? { tables: [] };
   }
 
   /** Tap what starts a download, and wait for the whole file. */

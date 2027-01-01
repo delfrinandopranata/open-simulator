@@ -87,6 +87,7 @@ export function whatIsHere() {
     hovers: [...new Set(hovers.map(alone).filter(Boolean))],
     menus: [...new Set(buttons.filter((el) => /^(true|menu|listbox)$/.test(el.getAttribute('aria-haspopup')) && !el.closest('[role=menu], [role=menubar], dialog')).map(alone).filter(Boolean))],
     slides: buttons.filter((el) => /next|nächste|weiter|berikutnya|suivant|siguiente|próxim|successiv|volgende|次|下一|다음|след/i.test(nameOf(el)) && el.closest('[aria-roledescription=carousel], [class*=carousel], [class*=swiper], [class*=slider], [class*=splide], [class*=embla]')).map(alone).find(Boolean),
+    exports: all.some((el) => el.matches('table, [role=grid], [role=table]')) ? buttons.filter((el) => /\b(csv|excel|xlsx)\b/i.test(nameOf(el)) && !/import|upload/i.test(nameOf(el))).map(alone).find(Boolean) : undefined,
     tabs: tabs.filter((el) => el.ariaSelected === 'false' && isOn(el)).map(nameOf).find((name) => name && name.length <= 60 && tabs.filter((other) => nameOf(other) === name).length === 1),
     expands: expands.map((el) => (el.matches('summary') ? words(el.innerText) : alone(el))).filter((name) => name && name.length <= 60),
     pastes: fields.some(isPasted),

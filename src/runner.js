@@ -13,6 +13,7 @@ import { mostSaid, wayOf } from './failures.js';
 import { filmOf, pngOf } from './film.js';
 import { orderOf } from './order.js';
 import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
+import { judgeExport } from './exports.js';
 import { judgeFilter, judgePages } from './pages.js';
 import { isPicked, pickOf } from './picks.js';
 import { foundLines, moreOf, NOWHERE, saysNothingFound, waysToWrite } from './search.js';
@@ -1682,6 +1683,40 @@ async function checkSorting(driver, step, { privacy, signal }) {
   if (problems.length) throw new Error(`the column ${describe(step)} does not sort as it should:\n${problems.join('\n')}`);
   const both = orders.some(({ up }) => up) && orders.some(({ down }) => down);
   return { text: `${taps.at(-1).values.length} rows in order${both ? ', both ways' : ''}` };
+}
+
+/** Taps a button for a CSV or Excel file, and fails if the file does not hold what the table on the page shows. */
+async function checkExport(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const page = await driver.tablesShown();
+  const file = await driver.download(x, y, { timeout: step.timeout });
+  if (!file.content.length) throw new Error(`the file "${file.name}" is empty`);
+  const { problems = [], isOther, read, shown } = judgeExport(file, page);
+  if (isOther) throw new Error(`"${file.name}" is no CSV or Excel file, and assertExports reads no other. Use download to see that it comes`);
+  const say = (text) => (privacy.screenHidden ? 'a value' : `"${cutText(privacy.clean(text.replace(/\s+/g, ' ').trim()))}"`);
+  const more = (number) => (number > 1 ? ` (and ${number - 1} more)` : '');
+  const SAY = {
+    page: () => 'it holds a web page and no table, such as a sign-in or an error. Answer with the file, or with an error status',
+    open: ({ line }) => `the quote in line ${line} never ends, so everything after it is one cell. Write a quote inside a cell twice`,
+    empty: () => 'it holds no rows',
+    torn: ({ line, cells, width, count, mark }) => `line ${line}${more(count)} has ${cells} cells under ${width} heads, so a cell was cut at a "${mark === '\t' ? 'tab' : mark}" of its own. Put such cells in quotes`,
+    formula: ({ line, cell, count }) => `a spreadsheet runs ${say(cell)} in line ${line}${more(count)} as a formula, which people can put there to attack others. Put a ' in front of it`,
+    old: ({ text }) => `it is not written in UTF-8${text ? `, so ${say(text)} breaks in many programs` : ''}`,
+    unmarked: ({ text, as }) => `Excel shows ${say(as)} for ${say(text)}. Begin the file with a byte order mark (U+FEFF)`,
+    mangled: ({ text, as }) => `it says ${say(as)} for ${say(text)}, which was written in UTF-8 twice`,
+    escaped: ({ text, as }) => `it says ${say(as)} for ${say(text)}. Write the text as it is, without the signs of HTML`,
+    other: () => 'it holds nothing of what the table on the page shows',
+    missing: ({ texts, of }) => `it lacks ${texts.slice(0, 3).map(say).join(', ')}${texts.length > 3 ? ` and ${texts.length - 3} more` : ''} of the ${count(of, 'row')} on the page`,
+    differs: ({ row, head, text, as, count: wrong }) => `for ${say(row)} it says ${as ? say(as) : 'nothing'} under ${say(head)} where the page shows ${say(text)}${wrong > 1 ? `, and ${wrong - 1} more differ there` : ''}`,
+    'page only': ({ count: rows }) => `it holds only the ${count(rows, 'row')} of this page, although there are more`,
+    fewer: ({ count: rows, total }) => `it holds ${count(rows, 'row')}, and the page says that there are ${total}`,
+    text: ({ head, as, count: cells }) => `Excel cannot add up ${say(head)}, since ${say(as)}${more(cells)} is a text there. Write a number, and give the cell a format`,
+    name: ({ end }) => `its name does not end in ${end}, so computers do not know what opens it`,
+  };
+  const lines = problems.map((one) => SAY[one.why](one)).filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`the file "${file.name}" is not what the page shows:\n${lines.join('\n')}`);
+  return { text: `"${file.name}" holds ${count(read, 'row')}${shown === undefined ? ', with no table on the page to compare' : `, with all ${shown} of the page`}` };
 }
 
 /** How long a search field may wait for the end of the typing before it searches, in milliseconds. */
@@ -3823,6 +3858,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkPages(driver, step, { privacy, signal });
     case 'assertSorts':
       return checkSorting(driver, step, { privacy, signal });
+    case 'assertExports':
+      return checkExport(driver, step, { privacy, signal });
     case 'assertAddsUp':
       return checkSum(driver, step, { privacy, signal });
     case 'assertAnnounces':

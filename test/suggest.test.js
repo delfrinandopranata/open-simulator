@@ -71,6 +71,7 @@ before(async () => {
         draw(teas);
       </script></html>`);
     }
+    if (req.url === '/export') return res.end('<!doctype html><html lang="en"><title>Stock</title><h1>Stock</h1><a href="data:text/csv,Tea,Price%0ASencha,5%0AAssam,3" download="stock.csv">Export as CSV</a><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>5</td></tr><tr><td>Assam</td><td>3</td></tr><tr><td>Rooibos</td><td>4</td></tr></table></html>');
     if (req.url === '/sum') return res.end('<!doctype html><html lang="en"><title>Cart</title><h1>Cart</h1><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>$4.50</td></tr><tr><td>Assam</td><td>$3.25</td></tr><tr><td>Total</td><td>$7.75</td></tr></table></html>');
     if (req.url === '/far') {
       const tabs = (...names) => `<section><div role="tablist">${names.map((name, i) => `<button role="tab" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}</div><p>${names[0]} at nine</p></section>`;
@@ -264,4 +265,10 @@ test('suggest writes a test for a total that is right', async () => {
   assert.match(said, /- assertAddsUp: \{"text":"Total","of":"Price"\}/);
   const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
   assert.equal(again.code, 0, again.out);
+});
+
+test('suggest compares a CSV file with the table', async () => {
+  const { code, out } = await cli('suggest', `${base}/export`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the file behind "Export as CSV": .*\n\s*it lacks "Rooibos" of the 3 rows on the page/);
 });
