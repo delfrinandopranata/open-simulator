@@ -29,6 +29,7 @@ steps:
 | `assertTyping` | Letters that get lost, or a cursor that jumps |
 | `assertLimits` | A long text that is cut off without a word, and a counter such as "0/200" that is wrong or that screen readers do not hear |
 | `assertPastes` | A field that refuses a paste, and a code or card number that is cut off because of its spaces |
+| `assertShowsPassword` | An eye in a password field that sends the form, or that the keyboard does not reach |
 | `assertAutofills` | A form that loses what the browser fills in, or whose button stays off then |
 | `assertPicks` | Suggestions, such as towns, that only a mouse can choose, or that are lost in the next field |
 | `assertExplains` | An empty form that is refused without a word. Put it before the fields are filled in |

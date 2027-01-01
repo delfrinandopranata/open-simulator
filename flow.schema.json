@@ -4052,6 +4052,25 @@
        "type": "null"
       }
      },
+     "assertShowsPassword": {
+      "description": "Tap the eye in a password field, and fail if it sends the form, if the keyboard cannot use it or if iPhones change what is typed while it shows",
+      "markdownDescription": "Tap the eye in a password field, and fail if it sends the form, if the keyboard cannot use it or if iPhones change what is typed while it shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertScreenReader": {
       "description": "Fail if screen readers miss something, such as a picture without a description",
       "markdownDescription": "Fail if screen readers miss something, such as a picture without a description.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6079,6 +6098,7 @@
      "assertLinksShow",
      "assertPictures",
      "assertJumps",
+     "assertShowsPassword",
      "assertScreenReader",
      "assertFits",
      "explore",
@@ -9765,6 +9785,7 @@
       "assertSameDay",
       "assertTyping",
       "assertLimits",
+      "assertShowsPassword",
       "assertPastes",
       "assertAutofills",
       "assertExplains"
@@ -9801,6 +9822,7 @@
        "assertSameDay",
        "assertTyping",
        "assertLimits",
+       "assertShowsPassword",
        "assertPastes",
        "assertAutofills",
        "assertExplains"

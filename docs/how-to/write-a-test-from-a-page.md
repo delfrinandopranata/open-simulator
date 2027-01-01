@@ -47,6 +47,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | Text fields | `assertTyping` |
 | A larger field with a `maxlength`, or a counter such as "0/200" | `assertLimits` |
 | A field for a mail address, a password, a phone number, a code, a card or an IBAN | `assertPastes` |
+| A button beside a password | `assertShowsPassword` |
 | Two or more fields that a browser fills in, such as a mail address and a password | `assertAutofills` |
 | A form with fields that have to be filled in | `assertExplains`, while the form is empty |
 
