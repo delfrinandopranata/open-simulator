@@ -150,6 +150,7 @@ export function whatIsHere() {
     hasRight: getComputedStyle(document.body).direction === 'rtl' || /^(ar|he|iw|fa|ur)\b/i.test(document.documentElement.lang) || /العربية|עברית|فارسی|اردو/.test(document.body.innerText) || Boolean(document.querySelector('link[hreflang^=ar], link[hreflang^=he], link[hreflang^=fa], link[hreflang^=ur]')),
     // What is often drawn with colors alone.
     hasDrawn: all.some((el) => el.matches('[role=switch], [role=tab], [role=checkbox], [role=radio], [role=progressbar], [aria-pressed]') || getComputedStyle(el).maskImage.includes('url(')),
+    hasModules: [...document.scripts].some((one) => one.type === 'module' && one.src),
     hasStorage: (() => { try { return localStorage.length + sessionStorage.length > 0; } catch { return false; } })(),
     hasBars: all.some((el) => /^(fixed|sticky)$/.test(getComputedStyle(el).position) && el.getBoundingClientRect().width > innerWidth / 2 && !el.closest('dialog, [role=dialog]')),
     hasJumps: all.filter((el) => el.matches('a[href*="#"]:not([role], [aria-expanded], [aria-controls])') && el.hash.length > 1 && el.href.split('#')[0] === location.href.split('#')[0] && document.getElementById(el.hash.slice(1)) && !document.getElementById(el.hash.slice(1)).contains(el)).length > 1,

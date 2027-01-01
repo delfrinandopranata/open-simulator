@@ -36,6 +36,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A switch, tabs, a progress bar or an icon that is a mask, in Chromium | `assertHighContrast` |
 | Something whose height goes by `vh`, on a phone | `assertFullHeight` |
 | A script of a tracker or an ad, which many browsers stop | `assertAdBlocker` |
+| A script that is a module, as today's build tools write them | `assertOldBrowser` |
 | Something that the page keeps in `localStorage` or `sessionStorage` | `assertWorksWithoutStorage` |
 | A button that changes something on the page, such as a + or a question of an FAQ | `assertBrowserTranslates` |
 | Buttons that say that they open a dialog, the first three | `assertDialog` |

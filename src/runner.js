@@ -11,6 +11,7 @@ import { exploreApp } from './explore-app.js';
 import { USUAL_KINDS } from './copes.js';
 import { mostSaid, wayOf } from './failures.js';
 import { filmOf, pngOf } from './film.js';
+import { missingIn, namedIn, oldBrowser, unreadableIn, USUAL_OLD } from './old-browsers.js';
 import { orderOf } from './order.js';
 import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
@@ -3468,6 +3469,59 @@ async function checkWithoutStorage(driver, { steps = [], except, timeout = DEFAU
   return { text: seen.some(({ isAsked }) => isAsked) ? 'all comes too where the browser keeps nothing for the page' : 'the page asks for nothing that the browser keeps for it' };
 }
 
+/** Opens the page and does the steps as usual and as in older browsers, which lack what scripts can use today, and fails if something is missing then. */
+async function checkOldBrowsers(driver, { browser: names = USUAL_OLD, steps = [], except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const address = driver.page.url();
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const play = async (name) => {
+    play.last = [];
+    for (const step of opening(address)) await runStep(driver, normalizeStep(step), { signal });
+    const first = (await driver.atRest(rest)).lines;
+    try {
+      await doInner(driver, steps, name, { privacy, signal });
+    } finally {
+      play.last = [...new Set([...first, ...(await driver.atRest(rest)).lines])];
+    }
+  };
+  const { files, errors: known } = await driver.withScripts(() => play('as usual'));
+  const usual = play.last;
+  const seen = [];
+  for (const browser of names.map(oldBrowser)) {
+    const missing = await missingIn(browser);
+    const unreadable = new Map();
+    for (const [url, code] of files) {
+      const why = await unreadableIn(browser, code);
+      if (why) unreadable.set(url, why);
+    }
+    const noLookbehind = Boolean(await unreadableIn(browser, '/(?<=a)b/'));
+    const { errors, error } = await driver.asOldBrowser({ missing, unreadable, noLookbehind, noSets: missing.some(({ name }) => name === 'RegExp.unicodeSets') }, () => play(`in ${browser.label}`));
+    if (signal?.aborted) throw error;
+    seen.push({ browser, missing, unreadable, errors: errors.filter((line) => line.startsWith('error in the page') && !known.includes(line)), error, now: play.last });
+  }
+  // The page is as the steps leave it, and what differs each time by itself says nothing.
+  await play('as usual');
+  const again = new Set(play.last);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const fileOf = (url) => privacy.clean(decodeURI(new URL(url).pathname).split('/').at(-1) || url);
+  const came = (since, { name }) => (since === '-' ? `no ${name} has it` : `it came with ${name} ${since}`);
+  const parts = seen.flatMap(({ browser, missing, unreadable, errors, error, now }) => {
+    const lost = changesOf(now, usual).came.filter((line) => again.has(line) && !passes(line));
+    const reasons = errors.filter((line) => !passes(line)).map((line) => ({ line, named: namedIn(line, missing) }));
+    const problems = [
+      ...(error ? [privacy.clean(error.message)] : []),
+      ...(!now.length && usual.length ? ['the page is empty'] : [...lost.slice(0, MAX_SHOWN_LINES).map((line) => `${say(line)} does not come`), ...(lost.length > MAX_SHOWN_LINES ? [`... and ${lost.length - MAX_SHOWN_LINES} more`] : [])]),
+      ...[...unreadable].slice(0, MAX_SHOWN_LINES).map(([url, { name, since }]) => `nothing of ${fileOf(url)} runs, because of ${name}: ${came(since, browser)}`),
+    ].filter((line) => !passes(line));
+    // An error that comes only there is a mistake also where all texts are there, such as a button that does nothing.
+    if (!problems.length && !reasons.length) return [];
+    const why = reasons.map(({ line, named }) => `${privacy.clean(line)}${named.length ? `. ${named[0].name.replace('Window.', '')}: ${came(named[0].since, browser)}` : ''}`);
+    return [`in ${browser.label}:\n${[...problems, ...[...new Set(why)].slice(0, 3)].join('\n')}`];
+  });
+  if (parts.length) throw new Error(`the page does not work ${parts.join('\nand ')}\nAsk first whether it is there, bring a stand-in such as core-js, or let the build write for older browsers`);
+  return { text: `all comes in ${seen.map(({ browser }) => browser.label).join(' and ')} too, as far as scripts go` };
+}
+
 /** Does the steps as usual and while the browser translates the page, and fails if the page breaks or shows old texts then. */
 async function checkTranslating(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
   const rest = { timeout: Math.min(timeout, SAVED_TIME) };
@@ -4943,6 +4997,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkWithBlocker(driver, step, { privacy, signal });
     case 'assertWorksWithoutStorage':
       return checkWithoutStorage(driver, step, { privacy, signal });
+    case 'assertOldBrowser':
+      return checkOldBrowsers(driver, step, { privacy, signal });
     case 'assertBrowserTranslates':
       return checkTranslating(driver, step, { privacy, signal });
     case 'assertNewVersion':

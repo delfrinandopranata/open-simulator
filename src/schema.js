@@ -27,6 +27,7 @@ export const ABOUT = {
   allow: 'Allow what the page will ask for',
   appearance: 'Turn dark mode on or off',
   assertAddress: 'Wait until the address of the page holds this text',
+  assertOldBrowser: 'Open the page and do the steps without what scripts cannot use in an older browser, such as the last one of an iPhone X, and fail if something does not work then',
   assertWorksWithoutStorage: 'Open the page and do the steps while the browser refuses to keep anything for it or has no space, and fail if something does not work then',
   assertBrowserTranslates: 'Do the steps while the browser translates the page as Chrome does, and fail if the page breaks or shows old texts then',
   assertAdBlocker: 'Open the page and do the steps while an ad blocker stops trackers and ads, and fail if something does not work then',
@@ -332,6 +333,8 @@ const KINDS = {
   'assertCountdown.keeps': { type: 'boolean', description: 'Whether it has to go on, and not start over, when the page is opened anew' },
   'assertStepper.least': about({ type: 'number', minimum: 0 }, 'The amount at which the other button is not tapped any more, such as 1 in a cart, where that tap takes the entry out'),
   'assertAddsUp.offBy': about({ type: 'number', minimum: 0 }, 'How far the total may be off, such as 0.01'),
+  'assertOldBrowser.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertOldBrowser.browser': about({ anyOf: [WORDS, { type: 'array', minItems: 1, items: WORDS }] }, 'The older browsers, such as iOS 16, Safari 16.3, Chrome 109 or Firefox 115. Without it, iOS 16 and Chrome 109'),
   'assertWorksWithoutStorage.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertBrowserTranslates.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertAdBlocker.steps': { type: 'array', minItems: 1, items: ref('replacing') },
@@ -399,7 +402,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 

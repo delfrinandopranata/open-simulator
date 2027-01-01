@@ -81,6 +81,7 @@ import { columnNow, headAt } from './column.js';
 import { composedNow, fieldInUse } from './composing.js';
 import { amountField, amountNow } from './decimals.js';
 import { linkAt } from './new-tab.js';
+import { makeOld } from './old-browser.js';
 import { fullHeightNow } from './full-height.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
@@ -1798,6 +1799,47 @@ export class BrowserDriver {
     const errors = this.takeErrors();
     this.#errors.push(...before);
     return { isAsked, errors, error };
+  }
+
+  /** Does this, and resolves to the files with scripts that the page loaded meanwhile, by their address, and the errors of its scripts. */
+  async withScripts(work) {
+    const { page } = this;
+    const files = new Map();
+    const before = this.takeErrors();
+    const onResponse = (response) => {
+      if (response.request().resourceType() === 'script') files.set(response.url(), response.text().catch(() => '')); // a page can go on before all of it came
+    };
+    page.on('response', onResponse);
+    try {
+      await work();
+    } finally {
+      page.off('response', onResponse);
+    }
+    const errors = this.takeErrors();
+    this.#errors.push(...before, ...errors);
+    return { files: new Map(await Promise.all([...files].map(async ([address, code]) => [address, await code]))), errors };
+  }
+
+  /** Does this as in an older browser, which lacks these objects and functions and cannot read these files. Resolves to the errors of the scripts of the page and the error that ended the work. */
+  async asOldBrowser({ unreadable, ...old }, work) {
+    const { page } = this;
+    const before = this.takeErrors();
+    const script = await page.addInitScript(makeOld, old);
+    const isUnreadable = (url) => unreadable.has(url.href);
+    const refuse = (route) => route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: "throw new SyntaxError('this browser cannot read the file')" }).catch(() => {}); // the page can be gone
+    if (unreadable.size) await page.route(isUnreadable, refuse);
+    let error;
+    try {
+      await work();
+    } catch (err) {
+      error = err;
+    } finally {
+      await script.dispose().catch(() => {}); // the page can be closed
+      if (unreadable.size) await page.unroute(isUnreadable, refuse).catch(() => {});
+    }
+    const errors = this.takeErrors();
+    this.#errors.push(...before);
+    return { errors, error };
   }
 
   /**
