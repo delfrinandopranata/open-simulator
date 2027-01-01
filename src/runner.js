@@ -1678,6 +1678,35 @@ const MOST_READING = 10_000;
 /** How long after the first message others count as well, in milliseconds. */
 const MESSAGE_REST = 800;
 
+/** How long a tooltip or a menu may take to come, in milliseconds. */
+const HOVER_TIME = 2_000;
+
+/** Points at something, and fails if what comes up is not for everybody. */
+async function checkHover(driver, step, { privacy, signal }) {
+  if (driver.profile.hasTouch) throw new Error('a phone has no mouse to point with. Use a desktop such as "Desktop Chrome"');
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal });
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const { x, y } = aimAt(found);
+  const { title, text, flashes, beyond, stays, closes, hasStop, focuses } = await driver.tryHover(x, y, { timeout: step.timeout ?? HOVER_TIME });
+  const name = describe(step);
+  const lines = text
+    ? [
+      beyond.length && `${say(text)} goes over the ${beyond.join(' and the ')} edge of the window`,
+      !stays && `${say(text)} is gone when the pointer goes to it, so nobody can use it, or read it with an enlarged screen. Keep it while the pointer is over it, leave no gap, and wait a moment before it closes`,
+      !closes && `Escape does not close ${say(text)}, which lies over other words`,
+      !focuses && `${say(text)} never comes for people without a mouse: ${hasStop ? 'show it on focus too' : `the Tab key does not reach ${name}. Use a button`}`,
+    ]
+    : flashes
+      ? [`what comes up is gone again at once while the pointer stays on ${name}`]
+      : title
+        ? [`${say(title)} stands only in a title attribute, which people on a phone or without a mouse never see. Show it as a text`]
+        : undefined;
+  if (!lines) throw new Error(`nothing comes up when the pointer is on ${name}`);
+  const problems = lines.filter((line) => line && !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`what comes up when the pointer is on ${name} is not for everybody:\n${problems.join('\n')}`);
+  return { text: text ? `${say(text)} comes up` : 'nothing else comes up' };
+}
+
 /** Taps a button, and fails if what the page says then does not reach everybody. */
 async function checkAnnounces(driver, step, { privacy, signal }) {
   const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
@@ -3330,6 +3359,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSum(driver, step, { privacy, signal });
     case 'assertAnnounces':
       return checkAnnounces(driver, step, { privacy, signal });
+    case 'assertHover':
+      return checkHover(driver, step, { privacy, signal });
     case 'assertExplains':
       return checkExplains(driver, step, { privacy, signal });
     case 'assertDialog':
