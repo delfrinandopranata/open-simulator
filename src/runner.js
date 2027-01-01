@@ -1944,6 +1944,8 @@ const MESSAGE_REST = 800;
 
 /** How long a tooltip or a menu may take to come, in milliseconds. */
 const HOVER_TIME = 2_000;
+/** How long something may take to open or to close, in milliseconds. */
+const EXPAND_TIME = 2_000;
 
 /** Points at something, and fails if what comes up is not for everybody. */
 async function checkHover(driver, step, { privacy, signal }) {
@@ -1969,6 +1971,30 @@ async function checkHover(driver, step, { privacy, signal }) {
   const problems = lines.filter((line) => line && !step.except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`what comes up when the pointer is on ${name} is not for everybody:\n${problems.join('\n')}`);
   return { text: text ? `${say(text)} comes up` : 'nothing else comes up' };
+}
+
+/** Opens and closes a part of the page, and fails if not everybody can do that, or read what is in it. */
+async function checkExpanding(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const name = describe(step);
+  const seen = await driver.tryExpanding(x, y, { timeout: step.timeout ?? EXPAND_TIME });
+  if (!seen) throw new Error(`nothing opens after a tap on ${name}`);
+  const { open, closed, after, hasStop, isGone, closes, opensByKey } = seen;
+  const more = (all) => (all.length > 1 ? ` and ${all.length - 1} more` : '');
+  const lines = [
+    open.cut.length && `${say(open.cut[0])}${more(open.cut)} ${open.cut.length > 1 ? 'are' : 'is'} cut off while it is open. Let its box grow with what is in it`,
+    !hasStop ? `the Tab key does not reach ${name}, so nobody can open it without a mouse or a finger. Use a button` : closes && !opensByKey && `neither Enter nor the space bar opens it, so nobody can without a mouse or a finger. Use a button`,
+    !isGone && (open.says === undefined
+      ? `screen readers do not say that ${name} opens something. Give it aria-expanded`
+      : (open.says !== true || closed.says !== false || (closes && after.says !== false)) && `screen readers hear that it is ${open.says ? 'open' : 'closed'} while it is ${open.says ? 'closed' : 'open'}. Change aria-expanded with it`),
+    open.stops.length && `Tab leads to ${say(open.stops[0])}${more(open.stops)} while it is closed, and nobody sees that. Hide what is closed with the attribute hidden or with visibility: hidden`,
+    closes === false && !after.isFixed && `a second tap on ${name} does not close it`,
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`what ${name} opens is not right:\n${problems.join('\n')}`);
+  return { text: `${say(open.texts[0])}${more(open.texts)} ${open.texts.length > 1 ? 'come' : 'comes'} up` };
 }
 
 /** Taps a button, and fails if what the page says then does not reach everybody. */
@@ -3629,6 +3655,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSum(driver, step, { privacy, signal });
     case 'assertAnnounces':
       return checkAnnounces(driver, step, { privacy, signal });
+    case 'assertExpands':
+      return checkExpanding(driver, step, { privacy, signal });
     case 'assertHover':
       return checkHover(driver, step, { privacy, signal });
     case 'assertExplains':

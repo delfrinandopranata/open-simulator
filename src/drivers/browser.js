@@ -40,6 +40,7 @@ import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { passBy, poorPictures } from './pictures.js';
+import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { beforeHover, hoverNow } from './hovers.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
@@ -345,6 +346,8 @@ const PICTURE_TIME = 8_000;
 const PICTURE_SOFT = 1.2;
 /** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
 const HOVER_REST = 500;
+/** How long what opens may take to slide, in milliseconds. */
+const OPEN_REST = 500;
 const HOVER_STEPS = 8;
 const HOVER_STEP_TIME = 10;
 const ANSWER_TIME = 5_000;
@@ -1528,6 +1531,61 @@ export class BrowserDriver {
       return { title, text, beyond, stays, closes, hasStop, focuses };
     } finally {
       await state.dispose().catch(() => {});
+    }
+  }
+
+  /**
+   * Open and close what the control at this place opens, with taps and then with the keyboard. Resolves to nothing if nothing opens. `open` and
+   * `closed` are what shows then, `closes` tells whether a second tap closes it, and `opensByKey` whether a key opens it.
+   */
+  async tryExpanding(x, y, { timeout }) {
+    const { page } = this;
+    const address = page.url();
+    const state = await page.evaluateHandle(beforeExpand, [x, y]);
+    const leaves = () => new Error('the tap leads to another page, so nothing opens on this one');
+    const now = (how) => state.evaluate(expandNow, how).catch((err) => { throw MOVING.test(err.message) ? leaves() : err; });
+    const wait = async (isDone) => {
+      for (const until = Date.now() + timeout; ; await sleep(50)) {
+        if (page.url() !== address) throw leaves();
+        const one = await now();
+        if (!isDone(one) && Date.now() < until) continue;
+        await sleep(OPEN_REST);
+        return now();
+      }
+    };
+    const isOpen = ({ texts }) => texts.length > 0;
+    const act = async (work, isDone) => {
+      await work();
+      return wait(isDone);
+    };
+    const tap = async () => {
+      const at = await now();
+      if (!at.isGone) await this.tap(at.x, at.y);
+    };
+    try {
+      let closed = await now({ mark: true });
+      let open = await act(tap, (one) => isOpen(one) || one.gone > 0);
+      if (!isOpen(open) && open.gone) {
+        // It was open already.
+        closed = await now({ mark: true });
+        open = await act(tap, isOpen);
+      }
+      if (!isOpen(open)) return undefined;
+      const hasStop = await state.evaluate(({ hasStop: has }) => has);
+      const after = open.isGone ? open : await act(tap, (one) => one.isGone || !isOpen(one));
+      if (after.isGone) return { open, closed, hasStop, isGone: true };
+      if (isOpen(after)) return { open, closed, after, hasStop, closes: false };
+      let opensByKey = false;
+      if (hasStop) {
+        for (const key of ['Enter', 'Space']) {
+          await now({ focus: true });
+          opensByKey = isOpen(await act(() => page.keyboard.press(key), isOpen));
+          if (opensByKey) break;
+        }
+      }
+      return { open, closed, after, hasStop, closes: true, opensByKey };
+    } finally {
+      await state.dispose().catch(() => {}); // the page can be another one
     }
   }
 

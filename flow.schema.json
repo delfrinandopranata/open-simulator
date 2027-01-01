@@ -4412,6 +4412,68 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertExpands": {
+      "description": "Open and close a part of the page, and fail if the keyboard cannot, if screen readers do not hear it or if text in it is cut off",
+      "markdownDescription": "Open and close a part of the page, and fail if the keyboard cannot, if screen readers do not hear it or if text in it is cut off.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertSorts": {
       "description": "Tap the head of a table column, and fail if the column is not in order then",
       "markdownDescription": "Tap the head of a table column, and fail if the column is not in order then.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -8823,6 +8885,7 @@
       "assertAddsUp",
       "assertBack",
       "assertDialog",
+      "assertExpands",
       "assertPicks",
       "assertHover",
       "assertAsksOnce",
@@ -8846,6 +8909,7 @@
        "assertAddsUp",
        "assertBack",
        "assertDialog",
+       "assertExpands",
        "assertPicks",
        "assertHover",
        "assertAsksOnce",

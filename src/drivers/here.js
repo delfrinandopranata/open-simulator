@@ -70,6 +70,7 @@ export function whatIsHere() {
   // A button that is only a picture mostly has a tooltip that a script shows.
   const isPicture = (el) => !words(el.innerText) && el.querySelector('svg, img, i') !== null;
   const opensMenu = (el) => /^(true|menu)$/.test(el.getAttribute('aria-haspopup'));
+  const expands = all.filter((el) => (el.matches('summary') || (buttons.includes(el) && el.ariaExpanded === 'false' && !el.hasAttribute('aria-haspopup'))) && !el.closest('dialog'));
   const hovers = [bringsUp, (el) => isPicture(el) || opensMenu(el)].flatMap((fits) => buttons.filter((el) => fits(el) && el.tabIndex >= 0));
   // Only what has to be filled in makes a page refuse a form that is empty.
   const forms = all.filter((el) => el.matches('form') && !el.contains(search ?? null)).flatMap((form) => {
@@ -83,6 +84,7 @@ export function whatIsHere() {
     typing: fields.length > 0,
     suggesting: suggesting.map((el) => (fieldName(el) ? fieldName(el) : { id: el.id })),
     hovers: [...new Set(hovers.map(alone).filter(Boolean))],
+    expands: expands.map((el) => (el.matches('summary') ? words(el.innerText) : alone(el))).filter((name) => name && name.length <= 60),
     pastes: fields.some(isPasted),
     next: (next && alone(next)) || (hasPages && alone(second)) || undefined,
     sorted: heads.filter((el) => el.hasAttribute('aria-sort')).map((el) => words(el.innerText)),
