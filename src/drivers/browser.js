@@ -28,6 +28,7 @@ import { judgeSecure } from '../secure.js';
 import { restless } from './calm.js';
 import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
+import { isRefusal } from '../retries.js';
 import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
 import { chosenFiles, rulesOf } from './rules.js';
 import { asksPassword, openDialogs, savedFields, yesButton } from './saved-fields.js';
@@ -90,6 +91,9 @@ const FILE_TYPES = {
 /** How long `assertUploads` waits for the page to say something about a file, and how long it has to rest then, in milliseconds. */
 const UPLOAD_TIME = 4_000;
 const UPLOAD_REST = 1_000;
+/** How long an answer that `assertRetries` loses waits before that, and how long the server may take for it, in milliseconds. */
+const LOST_AFTER = 500;
+const LOST_TIME = 30_000;
 /** Whether a file field with this `accept` offers a file. True too where the kind of the file is not known. */
 export function isAccepted(name, accept) {
   const kind = (ending) => FILE_TYPES[ending] ?? ending;
@@ -1054,6 +1058,73 @@ export class BrowserDriver {
       state.isOver = true;
       page.off('dialog', onDialog);
       await this.#react();
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
+  }
+
+  /**
+   * Tap something that sends. The server gets it and answers, and the answer is lost on its way, as when a train enters a tunnel. Then `again`
+   * sends it once more, with what the page made of the loss. Resolves to the `first` answer and to the `second` one, if something went out again.
+   */
+  async tapLosing(x, y, again) {
+    const { page } = this;
+    // `watchAnswer` waits longer once something failed.
+    const state = { failed: new Set() };
+    const answers = [];
+    const nameOf = ({ method, address }) => `${method} ${address.split(/[?#]/)[0]}`;
+    const watch = async (route) => {
+      const request = route.request();
+      const headers = request.headers();
+      const one = { method: request.method(), address: request.url(), type: request.resourceType(), contentType: headers['content-type'], body: request.postDataBuffer()?.toString('latin1') ?? '' };
+      if (state.isOver || !isSending(one) || (answers.length && nameOf(answers[0].one) !== nameOf(one))) return route.fallback();
+      // A form without a script leaves the page, so nobody is there to send it again.
+      if (request.isNavigationRequest()) {
+        state.isPlain = true;
+        return route.fulfill({ status: 204 });
+      }
+      const answer = { one, short: `${one.method} ${readable(one.address)}`, key: headers['idempotency-key'] };
+      const isFirst = !answers.length;
+      answers.push(answer);
+      if (isFirst) state.failed.add(answer.short);
+      const response = await route.fetch();
+      Object.assign(answer, { status: response.status(), location: response.headers().location, body: await response.text() });
+      if (!isFirst) return route.fulfill({ response });
+      // Words such as "Sending" show before, and do not count as a message.
+      await sleep(LOST_AFTER);
+      state.answeredAt = Date.now();
+      return route.abort('connectionreset');
+    };
+    const handler = (route) => watch(route).catch(() => route.abort().catch(() => {})); // a page can give up a request that waits
+    let spoke = false;
+    const onDialog = () => { spoke = true; };
+    const before = await this.place();
+    const lines = await page.evaluate(readLines);
+    const button = await page.evaluateHandle(([left, top]) => document.elementFromPoint(left, top)?.closest('button, input, a, [role=button]'), [x, y]);
+    const isOff = () => button.evaluate((el) => Boolean(el?.isConnected && (el.disabled || el.ariaDisabled === 'true'))).catch(() => false);
+    const wasOff = await isOff();
+    const come = async (count) => {
+      for (const until = Date.now() + SENDING_TIME; answers.length < count && !state.isPlain && Date.now() < until; ) await sleep(50);
+      for (const until = Date.now() + LOST_TIME; answers[count - 1] && answers[count - 1].body === undefined && Date.now() < until; ) await sleep(50);
+    };
+    page.on('dialog', onDialog);
+    await page.route('**/*', handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      await come(1);
+      const [first] = answers;
+      if (state.isPlain || first?.body === undefined) return { isPlain: state.isPlain, sent: first?.short };
+      if (isRefusal(first)) return { first, isRefused: true };
+      const seen = await watchAnswer(page, state, { before: lines, isOff: async () => !wasOff && (await isOff()) });
+      const after = await this.place();
+      const byItself = answers.length > 1;
+      const problems = byItself ? [] : judgeRefusal({ before, after, spoke, answer: 'none', ...seen });
+      if (!byItself && !(await again({ problems, said: seen.said }))) return { first, problems, said: seen.said };
+      await come(2);
+      await this.#react();
+      return { first, second: answers[1]?.body === undefined ? undefined : answers[1], problems, said: byItself ? [] : seen.said, byItself };
+    } finally {
+      state.isOver = true;
+      page.off('dialog', onDialog);
       await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
     }
   }

@@ -40,6 +40,7 @@ import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
 import { sayWrong } from './server-checks.js';
 import { fieldLike, isKept, judgeSaved, pickOther } from './saves.js';
+import { isRefusal, judgeTwice } from './retries.js';
 import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
 import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
@@ -138,6 +139,97 @@ async function checkSendsOnce(driver, step, { privacy, signal }) {
   if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
   if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. ${whyNothing(found)}`);
   return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
+}
+
+/** How long an old message may stay after a second try worked, in milliseconds. Many go by themselves after 5 seconds. */
+const OLD_MESSAGE_TIME = 8_000;
+
+/** Sends something, loses the answer, sends it again, and fails if that is not possible or if the server did it twice. */
+async function checkRetries(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const button = describe(step);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(String(text).trim()))}"`);
+  const words = (text) => String(text).replace(/\s+/g, ' ').trim().toLowerCase();
+  const address = driver.page.url();
+  /** How often a second tab shows the text, once its page rests. */
+  const timesThere = () => driver.beside(async () => {
+    await driver.open(address);
+    if (step.steps) await doInner(driver, step.steps, 'in the second tab', { privacy, signal });
+    let last;
+    let same = 0;
+    for (const until = Date.now() + SAVED_TIME; ; await sleep(400, signal)) {
+      const { text } = await driver.fieldsNow();
+      same = text === last && !driver.loading() ? same + 1 : 0;
+      if (same >= 4 || Date.now() > until) return words(text).split(words(step.once)).length - 1;
+      last = text;
+    }
+  });
+  const before = step.once === undefined ? undefined : await timesThere();
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const dialogs = new Set(await driver.openDialogs());
+  let gone;
+  const seen = await driver.tapLosing(x, y, async ({ problems }) => {
+    if (problems.some((line) => /stays switched off|goes on|is empty/.test(line))) return false;
+    try {
+      if (step.again) {
+        await doInner(driver, step.again, 'trying again', { privacy, signal });
+        return true;
+      }
+      // Many pages say it in a dialog, which people close first.
+      if ((await driver.openDialogs()).some((text) => !dialogs.has(text))) await runStep(driver, { action: 'key', key: 'Escape' }, { signal }).catch(() => {}); // some dialogs close by their button only
+      const second = await waitForElement(driver, { ...step, action: 'tap' }, { timeout: Math.min(timeout, SAVED_TIME), signal, toTap: true });
+      const at = await approach(driver, step, second.found);
+      await driver.tap(at.x, at.y);
+      return true;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      gone = step.again ? err.message.split('\n')[0] : `${button} cannot be tapped again: ${err.message.split('\n')[0]}. Say how people try again, such as again: Try again, or again: [{ tap: OK }, { tap: ${step.text ?? 'Save'} }]`;
+      return false;
+    }
+  });
+  if (seen.isPlain) throw new Error(`${button} sends a form without a script, so the browser shows its own page when the answer is lost. There is nothing of yours to check`);
+  if (!seen.first) throw new Error(seen.sent ? `${privacy.clean(seen.sent)} got no answer from the server` : `a tap on ${button} sent nothing with POST or PATCH, so there is nothing to check. ${whyNothing(found)}`);
+  const { first, second } = seen;
+  const sent = privacy.clean(first.short);
+  if (seen.isRefused) throw new Error(`the server refused ${sent} at the first try already, with ${first.status}. Fill in the form rightly before this step`);
+
+  const problems = seen.problems.map((line) => `after the answer got lost, ${line}`);
+  const notes = [];
+  if (gone) problems.push(gone);
+  else if (!second && !problems.some((line) => /stays switched off|goes on|is empty/.test(line))) problems.push('a second try sends nothing');
+  if (second) {
+    const { twice, once } = judgeTwice(first, second);
+    const isKnown = Boolean(second.key) && second.key === first.key;
+    if (isRefusal(second)) {
+      if (second.status >= 500) problems.push(`the server answers ${second.status} to the second try`);
+      else notes.push(`the server refuses the second try with ${second.status}`);
+    } else {
+      if (twice) problems.push(`the server did it twice: ${privacy.clean(twice)}`);
+      else if (once) notes.push('the server did it once');
+      else if (isKnown) notes.push('both have the same Idempotency-Key');
+      else if (before === undefined) notes.push('the answers do not tell whether the server did it twice, so name a text that has to stand there once, such as once: Green tea');
+      const old = mostSaid(seen.said);
+      if (old) {
+        const isThere = async () => (await driver.fieldsNow()).texts.some((text) => words(text) === words(old));
+        const until = Date.now() + OLD_MESSAGE_TIME;
+        while ((await isThere()) && Date.now() < until) await sleep(250, signal);
+        if (await isThere()) problems.push(`the page still says ${say(old)} although the second try worked`);
+      }
+    }
+  }
+  if (before !== undefined) {
+    const more = (await timesThere()) - before;
+    if (more > 1) problems.push(`${say(step.once)} is there ${more} times more than before, and not once`);
+    else if (more < 1) problems.push(`${say(step.once)} is not there once more after that`);
+    else notes.push(`${say(step.once)} is there once`);
+  }
+  const lines = [...new Set(problems)].filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (lines.length) {
+    const hint = lines.some((line) => /did it twice|times more/.test(line)) ? '\nSend an Idempotency-Key that stays the same when people try again, and let the server answer the second one with what it did for the first' : '';
+    throw new Error(`sending again after a lost answer goes wrong with ${button}, which sends ${sent}:\n${lines.join('\n')}${hint}`);
+  }
+  return { text: `${sent} ${seen.byItself ? 'went out again by itself' : 'could be sent again'} after its answer got lost${notes.length ? `. ${notes.map((note) => note[0].toUpperCase() + note.slice(1)).join('. ')}` : ''}` };
 }
 
 /** How long `assertSaves` waits for the page to show again what was saved, in milliseconds. */
@@ -2815,6 +2907,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSecure(driver, step, { privacy });
     case 'assertSendsOnce':
       return checkSendsOnce(driver, step, { privacy, signal });
+    case 'assertRetries':
+      return checkRetries(driver, step, { privacy, signal });
     case 'assertSaves':
       return checkSaves(driver, step, { privacy, signal });
     case 'assertNoOverwrite':
