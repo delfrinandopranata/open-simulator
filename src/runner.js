@@ -26,7 +26,7 @@ import { sleep } from './exec.js';
 import { isLocal } from './drivers/address.js';
 import { judgeAppLight } from './app-light.js';
 import { judgeLight, sizeOf } from './light.js';
-import { isFor, millisecondsOf, normalizeStep, STATES } from './flow.js';
+import { isFor, millisecondsOf, normalizeStep, STATES, TARGET } from './flow.js';
 import { hasMoved, placeDiffers } from './place.js';
 import { chooseOnPhone } from './phone-select.js';
 import { cutOut, differences, enlarged, leaveOut, markDifferences, readPicture } from './picture.js';
@@ -2665,6 +2665,41 @@ async function checkTracking(driver, { except }, { privacy, since }) {
   return denied ? { text: `Google got ${denied} ${denied === 1 ? 'request' : 'requests'} marked as refused, without a cookie` } : {};
 }
 
+/** Refuses in the question about cookies, and fails if that is harder than to agree, if the page follows people all the same, or if it asks again. */
+async function checkConsent(driver, step, { privacy, signal }) {
+  const { accept, except, timeout = DEFAULT_TIMEOUT } = step;
+  const target = Object.fromEntries([...TARGET, 'exact'].filter((name) => step[name] !== undefined).map((name) => [name, step[name]]));
+  const isOn = async (what) => matchElements(await driver.elements(), what).length > 0;
+  /** Whether it is on the screen, or leaves it, in time. */
+  const turns = async (what, wanted, within) => {
+    for (const until = Date.now() + within; ; await sleep(150, signal)) {
+      if ((await isOn(what)) === wanted) return true;
+      if (Date.now() > until) return false;
+    }
+  };
+  const button = describe(step);
+  const problems = [];
+  const early = await driver.tracking();
+  if (!(await turns(target, true, accept ? Math.min(timeout, SHORT_WAIT) : timeout))) {
+    if (!accept || !(await isOn({ text: accept }))) throw new Error(`${button} is not on screen. Put this step right after the page is opened, while it asks about cookies. Some questions hide from programs, such as that of CookieConsent without hideFromBots: false`);
+    throw new Error(`"${accept}" is on screen and ${button} is not, so to refuse takes more taps than to agree. Put both side by side`);
+  }
+  if (accept && !(await isOn({ text: accept }))) throw new Error(`"${accept}" is not on screen beside ${button}`);
+  problems.push(...early.lines.map((line) => `before anybody chose, ${line}`));
+  await runStep(driver, normalizeStep({ tap: target }), { signal });
+  if (!(await turns(target, false, CLOSE_TIME))) throw new Error(`${button} still shows after the tap on it`);
+  await sleep(CONSENT_REST, signal); // it can fade out
+  const isLocked = await driver.isScrollLocked();
+  const late = await driver.trackingDuring(() => driver.reload());
+  problems.push(...late.lines.map((line) => `after the refusal, ${line}`));
+  const comesBack = await isOn(target);
+  if (comesBack) problems.push('the page asks again once it is opened anew, so it did not keep the refusal');
+  else if (isLocked && !(await driver.isScrollLocked())) problems.push('the page cannot be scrolled after the tap, only once it is opened anew. Give back its overflow when the question closes');
+  const lines = problems.filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`the page does not respect a refusal:\n${privacy.clean(lines).join('\n')}`);
+  return { text: `nobody follows, and it does not ask again${late.denied ? `; Google got ${count(late.denied, 'request')} marked as refused, without a cookie` : ''}` };
+}
+
 /** Fails if people cannot put the page on their home screen as an app. */
 async function checkInstallable(driver, { except }, { privacy }) {
   const { problems: all, name } = await driver.installable();
@@ -2731,6 +2766,9 @@ async function checkShareable(driver, { steps, except, timeout = DEFAULT_TIMEOUT
   return { text: `${privacy.clean(address)} shows the same to somebody else` };
 }
 
+/** How long a question about cookies gets to fade out, and how long a button to refuse gets to come where the one to agree can be there already, in milliseconds. */
+const CONSENT_REST = 500;
+const SHORT_WAIT = 2_000;
 /** How many lines of each kind are named. */
 const MAX_SHOWN_LINES = 5;
 /** How long a second tab gets to show what was done in the first, once somebody comes back to it, in milliseconds. */
@@ -4033,6 +4071,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkLinks(driver, step, { privacy });
     case 'assertNoTracking':
       return checkTracking(driver, step, { privacy, since });
+    case 'assertConsent':
+      return checkConsent(driver, step, { privacy, signal });
     case 'assertInstallable':
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
