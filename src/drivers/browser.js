@@ -52,6 +52,7 @@ import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { textsNow } from './amounts.js';
+import { calendarField, calendarNow } from './calendar.js';
 import { entriesAt, orderNow } from './reorders.js';
 import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
@@ -355,6 +356,11 @@ const HOVER_REST = 500;
 const OPEN_REST = 500;
 /** How long a menu may take to follow a key, in milliseconds. */
 const MENU_KEY_REST = 100;
+/** How long a field gets to show the day that was chosen, and a calendar to open after a key, in milliseconds. */
+const CHOICE_TIME = 1_000;
+const KEY_TIME = 400;
+/** How many times Tab may be pressed on the way to the days of a calendar. */
+const CALENDAR_STOPS = 8;
 /** How long a list gets to move an entry after each key, in milliseconds. */
 const KEY_REST = 250;
 /** How long a carousel may take to follow a finger, in milliseconds. */
@@ -2230,6 +2236,146 @@ export class BrowserDriver {
       if (!/^(about:blank)?$/.test(page.url())) continue;
       const empty = await page.evaluate(() => !document.body?.hasChildNodes()).catch(() => false);
       if (empty) await page.close().catch(() => {});
+    }
+  }
+
+  /** The calendar of the field at this place, for `assertCalendar`, with what can be done with it. */
+  async calendarOf(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(calendarField, [x, y]);
+    const now = (how) => state.evaluate(calendarNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so no calendar opens there') : err; });
+    const wait = async (isDone, time = timeout) => {
+      for (const until = Date.now() + time; ; await sleep(50)) {
+        if (!isDone(await now()) && Date.now() < until) continue;
+        await sleep(SAVED_REST);
+        return now();
+      }
+    };
+    const isOpen = ({ days }) => days.length > 0;
+    const press = async (key) => {
+      await this.#input((tab) => tab.keyboard.press(key));
+      await sleep(MENU_KEY_REST);
+      return now();
+    };
+    /** Resolves to what the field holds after something was chosen, once more with the button that confirms it. */
+    const chosen = async (before) => {
+      const isOther = (look) => look.value !== before.value;
+      const look = await wait(isOther, CHOICE_TIME);
+      if (isOther(look) || !look.confirm) return look;
+      await this.tap(look.confirm.x, look.confirm.y);
+      return wait(isOther, CHOICE_TIME);
+    };
+    let opener = { x, y };
+    return {
+      isNative: await state.evaluate(({ isNative }) => isNative),
+      end: () => state.dispose().catch(() => {}),
+      /** Opens the calendar with a tap, and taps a day. Resolves to nothing if none opens. */
+      pick: async () => {
+        await now({ remember: true });
+        await this.tap(x, y);
+        let open = await wait(isOpen);
+        if (!isOpen(open) && open.beside) {
+          opener = open.beside;
+          await this.tap(opener.x, opener.y);
+          open = await wait(isOpen);
+        }
+        if (!isOpen(open)) return undefined;
+        const free = open.days.filter(({ isOff, isIn, isHere }) => !isOff && isIn && !isHere);
+        // One that cannot be a month or the end of a year.
+        const isClear = ({ day }) => day > 12 && day < 24 && !open.value.includes(String(day));
+        const day = free.find((one) => isClear(one) && one.day > 14) ?? free.find(isClear) ?? free.find((one) => one.day > 12) ?? free[0];
+        if (!day) return { isFull: true };
+        await this.tap(day.x, day.y);
+        const after = await chosen(open);
+        return { day: day.day, before: open, after, other: free.find(({ day: one }) => one > 12 && one !== day.day && Math.abs(one - day.day) < 3)?.day };
+      },
+      /** Writes a date into the field as it stands there, with another day. */
+      write: async (text) => {
+        await now({ focus: true });
+        await this.#input(async (tab) => {
+          await tab.keyboard.press('ControlOrMeta+a');
+          await tab.keyboard.type(text);
+          await tab.keyboard.press('Tab');
+        });
+        await sleep(OPEN_REST);
+        const { value } = await now();
+        await press('Escape');
+        return value;
+      },
+      /** Opens the calendar with keys alone and chooses another day with them. */
+      byKeys: async () => {
+        await press('Escape');
+        await this.page.evaluate(() => document.activeElement?.blur());
+        await sleep(SAVED_REST);
+        let look = await now({ remember: true });
+        if (isOpen(look)) return { isStuck: true };
+        const before = look;
+        look = await now({ focus: true });
+        // Enter in a text field would send the form.
+        const keys = !look.hasStop ? [] : look.isField ? ['', 'ArrowDown', 'Alt+ArrowDown'] : ['', 'Enter', 'Space', 'ArrowDown'];
+        for (const key of keys) {
+          if (key) await press(key);
+          look = await wait(isOpen, KEY_TIME);
+          if (isOpen(look)) break;
+        }
+        // The button with the calendar on it stands beside the field.
+        for (let i = 0; i < 2 && !isOpen(look) && (look.isField || !look.hasStop); i++) {
+          look = await press('Tab');
+          if (!look.onButton) continue;
+          await press('Enter');
+          look = await wait(isOpen, KEY_TIME);
+        }
+        if (!isOpen(look)) return { opens: false, noStop: !before.hasStop };
+        const seen = { opens: true };
+        // Some keep the keyboard in the field and only mark the day.
+        if (look.at === undefined) {
+          const { marked } = look;
+          look = await press('ArrowRight');
+          if (isOpen(look) && look.at === undefined && look.marked !== undefined && look.marked !== marked) {
+            await press('Enter');
+            const { value } = await chosen(before);
+            return { ...seen, moves: true, day: look.marked, value, takes: value !== before.value };
+          }
+        }
+        for (let i = 0; i < CALENDAR_STOPS && isOpen(look) && look.at === undefined; i++) look = await press(i || !look.isField ? 'Tab' : 'ArrowDown');
+        if (look.at !== undefined) {
+          const from = look.at;
+          for (const key of ['ArrowRight', 'ArrowDown', 'ArrowLeft', 'ArrowUp']) {
+            look = await press(key);
+            if (!isOpen(look) || (look.at !== undefined && look.at !== from)) break;
+          }
+          seen.moves = isOpen(look) && look.at !== undefined && look.at !== from;
+          if (seen.moves) {
+            seen.day = look.at;
+            await press('Enter');
+            seen.value = (await chosen(before)).value;
+            seen.takes = seen.value !== before.value;
+          }
+        }
+        return seen;
+      },
+      /** Whether Escape closes the calendar and leaves the keyboard somewhere. */
+      close: async () => {
+        await now({ remember: true });
+        await this.tap(opener.x, opener.y);
+        if (!isOpen(await wait(isOpen))) return undefined;
+        await press('Escape');
+        return !isOpen(await wait((look) => !isOpen(look), CHOICE_TIME));
+      },
+    };
+  }
+
+  /** Does the work with the page as somebody in this time zone sees it when it is opened anew. Resolves to nothing where no zone can be set. */
+  async inZone(timezoneId, work) {
+    if (this.engine !== 'chromium' || this.#settings.timezoneId) return undefined;
+    const session = await this.context.newCDPSession(this.page);
+    try {
+      await session.send('Emulation.setTimezoneOverride', { timezoneId });
+      await this.reload();
+      return await work();
+    } finally {
+      await session.send('Emulation.setTimezoneOverride', { timezoneId: '' }).catch(() => {});
+      await session.detach().catch(() => {});
     }
   }
 
