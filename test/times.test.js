@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
+import { mkdtemp, readFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
 import { test } from 'node:test';
-import { expected, fairShare, startOrder } from '../src/times.js';
+import { expected, fairShare, startOrder, writeTimes } from '../src/times.js';
 
 test('machines share flows so that all need about the same time, and each flow runs once', () => {
   const names = [...'abcdefgh'];
@@ -18,4 +21,10 @@ test('machines share flows so that all need about the same time, and each flow r
 test('the longest run starts first, but after those that sign in for it', () => {
   assert.deepEqual(startOrder([1, 5, 9, 5], [[], [], [], []]), [2, 1, 3, 0]);
   assert.deepEqual(startOrder([1, 5, 9, 5], [[], [], [0], []]), [0, 2, 1, 3]);
+});
+
+test('a flow that is over at once still counts', async () => {
+  const dir = await mkdtemp(join(tmpdir(), 'times-'));
+  await writeTimes(dir, [['a', 20], ['b', 1_240]].map(([name, ms]) => ({ name, report: { ok: true, ms } })), ['a', 'b']);
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'times.json'), 'utf8')), { a: 0.1, b: 1.2 });
 });

@@ -1754,6 +1754,85 @@ async function checkCalendar(driver, step, { privacy, signal }) {
   return { text: `${picked.day} arrives as ${say(picked.after.value)}${zones ? ', also far east and west of Greenwich' : ''}` };
 }
 
+/** Moves the knobs of a slider in every way, and fails if one of them does not work or if nobody learns the value. */
+async function checkRange(driver, step, { privacy, signal }) {
+  const name = describe(step);
+  const say = (text) => (privacy.screenHidden ? 'its value' : `"${cutText(privacy.clean(String(text)))}"`);
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const slider = await driver.rangeOf(x, y);
+  if (!slider) throw new Error(`there is no slider at ${name}. If it is one, give its knob role="slider", or use <input type="range">`);
+  const lines = [];
+  const pointer = slider.byFinger ? 'a finger' : 'the mouse';
+  const isMoved = (before, after, knob = 0) => before.knobs[knob].said !== after.knobs[knob].said || Math.abs(before.knobs[knob].share - after.knobs[knob].share) > 0.004;
+  /** The place on the way up to the next knob that is farthest from where this one is. */
+  const away = ({ knobs: [{ share }, next] }) => [0.2, 0.8].map((part) => part * (next && next.share > share ? next.share : 1)).sort((a, b) => Math.abs(b - share) - Math.abs(a - share))[0];
+  try {
+    const first = await slider.now({ remember: true });
+    const [knob] = first.knobs;
+    if (knob.isOff) throw new Error(`the slider of ${name} is switched off. Do what switches it on before this step`);
+    const goal = away(first);
+    const dragged = await slider.drag(0, goal);
+    const isDragged = isMoved(first, dragged);
+    const isWrongWay = isDragged && (dragged.knobs[0].share - knob.share) * (goal - knob.share) < 0 && Math.abs(dragged.knobs[0].share - knob.share) > 0.05;
+    // A page that scrolls takes the finger away after the first pixels.
+    const isLost = isDragged && !isWrongWay && Math.abs(dragged.knobs[0].share - knob.share) < Math.abs(goal - knob.share) / 3;
+    if (!isDragged || isLost) lines.push(`${pointer} ${isLost ? 'loses the knob on the way' : 'cannot drag the knob'}${slider.byFinger ? '. If the mouse can, give the slider the style touch-action: none and listen for pointer events' : ''}`);
+    else if (isWrongWay) lines.push(`the knob goes the other way than ${pointer}`);
+    if (isDragged) {
+      if (knob.isKnown && knob.said !== undefined && dragged.knobs[0].said === knob.said) lines.push(`screen readers still hear ${say(knob.said)} after the knob was moved. Keep aria-valuenow up to date`);
+      else if (dragged.stale !== undefined) lines.push(`the page still says ${say(dragged.stale)} when the slider stands at ${say(dragged.knobs[0].said)}`);
+    }
+    if (!knob.isKnown) lines.push('screen readers do not learn that it is a slider. Use <input type="range">, or give the knob role="slider" and aria-valuenow');
+    else if (knob.said === undefined) lines.push('screen readers do not hear where the slider stands. Give it aria-valuenow');
+    else {
+      const wrong = [...first.knobs, ...dragged.knobs].find(({ said, min, max }) => Number(said) < min || Number(said) > max);
+      if (wrong) lines.push(`the slider says that it stands at ${say(wrong.said)}, which is not between ${say(wrong.min)} and ${say(wrong.max)}`);
+    }
+    if (knob.isKnown && first.knobs.some((one) => !one.name)) lines.push(`${first.knobs.length > 1 ? 'a knob' : 'the slider'} has no name for screen readers. Give it aria-label`);
+    else if (knob.isKnown && first.knobs.length > 1 && new Set(first.knobs.map((one) => one.name)).size < first.knobs.length) lines.push(`screen readers hear ${say(knob.name)} for both knobs. Name them apart, such as "Lowest price" and "Highest price"`);
+
+    // A tap spares the dragging, which not every hand can do.
+    const before = await slider.now();
+    const takesTap = async () => {
+      const tapped = await slider.tap(away(before));
+      return tapped.knobs.some((_, i) => isMoved(before, tapped, i));
+    };
+    // Some pass over the first tap after a finger has dragged.
+    if (!isWrongWay && !before.hasOther && !(await takesTap()) && !(await takesTap())) lines.push('only dragging moves the knob, which not every hand can do. Let a tap on the line move it as well');
+
+    let hasKeys = false;
+    if (!knob.canFocus) lines.push('the Tab key does not reach the knob. Give it tabindex="0"');
+    else {
+      const ways = { back: await slider.press(0, 'ArrowLeft'), on: await slider.press(0, 'ArrowRight') };
+      hasKeys = Object.values(ways).some((way) => isMoved(way.before, way.after));
+      if (!hasKeys) lines.push('the arrow keys do not move the knob');
+      else {
+        const home = await slider.press(0, 'Home');
+        const { said, min, share } = home.after.knobs[0];
+        if (!(min === undefined ? share < 0.1 || share > 0.9 : Number(said) === min)) lines.push('the Home key does not take the knob to the start');
+        const end = await slider.press(0, 'End');
+        if (!isMoved(end.before, end.after)) lines.push('the End key does not take the knob to the end');
+        if ([...Object.values(ways), home, end].some((way) => isMoved(way.before, way.after) && way.before.scrolled !== way.after.scrolled)) lines.push('the keys that move the knob scroll the page too. Call preventDefault() for them');
+      }
+    }
+
+    if (first.knobs.length === 2) {
+      if (!hasKeys) await slider.drag(0, 1);
+      const [low, high] = (await slider.now()).knobs;
+      if (Math.abs(low.share - high.share) < 0.01) {
+        const isStuck = ({ knobs }) => knobs.every(({ share }, i) => Math.abs(share - [low, high][i].share) < 0.01);
+        if (low.share > 0.9 && isStuck(await slider.drag(0, 0.4))) lines.push(`once both knobs stand at the end, ${pointer} cannot move them apart again. Bring the knob that can still move to the front`);
+      } else if (Number(low.said) > Number(high.said)) lines.push(`the knobs get past each other: the lower one then says ${say(low.said)} and the upper one ${say(high.said)}`);
+    }
+    const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+    if (problems.length) throw new Error(`the slider of ${name} does not work for everybody:\n${problems.join('\n')}`);
+    return { text: `moves with ${pointer}, a tap and the keyboard${first.knobs.length > 1 ? `, and its ${first.knobs.length} knobs stay in order` : ''}` };
+  } finally {
+    await slider.end();
+  }
+}
+
 /** How long a list gets to show its new order after an entry was dropped, in milliseconds. */
 const DROP_TIME = 2_000;
 /** How long it gets after the keys, in milliseconds. */
@@ -3975,6 +4054,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSorting(driver, step, { privacy, signal });
     case 'assertCalendar':
       return checkCalendar(driver, step, { privacy, signal });
+    case 'assertRange':
+      return checkRange(driver, step, { privacy, signal });
     case 'assertReorders':
       return checkReorder(driver, step, { privacy, signal });
     case 'assertExports':
