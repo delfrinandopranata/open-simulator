@@ -161,6 +161,7 @@ export function whatIsHere() {
     hasBars: all.some((el) => /^(fixed|sticky)$/.test(getComputedStyle(el).position) && el.getBoundingClientRect().width > innerWidth / 2 && !el.closest('dialog, [role=dialog]')),
     hasJumps: all.filter((el) => el.matches('a[href*="#"]:not([role], [aria-expanded], [aria-controls])') && el.hash.length > 1 && el.href.split('#')[0] === location.href.split('#')[0] && document.getElementById(el.hash.slice(1)) && !document.getElementById(el.hash.slice(1)).contains(el)).length > 1,
     hasData: performance.getEntriesByType('resource').some(({ initiatorType }) => /^(fetch|xmlhttprequest)$/.test(initiatorType)),
+    hasSpoken: buttons.some((el) => (el.ariaLabel || el.hasAttribute('aria-labelledby')) && /\p{L}{2}/u.test(el.innerText ?? '')),
     hasAgo: AGO.some((ago) => ago.test(document.body.innerText)),
     hasDates: all.some((el) => el.matches('time')) || /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[./]\d{1,2}[./]\d{4}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}, \d{4}\b/i.test(document.body.innerText),
   };

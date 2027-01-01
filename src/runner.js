@@ -46,6 +46,7 @@ import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
+import { unreached } from './voice-control.js';
 import { lostTexts, timeInWords, wrongTimes } from './wrong-clock.js';
 import { onlyByTouch, signsOfTouch } from './lets-go.js';
 import { onlyIn, signsOf, strangerLike, tellingTimes, withoutName } from './hides-accounts.js';
@@ -1388,6 +1389,23 @@ async function checkScreenReader(driver, step, { privacy, signal, since }) {
   const count = missed.length === 1 ? '1 thing goes' : `${missed.length} things go`;
   const rest = missed.length > MAX_UNNAMED ? `\n... and ${missed.length - MAX_UNNAMED} more` : '';
   throw new Error(`${count} wrong for people who hear the page with a screen reader:\n${privacy.clean(missed.slice(0, MAX_UNNAMED)).join('\n')}${rest}`);
+}
+
+/** Fails if a control has another name than the words that people see, and say to reach it. */
+async function checkVoiceControl(driver, step, { privacy, signal, since }) {
+  const until = fadedAt(since);
+  const say = (text) => `"${privacy.screenHidden ? 'something' : cutText(privacy.clean(text))}"`;
+  let missed;
+  for (;;) {
+    missed = unreached(await driver.misnamed())
+      .map(({ shown, name, at, times }) => ({ line: `${shown} is called ${name}`, text: `${say(shown)} at ${at.x},${at.y} is called ${say(name)}${times > 1 ? `, and ${times - 1} more like it` : ''}` }))
+      .filter(({ line, text }) => !step.except?.some((part) => line.includes(part) || text.includes(part)));
+    if (!missed.length) return {};
+    if (Date.now() > until) break;
+    await sleep(200, signal);
+  }
+  const rest = missed.length > MAX_UNNAMED ? `\n... and ${missed.length - MAX_UNNAMED} more` : '';
+  throw new Error(`people who steer with their voice say what they see, and do not reach ${missed.length === 1 ? 'this' : `these ${missed.length}`}:\n${missed.slice(0, MAX_UNNAMED).map(({ text }) => text).join('\n')}${rest}\nTake the aria-label away, or let it begin with the words that show`);
 }
 
 /** Fails if links inside a text look like the words around them, but for their color. Those in the same two colors share a line. */
@@ -5330,6 +5348,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkCalm(driver, step, { privacy });
     case 'assertContrast':
       return checkContrast(driver, step, { privacy, signal, since });
+    case 'assertVoiceControl':
+      return checkVoiceControl(driver, step, { privacy, signal, since });
     case 'assertScreenReader':
       return checkScreenReader(driver, step, { privacy, signal, since });
     case 'assertPictures':

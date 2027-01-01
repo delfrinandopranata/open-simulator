@@ -4361,6 +4361,25 @@
        "type": "null"
       }
      },
+     "assertVoiceControl": {
+      "description": "Fail if somebody who says the words on a button or beside a field does not reach it, because it has another name",
+      "markdownDescription": "Fail if somebody who says the words on a button or beside a field does not reach it, because it has another name.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertFits": {
       "description": "Fail if something is cut off or wider than the screen",
       "markdownDescription": "Fail if something is cut off or wider than the screen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6743,6 +6762,7 @@
      "assertFullHeight",
      "assertShowsPassword",
      "assertScreenReader",
+     "assertVoiceControl",
      "assertFits",
      "explore",
      "check",
@@ -10417,6 +10437,7 @@
       "assertNewTab",
       "assertNewVersion",
       "assertJumps",
+      "assertVoiceControl",
       "assertRightToLeft",
       "assertBars",
       "assertHighContrast",
@@ -10470,6 +10491,7 @@
        "assertNewTab",
        "assertNewVersion",
        "assertJumps",
+       "assertVoiceControl",
        "assertRightToLeft",
        "assertBars",
        "assertHighContrast",

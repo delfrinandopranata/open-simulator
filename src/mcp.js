@@ -84,6 +84,7 @@ export const STEP_LINES = linesOf(String.raw`Steps, in order. Each is an action 
 "assertCleanText" (no text shows what only a program should see, such as "undefined", "NaN", "[object Object]", "{{name}}", the key of a translation or "CafÃ©"; also takes "except"), \
 "assertCalm" (browser: nothing keeps moving for people who asked their device for less motion; watches for 11 seconds; also takes "except"), \
 "assertContrast" (no words too pale to read by WCAG AA; also takes "except"), \
+"assertVoiceControl" (browser: no button, link or field with another hidden name than the words that show, which people say who steer with their voice; also takes "except"), \
 "assertScreenReader" (browser: no picture without a description, frame without a title, missing page language, or headings that skip a level; also takes "except"), \
 "assertPictures" (browser: no picture that does not load, that is drawn in another shape than its own, or that is enlarged until it looks blurry, also further down the page; also takes "except"), \
 "assertJumps" (browser: follows the links to parts of the page, such as a table of contents, and fails if a part lies behind a fixed bar, if its address does not lead there when it is opened directly, or if the Tab key does not go on there; also takes "except"), \
