@@ -19,10 +19,10 @@ Commands:
   open-simulator explore <flow>...       Go through a web app or a phone app by itself, and say what is broken
   open-simulator check <flow>...         Run every check of a page or an app at once, and list what fails
   open-simulator suggest <flow>...       Try what a page can do, and write a test with the steps that fit it
-  open-simulator cloud <flow>            Run a flow on a free GitHub machine in your public repository
+  open-simulator cloud <flow>...         Run one or more flows on free GitHub machines in your public repository
   open-simulator list-devices            List the phones, tablets and browsers to choose from
   open-simulator use <device>            Save the device for later runs
-  open-simulator result <id>             Get the result of a cloud run that you did not wait for
+  open-simulator result [id]             Get the result of a cloud run that you did not wait for
   open-simulator validate <flow>...      Check one or more flows without starting anything
   open-simulator convert <file>          Print a recording of Chrome or a Maestro file as a flow that you can edit
   open-simulator init                    Add the cloud workflow to this repository
@@ -32,7 +32,7 @@ Commands:
 
 <flow> is a YAML or JSON file, the steps themselves, or - to read them from standard input.
 An address or an .html file works too: it opens the page and says what is on it.
-run, explore, check, suggest, validate and setup also take a folder of such files.
+run, cloud, explore, check, suggest, validate and setup also take a folder of such files.
 
 Options:
   --target ios|android|browser  Default: the flow's target, then browser
@@ -56,7 +56,7 @@ Options:
   --shard <part/parts>          run: run only this part of the flows, such as 1/3, to share them between machines
   --times <file>                run: with --shard, share the flows so that all machines need about the same time, by the times.json of an earlier report.
                                 With --parallel, start the longest first
-  --tag <tags>                  run, validate: only the flows with one of these tags, such as smoke or "smoke, checkout". "not slow" leaves out those with a tag.
+  --tag <tags>                  run, cloud, validate: only the flows with one of these tags, such as smoke or "smoke, checkout". "not slow" leaves out those with a tag.
                                 A flow names its own at the top: tags: [smoke]
   --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
   --update-pictures             run, cloud: save the pictures of compare steps that are missing, and replace those that the screen differs from. Look at them before you commit them.
@@ -99,6 +99,7 @@ Problems and ideas: https://github.com/delfrinandopranata/open-simulator/issues
 | `report.json`, `report.md` | The same for programs and for a page on GitHub. With several flows, each has its own in a folder of its name. After a failure, `failedAt` in `report.json` names the `file` and the `line` of the step, and `from` the `run` step that took the file |
 | `junit.xml` | The result for a CI server such as GitLab or Jenkins, with one test for each flow. [How to use it](../how-to/test-in-github-actions.md#in-gitlab-jenkins-and-others) |
 | `times.json` | With several flows: how many seconds each took, for [`--times`](../how-to/run-several-flows.md#let-all-machines-finish-at-the-same-time) |
+| `cloud.json` | After `cloud` with several flows: the ids of the runs, for `result` |
 | `try-1` and so on | With `--retries`: the reports of the tries that failed, before the last one |
 | `problem-1.yaml` and so on | After `explore`: flows that repeat a problem it found, one for each |
 | `suggested.yaml` | After `suggest`: a flow with the steps that fit the page |

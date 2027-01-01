@@ -15,6 +15,23 @@ The command needs the `gh` CLI signed in, or a `GITHUB_TOKEN` that can start wor
 
 Some cloud agents may push code but not start workflows. Add `--push` there: it commits `.open-simulator/run.json` to the branch you are on and pushes it, which starts the run. Over MCP, pass `push: true`.
 
+## Run several flows at the same time
+
+Pass a folder, several files, or several devices. Each flow gets a machine of its own, so ten flows take about as long as the slowest of them:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 cloud flows
+npx -y github:delfrinandopranata/open-simulator#v1 cloud flow.yaml --device "iPhone 17, iPhone Air"
+```
+
+```text
+❌ 9 of 10 flows passed. Not passed: checkout. Report: open-simulator-out/index.html
+```
+
+The report folder has one page for all of them, and a folder for each. `--tag smoke` runs only [the flows with that tag](run-several-flows.md#choose-flows-by-tag). All flows are checked before the first machine starts, and Ctrl-C stops all machines.
+
+GitHub gives a free account 20 machines at a time, 5 of them Macs, and the other runs wait for one. The command starts up to 50. A flow that takes the [session of another one](sign-in-once.md) does not work here, because they run on different machines. `--push` starts one run only. For more flows, or for every pull request, use the [GitHub action](test-in-github-actions.md).
+
 ## Runs that take longer than your agent can wait
 
 Many agents stop a command or a tool call after a minute or a few, and a cloud run can take 15. The run goes on without them, and its id collects the result, also from another session:
@@ -23,6 +40,8 @@ Many agents stop a command or a tool call after a minute or a few, and a cloud r
 npx -y github:delfrinandopranata/open-simulator#v1 cloud flow.yaml --target ios --no-wait
 npx -y github:delfrinandopranata/open-simulator#v1 result 676b1f2a9c01d3e4-5
 ```
+
+After `cloud` with several flows, `result` needs no id: it gets all of them, by the `cloud.json` in the report folder.
 
 `result` waits for the run. With `--no-wait` it looks once, and exits with `5` if the run has not finished. Ctrl-C during `cloud` cancels the run.
 

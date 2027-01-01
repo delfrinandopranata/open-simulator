@@ -517,3 +517,29 @@ test('a page sees the time that the flow sets', async (t) => {
   );
   assert.match(await play([open, { clock: '2030-02-01T10:00Z' }, { clock: '2031-02-01T10:00Z' }, { assertVisible: '2031-02-01T10:00' }, { clock: { forward: '11m' } }]), /^forward needs a clock from the start/);
 });
+
+test('a simulator can end while requests that mock looks at are on their way', async () => {
+  const lost = [];
+  const note = (err) => lost.push(err.message);
+  const server = createHttp((req, res) => {
+    if (req.url === '/') res.setHeader('content-type', 'text/html').end('<title>Tea</title>Hi');
+    else setTimeout(() => res.end(), 50);
+  });
+  await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+  process.on('unhandledRejection', note);
+  try {
+    for (const wait of [2, 10, 20, 40]) {
+      const driver = await createDriver('browser', { device: 'Pixel 9' });
+      await driver.mock({ address: 'nothing', status: 204 });
+      await driver.page.goto(`http://127.0.0.1:${server.address().port}/`);
+      driver.page.evaluate(() => { for (let i = 0; i < 300; i++) fetch(`/a${i}`).catch(() => {}); }).catch(() => {});
+      await new Promise((resolve) => setTimeout(resolve, wait));
+      await driver.stop();
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  } finally {
+    process.off('unhandledRejection', note);
+    server.close();
+  }
+  assert.deepEqual([...new Set(lost)], []);
+});
