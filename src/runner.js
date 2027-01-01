@@ -2743,6 +2743,74 @@ async function checkSwitch(driver, step, { privacy, signal }) {
   return { text: how };
 }
 
+/** Ticks the box for all entries of a list, and fails if it and the entries do not say the same. */
+async function checkSelectsAll(driver, step, { privacy, signal }) {
+  const { except } = step;
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const { found } = await waitForElement(driver, { ...step, action: 'tap' }, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const boxes = await driver.boxesHere(x, y, { timeout: SWITCH_WAIT });
+  const problems = [];
+  try {
+    const first = await boxes.now();
+    if (first.isNone) throw new Error(`${describe(step)} is no box to tick, so name the one that ticks all entries`);
+    const usable = (now) => now.entries.filter((one) => one.isShown && !one.isOff);
+    const ticked = (now) => usable(now).filter((one) => one.on).length;
+    if (!usable(first).length) throw new Error(`no entry with a box to tick shows beside ${describe(step)}. Open a list that has some first`);
+    const some = (entries) => entries.slice(0, 3).map(({ name }) => (name ? `"${name}"` : 'one without a name')).join(', ') + (entries.length > 3 ? ` and ${entries.length - 3} more` : '');
+    // Begin with nothing ticked. From some ticks, a box can go to all first.
+    for (let taps = 0, now = first; ticked(now) && taps < 2; taps += 1) now = await boxes.tap('all');
+    const none = await boxes.now();
+    if (ticked(none)) throw new Error(`${describe(step)} does not take the ticks away that are there already: ${some(usable(none).filter((one) => one.on))}`);
+
+    const all = await boxes.tap('all');
+    if (all.isSame) throw new Error(`nothing changes at ${describe(step)} after a tap. ${whyNothing(found)}`);
+    if (!ticked(all)) throw new Error(`a tap on ${describe(step)} ticks no entry of the list`);
+    const left = usable(all).filter((one) => !one.on);
+    const unseen = all.entries.filter((one, i) => one.on && !one.isShown && !none.entries[i]?.on);
+    if (left.length) problems.push(`it leaves out ${some(left)}`);
+    if (unseen.length) problems.push(`it also ticks what does not show, so people delete or send more than they see: ${some(unseen)}`);
+    if (all.on !== true) problems.push('it does not look ticked itself after it ticked the entries');
+    // It may choose those on other pages as well, so more than what shows is right.
+    if (all.counted && all.counted.count < ticked(all)) problems.push(`the page says "${all.counted.line}" when ${ticked(all)} entries are ticked`);
+
+    const one = all.entries.findIndex((entry) => entry.on && entry.isShown && !entry.isOff);
+    const { name } = all.entries[one];
+    const without = await boxes.tap(one);
+    const isOut = !without.entries[one]?.on;
+    if (!isOut) problems.push(`the tick of ${some([{ name }])} cannot be taken away once all are ticked`);
+    else {
+      if (without.on === true) problems.push(`it stays ticked when ${some([{ name }])} is taken out`);
+      if (ticked(without) < ticked(all) - 1) problems.push(`taking out ${some([{ name }])} takes out others as well`);
+      if (all.counted && !without.counted && ticked(without)) problems.push(`the page no longer says how many are ticked after ${some([{ name }])} was taken out`);
+      if (all.counted && without.counted && without.counted.count !== all.counted.count - 1) problems.push(`the page says "${without.counted.line}" after one of ${all.counted.count} was taken out`);
+      const again = await boxes.tap(one);
+      if (again.entries[one]?.on && !left.length && all.on === true && again.on !== true) problems.push(`it stays empty although every entry is ticked again, so the next tap does not take the ticks away`);
+    }
+
+    let end = await boxes.now();
+    for (let taps = 0; ticked(end) && taps < 2; taps += 1) end = await boxes.tap('all');
+    const still = usable(end).filter((entry) => entry.on);
+    if (still.length) problems.push(`it does not take the ticks away from ${some(still)}`);
+    else {
+      if (end.counted?.count) problems.push(`the page says "${end.counted.line}" when nothing is ticked`);
+      if (end.on === true) problems.push('it stays ticked when nothing is');
+      if (!end.hasStop) problems.push('the Tab key does not reach it');
+      else {
+        await boxes.now({ focus: true });
+        const byKey = await boxes.press('Space');
+        if (!ticked(byKey)) problems.push('the space bar does not tick the entries');
+        else await boxes.tap('all');
+      }
+    }
+    const lines = problems.filter((line) => !except?.some((part) => line.includes(part)));
+    if (lines.length) throw new Error(`${describe(step)} and the entries of the list do not fit together:\n${privacy.clean(lines).join('\n')}`);
+    return { text: `it ticks ${usable(all).length === 1 ? '1 entry' : `${usable(all).length} entries`} and takes the ticks away again` };
+  } finally {
+    await boxes.end();
+  }
+}
+
 /** Opens addresses of the site that do not exist, and fails if people are lost there. */
 async function checkNotFound(driver, { except }, { privacy }) {
   const all = await driver.missing();
@@ -4159,6 +4227,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkTracking(driver, step, { privacy, since });
     case 'assertSwitch':
       return checkSwitch(driver, step, { privacy, signal });
+    case 'assertSelectsAll':
+      return checkSelectsAll(driver, step, { privacy, signal });
     case 'assertNotFound':
       return checkNotFound(driver, step, { privacy });
     case 'assertConsent':
