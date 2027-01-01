@@ -177,6 +177,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | How a page prints | `assertPrints` for invoices, tickets and recipes that lose half of their text on paper, or have the cookie banner on every sheet |
 | Whether it is safe | `assertNoSecrets` for keys of Stripe, OpenAI, Supabase and others that a page or a phone app gives to everybody by mistake |
 | Whether it respects a "No" | `assertNoTracking` for Google Analytics, Meta Pixel, Hotjar and others that start before a visitor agreed to cookies, or although they refused |
+| Who listens in on a form | `assertNoSnooping` types a made-up mail address and password and sends nothing, and tells which other site has them already, as session recorders and ad pixels do |
 | Whether the question about cookies works | `assertConsent` refuses and opens the page anew, then tells who follows the visitor all the same, if it asks again, if the page stays locked, and if it is harder to refuse than to agree |
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |
 | Whether it is light | `assertLight` for pages that load too much, pictures far larger than they show, and text that travels without compression, and for files that a phone app holds twice |

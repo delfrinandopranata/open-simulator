@@ -120,6 +120,8 @@ export function whatIsHere() {
     filters,
     typing: fields.length > 0,
     decimals: fields.filter((el) => el.inputMode === 'decimal' || (el.type === 'number' && (el.step === 'any' || Number(el.step) % 1 > 0))).map(fieldName).find(Boolean),
+    // A script of another site beside a form could listen in.
+    hasListeners: fields.some((el) => /^(email|password)$/.test(el.type)) && [...document.scripts].some((one) => one.src && new URL(one.src).hostname !== location.hostname),
     hasPeople: fields.some((el) => el.type === 'email' || /\b(email|name|given-name|family-name)$/.test(el.autocomplete)),
     // An entry that looks as if it leads somewhere, and holds no link.
     cards: [...new Set(all.filter((el) => el.matches('li, article, tr, [class*=card i], [role=link]') && getComputedStyle(el).cursor === 'pointer' && getComputedStyle(el.parentElement).cursor !== 'pointer' && !el.closest('a[href], button, label, [role=menu], [role=listbox], [role=tablist]') && !el.querySelector('a[href], button, input')).map((el) => words([...el.querySelectorAll('*')].find((one) => !one.children.length && words(one.innerText))?.innerText ?? el.innerText)).filter((name) => name && name.length <= 60))].filter((name) => all.filter((el) => !el.children.length && words(el.innerText).toLowerCase() === name.toLowerCase()).length === 1),

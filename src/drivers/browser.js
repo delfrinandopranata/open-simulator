@@ -22,6 +22,7 @@ import { holds, leftovers, privateLines, Session, textIn, withoutKeys } from '..
 import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { readIn, shiftedDays, textsOf, ZONES } from '../same-day.js';
+import { madeUpFor, typedIn } from '../snooping.js';
 import { findTracking, trackerOf } from '../tracking.js';
 import { judgeInstallable } from '../installable.js';
 import { isRisky, judgeLinks } from '../links.js';
@@ -363,6 +364,8 @@ const MOST_STOPS = 200;
 const SCROLL_REST = 600;
 /** A page can draw itself anew for a contrast theme. So many screens of it are looked at, and so many controls of each with the focus. */
 const THEME_REST = 200;
+/** How long what goes out when somebody leaves a page is waited for. */
+const SNOOP_END = 500;
 const THEME_SCREENS = 6;
 const MOST_FOCUSED = 40;
 
@@ -592,6 +595,8 @@ export class BrowserDriver {
     hear: (address, text) => this.#said(address, text),
     tell: (address) => this.#note(`the page connected to ${readable(address)}, which the socket step answers for`),
   });
+  /** Who wants to know each message that a page sends through a socket. */
+  #overhears;
   /** What was not sent, while nothing may change on a server. */
   #held;
   /** What a page sends by itself as soon as it opens, which `holdBack` can let through. */
@@ -842,6 +847,7 @@ export class BrowserDriver {
 
   /** The page sent this over a WebSocket. */
   #said(url, body) {
+    this.#overhears?.(url, body);
     this.#sent.push({ message: { method: 'MESSAGE', url, short: `MESSAGE ${readable(url)}`, body, type: '', byScript: true } });
     if (this.#sent.length > MAX_SENT) this.#sent.shift();
   }
@@ -4393,6 +4399,86 @@ export class BrowserDriver {
       }
       return tried;
     } finally {
+      await fields.dispose().catch(() => {}); // what was typed can have led to another page
+    }
+  }
+
+  /**
+   * Type made-up texts into the fields of a form, send nothing, and hear who gets them. Resolves to the fields that were `tried`, what was
+   * `heard` of them, each `{i, how, address, service, isOwn}`, and the passwords that the page `kept`. The fields are empty again afterwards.
+   */
+  async overhear({ most, rest }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(typingFields);
+    const tried = [];
+    const heard = [];
+    const judge = (address, body) => {
+      if (!/^(https?|wss?):/.test(address)) return;
+      const isOwn = isSameSite(address, page.url());
+      for (const { i, how } of [...typedIn(address, tried), ...typedIn(body, tried)]) {
+        if (heard.some((one) => one.i === i && one.address === address && one.how === how)) continue;
+        heard.push({ i, how, address, isOwn, service: trackerOf(address)?.service });
+      }
+    };
+    const onRequest = (request) => {
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) return;
+      judge(request.url(), request.postDataBuffer());
+    };
+    const name = `__beacon${Date.now()}`;
+    this.context.on('request', onRequest);
+    this.#overhears = judge;
+    try {
+      // What goes out while a page closes is not always in the list of the browser with what is in it.
+      await page.exposeFunction(name, (address, body) => judge(address, Buffer.from(body, 'base64')));
+      await page.evaluate((name) => {
+        const send = navigator.sendBeacon;
+        window[`${name}Back`] = () => (navigator.sendBeacon = send);
+        navigator.sendBeacon = function (address, data) {
+          new Response(data).arrayBuffer().then((bytes) => window[name](new URL(address, location.href).href, btoa(Array.from(new Uint8Array(bytes), (one) => String.fromCharCode(one)).join('')))).catch(() => {});
+          return send.call(navigator, address, data);
+        };
+      }, name);
+      const all = await fields.evaluate((list) => list.map(({ el: _, ...one }) => one));
+      const used = [];
+      for (const [i, field] of all.entries()) {
+        const made = tried.length < most && madeUpFor(field);
+        if (!made || !(await page.evaluate(focusField, { fields, i }))) continue;
+        tried.push({ ...made, field: field.text, tag: field.tag });
+        used.push(i);
+        await page.keyboard.type(made.text, { delay: LETTER_TIME / 4 });
+        await page.evaluate(fieldNow, { fields, i }); // finds the field again if the page drew it anew
+        await page.evaluate(() => document.activeElement?.blur());
+      }
+      if (!tried.length) return { tried, heard, kept: [] };
+      await sleep(rest);
+      // Some collect what they have until somebody leaves.
+      await page.evaluate(() => {
+        Object.defineProperty(document, 'visibilityState', { configurable: true, get: () => 'hidden' });
+        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+        window.dispatchEvent(new PageTransitionEvent('pagehide'));
+        delete document.visibilityState;
+        document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+      });
+      await sleep(SNOOP_END);
+      const stores = await page.evaluate(() => ['localStorage', 'sessionStorage'].flatMap((store) => {
+        try {
+          return Object.entries(window[store]).map(([key, value]) => ({ store, key, value }));
+        } catch {
+          return []; // the page may not use it
+        }
+      }));
+      const secrets = tried.map((one) => (one.kind === 'password' ? one : { ...one, text: '\0', shapes: [] }));
+      const kept = stores.flatMap(({ store, key, value }) => typedIn(value, secrets).map(({ i, how }) => ({ i, how, store, key })));
+      for (const i of used) {
+        if (!(await page.evaluate(focusField, { fields, i }))) continue;
+        await page.keyboard.press('Delete');
+        await page.evaluate(() => document.activeElement?.blur());
+      }
+      return { tried, heard, kept };
+    } finally {
+      this.context.off('request', onRequest);
+      this.#overhears = undefined;
+      await page.evaluate((name) => window[`${name}Back`]?.(), name).catch(() => {});
       await fields.dispose().catch(() => {}); // what was typed can have led to another page
     }
   }

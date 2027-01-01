@@ -1599,6 +1599,31 @@ async function checkNames(driver, { except }, { privacy }) {
   return { text: `${count(tried.length, 'field')} ${tried.length === 1 ? 'takes' : 'take'} the names and mail addresses that real people have` };
 }
 
+/** How many fields a made-up text goes into, and how long those who record a page get to send it on, in milliseconds. */
+const SNOOP = { most: 8, rest: 4_000 };
+
+/** Types into a form without sending it, and fails if another site gets that, or if a password goes anywhere. */
+async function checkSnooping(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a form can still be on its way
+  const { tried, heard, kept } = await driver.overhear(SNOOP);
+  if (!tried.length) throw new Error('there is no empty field here for a name, a mail address, a password or a message. Open the form before this step');
+  const name = ({ i }) => `${tried[i].field && !privacy.screenHidden ? `"${cutText(privacy.clean(tried[i].field))}" ` : ''}${privacy.clean(tried[i].tag)}`;
+  const shape = ({ how }) => (how ? ` as ${how}` : '');
+  const place = (address) => privacy.clean(new URL(address).host + new URL(address).pathname);
+  const list = (all) => [...new Set(all.map((one) => name(one) + shape(one)))].join(', ');
+  const lines = [];
+  for (const all of groupBy(heard.filter(({ isOwn }) => !isOwn), ({ address, service }) => service ?? new URL(address).host).values()) {
+    const [{ service, address }] = all;
+    lines.push(`${service ? `${service} (${place(address)})` : place(address)} gets ${list(all)}`);
+  }
+  const secrets = heard.filter(({ i, isOwn }) => isOwn && tried[i].kind === 'password');
+  for (const all of groupBy(secrets, ({ address }) => place(address)).values()) lines.push(`your own ${place(all[0].address)} gets ${list(all)} while somebody still types`);
+  for (const one of kept) lines.push(`${name(one)} stays in ${one.store} as "${cutText(privacy.clean(one.key))}"${shape(one)}, where every script of the page can read it`);
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`what people type goes out before they send it:\n${problems.join('\n')}\nLet such a service leave out fields, and load it after people agreed`);
+  return { text: `nobody else gets what is typed into ${count(tried.length, 'field')} before it is sent` };
+}
+
 /** How long a page gets to open, and how long its address has to stay the same, in milliseconds. */
 const NEW_TAB = { time: 5_000, rest: 600 };
 
@@ -5082,6 +5107,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkPastes(driver, step, { privacy });
     case 'assertNewTab':
       return checkNewTab(driver, step, { privacy, signal });
+    case 'assertNoSnooping':
+      return checkSnooping(driver, step, { privacy });
     case 'assertNames':
       return checkNames(driver, step, { privacy });
     case 'assertLimits':

@@ -5991,6 +5991,25 @@
        "type": "null"
       }
      },
+     "assertNoSnooping": {
+      "description": "Type into a form without sending it, and fail if another site gets what was typed, or if a password goes anywhere",
+      "markdownDescription": "Type into a form without sending it, and fail if another site gets what was typed, or if a password goes anywhere.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertNames": {
       "description": "Type names and mail addresses that real people have, and fail if a field refuses or changes them",
       "markdownDescription": "Type names and mail addresses that real people have, and fail if a field refuses or changes them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6561,6 +6580,7 @@
      "assertFields",
      "assertTyping",
      "assertLimits",
+     "assertNoSnooping",
      "assertNames",
      "assertPastes",
      "assertNotFound",
@@ -10247,6 +10267,7 @@
       "assertSameDay",
       "assertTyping",
       "assertLimits",
+      "assertNoSnooping",
       "assertNames",
       "assertDecimals",
       "assertComposes",
@@ -10297,6 +10318,7 @@
        "assertSameDay",
        "assertTyping",
        "assertLimits",
+       "assertNoSnooping",
        "assertNames",
        "assertDecimals",
        "assertComposes",
