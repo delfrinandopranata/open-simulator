@@ -140,6 +140,7 @@ export const ACTIONS = {
   assertAddsUp: 'text',
   assertPages: 'text',
   assertSearch: 'text',
+  assertPicks: 'text',
   assertFields: null,
   assertTyping: null,
   assertPastes: null,
@@ -298,6 +299,7 @@ export const FIELDS = {
   assertSorts: [...TARGET, 'timeout', 'except'],
   assertAddsUp: ['text', 'of', 'minus', 'times', 'offBy', 'timeout'],
   assertSearch: ['text', 'into', 'timeout', 'except'],
+  assertPicks: ['text', 'into', 'option', 'timeout', 'except'],
   assertPages: [...TARGET, 'pages', 'timeout', 'except'],
   assertFields: ['except'],
   assertTyping: ['except'],
@@ -393,6 +395,7 @@ const BROWSER_ONLY = {
   assertAddsUp: [],
   assertPages: [],
   assertSearch: [],
+  assertPicks: [],
   assertKeyboard: [],
   assertLinksShow: [],
   assertPictures: [],
@@ -689,7 +692,11 @@ export function normalizeStep(step, index = 0) {
     params.to = to;
   }
   if (action === 'assertSearch' && (!isText(params.text) || !String(params.text).trim() || (!isText(params.into) && !isObject(params.into)))) fail('assertSearch needs text, something that the search finds, and into, the search field, such as assertSearch: { text: Jasmine, into: Search }');
-  if (['type', 'assertSearch'].includes(action) && params.into !== undefined) {
+  if (action === 'assertPicks') {
+    if (!isText(params.text) || !String(params.text).trim() || (!isText(params.into) && !isObject(params.into))) fail('assertPicks needs text, the first letters of a suggestion, and into, the field, such as assertPicks: { text: Bog, into: City }');
+    if (params.option !== undefined && (!isText(params.option) || !String(params.option).trim())) fail('option must be one of the suggestions, such as option: Bogor');
+  }
+  if (['type', 'assertSearch', 'assertPicks'].includes(action) && params.into !== undefined) {
     const { into } = params;
     if (!isText(into) && !isObject(into)) fail('into must be the text of the field, or {id: ...}');
     if (isObject(into) && ['timeout', 'optional'].some((name) => name in into)) fail(`timeout belongs to the ${action} step, not inside into`);

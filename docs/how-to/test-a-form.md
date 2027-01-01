@@ -25,6 +25,7 @@ steps:
 | `assertFields` | The wrong keyboard on a phone, and fields that a password manager cannot fill in |
 | `assertTyping` | Letters that get lost, or a cursor that jumps |
 | `assertPastes` | A field that refuses a paste, and a code or card number that is cut off because of its spaces |
+| `assertPicks` | Suggestions, such as towns, that only a mouse can choose, or that are lost in the next field |
 | `assertExplains` | An empty form that is refused without a word. Put it before the fields are filled in |
 | `assertHandlesErrors` | Words that are gone when the server fails. The browser answers for the server, so nothing is sent |
 | `assertServerChecks` | A server that takes what the page would refuse. The right form goes out last |
