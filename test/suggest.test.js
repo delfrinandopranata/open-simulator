@@ -112,6 +112,8 @@ before(async () => {
       const boxes = [...document.querySelectorAll('tbody input')]; all.onchange = () => { for (const box of boxes) box.checked = all.checked; };
       if (localStorage.cookies) ask.remove(); for (const one of ask.querySelectorAll('button')) one.onclick = () => { localStorage.cookies = 1; ask.remove(); };</script></html>`);
     if (req.url === '/offer') return res.end('<!doctype html><html lang="en"><title>Offer</title><h1>Offer</h1><p>The film takes 120 seconds</p><p>Ends in <b id="t"></b></p><script>const until = Date.now() + 200000; const draw = () => { const left = Math.ceil((until - Date.now()) / 1000); t.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; }; draw(); setInterval(draw, 200);</script></html>');
+    if (req.url === '/app') return res.end('<!doctype html><html lang="en"><title>App</title><nav><a href="/app/log-out">Log out</a> <a href="/app/sales" id="to">Sales</a></nav><h1>App</h1><div id="main"></div><script type="module">to.onclick = async (event) => { event.preventDefault(); const { text } = await import("/part.js"); main.textContent = text; };</script></html>');
+    if (req.url === '/part.js') return res.setHeader('content-type', 'text/javascript').end('export const text = "Sold 12";');
     if (req.url === '/film') return res.end('<!doctype html><html lang="en"><title>Film</title><h1>Film</h1><p>It takes 120 seconds</p></html>');
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
     res.statusCode = 404;
@@ -310,4 +312,10 @@ test('suggest tries a countdown, and passes over a time that stands still', asyn
   assert.equal(offer.code, 0, offer.out);
   assert.match(offer.out, /- assertCountdown\n/);
   assert.match(film.out, /nothing here that these steps could try/);
+});
+
+test('suggest opens another part of an app in a tab from before a release', async () => {
+  const { code, out } = await cli('suggest', `${base}/app`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /"Sales" in a tab from before a release: a tab that was open during a release breaks: the server no longer has "\/part\.js", and nothing happens/);
 });
