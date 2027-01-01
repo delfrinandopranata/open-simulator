@@ -372,6 +372,11 @@ test('of several with the same words, a tap is meant for what reacts to it', () 
   const title = { text: 'Log in', role: 'h1', x: 0, y: 0, width: 50, height: 20 };
   const button = { text: 'Log in', role: 'button', reacts: true, x: 0, y: 40, width: 300, height: 48 };
   assert.deepEqual(forTaps([title, button]), [button]);
+  const knob = { text: 'Mails', id: 'knob', role: 'switch', x: 80, y: 40, width: 60, height: 30, reacts: true };
+  const words = { text: 'Mails', id: 'words', role: 'label', x: 40, y: 49, width: 40, height: 24, reacts: true, labelFor: 'knob' };
+  assert.deepEqual(forTaps([words, knob]), [knob], 'a switch and its own label are one');
+  assert.deepEqual(forTaps([words, { ...knob, coveredBy: 'div' }]), [words, { ...knob, coveredBy: 'div' }]);
+  assert.deepEqual(forTaps([words, { ...knob, id: 'other' }]).length, 2);
   assert.deepEqual(forTaps([title]), [title]);
   // Behind a dialog, nothing reacts.
   const covered = [title, { ...button, coveredBy: 'dialog' }];

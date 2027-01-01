@@ -298,5 +298,5 @@ test('suggest tries what ticks all entries, a slider, a switch and the question 
   const { code, out } = await cli('suggest', `${base}/office`, '--device', 'Pixel 9', '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /1 of 4 does not work:\n\s*1\. the box that ticks all entries: .*\n\s*it stays ticked when "Ada" is taken out/);
-  assert.match(out, /- assertConsent: \{"text":"Reject all","accept":"Accept all"\}\n\s*- assertRange: \{"text":"Volume","exact":true\}\n\s*- assertSwitch: \{"text":"Mails"\}/);
+  assert.match(out, /- assertConsent: \{"text":"Reject all","accept":"Accept all"\}\n\s*- assertRange: \{"text":"Volume","exact":true\}\n\s*- assertSwitch: \{"text":"Mails","exact":true\}/);
 });

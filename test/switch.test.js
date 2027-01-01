@@ -72,3 +72,9 @@ test('something that is no switch says so', async () => {
   await driver.open('data:text/html,<style>button:focus { background: red }</style><button>Mails</button>');
   await assert.rejects(runStep(driver, normalizeStep({ assertSwitch: 'Mails' })), /nothing changes at "Mails" from one tap to the next, so it is no switch/);
 });
+
+test('a label beside its switch with the same name is not taken for a second switch', async () => {
+  await driver.open(`data:text/html,${encodeURIComponent('<!doctype html><html lang="en"><title>S</title><label for="k" id="w">Mails</label><button id="k" role="switch" aria-checked="false" aria-labelledby="w" style="width:60px;height:30px" onclick="this.ariaChecked = String(this.ariaChecked !== \'true\')"></button>')}`);
+  await runStep(driver, normalizeStep({ tap: { text: 'Mails', exact: true, timeout: 1000 } }));
+  await runStep(driver, normalizeStep({ assertVisible: { text: 'Mails', state: 'checked', timeout: 1000 } }));
+});
