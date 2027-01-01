@@ -25,6 +25,7 @@ steps:
 | `assertFields` | The wrong keyboard on a phone, and fields that a password manager cannot fill in |
 | `assertCalendar` | A date picker that gives people in other time zones the day before, or that only a mouse can use. It picks a day, so put it before the field is filled in |
 | `assertRange` | A slider that no finger or no key moves, or that tells screen readers nothing. It leaves the knob somewhere else, so put it before the slider is set |
+| `assertStepper` | A + that loses quick taps, and an amount that goes below zero or turns a typed 3 into 13 |
 | `assertTyping` | Letters that get lost, or a cursor that jumps |
 | `assertLimits` | A long text that is cut off without a word, and a counter such as "0/200" that is wrong or that screen readers do not hear |
 | `assertPastes` | A field that refuses a paste, and a code or card number that is cut off because of its spaces |

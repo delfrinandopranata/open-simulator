@@ -141,6 +141,7 @@ export const ACTIONS = {
   assertAnnounces: 'text',
   assertSelectsAll: 'text',
   assertSwitch: 'text',
+  assertStepper: 'text',
   assertConsent: 'text',
   assertHover: 'text',
   assertExpands: 'text',
@@ -319,6 +320,7 @@ export const FIELDS = {
   assertConsent: [...TARGET, 'accept', 'timeout', 'except'],
   assertSelectsAll: [...TARGET, 'timeout', 'except'],
   assertSwitch: [...TARGET, 'timeout', 'except'],
+  assertStepper: [...TARGET, 'least', 'timeout', 'except'],
   assertAnnounces: [...TARGET, 'says', 'timeout', 'except'],
   assertHover: [...TARGET, 'timeout', 'except'],
   assertExpands: [...TARGET, 'timeout', 'except'],
@@ -434,6 +436,7 @@ const BROWSER_ONLY = {
   assertAnnounces: [],
   assertSelectsAll: [],
   assertSwitch: [],
+  assertStepper: [],
   assertConsent: [],
   assertHover: [],
   assertExpands: [],
@@ -764,6 +767,7 @@ export function normalizeStep(step, index = 0) {
     params.into = field;
   } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');
   if (action === 'assertNoOverwrite' && params.with !== undefined && !(isObject(params.with) && Object.keys(params.with).length === 1 && Object.values(params.with).every((value) => isText(value) && String(value).trim()))) fail('with must name one field and what the other person writes there, such as with: { Notes: Call back }');
+  if (action === 'assertStepper' && params.least !== undefined && !(Number.isFinite(params.least) && params.least >= 0)) fail('least must be the amount at which no tap should make it smaller, such as least: 1');
   if (action === 'assertAddsUp') {
     const isName = (value) => isText(value) && String(value).trim();
     const isNames = (value) => Array.isArray(value) && value.length > 0 && value.every(isName);

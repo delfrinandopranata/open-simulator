@@ -48,6 +48,7 @@ import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { beforeHover, hoverNow } from './hovers.js';
 import { boxesNow } from './select-all.js';
+import { stepperAt, stepperNow } from './stepper.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
@@ -393,6 +394,10 @@ const HOVER_STEP_TIME = 10;
 const ANSWER_TIME = 5_000;
 /** For `assertTyping`: how long a page has to handle a letter, in milliseconds. */
 const LETTER_TIME = 40;
+/** For `assertStepper`: how long an amount has to stay the same, how quickly people tap after each other, and how long the server takes meanwhile, in milliseconds. */
+const AMOUNT_REST = 150;
+const QUICK_GAP = 120;
+const SLOW_ANSWER = 400;
 /** For `assertLimits`: which limits of a text are tried, in letters, and how long a page may take to tell screen readers about it, in milliseconds. */
 const LEAST_ROOM = 15;
 const MOST_ROOM = 20_000;
@@ -1663,6 +1668,68 @@ export class BrowserDriver {
       return { before, after, isTurned: isOther(after), looksOther: after.looks !== before.looks, isSent: sent.length > 0, isKept: after.kept !== before.kept };
     };
     return { now, turn, tap: () => turn(() => this.tap(x, y)), press: (key) => turn(() => page.keyboard.press(key)), end: () => state.dispose().catch(() => {}) };
+  }
+
+  /**
+   * The button at this place that makes an amount larger, with ways to tap it or the other one, also quickly `times` after each other while
+   * the server takes its time, and to type an amount. Each resolves to how all is once it stays the same.
+   */
+  async stepperHere(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(stepperAt, [x, y]);
+    const now = (how) => state.evaluate(stepperNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so this is no button for an amount') : err; });
+    const turn = async (work, patience = timeout) => {
+      const signOf = (one) => JSON.stringify([one.isGone, one.amounts.map(({ text }) => text)]);
+      const before = await now();
+      await work();
+      let after = await now();
+      for (const until = Date.now() + patience; (signOf(after) === signOf(before) || this.loading()) && Date.now() < until; after = await now()) await sleep(50);
+      // What the server says can come behind what the page shows at once.
+      for (let last, until = Date.now() + ANSWER_TIME; (last !== signOf(after) || this.loading()) && Date.now() < until; after = await now()) {
+        last = signOf(after);
+        await sleep(AMOUNT_REST);
+      }
+      return after;
+    };
+    const tap = (which) =>
+      turn(async () => {
+        const { at } = await now({ bring: which });
+        await this.tap(at.x, at.y);
+      });
+    const tapQuickly = async (times) => {
+      let wasOff = false;
+      const handler = async (route) => {
+        if (/^(fetch|xhr)$/.test(route.request().resourceType())) await sleep(SLOW_ANSWER);
+        await route.fallback().catch(() => {}); // a page can give up a request that waits
+      };
+      await page.route('**/*', handler);
+      try {
+        const after = await turn(async () => {
+          const { at } = await now({ bring: 'more' });
+          const spot = await this.#spotOf(page, at.x, at.y);
+          for (let n = 0; n < times; n++) {
+            if (n) await sleep(QUICK_GAP);
+            wasOff ||= (await now()).more.isOff;
+            await this.#input((tab) => this.#press(tab, spot));
+          }
+        });
+        return { ...after, wasOff };
+      } finally {
+        await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      }
+    };
+    /** Empties the field as people do, and types. `typed` is what it holds before the keyboard goes on to the next field. */
+    const write = async (i, text) => {
+      await now({ focus: i });
+      await page.keyboard.press('Backspace');
+      await sleep(AMOUNT_REST);
+      await page.keyboard.type(text, { delay: LETTER_TIME });
+      await sleep(AMOUNT_REST);
+      const typed = (await now()).amounts[i];
+      const left = await turn(() => page.keyboard.press('Tab'), 2 * AMOUNT_REST);
+      return { ...left, typed };
+    };
+    return { now, tap, tapQuickly, write, end: () => state.dispose().catch(() => {}) };
   }
 
   /** The box at this place that ticks all entries of a list, with ways to tap it or one of them. Each resolves to how all are afterwards. */
