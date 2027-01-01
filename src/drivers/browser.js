@@ -54,6 +54,7 @@ import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { textsNow } from './amounts.js';
 import { calendarField, calendarNow } from './calendar.js';
 import { entriesAt, orderNow } from './reorders.js';
+import { jumpLinks, jumpNow } from './jumps.js';
 import { rangeNow, sliderNear } from './range.js';
 import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
@@ -362,6 +363,12 @@ const CHOICE_TIME = 1_000;
 const KEY_TIME = 400;
 /** How many times Tab may be pressed on the way to the days of a calendar. */
 const CALENDAR_STOPS = 8;
+/** How long a page may scroll to one of its parts, and how long it has to stand still then, in milliseconds. */
+const JUMP_TIME = 2_500;
+const JUMP_REST = 300;
+/** How many links to parts of the page are followed, and how many of their addresses are opened as well. */
+const MOST_JUMPS = 10;
+const MOST_ADDRESSES = 5;
 /** How long a list gets to move an entry after each key, in milliseconds. */
 const KEY_REST = 250;
 /** How long a carousel may take to follow a finger, in milliseconds. */
@@ -2424,6 +2431,52 @@ export class BrowserDriver {
         return { before, after: await rest() };
       },
     };
+  }
+
+  /** Follows the links to parts of the page, and opens the addresses of these parts. Resolves to where people land each time. */
+  async followJumps() {
+    const { page } = this;
+    const links = await page.evaluateHandle(jumpLinks);
+    const rest = async (now) => {
+      let last;
+      let since = Date.now();
+      for (const until = Date.now() + JUMP_TIME; ; await sleep(50)) {
+        const look = await now();
+        const text = JSON.stringify(look);
+        if (text !== last) [last, since] = [text, Date.now()];
+        if ((look.isIn && Date.now() - since >= JUMP_REST) || Date.now() > until) return look;
+      }
+    };
+    try {
+      const all = await links.evaluate((found) => found.map(({ hash, name }) => ({ hash, name })));
+      const start = await page.evaluate(() => scrollY);
+      const jumps = [];
+      for (const [i, { hash, name }] of all.slice(0, MOST_JUMPS).entries()) {
+        const now = (how) => links.evaluate(jumpNow, { i, ...how });
+        const { at } = await now({ go: true });
+        await (at ? this.tap(at.x, at.y) : this.#input((tab) => tab.keyboard.press('Enter')));
+        const landed = await rest(now);
+        // Safari's Tab key passes over links.
+        let focus;
+        if (landed.isIn && this.engine !== 'webkit') {
+          await this.#input((tab) => tab.keyboard.press('Tab'));
+          ({ focus } = await now());
+        }
+        jumps.push({ hash, name, landed, focus });
+      }
+      const address = page.url().split('#')[0];
+      await page.evaluate((top) => scrollTo({ top, behavior: 'instant' }), start);
+      await this.#aside(async (inTab) => {
+        for (const jump of jumps.slice(0, MOST_ADDRESSES)) jump.opened = await inTab(async (tab) => {
+          await tab.goto(address + jump.hash, { waitUntil: 'load' });
+          const nothing = await tab.evaluateHandle(() => undefined);
+          return rest(() => nothing.evaluate(jumpNow, { hash: jump.hash }));
+        });
+      });
+      return { jumps, more: all.length - jumps.length };
+    } finally {
+      await links.dispose().catch(() => {});
+    }
   }
 
   /** What the tables of the page show, for `assertExports`. */

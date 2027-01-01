@@ -2712,6 +2712,27 @@ async function checkShareable(driver, { steps, except, timeout = DEFAULT_TIMEOUT
   return { text: `${privacy.clean(address)} shows the same to somebody else` };
 }
 
+/** Follows the links to parts of the page, and fails if people do not land on one, or if its address does not lead there. */
+async function checkJumps(driver, { except }, { privacy }) {
+  const { jumps, more } = await driver.followJumps();
+  if (!jumps.length) return { text: 'no link on this page leads to a part of it' };
+  const say = (text) => `"${cutText(privacy.clean(text))}"`;
+  const behind = ({ name, isBar, bottom }) => `behind ${name ? say(name) : 'something'} that stays ${isBar ? `at the top. Give the part the style scroll-margin-top: ${bottom}px` : 'in its place'}`;
+  const problems = jumps.flatMap(({ hash, name, landed, focus, opened }) => {
+    const lines = [];
+    if (landed.over) lines.push(`${say(name)} leads to a part that lies ${behind(landed.over)}`);
+    else if (!landed.isIn) lines.push(`${say(name)} does not bring its part ${privacy.clean(hash)} to the screen`);
+    if (landed.isIn && landed.hash !== hash) lines.push(`${say(name)} does not put ${privacy.clean(hash)} into the address, so nobody can go back or share that part`);
+    if (focus !== undefined) lines.push(`after ${say(name)}, the Tab key goes to ${focus ? say(focus) : 'something'} above that part. Move the focus to the part too, or let the browser follow the link`);
+    if (opened && !opened.isIn) lines.push(`whoever opens the address with ${privacy.clean(hash)} does not see that part`);
+    else if (opened?.over && !landed.over && landed.isIn) lines.push(`whoever opens the address with ${privacy.clean(hash)} finds that part ${behind(opened.over)}`);
+    return lines;
+  }).filter((line, i, all) => all.indexOf(line) === i && !except?.some((part) => line.includes(part)));
+  const rest = more ? ` (${more} more were not tried)` : '';
+  if (problems.length) throw new Error(`links to parts of this page do not lead there for everybody:\n${problems.slice(0, MAX_MISSING).join('\n')}${problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : ''}${rest}`);
+  return { text: `${jumps.length === 1 ? '1 link leads to its part' : `${jumps.length} links lead to their parts`} of the page, also by its address${rest}` };
+}
+
 /** Starts what the page can play, and fails if that does not work for everybody. */
 async function checkPlays(driver, { except }, { privacy }) {
   const { problems: all, played, skipped, more } = await driver.plays();
@@ -4023,6 +4044,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkScreenReader(driver, step, { privacy, signal, since });
     case 'assertPictures':
       return checkPictures(driver, step, { privacy });
+    case 'assertJumps':
+      return checkJumps(driver, step, { privacy });
     case 'assertLinksShow':
       return checkLinkLooks(driver, step, { privacy, signal, since });
     case 'check':

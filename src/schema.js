@@ -56,6 +56,7 @@ const ABOUT = {
   assertLight: 'Fail if the page or the app is heavier than it has to be',
   assertLinks: 'Fail if a link of the page leads nowhere',
   assertPictures: 'Fail if a picture does not load, is squeezed or stretched, or looks blurry',
+  assertJumps: 'Follow the links to parts of the page, and fail if a part is hidden by a bar, or if its address or the keyboard does not lead there',
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
   assertMailed: 'Wait until the app sent a mail with this text',
   assertNoErrors: 'Fail if a script broke, a request failed or a phone app logged an error',
