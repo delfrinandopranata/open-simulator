@@ -4082,6 +4082,41 @@
        ]
       }
      },
+     "assertOldBrowser": {
+      "description": "Open the page and do the steps without what scripts cannot use in an older browser, such as the last one of an iPhone X, and fail if something does not work then",
+      "markdownDescription": "Open the page and do the steps without what scripts cannot use in an older browser, such as the last one of an iPhone X, and fail if something does not work then.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "browser": {
+         "$ref": "#/definitions/assertOldBrowser.browser"
+        },
+        "steps": {
+         "$ref": "#/definitions/assertOldBrowser.steps"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/assertOldBrowser.browser"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertCalm": {
       "description": "Fail if something moves by itself for people who asked for less motion",
       "markdownDescription": "Fail if something moves by itself for people who asked for less motion.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6558,6 +6593,7 @@
      "assertUnsaved",
      "assertAdBlocker",
      "assertWorksWithoutStorage",
+     "assertOldBrowser",
      "assertCalm",
      "assertContrast",
      "assertLinksShow",
@@ -10246,6 +10282,7 @@
       "assertHighContrast",
       "assertFullHeight",
       "assertAdBlocker",
+      "assertOldBrowser",
       "assertWorksWithoutStorage",
       "assertBrowserTranslates",
       "assertDialog",
@@ -10297,6 +10334,7 @@
        "assertHighContrast",
        "assertFullHeight",
        "assertAdBlocker",
+       "assertOldBrowser",
        "assertWorksWithoutStorage",
        "assertBrowserTranslates",
        "assertDialog",
@@ -10934,6 +10972,30 @@
    "type": "number",
    "minimum": 0,
    "description": "How far the total may be off, such as 0.01"
+  },
+  "assertOldBrowser.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
+  },
+  "assertOldBrowser.browser": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     }
+    }
+   ],
+   "description": "The older browsers, such as iOS 16, Safari 16.3, Chrome 109 or Firefox 115. Without it, iOS 16 and Chrome 109"
   },
   "assertWorksWithoutStorage.steps": {
    "type": "array",

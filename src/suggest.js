@@ -39,7 +39,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasDates, hasData, hasJumps, hasRight, hasBars, hasTrackers, hasStorage, hasDrawn, isPhone, lists, cards = [], sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, hasListeners, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasDates, hasData, hasJumps, hasRight, hasBars, hasTrackers, hasStorage, hasModules, hasDrawn, isPhone, lists, cards = [], sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, hasListeners, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   /** What changes a text on the page when it is tapped. */
@@ -61,6 +61,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     hasBars && { step: 'assertBars', about: 'the bars that stay in their place' },
     hasDrawn && { step: 'assertHighContrast', about: 'the page in a contrast theme of Windows' },
     isPhone && { step: 'assertFullHeight', about: 'the page under the address bar of a phone' },
+    hasModules && { step: 'assertOldBrowser', about: 'the page in older browsers' },
     hasStorage && { step: 'assertWorksWithoutStorage', about: 'the page without storage' },
     changes && { step: { assertBrowserTranslates: [{ tap: { text: changes, exact: true } }] }, about: `"${changes}" while the browser translates the page` },
     hasTrackers && { step: 'assertAdBlocker', about: 'the page without its trackers' },
@@ -95,7 +96,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertRightToLeft', 'assertBars', 'assertHighContrast', 'assertFullHeight', 'assertAdBlocker', 'assertWorksWithoutStorage', 'assertBrowserTranslates', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNoSnooping', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
+export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertRightToLeft', 'assertBars', 'assertHighContrast', 'assertFullHeight', 'assertAdBlocker', 'assertOldBrowser', 'assertWorksWithoutStorage', 'assertBrowserTranslates', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNoSnooping', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
 /** Those that other browsers cannot do. */
 const CHROMIUM_ONLY = ['assertComposes', 'assertHighContrast', 'assertNewTab'];
 export const SUGGESTED_FILE = 'suggested.yaml';

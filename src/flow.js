@@ -8,6 +8,7 @@ import { isNamed, PLACES, recall, wholeText } from './elements.js';
 import { UsageError } from './errors.js';
 import { bytesOf } from './light.js';
 import { AT, cameFrom, withLines } from './lines.js';
+import { oldBrowser } from './old-browsers.js';
 import { fromOthers } from './others.js';
 import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
@@ -126,6 +127,7 @@ export const ACTIONS = {
   assertAdBlocker: 'steps',
   assertBrowserTranslates: 'steps',
   assertWorksWithoutStorage: 'steps',
+  assertOldBrowser: 'browser',
   assertCalm: null,
   assertContrast: null,
   assertLinksShow: null,
@@ -320,6 +322,7 @@ export const FIELDS = {
   assertAdBlocker: ['steps', 'block', 'timeout', 'except'],
   assertBrowserTranslates: ['steps', 'timeout', 'except'],
   assertWorksWithoutStorage: ['steps', 'timeout', 'except'],
+  assertOldBrowser: ['browser', 'steps', 'timeout', 'except'],
   assertCalm: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
@@ -438,6 +441,7 @@ const BROWSER_ONLY = {
   assertAdBlocker: [],
   assertBrowserTranslates: [],
   assertWorksWithoutStorage: [],
+  assertOldBrowser: [],
   assertCalm: [],
   assertPreview: [],
   assertPrints: [],
@@ -1087,6 +1091,18 @@ export function normalizeStep(step, index = 0) {
       if (isRun(step)) fail('assertWorksWithoutStorage cannot take run. Write its steps in the list');
       const inner = normalizeStep(step, i);
       if (!REPLACING.includes(inner.action)) fail(`assertWorksWithoutStorage cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      return inner;
+    });
+    if (!params.steps) delete params.steps;
+  } else if (action === 'assertOldBrowser') {
+    if (params.browser !== undefined) params.browser = [params.browser].flat();
+    const wrong = params.browser?.find((name) => !oldBrowser(name));
+    if (wrong !== undefined || params.browser?.length === 0) fail(`assertOldBrowser does not know ${wrong === undefined ? 'an empty list' : JSON.stringify(wrong)}. It takes names such as iOS 16, Safari 16.3, Chrome 109 and Firefox 115, from iOS and Safari 14, Chrome 80 and Firefox 78 on`);
+    if (params.steps !== undefined && (!Array.isArray(params.steps) || !params.steps.length)) fail('assertOldBrowser takes steps to do in the older browser, such as [{ tap: Add to cart }], or nothing');
+    params.steps = params.steps?.map((step, i) => {
+      if (isRun(step)) fail('assertOldBrowser cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPLACING.includes(inner.action)) fail(`assertOldBrowser cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
       return inner;
     });
     if (!params.steps) delete params.steps;

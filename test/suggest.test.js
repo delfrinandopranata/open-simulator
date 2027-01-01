@@ -123,6 +123,8 @@ before(async () => {
     if (req.url === '/count') return res.end('<!doctype html><html lang="en"><title>Count</title><h1>Count</h1><p id="all"></p><button id="more" aria-expanded="false" aria-controls="box">Details</button><div id="box" hidden>Grown in Japan</div><script>const number = document.createTextNode("0"); all.append(number, document.createTextNode(" open")); more.onclick = () => { box.hidden = !box.hidden; more.ariaExpanded = String(!box.hidden); number.data = box.hidden ? "0" : "1"; };</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
     if (req.url === '/listens') return res.end('<!doctype html><html lang="en"><title>News</title><h1>News</h1><label>Email <input type="email" id="mail" autocomplete="email"></label><script src="https://listens.example/x.js"></script><script>mail.onchange = () => { fetch("https://listens.example/e", { method: "POST", mode: "no-cors", body: mail.value }).catch(() => {}); };</script></html>');
+    if (req.url === '/modern') return res.end('<!doctype html><html lang="en"><title>Shop</title><div id="app"></div><script type="module" src="/modern.js"></script></html>');
+    if (req.url === '/modern.js') return res.setHeader('content-type', 'text/javascript').end('Promise.withResolvers(); app.innerHTML = "<h1>Shop</h1><p>Oolong</p>";');
     if (req.url === '/people') return res.end('<!doctype html><html lang="en"><title>Join</title><h1>Join</h1><label>Full name <input autocomplete="name" pattern="[A-Za-z ]+"></label></html>');
     if (req.url === '/amount') return res.end('<!doctype html><html lang="en"><title>Offer</title><h1>Offer</h1><label>Price <input id="p" inputmode="decimal"></label><p id="out">0</p><script>p.oninput = () => { out.textContent = `You get ${2 * p.value}`; };</script></html>');
     if (req.url === '/film') return res.end('<!doctype html><html lang="en"><title>Film</title><h1>Film</h1><p>It takes 120 seconds</p></html>');
@@ -389,6 +391,12 @@ test('suggest looks at a page from right to left if it offers such a language', 
   const { code, out } = await cli('suggest', `${base}/arabic`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /the page from right to left: .*:\n\s+"5\.00" <b> stays at the right/, out);
+});
+
+test('suggest opens a page with modules as in older browsers', async () => {
+  const { code, out } = await cli('suggest', `${base}/modern`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the page in older browsers: the page does not work in iOS 16:\n[^]*Promise\.withResolvers: it came with iOS 17\.4/);
 });
 
 test('suggest opens a page without the storage that it uses', async () => {
