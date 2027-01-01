@@ -97,6 +97,28 @@ steps:
 
 Send only the fields that changed, or the version that the person saw, and let the server answer 409 if there is a newer one.
 
+## When somebody leaves too early
+
+A wrong tap on the logo, and a long text is gone. `assertUnsaved` leaves the form before it is saved. Without steps it reloads the page:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/customers/7
+  - type: { into: Notes, text: Likes green tea }
+  - assertUnsaved
+  - open: http://localhost:3000/customers/7
+  - type: { into: Notes, text: Likes green tea }
+  - assertUnsaved: [{ tap: Home }]
+```
+
+```
+❌ assertUnsaved: these steps leave the form without a question, and what was not saved is lost:
+"Notes" was filled in, and is not there any more when the person comes back
+```
+
+A page passes if it asks first, or if it keeps a draft.
+
 ## When the session ends
 
 Somebody writes for an hour, taps Save, and lands on the sign-in with all of it gone. `assertExpires` ends the session right before the tap. If the page leads to a sign-in, `steps` signs in again:

@@ -195,6 +195,67 @@ async function checkSaves(driver, step, { privacy, signal }) {
   return { text: `${kept} of ${kept + seen.lost.length + unseen.length} fields are there after the page was opened again${unseen.length ? `. Not seen: ${privacy.screenHidden ? unseen.length : privacy.clean(unseen.map(({ label }) => label).join(', '))}` : ''}${sent ? '' : '. The tap sent nothing to a server, so they can be kept in this browser only'}` };
 }
 
+/** How long `assertUnsaved` gives the page to ask or to leave, in milliseconds. */
+const LEAVE_TIME = 3_000;
+/** How long the form has to be gone before it counts, in milliseconds. */
+const GONE_REST = 800;
+const ASKS_UNSAVED = /unsaved|not saved|discard|leave|lose|lost|ungespeichert|nicht gespeichert|verwerfen|verlassen|belum disimpan|buang|tinggalkan|hilang|non enregistr|quitter|abandonner|sin guardar|descartar|salir|não salv|sair/i;
+
+/** Leaves a form that is filled in, and fails if the page neither asks nor has the texts when the person comes back. */
+async function checkUnsaved(driver, step, { privacy, signal }) {
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text.trim()))}"`);
+  const address = driver.page.url();
+  const before = await driver.fieldsNow();
+  const filled = before.fields.filter(({ kind, value, isOff, isHidden }) => kind === 'text' && value.trim() && !isOff && !isHidden);
+  if (!filled.length) throw new Error('no field for text is filled in. Type something into the form before this step');
+  const dialogs = new Set(await driver.openDialogs());
+  const words = new Set(before.texts);
+  /** The fields that are empty, hold something else or are gone. A text elsewhere on the page is no draft. */
+  const lostIn = (all) => {
+    const fields = all.filter(({ isHidden }) => !isHidden);
+    return filled.filter((field) => !isKept(field.value, fieldLike(field, fields)?.value ?? ''));
+  };
+  const way = step.steps ? 'these steps' : 'a reload';
+  const asked = await driver.leaving(() => (step.steps ? doInner(driver, step.steps, 'leaving', { privacy, signal }) : driver.tryReload()));
+  const names = (lost) => lost.map(({ label }) => say(label)).join(', ');
+
+  let question = asked.length ? asked.find(Boolean) ?? '' : undefined;
+  let lost;
+  let hasMoved;
+  let goneAt;
+  for (const until = Date.now() + LEAVE_TIME; ; await sleep(200, signal)) {
+    const now = await driver.fieldsNow();
+    lost = lostIn(now.fields);
+    hasMoved = driver.page.url().split('#')[0] !== address.split('#')[0] || (address.includes('#') && driver.page.url() !== address);
+    if (asked.length) break;
+    if (!lost.length) question = (await driver.openDialogs()).find((text) => !dialogs.has(text)) ?? now.texts.find((text) => !words.has(text) && ASKS_UNSAVED.test(text));
+    // A router can change the address first, and put it back when it asks.
+    const isGone = lost.length > 0 || hasMoved;
+    goneAt = isGone ? goneAt ?? Date.now() : undefined;
+    if (question !== undefined || (isGone && Date.now() - goneAt >= GONE_REST) || Date.now() > until) break;
+  }
+  if (question !== undefined) {
+    if (lost.length && !hasMoved) throw new Error(`the page asks ${question ? say(question) : 'whether to leave'}, but ${names(lost)} ${lost.length === 1 ? 'is' : 'are'} lost although the person stays`);
+    return { text: `the page asks before it leaves${question ? `: ${say(question)}` : ''}` };
+  }
+  if (step.steps && !lost.length && !hasMoved) throw new Error('these steps do not leave the form: it is still there as it was, and no question shows');
+
+  const isSamePage = !hasMoved;
+  if (step.again) await doInner(driver, step.again, 'coming back', { privacy, signal });
+  else if (hasMoved && step.steps.at(-1).action !== 'back' && (await driver.back()) !== false) await sleep(200, signal);
+  else if (hasMoved) await driver.open(address);
+  for (const until = Date.now() + SAVED_TIME; ; await sleep(250, signal)) {
+    lost = lostIn((await driver.fieldsNow()).fields);
+    if ((!lost.length && !driver.loading()) || Date.now() > until || (step.steps && isSamePage && !step.again)) break;
+  }
+  const lines = lost.map(({ label }) => `${say(label)} was filled in, and is ${step.again || hasMoved || !step.steps ? 'not there any more when the person comes back' : 'gone'}`).filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (lines.length) {
+    const hint = step.steps && isSamePage && !step.again ? '. If the page keeps it for the next time, add the steps that lead to the form again, such as again: [{ tap: New note }]' : '';
+    throw new Error(`${way} ${step.steps ? 'leave' : 'leaves'} the form without a question, and what was not saved is lost:\n${lines.join('\n')}\nAsk before the page leaves, with beforeunload for the browser and a question of your own for links inside the app, or keep a draft${hint}`);
+  }
+  return { text: `${count(filled.length, 'field is', 'fields are')} still filled in after ${step.steps ? 'the person left and came back' : 'a reload'}` };
+}
+
 /** How long `assertExpires` waits for a word of the page after the server refused, in milliseconds. */
 const REFUSED_TIME = 5_000;
 const SAYS_SAVED = /\b(saved|success(ful|fully)?|gespeichert|tersimpan|berhasil|enregistrée?s?|guardad[oa]s?|salv[oa]s?)\b/i;
@@ -2685,6 +2746,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkFilters(driver, step, { privacy, signal });
     case 'assertBack':
       return checkBack(driver, step, { privacy, signal });
+    case 'assertUnsaved':
+      return checkUnsaved(driver, step, { privacy, signal });
     case 'assertCalm':
       return checkCalm(driver, step, { privacy });
     case 'assertContrast':
