@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
-import { amountsIn, judgeSum } from '../src/adds-up.js';
+import { amountsIn, judgeSum, sumsIn } from '../src/adds-up.js';
 import { createDriver } from '../src/drivers/index.js';
 import { normalizeStep } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
@@ -47,7 +47,7 @@ let server;
 let base;
 let driver;
 before(async () => {
-  const pages = new Map([['/table', table('$12.25')], ['/unit', table('$7.75')], ['/late', table('$12.25', true)], ['/cart', cart('$11.00')], ['/off', cart('$11.10')], ['/figures', figures], ['/lines', lines]]);
+  const pages = new Map([['/table', table('$12.25')], ['/unit', table('$7.75')], ['/late', table('$12.25', true)], ['/cart', cart('$11.00')], ['/off', cart('$11.10')], ['/figures', figures], ['/lines', lines], ['/summary', page(['Subtotal (2 items)|$12.25', 'Shipping|$3.00', 'Tax (10%)|$1.53', 'Total|$16.78'].map((line) => `<div class="row"><span>${line.replace('|', '</span><span>')}</span></div>`).join(''))]]);
   server = createServer((req, res) => {
     res.setHeader('content-type', 'text/html');
     res.end(pages.get(req.url) ?? '');
@@ -94,6 +94,18 @@ test('assertAddsUp says how much a total is off, and what it does not find', asy
   await assert.rejects(run('/off', { text: 'Total', of: ['Tip'], timeout }), /"Tip" is not on the page/);
   await assert.rejects(run('/off', { text: 'Total', of: 'Weight', timeout }), /no column "Weight" is on the page/);
   await assert.rejects(run('/off', { text: 'Total', of: { list: 'Coffee' }, timeout }), /no list with "Coffee"/);
+});
+
+test('the sums of a page are found, and only those that are right', async () => {
+  const sums = async (path) => {
+    await runStep(driver, normalizeStep({ open: base + path }));
+    return sumsIn(await driver.textsNow());
+  };
+  assert.deepEqual(await sums('/table'), [{ text: 'Total', of: 'Price', times: 'Quantity' }]);
+  assert.deepEqual(await sums('/unit'), [{ text: 'Total', of: 'Price' }]);
+  assert.deepEqual(await sums('/summary'), [{ text: 'Total', of: ['Subtotal', 'Shipping', 'Tax'] }]);
+  assert.deepEqual(await sums('/cart'), [{ text: 'Total', of: ['Subtotal', 'Shipping', 'Tax'], minus: ['Discount'] }]);
+  assert.deepEqual(await sums('/off'), []);
 });
 
 test('assertAddsUp needs a total and what it adds up', () => {

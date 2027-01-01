@@ -2,6 +2,7 @@
 
 const MOST_HEADS = 4;
 const MOST_DIALOGS = 3;
+const MOST_SUMS = 3;
 
 /** A word of one entry that few others hold, so that a search for it has something to leave out. */
 export function wordToFind(lists) {
@@ -30,7 +31,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists, sums = [] }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   return [
@@ -38,6 +39,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     ...heads.slice(0, MOST_HEADS).map((text) => ({ step: { assertSorts: { text, exact: true } }, about: `the column "${text}"`, ...(!sorted.includes(text) && { isGuess: true }) })),
     next && { step: { assertPages: { text: next, exact: true } }, about: `the list behind "${next}"` },
     filter && { step: { assertFilters: { steps: [filter.list ? { select: { text: filter.list, option: filter.name } } : { tap: { text: filter.name, exact: true } }], shows: filter.name } }, about: `the filter "${filter.name}"`, isGuess: true },
+    ...sums.slice(0, MOST_SUMS).map((sum) => ({ step: { assertAddsUp: sum }, about: `the sum "${sum.text}"`, isGuess: true })),
     links[0] && { step: { assertBack: [{ tap: { text: links[0], exact: true } }] }, about: `the way back from "${links[0]}"` },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
     hasData && { step: 'assertAsksOnce', about: 'how often it asks for data' },
@@ -50,7 +52,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertBack', 'assertDialog', 'assertAsksOnce', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertExplains'];
+export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertAddsUp', 'assertBack', 'assertDialog', 'assertAsksOnce', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
