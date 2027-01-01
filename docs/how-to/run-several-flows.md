@@ -84,6 +84,39 @@ steps:
 
 The first entry that fails ends the flow, and the report shows its values. A flow has room for 500 steps, all entries together. A name that `with` does not give stays for `remember`.
 
+## Make a test of each line of a table
+
+With `each` at the top of a flow, every entry is a test of its own, with a new simulator and a report. One that fails does not hide the next:
+
+```yaml
+name: Join
+target: browser
+each: tests/people.csv
+steps:
+  - open: http://localhost:3000/join
+  - type: { text: '${email}', into: Email }
+  - tap: Join
+  - assertVisible: ${message}
+```
+
+```text
+email,message
+ada@example.com,Welcome
+ada,This is no email address
+ada@example,The end of the address is missing
+```
+
+```text
+❌ 2 of 3 runs passed. Not passed: join-3-ada-example. Report: open-simulator-out/index.html
+```
+
+- The first line of the file names the columns. Excel's files with semicolons work too. A `.yaml` or `.json` file holds a list instead, and the list can also stand in the flow: `each: [{ email: ada, message: This is no email address }]`.
+- The first column names the tests in the reports, so take one that says what the test is about. Typed text is hidden in reports, but a name is not. A column called `password`, `secret`, `token`, `code` or `pin` never becomes a name.
+- A value can also choose the device or the address, such as `device: ${device}`.
+- `--parallel`, `--retries`, `--failed`, `--shard` and the [cloud](run-in-the-cloud.md) treat each entry as a flow. Up to 200 are possible.
+
+To run the steps for all entries in one go, in the same simulator, use the list in `with` [above](#run-steps-for-each-of-several-values).
+
 ## Run steps only if something is on screen
 
 With `when`, steps run only if something is on screen, or only on one simulator:

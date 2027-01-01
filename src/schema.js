@@ -7,7 +7,7 @@
  * can tell, such as two fields that exclude each other, `open-simulator validate` still has to check.
  */
 import {
-  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, LONGER, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
+  ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, LONGER, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_ROWS, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
   KEPT_AFTER, NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
@@ -388,6 +388,7 @@ const FLOW_KINDS = {
   engine: about(oneOf(ENGINES), 'The browser'),
   api: about({ type: ['number', 'string'] }, 'The version of Android, as API level'),
   film: about(FLAG, 'Save the screen after each step as an animated picture'),
+  each: about({ anyOf: [file('csv|ya?ml|json'), { type: 'array', minItems: 1, maxItems: MAX_ROWS, items: VALUES }] }, 'Values for ${name} in the steps. Each entry, or each line of a CSV file, is a test of its own'),
   steps: { type: 'array', items: ref('step'), minItems: 1, maxItems: MAX_STEPS },
 };
 

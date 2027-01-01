@@ -9,7 +9,7 @@ import { createDriver } from './drivers/index.js';
 import { BrowserDriver } from './drivers/browser.js';
 import { connectedDevices, usableDevices } from './drivers/android.js';
 import { EXIT, UsageError } from './errors.js';
-import { checkOpens, checkRequest, inOneFile, normalizeStep, parseFlow, placesOf } from './flow.js';
+import { checkOpens, checkRequest, inOneFile, normalizeStep, oneForEach, parseFlow, placesOf } from './flow.js';
 import { baseUrlOf, movedTo } from './base-url.js';
 import { help, isCommand, ISSUES, shortHelp, unknownCommand, unknownOption } from './help.js';
 import { holdFolder } from './hold.js';
@@ -317,9 +317,20 @@ async function command(argv) {
     }
   };
 
-  /** The flow with the options from the command line, checked together: one request for each device. */
+  /** The flow with the options from the command line, checked together: one request for each device, and for each row of `each`. */
   const requestsOf = async (from) => {
     const source = ['explore', 'check'].includes(name) && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
+    const rows = oneForEach(source);
+    return (await Promise.all(rows.map(({ source: own, row }) => naming(row && `row ${row}`, () => requestsFor(from, own, row))))).flat();
+  };
+  const naming = async (what, work) => {
+    try {
+      return await work();
+    } catch (err) {
+      throw what && err instanceof UsageError ? new UsageError(`${what}: ${err.message}`, { cause: err }) : err;
+    }
+  };
+  const requestsFor = async (from, source, row) => {
     const flow = parseFlow(source);
     if (baseUrl) {
       const { from: site, steps } = movedTo(baseUrl, flow.steps);
@@ -345,7 +356,7 @@ async function command(argv) {
       const chosen = { target, device, engine, api: opt.api ?? flow.api };
       checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
       if (target === 'browser') new BrowserDriver(chosen); // Checks the device name, and starts nothing.
-      return { source, flow: { ...flow, steps }, chosen, usual, places };
+      return { source, row, isOneOfDevices: devices.length > 1, flow: { ...flow, steps }, chosen, usual, places };
     });
   };
 
@@ -357,32 +368,29 @@ async function command(argv) {
     const tags = new Set();
     const wanted = [];
     const others = [];
-    const naming = async (i, work) => {
-      try {
-        return await work();
-      } catch (err) {
-        if (manyFlows && err instanceof UsageError) throw new UsageError(`${existsSync(flowArgs[i]) ? flowArgs[i] : labels[i]}: ${err.message}`, { cause: err });
-        throw err;
-      }
-    };
+    const inFlow = (i, work) => naming(manyFlows && (existsSync(flowArgs[i]) ? flowArgs[i] : labels[i]), work);
     const take = (i, found) =>
-      naming(i, async () => {
+      inFlow(i, async () => {
         if (isRun) {
-          checkOpens(found[0].chosen.target, found[0].flow.steps);
-          checkSecrets(found[0].flow.steps);
-          checkFiles(found[0].flow.steps);
+          for (const { row, chosen, flow } of found.filter((each, at) => each.row !== found[at - 1]?.row)) {
+            await naming(row && `row ${row}`, () => {
+              checkOpens(chosen.target, flow.steps);
+              checkSecrets(flow.steps);
+              checkFiles(flow.steps);
+            });
+          }
         }
         serials ??= isRun && opt.serial ? await serialsOf(opt.serial, opt['allow-physical'], opt.api, log) : [opt.serial];
         for (const each of found) {
           for (const serial of serials) {
-            const onDevice = (found.length > 1 && folderName(each.chosen.device)) || (serials.length > 1 && folderName(serial));
-            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, label: labels[i], name: [manyFlows || !onDevice ? labels[i] : '', onDevice].filter(Boolean).join('-') });
+            const onDevice = (each.isOneOfDevices && folderName(each.chosen.device)) || (serials.length > 1 && folderName(serial));
+            checked.push({ ...each, serial, isOneOfSeveral: serials.length > 1, label: labels[i], name: [manyFlows || each.row || !onDevice ? labels[i] : '', each.row, onDevice].filter(Boolean).join('-') });
           }
         }
       });
     for (const [i, from] of flowArgs.entries()) {
-      const found = await naming(i, () => requestsOf(from));
-      const own = await naming(i, () => tagsOf(found[0].flow.tags));
+      const found = await inFlow(i, () => requestsOf(from));
+      const own = await inFlow(i, () => tagsOf(found[0].flow.tags));
       for (const tag of own) tags.add(tag);
       // What does not run needs no secrets and no files either.
       if (!isWanted(own)) {
@@ -416,8 +424,9 @@ async function command(argv) {
     const share = (fair ? fair.share : shareOf(firsts, opt.shard)).flatMap((first) => all.slice(first.at, first.at + phones));
     if (opt.shard) log(`Part ${opt.shard}: ${share.length} of ${all.length} ${all.length === 1 ? 'flow' : 'flows'}${fair && share.length ? `, about ${Math.round(fair.total)}s` : ''}${share.length ? `: ${share.map((each) => each.name).join(', ')}` : ''}`);
     // The parts of a run have the same layout, also one with a single flow.
-    const several = manyFlows || all.length * times > 1 || Boolean(opt.shard);
-    const chosen = opt.failed ? share.filter(({ name: folder }) => !passedBefore(manyFlows || all.length > 1 || opt.shard ? join(outDir, folder) : outDir)) : share;
+    const hasRows = all.some((each) => each.row);
+    const several = manyFlows || hasRows || all.length * times > 1 || Boolean(opt.shard);
+    const chosen = opt.failed ? share.filter(({ name: folder }) => !passedBefore(manyFlows || hasRows || all.length > 1 || opt.shard ? join(outDir, folder) : outDir)) : share;
     if (opt.failed && chosen.length) log(`${chosen.length} of ${share.length} did not pass last time: ${chosen.map((each) => each.name).join(', ')}`);
     // What a part of its own signs in stays with that part. After --failed, the session of the last time is still there.
     const helpers = opt.failed ? [] : missingIn(chosen, all);
@@ -430,7 +439,7 @@ async function command(argv) {
       names: all.map((each) => each.name),
       part: opt.shard && { shard: opt.shard, times, planned: all.length * times, flows: repeated(share, times) },
       // What the runs are, to count them.
-      noun: times > 1 ? 'runs' : checked.length === new Set(checked.map((each) => each.label)).size ? 'flows' : manyFlows ? 'runs' : 'devices',
+      noun: times > 1 ? 'runs' : checked.length === new Set(checked.map((each) => each.label)).size ? 'flows' : manyFlows || hasRows ? 'runs' : 'devices',
     };
   };
 
