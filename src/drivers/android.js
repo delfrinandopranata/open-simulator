@@ -249,6 +249,9 @@ export function touchedWindow(dump) {
   return dump.match(/^ *FocusedWindows:[^\S\n]*\n[^\n]*\bname='(?:\S+ )?([^'\n]*)'/m)?.[1];
 }
 
+const middle = ({ x, y, width, height }) => ({ x: Math.round(x + width / 2), y: Math.round(y + height / 2) });
+const isAt = (a, b) => Math.abs(a.x - b.x) <= 1 && Math.abs(a.y - b.y) <= 1;
+
 /** Where the keyboard begins, from `dumpsys window displays`, or undefined without one. */
 export function keyboardTop(dump) {
   const top = dump.match(/InsetsSource id=\S+ type=ime frame=\[\d+,(\d+)\]\[\d+,\d+\][^\n]* visible=true/)?.[1];
@@ -1432,17 +1435,32 @@ export class AndroidDriver {
 
   async tap(x, y) {
     this.#slider = this.#screen && sliderAt(readNodes(this.#screen), { x, y }) && { x, y };
-    await this.#questionTakesTouches();
-    await this.shell(`input tap ${x} ${y}`);
+    const place = await this.#placeInQuestion({ x, y });
+    await this.shell(`input tap ${place.x} ${place.y}`);
   }
 
-  /** Android lists a question about a permission a moment before it takes touches, and a tap went to the app behind it then. */
-  async #questionTakesTouches() {
-    const asks = PERMISSION_APP.test(readNodes(this.#screen ?? '')[0]?.attr('package') ?? '');
-    for (const until = Date.now() + QUESTION_TIME; asks && Date.now() < until; await sleep(100)) {
+  /**
+   * Where to tap in a question about a permission. Android lists it a moment before it takes touches, so that a tap went to the app behind it,
+   * and at times first near the bottom of the screen and then in its place, so that a tap went past it.
+   */
+  async #placeInQuestion(place) {
+    const first = readNodes(this.#screen ?? '');
+    if (!PERMISSION_APP.test(first[0]?.attr('package') ?? '')) return place;
+    const until = Date.now() + QUESTION_TIME;
+    for (; Date.now() < until; await sleep(100)) {
       const front = touchedWindow((await this.shell('dumpsys input', { check: false })).stdout);
-      if (!front || PERMISSION_APP.test(front.split('/')[0])) return;
+      if (!front || PERMISSION_APP.test(front.split('/')[0])) break;
     }
+    const meant = first.findLast((node) => node.box && isAt(middle(node.box), place));
+    const isSame = (node) => node.box && ['class', 'resource-id', 'text', 'content-desc'].every((name) => node.attr(name) === meant.attr(name));
+    for (let now = place; meant; ) {
+      const found = readNodes((this.#screen = await this.#dump())).filter(isSame);
+      if (found.length !== 1) return now;
+      const next = middle(found[0].box);
+      if (isAt(next, now) || Date.now() >= until) return next;
+      now = next;
+    }
+    return place;
   }
 
   async doubleTap(x, y) {
