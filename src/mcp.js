@@ -75,6 +75,7 @@ export const STEP_LINES = linesOf(String.raw`Steps, in order. Each is an action 
 "assertNoTracking" (browser: before the visitor agrees to cookies, or after a tap that refuses: no Google Analytics, Meta Pixel, Hotjar or the like followed them since the flow began; also takes "except"), \
 "assertInstallable" (browser: people can put the web app on their home screen: manifest, name, start page and icons are there and load; also takes "except"), \
 "assertWorksOffline" (browser, Chromium: the web app opens without a network from what its service worker saved, with its pictures, scripts and designs; also takes "except"), \
+"assertWrongClock" (browser: opens the page on a device whose clock is 3 hours behind and then ahead, or as far as "by" says, and fails if it shows times that cannot be, such as "in 3 hours" for a new message, signs people out or breaks; also takes "steps" and "except"), \
 "assertSameDay" (browser, Chromium: opens the page again in three time zones and fails if a date without a time shows a day too early in one; also takes "except"), \
 "assertLight" (browser: the open page loaded 3 MB or less, no text without compression and no picture far larger than it shows; {"assertLight":"1MB"} allows less; phone app: no file is there twice and no picture has far more pixels than the screen, and with {"assertLight":"50MB"} the whole app has no more than that; also takes "except"), \
 "assertLinks" (browser: no link of the page leads nowhere, also those to other sites; also takes "except"), \

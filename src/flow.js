@@ -109,6 +109,7 @@ export const ACTIONS = {
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
+  assertWrongClock: 'by',
   assertLight: 'max',
   assertLinks: null,
   assertFindable: null,
@@ -306,6 +307,7 @@ export const FIELDS = {
   assertPreview: ['except'],
   assertPrints: ['except'],
   assertReacts: ['within'],
+  assertWrongClock: ['by', 'steps', 'timeout', 'except'],
   assertLight: ['max', 'except'],
   assertLinks: ['except'],
   assertFindable: ['except'],
@@ -498,6 +500,7 @@ const BROWSER_ONLY = {
   assertAddsUp: [],
   assertPages: [],
   assertLetsGo: [],
+  assertWrongClock: [],
   assertSearch: [],
   assertComposes: [],
   assertDecimals: [],
@@ -948,12 +951,15 @@ export function normalizeStep(step, index = 0) {
   if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);
   if (action === 'zoom' && !ZOOMS.includes(params.direction)) fail(`zoom needs direction: ${ZOOMS.join(' or ')}`);
   // Without anything to swipe or zoom, these are for the whole screen.
-  if (action === 'assertLetsGo') {
-    if (params.steps !== undefined && (!Array.isArray(params.steps) || !params.steps.length)) fail('assertLetsGo takes the steps that bring the buttons on the page, such as [{ tap: Menu }], or nothing');
+  if (action === 'assertWrongClock') {
+    if (params.by !== undefined && !(millisecondsOf(params.by) >= 60_000)) fail('assertWrongClock takes how far the clock is off, from 1m on, such as 3h or 2d');
+  }
+  if (['assertLetsGo', 'assertWrongClock'].includes(action)) {
+    if (params.steps !== undefined && (!Array.isArray(params.steps) || !params.steps.length)) fail(`${action} takes ${action === 'assertLetsGo' ? 'the steps that bring the buttons on the page, such as [{ tap: Menu }]' : 'steps to do on the page, such as [{ tap: Messages }]'}, or nothing`);
     params.steps = params.steps?.map((step, i) => {
-      if (isRun(step)) fail('assertLetsGo cannot take run. Write its steps in the list');
+      if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);
       const inner = normalizeStep(step, i);
-      if (!REPLACING.includes(inner.action)) fail(`assertLetsGo cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      if (!REPLACING.includes(inner.action)) fail(`${action} cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
       return inner;
     });
     if (!params.steps) delete params.steps;
@@ -1241,7 +1247,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
-  } else if (main && !(['assertPages', 'assertLetsGo'].includes(action) && wholeScreen) && action !== 'assertReconnects' && action !== 'background') {
+  } else if (main && !(['assertPages', 'assertLetsGo'].includes(action) && wholeScreen) && action !== 'assertReconnects' && action !== 'assertWrongClock' && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
       if (!['screenshot', 'logs', 'assertMailed', 'openMail', 'assertCountdown'].includes(action)) fail(`${action} needs ${main}`);

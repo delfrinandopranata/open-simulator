@@ -3631,6 +3631,41 @@
        ]
       }
      },
+     "assertWrongClock": {
+      "description": "Open the page on a device whose clock is wrong, and fail if it shows times that cannot be, signs people out or breaks",
+      "markdownDescription": "Open the page on a device whose clock is wrong, and fail if it shows times that cannot be, signs people out or breaks.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "by": {
+         "$ref": "#/definitions/by"
+        },
+        "steps": {
+         "$ref": "#/definitions/assertWrongClock.steps"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/by"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertLight": {
       "description": "Fail if the page or the app is heavier than it has to be",
       "markdownDescription": "Fail if the page or the app is heavier than it has to be.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6683,6 +6718,7 @@
      "assertPreview",
      "assertPrints",
      "assertReacts",
+     "assertWrongClock",
      "assertLight",
      "assertLinks",
      "assertFindable",
@@ -10405,6 +10441,7 @@
       "assertLoading",
       "assertCopes",
       "assertHandlesErrors",
+      "assertWrongClock",
       "assertSameDay",
       "assertTyping",
       "assertLimits",
@@ -10457,6 +10494,7 @@
        "assertLoading",
        "assertCopes",
        "assertHandlesErrors",
+       "assertWrongClock",
        "assertSameDay",
        "assertTyping",
        "assertLimits",
@@ -10546,6 +10584,10 @@
     "half",
     "open"
    ]
+  },
+  "by": {
+   "type": "string",
+   "pattern": "^\\d+(\\.\\d+)?\\s?[smhd]$"
   },
   "forward": {
    "type": "string",
@@ -11078,6 +11120,13 @@
    "description": "How far the total may be off, such as 0.01"
   },
   "assertLetsGo.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
+  },
+  "assertWrongClock.steps": {
    "type": "array",
    "minItems": 1,
    "items": {
