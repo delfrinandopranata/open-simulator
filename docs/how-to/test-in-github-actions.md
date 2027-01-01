@@ -47,6 +47,23 @@ jobs:
 - Each job has a comment of its own, such as one for iOS and one for Android.
 - The comment holds the names of the flows and texts of your app, as the report does.
 
+### See what the pull request broke
+
+Let the same workflow run on the main branch too, and the comment says which flows failed there already:
+
+```yaml
+on:
+  push: { branches: [main] }
+  pull_request:
+```
+
+```text
+❌ open-simulator: 5 of 8 flows passed
+1 passed on main and fails here · 2 failed on main too (compared with commit 3f2a91c)
+```
+
+The flows that the pull request may have broken come first. Each run of a push or a schedule keeps its result in the cache of GitHub Actions, free of charge, and a pull request is compared with the last one of the branch that it goes into, or else of the default branch. That one can be newer than where your branch began. A flow is compared only if its name and device are the same in both, and without an earlier result the comment says nothing about it. The job still fails if any flow fails.
+
 ## Share the flows between jobs
 
 A folder of flows takes as long as all of them together, on phones above all, which run one after the other. Several jobs can share them:
@@ -97,6 +114,8 @@ For one comment instead of three, leave out `comment` in the jobs and add this s
         run: npx -y github:delfrinandopranata/open-simulator#v1 comment
         env: { GITHUB_TOKEN: '${{ github.token }}' }
 ```
+
+To compare with an earlier report there, give `comment` its folder: `comment --before report-of-main`.
 
 `merge` puts all flows on one page and into one `junit.xml`. It fails if a flow failed, and also if a part is missing, for example because its machine stopped, so that a run that is not whole never looks green. `junit.xml` then holds a failed test for that part, for CI servers that read only this file.
 

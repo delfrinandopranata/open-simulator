@@ -37,7 +37,7 @@ import { SETTINGS_FILE, withSettings } from './settings.js';
 import { localServers, startServer } from './server.js';
 import { runOnChange } from './watch.js';
 
-const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'shard', 'times', 'tag', 'start', 'base-url', 'max-failures', 'out', 'repo', 'ref', 'runner'];
+const TEXT = ['target', 'device', 'use', 'engine', 'api', 'serial', 'app', 'repeat', 'retries', 'parallel', 'pages', 'known', 'before', 'shard', 'times', 'tag', 'start', 'base-url', 'max-failures', 'out', 'repo', 'ref', 'runner'];
 const FLAGS = ['allow-paid', 'allow-physical', 'push', 'no-wait', 'json', 'film', 'failed', 'update-pictures', 'upgrade', 'version', 'watch'];
 const OPTIONS = {
   ...Object.fromEntries(TEXT.map((name) => [name, { type: 'string' }])),
@@ -615,7 +615,7 @@ async function command(argv) {
       return proof.ok ? EXIT.ok : EXIT.failed;
     }
     case 'comment': {
-      const comment = await cancellable((signal) => commentOnPullRequest(arg ?? outDir, { signal }));
+      const comment = await cancellable((signal) => commentOnPullRequest(arg ?? outDir, { before: opt.before, signal }));
       log(comment ? `✅ The pull request has the result: ${comment.url}` : '✅ This job is for no pull request, so there is nothing to comment on');
       print({ ok: true, version: VERSION, ...(comment ?? { state: 'none' }) });
       return EXIT.ok;

@@ -18,6 +18,7 @@ const OPTIONS = {
   retries: ['--retries <count>', 'run: run a flow that failed again, up to this often, each time on a new simulator. The report still says that it is not reliable'],
   pages: ['--pages <count>', 'check: check this many pages of the site, following its links, such as 20'],
   known: ['--known <file>', 'check, explore: fail only for problems that are not in this list, a problems.txt from an earlier report'],
+  before: ['--before <folder>', 'comment: also say which flows failed in this earlier report already, such as one of the main branch. A folder without a result changes nothing'],
   parallel: ['--parallel <count>', 'run: run this many browser flows at the same time, such as 4. With --serial any, that many connected Android devices share the flows'],
   shard: ['--shard <part/parts>', 'run: run only this part of the flows, such as 1/3, to share them between machines'],
   times: ['--times <file>', 'run: with --shard, share the flows so that all machines need about the same time, by the times.json of an earlier report.\nWith --parallel, start the longest first'],
@@ -76,8 +77,8 @@ const COMMANDS = {
     usage: 'comment [folder]',
     what: 'Write the result of a run on the pull request that this GitHub job is for',
     more: '[folder] is a report folder, default open-simulator-out. Each later run of the job replaces the comment.\nThe job needs the permission pull-requests: write, and GITHUB_TOKEN in its environment.',
-    examples: ['comment', 'comment whole'],
-    options: ['json'],
+    examples: ['comment', 'comment whole', 'comment --before report-of-main'],
+    options: ['before', 'json'],
     page: 'test-in-github-actions',
   },
   proof: {
