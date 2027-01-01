@@ -124,6 +124,7 @@ export const ACTIONS = {
   assertOtherTab: 'steps',
   assertNewVersion: 'steps',
   assertAdBlocker: 'steps',
+  assertWorksWithoutStorage: 'steps',
   assertCalm: null,
   assertContrast: null,
   assertLinksShow: null,
@@ -314,6 +315,7 @@ export const FIELDS = {
   assertOtherTab: ['steps', 'timeout', 'except'],
   assertNewVersion: ['steps', 'timeout', 'except'],
   assertAdBlocker: ['steps', 'block', 'timeout', 'except'],
+  assertWorksWithoutStorage: ['steps', 'timeout', 'except'],
   assertCalm: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
@@ -428,6 +430,7 @@ const BROWSER_ONLY = {
   assertOtherTab: [],
   assertNewVersion: [],
   assertAdBlocker: [],
+  assertWorksWithoutStorage: [],
   assertCalm: [],
   assertPreview: [],
   assertPrints: [],
@@ -1066,6 +1069,15 @@ export function normalizeStep(step, index = 0) {
       if (isRun(step)) fail('assertAdBlocker cannot take run. Write its steps in the list');
       const inner = normalizeStep(step, i);
       if (!REPLACING.includes(inner.action)) fail(`assertAdBlocker cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      return inner;
+    });
+    if (!params.steps) delete params.steps;
+  } else if (action === 'assertWorksWithoutStorage') {
+    if (params.steps !== undefined && (!Array.isArray(params.steps) || !params.steps.length)) fail('assertWorksWithoutStorage takes steps to do without storage, such as [{ tap: Add to cart }], or nothing');
+    params.steps = params.steps?.map((step, i) => {
+      if (isRun(step)) fail('assertWorksWithoutStorage cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPLACING.includes(inner.action)) fail(`assertWorksWithoutStorage cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
       return inner;
     });
     if (!params.steps) delete params.steps;

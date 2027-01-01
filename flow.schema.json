@@ -4021,6 +4021,38 @@
        ]
       }
      },
+     "assertWorksWithoutStorage": {
+      "description": "Open the page and do the steps while the browser refuses to keep anything for it or has no space, and fail if something does not work then",
+      "markdownDescription": "Open the page and do the steps while the browser refuses to keep anything for it or has no space, and fail if something does not work then.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertWorksWithoutStorage.steps"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/assertWorksWithoutStorage.steps"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertCalm": {
       "description": "Fail if something moves by itself for people who asked for less motion",
       "markdownDescription": "Fail if something moves by itself for people who asked for less motion.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6458,6 +6490,7 @@
      "assertCleanText",
      "assertUnsaved",
      "assertAdBlocker",
+     "assertWorksWithoutStorage",
      "assertCalm",
      "assertContrast",
      "assertLinksShow",
@@ -10143,6 +10176,7 @@
       "assertBars",
       "assertFullHeight",
       "assertAdBlocker",
+      "assertWorksWithoutStorage",
       "assertDialog",
       "assertMenu",
       "assertSlides",
@@ -10190,6 +10224,7 @@
        "assertBars",
        "assertFullHeight",
        "assertAdBlocker",
+       "assertWorksWithoutStorage",
        "assertDialog",
        "assertMenu",
        "assertSlides",
@@ -10824,6 +10859,13 @@
    "type": "number",
    "minimum": 0,
    "description": "How far the total may be off, such as 0.01"
+  },
+  "assertWorksWithoutStorage.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
   },
   "assertAdBlocker.steps": {
    "type": "array",

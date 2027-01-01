@@ -3400,6 +3400,49 @@ async function checkWithBlocker(driver, { steps = [], block = [], except, timeou
   throw new Error(`the page does not work with an ad blocker, which stops ${privacy.clean(names)}:\n${[...problems, ...reasons].join('\n')}\nDo not wait for a tracker and do not take for granted that it is there: window.gtag?.(...)`);
 }
 
+/** How the browser keeps nothing for a page, and who has it so. */
+const NO_STORAGE = { refused: 'where the browser refuses to keep anything for the page, as with all cookies blocked', full: 'where there is no space left to keep anything for the page' };
+
+/** Opens the page and does the steps as usual and while the browser keeps nothing for it, and fails if something is missing then. */
+async function checkWithoutStorage(driver, { steps = [], except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const address = driver.page.url();
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const play = async (name) => {
+    play.last = [];
+    for (const step of opening(address)) await runStep(driver, normalizeStep(step), { signal });
+    const first = (await driver.atRest(rest)).lines;
+    try {
+      await doInner(driver, steps, name, { privacy, signal });
+    } finally {
+      play.last = [...new Set([...first, ...(await driver.atRest(rest)).lines])];
+    }
+    return play.last;
+  };
+  const usual = await play('as usual');
+  const seen = [];
+  for (const how of Object.keys(NO_STORAGE)) {
+    const { isAsked, errors, error } = await driver.withoutStorage(how, () => play('without storage'));
+    if (signal?.aborted) throw error;
+    seen.push({ how, isAsked, errors, error, now: play.last });
+  }
+  // The page is as the steps leave it, and what differs each time by itself says nothing.
+  const again = new Set(await play('as usual'));
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const parts = seen.flatMap(({ how, errors, error, now }) => {
+    const lacks = changesOf(now, usual).came.filter((line) => again.has(line) && !passes(line));
+    const problems = [
+      ...(error ? [privacy.clean(error.message)] : []),
+      ...(!now.length && usual.length ? ['the page is empty'] : [...lacks.slice(0, MAX_SHOWN_LINES).map((line) => `${say(line)} does not come`), ...(lacks.length > MAX_SHOWN_LINES ? [`... and ${lacks.length - MAX_SHOWN_LINES} more`] : [])]),
+    ].filter((line) => !passes(line));
+    if (!problems.length) return [];
+    const reasons = errors.filter((line) => line.startsWith('error in the page')).slice(0, 3).map((line) => privacy.clean(line));
+    return [`${NO_STORAGE[how]}:\n${[...problems, ...reasons].join('\n')}`];
+  });
+  if (parts.length) throw new Error(`the page does not work ${parts.join('\nand ')}\nPut try { ... } catch around each use of localStorage, sessionStorage and indexedDB, and go on without what they keep`);
+  return { text: seen.some(({ isAsked }) => isAsked) ? 'all comes too where the browser keeps nothing for the page' : 'the page asks for nothing that the browser keeps for it' };
+}
+
 /** How much of the height bars have to leave free. */
 const FREE = 0.5;
 const WHEN = { now: '', sideways: 'with the phone held sideways, ', large: 'with text of twice the size, ' };
@@ -4798,6 +4841,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkFailures(driver, step, { privacy, signal });
     case 'assertAdBlocker':
       return checkWithBlocker(driver, step, { privacy, signal });
+    case 'assertWorksWithoutStorage':
+      return checkWithoutStorage(driver, step, { privacy, signal });
     case 'assertNewVersion':
       return checkNewVersion(driver, step, { privacy, signal });
     case 'assertOtherTab':
