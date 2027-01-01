@@ -4081,6 +4081,25 @@
        "type": "null"
       }
      },
+     "assertBars": {
+      "description": "Fail if a bar that stays in its place hides the start or the end of the page, or takes more than half of a phone held sideways",
+      "markdownDescription": "Fail if a bar that stays in its place hides the start or the end of the page, or takes more than half of a phone held sideways.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertShowsPassword": {
       "description": "Tap the eye in a password field, and fail if it sends the form, if the keyboard cannot use it or if iPhones change what is typed while it shows",
       "markdownDescription": "Tap the eye in a password field, and fail if it sends the form, if the keyboard cannot use it or if iPhones change what is typed while it shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6165,6 +6184,7 @@
      "assertLinksShow",
      "assertPictures",
      "assertJumps",
+     "assertBars",
      "assertShowsPassword",
      "assertScreenReader",
      "assertFits",
@@ -9836,6 +9856,7 @@
       "assertBack",
       "assertNewVersion",
       "assertJumps",
+      "assertBars",
       "assertDialog",
       "assertMenu",
       "assertSlides",
@@ -9875,6 +9896,7 @@
        "assertBack",
        "assertNewVersion",
        "assertJumps",
+       "assertBars",
        "assertDialog",
        "assertMenu",
        "assertSlides",

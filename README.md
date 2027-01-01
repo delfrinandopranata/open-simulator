@@ -178,6 +178,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether it is quick | `assertFast` for pages that show late or jump while they load, also after `network: slow`, and for Android apps that start too slowly |
 | Whether it is light | `assertLight` for pages that load too much, pictures far larger than they show, and text that travels without compression, and for files that a phone app holds twice |
 | Whether a table of contents works | `assertJumps` follows the links to parts of the page, and tells if a fixed bar hides the heading, if the address of a part does not lead there, or if the keyboard goes on somewhere else |
+| Whether fixed bars are in the way | `assertBars` tells if a bar at the bottom hides the last button of the page for good, or if bars take more than half of a phone held sideways |
 | Whether its pictures look right | `assertPictures` for pictures that do not load, that are squeezed, or that look blurry |
 | Whether it reacts quickly | `assertReacts` for taps and keys after which nothing happens for too long, with the script that is to blame, also after `cpu: slow` |
 | Whether an app forgets | `assertKeeps` for what somebody typed or ticked, once the phone was turned or Android ended the app in the background |
