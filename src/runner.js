@@ -16,6 +16,7 @@ import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
 import { AMOUNTS, GROUPED, isGrouped, judgeAmounts } from './decimals.js';
+import { namesWrong } from './names.js';
 import { judgeField } from './autofill.js';
 import { judgeOldTab } from './new-version.js';
 import { changesOf, unnoticed } from './other-tab.js';
@@ -1500,6 +1501,8 @@ async function checkFields(driver, { except }, { privacy, signal, since }) {
 }
 
 const MOST_TYPED = 20;
+/** How many fields for names and mail addresses are filled in, each with up to nine of them. */
+const MOST_NAMED = 6;
 
 /** Pastes into the fields of the page what people copy, and fails if it is refused or cut off. */
 async function checkPastes(driver, { except }, { privacy }) {
@@ -1582,6 +1585,17 @@ async function checkLimits(driver, { except }, { privacy }) {
   const lines = found.map(({ text, tag, why }) => `field ${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}" ` : ''}${privacy.clean(tag)}: ${why}`).filter((line) => !except?.some((part) => line.includes(part)));
   if (lines.length) throw new Error(`the limit of a text does not work as it should:\n${lines.join('\n')}`);
   return { text: `filled ${count(tried, 'field')} over the limit` };
+}
+
+/** Types names and mail addresses that real people have, and fails if a field refuses or changes them. */
+async function checkNames(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a form can still be on its way
+  const tried = await driver.tryNames({ most: MOST_NAMED });
+  if (!tried.length) throw new Error('there is no field here for a name or a mail address. Open the form before this step');
+  const say = (text) => (privacy.screenHidden ? 'another text' : `"${cutText(privacy.clean(text))}"`);
+  const lines = tried.flatMap(({ text, tag, found }) => namesWrong(found.filter((one) => !except?.includes(one.text)), say).map((line) => `field ${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}" ` : ''}${privacy.clean(tag)}: ${line}`)).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`names and mail addresses that real people have are not taken:\n${lines.join('\n')}`);
+  return { text: `${count(tried.length, 'field')} ${tried.length === 1 ? 'takes' : 'take'} the names and mail addresses that real people have` };
 }
 
 /** Fills in the form as the browser does, and fails if it is then worse off than when somebody types the same. */
@@ -4880,6 +4894,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkAutofill(driver, step, { privacy });
     case 'assertPastes':
       return checkPastes(driver, step, { privacy });
+    case 'assertNames':
+      return checkNames(driver, step, { privacy });
     case 'assertLimits':
       return checkLimits(driver, step, { privacy });
     case 'assertTyping':

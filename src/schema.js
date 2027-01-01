@@ -43,6 +43,7 @@ export const ABOUT = {
   assertNotFound: 'Fail if people are lost at an address of the site that does not exist, such as a deleted entry',
   assertPastes: 'Fail if a field refuses what somebody pastes, or cuts off a code, a card number or an IBAN with spaces in it',
   assertTyping: 'Fail if a field loses letters, the focus or the place of the cursor while somebody types',
+  assertNames: 'Type names and mail addresses that real people have, and fail if a field refuses or changes them',
   assertLimits: 'Fill fields over their limit, and fail if text is cut off without a word or if the counter beside them is wrong',
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
   assertFindable: 'Fail if search engines cannot find or show the page',
