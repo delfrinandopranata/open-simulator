@@ -72,6 +72,16 @@ before(async () => {
       </script></html>`);
     }
     if (req.url === '/sum') return res.end('<!doctype html><html lang="en"><title>Cart</title><h1>Cart</h1><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>$4.50</td></tr><tr><td>Assam</td><td>$3.25</td></tr><tr><td>Total</td><td>$7.75</td></tr></table></html>');
+    if (req.url === '/far') {
+      const tabs = (...names) => `<section><div role="tablist">${names.map((name, i) => `<button role="tab" aria-selected="${!i}" tabindex="${i ? -1 : 0}">${name}</button>`).join('')}</div><p>${names[0]} at nine</p></section>`;
+      return res.end(`<!doctype html><html lang="en"><title>Trip</title><meta name="viewport" content="width=device-width"><h1>Trip</h1><p style="height:2000px">Far</p>${tabs('Train', 'Bus')}${tabs('Ferry', 'Bus', 'Boat')}<details><summary>Luggage</summary><p>Two bags</p></details><p style="height:900px">End</p><script>
+        for (const tab of document.querySelectorAll('[role=tab]')) {
+          const all = [...tab.parentElement.children];
+          tab.onclick = () => { for (const one of all) { one.ariaSelected = one === tab; one.tabIndex = one === tab ? 0 : -1; } tab.parentElement.nextSibling.textContent = tab.textContent + ' at nine'; };
+          tab.onkeydown = ({ key }) => { const to = all[all.indexOf(tab) + { ArrowRight: 1, ArrowLeft: -1 }[key]]; to?.focus(); to?.click(); };
+        }
+      </script></html>`);
+    }
     if (req.url.startsWith('/trip')) return res.end(`<!doctype html><html lang="en"><title>Trip</title><style>body { margin: 60px } .box { position: relative; display: inline-block } .tip { position: absolute; top: 100%; left: 0; width: 200px; background: white; display: none } .box:hover .tip${req.url.endsWith('mouse') ? '' : ', .box:focus-within .tip'} { display: block }</style>
       <div class="box"><button>Prices</button><div class="tip">Taxes are in it</div></div><p>&nbsp;</p><details><summary>Luggage</summary><p>Two bags</p></details><div role="tablist"><button role="tab" aria-selected="true" onclick="show(this, 'Leaves at nine')">Train</button><button role="tab" aria-selected="false" onclick="show(this, 'Leaves at ten')">Bus</button></div><p id="leaves">Leaves at nine</p><script>function show(tab, text) { for (const one of tab.parentElement.children) one.ariaSelected = one === tab; leaves.textContent = text; } document.querySelector('[role=tablist]').onkeydown = ({ target, key }) => { const to = { ArrowRight: target.nextSibling, ArrowLeft: target.previousSibling }[key]; to?.focus(); to?.click(); };</script><button id="more" popovertarget="extra" aria-haspopup="true" aria-expanded="false">More</button><div popover id="extra"><a href="#fares">Fares</a></div><script>extra.ontoggle = ({ newState }) => { more.ariaExpanded = newState === 'open'; };</script><button aria-label="Star"><svg width="20" height="20"></svg></button>
       <label>City <input id="f" autocomplete="off" role="combobox" aria-expanded="false"></label><ul id="list" role="listbox" hidden></ul><label>Code <input autocomplete="one-time-code"></label><script>
@@ -203,6 +213,17 @@ test('a head without aria-sort that does not sort can have a menu, so only one w
   const here = { heads: ['Born'], dialogs: [], forms: [], links: [], lists: [] };
   assert.match((await suggestSteps({}, { ...tools, look: async () => here })).text, /^nothing here/);
   await assert.rejects(suggestSteps({}, { ...tools, look: async () => ({ ...here, sorted: ['Born'] }) }), /1 of 1 does not work/);
+});
+
+test('suggest goes down to what is further on, and so does the test that it writes', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/far`, '--out', out);
+  assert.equal(code, 0, said);
+  // Two sets of tabs have a "Bus", and only one has a "Boat".
+  assert.match(said, /these work:\n\s*- assertTabs: \{"text":"Boat","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}/);
+  assert.match(await readFile(join(out, 'suggested.yaml'), 'utf8'), /scrollTo:[^-]*Luggage/);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
 });
 
 test('what a page sends as it opens goes through, and what a tap sends does not', async () => {

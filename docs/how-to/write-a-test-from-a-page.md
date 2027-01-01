@@ -18,7 +18,7 @@ these work:
 As a test: suggested.yaml
 ```
 
-It tries what it finds of these, each on the page as it is when it is opened anew:
+It tries what it finds of these, each on the page as it is when it is opened anew. To what is further down it scrolls, and the flow has a `scrollTo` for it:
 
 | On the page | Step |
 |---|---|

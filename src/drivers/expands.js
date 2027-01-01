@@ -53,28 +53,32 @@ export function expandNow(state, { mark, focus } = {}) {
   const isStop = (el) => el.matches('a[href], button, input:not([type=hidden]), select, textarea, [tabindex]') && el.tabIndex >= 0 && !el.matches(':disabled') && !el.closest('[inert]') && el.getClientRects().length > 0 && getComputedStyle(el).visibility === 'visible' && !(el.closest('details:not([open])') && !el.closest('summary'));
   const nameOf = (el) => words(el.innerText || el.ariaLabel || el.placeholder || el.name) || `<${el.localName}>`;
   const all = within(document).filter((el) => !control.contains(el));
-  const seen = new Map(all.filter((el) => ownText(el) && !el.matches('script, style, noscript, title, option')).map((el) => [el, { shown: part(el), text: ownText(el) }]));
+  const seen = new Map(all.filter((el) => ownText(el) && !el.matches('script, style, noscript, title, option')).map((el) => [el, { shown: part(el), text: ownText(el), isThere: isThere(el), sizes: boxesAround(el).map((box) => box.clientHeight).join() }]));
   if (mark) {
     state.closed = seen;
     state.stops = all.filter((el) => isStop(el) && part(el) < 0.1);
   }
-  const fresh = [...seen].filter(([el, { shown, text }]) => {
+  const marked = control.hasAttribute('aria-expanded') ? control : (control.closest('[aria-expanded]') ?? control.querySelector('[aria-expanded]'));
+  const holder = control.localName === 'summary' ? control.parentElement : undefined;
+  const says = holder?.localName === 'details' ? holder.open : marked ? marked.getAttribute('aria-expanded') === 'true' : undefined;
+  /** What slid into or out of a box that is as large as before only made room, as the rest of a long menu does. */
+  const onlyMoved = (old, one) => says === false && old?.isThere && one.isThere && old.text === one.text && old.sizes !== '' && old.sizes === one.sizes;
+  const fresh = [...seen].filter(([el, one]) => {
+    const { shown, text } = one;
     const old = state.closed.get(el);
-    return shown >= 0.1 && (!old || old.shown < 0.1 || (old.shown < 0.8 && shown > old.shown + 0.1) || (old.text !== text && text.length > old.text.length));
+    return !onlyMoved(old, one) && shown >= 0.1 && (!old || old.shown < 0.1 || (old.shown < 0.8 && shown > old.shown + 0.1) || (old.text !== text && text.length > old.text.length));
   }).map(([el]) => el);
   // What is cut off wholly belongs to the text that came if the same box holds both.
   const boxes = new Set(fresh.flatMap(boxesAround).filter((box) => box.scrollHeight > box.clientHeight + 4));
   const cut = [...seen].filter(([el, { shown }]) => shown < 0.8 && isThere(el) && (fresh.includes(el) || boxesAround(el).some((box) => boxes.has(box) && !box.contains(control))));
   const box = control.getBoundingClientRect();
-  const holder = control.localName === 'summary' ? control.parentElement : undefined;
-  const marked = control.hasAttribute('aria-expanded') ? control : (control.closest('[aria-expanded]') ?? control.querySelector('[aria-expanded]'));
   return {
     isGone,
     texts: fresh.map(ownText),
     cut: cut.map(([, { text }]) => text),
     stops: state.stops.filter((el) => el.isConnected && part(el) >= 0.1).map(nameOf),
     gone: [...state.closed].filter(([el, { shown }]) => shown >= 0.8 && !(el.isConnected && part(el) >= 0.1)).length,
-    says: holder?.localName === 'details' ? holder.open : marked ? marked.getAttribute('aria-expanded') === 'true' : undefined,
+    says,
     isFixed: control.ariaDisabled === 'true',
     x: box.x + box.width / 2,
     y: box.y + box.height / 2,

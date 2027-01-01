@@ -81,14 +81,24 @@ const NOTHING_TO_DO = /asks for no data|holds no (list and no )?text/;
 const MAX_LINES = 6;
 
 const nameOf = (step) => (typeof step === 'string' ? step : Object.keys(step)[0]);
+/** What a step has to find on the page first, for the `scrollTo` before it. */
+function placeOf(step) {
+  const what = typeof step === 'string' ? {} : Object.values(step)[0];
+  const first = Array.isArray(what) ? what[0] : what.steps?.[0];
+  if (first) return placeOf(first);
+  const { into, text, exact } = what;
+  if (into) return typeof into === 'string' ? { text: into } : into;
+  return text && { text, ...(exact && { exact }) };
+}
 /** A step in one line, as a flow can hold it. */
 const written = (step) => (typeof step === 'string' ? step : `${nameOf(step)}: ${JSON.stringify(Object.values(step)[0])}`);
 
 /**
  * Look at the page that is open, and try each step that fits it on the page as it is when it is opened anew.
- * `look` tells what is there, `open` goes to an address, `run` does one step and `heldBack` counts the requests that were stopped.
+ * `look` tells what is there, `open` goes to an address, `reach` scrolls to what is further down and tells
+ * whether it had to, `run` does one step and `heldBack` counts the requests that were stopped.
  */
-export async function suggestSteps({ without = [] }, { address, look, open, run, heldBack, signal }) {
+export async function suggestSteps({ without = [] }, { address, look, open, reach, run, heldBack, signal }) {
   await open(address);
   const steps = stepsFor(await look()).filter(({ step }) => !without.includes(nameOf(step)));
   const good = [];
@@ -97,6 +107,8 @@ export async function suggestSteps({ without = [] }, { address, look, open, run,
   for (const [i, one] of steps.entries()) {
     signal?.throwIfAborted();
     if (i) await open(address);
+    const place = placeOf(one.step);
+    if (place && (await reach?.(place))) one.lead = [{ scrollTo: place }];
     const before = heldBack();
     let error;
     let text;
@@ -119,7 +131,7 @@ export async function suggestSteps({ without = [] }, { address, look, open, run,
     return `${i + 1}. ${about}: ${shown.join('\n   ')}`;
   });
   const works = good.length ? ['these work:', ...good.map(({ step }) => `- ${written(step)}`)] : [];
-  const flow = { failing: bad.length, count: good.length + bad.length, steps: [...good, ...bad].flatMap(({ step }) => [...opening(address), step]) };
+  const flow = { failing: bad.length, count: good.length + bad.length, steps: [...good, ...bad].flatMap(({ step, lead = [] }) => [...opening(address), ...lead, step]) };
   const rest = [...works, ...sayHeld(held)];
   if (!bad.length) return { text: rest.join('\n'), flow };
   throw Object.assign(new Error([`${bad.length} of ${good.length + bad.length} ${bad.length === 1 ? 'does' : 'do'} not work:`, ...parts, ...rest].join('\n')), { flow });

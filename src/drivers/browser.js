@@ -1653,7 +1653,8 @@ export class BrowserDriver {
         const goThrough = async (at) => {
           const places = [at];
           for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) places.push((await press(key)).at);
-          return places.some((place) => place >= 0) && (last.items.length < 2 || new Set(places).size > 1);
+          // A menu that closes meanwhile has no place in it.
+          return new Set(places.filter((place) => place >= 0)).size >= Math.min(2, last.items.length);
         };
         // In some, Tab leads from the button into the menu first.
         seen.reaches = (await goThrough(last.at)) || (last.place === 'button' && (await goThrough((await press('Tab')).at)));
@@ -1671,6 +1672,7 @@ export class BrowserDriver {
       }
       // From the entry or the button, and not from where a lost Tab went.
       if (seen.leaves) await now({ focus: true });
+      if (isClosed(await now())) return seen; // the page scrolled with the arrow keys, for example
       await press('Escape');
       seen.end = await wait(isClosed);
       seen.closes = isClosed(seen.end);
