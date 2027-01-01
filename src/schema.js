@@ -92,6 +92,7 @@ const ABOUT = {
   assertAddsUp: 'Fail if a total is not the sum of its amounts, such as in a cart or an invoice',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertAnnounces: 'Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon',
+  assertSlides: 'Turn a carousel, and fail if the keyboard or a finger cannot, if it never stops or if Tab leads to hidden slides',
   assertMenu: 'Open and close a menu, and fail if the keyboard cannot use it, if it goes off the screen or if it stays open',
   assertTabs: 'Switch between tabs, and fail if the keyboard cannot, if screen readers do not hear which is open or if what was typed is lost',
   assertExpands: 'Open and close a part of the page, and fail if the keyboard cannot, if screen readers do not hear it or if text in it is cut off',
