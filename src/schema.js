@@ -56,7 +56,7 @@ export const ABOUT = {
   assertSignsOut: 'Do the steps that sign out, and fail if private data can still be seen',
   assertHandlesErrors: 'Fail if the page does not cope when a request for data fails',
   assertInstallable: 'Fail if the page cannot be installed as an app',
-  assertKeeps: 'Fail if the app loses what was typed when the phone turns or Android ends the app',
+  assertKeeps: 'Fail if an app or a page loses what was typed when the phone turns or Android ends the app',
   assertKeyboard: 'Fail if something cannot be reached or used with the keyboard alone',
   assertLabels: 'Fail if a button or a field has no name for screen readers',
   assertLight: 'Fail if the page or the app is heavier than it has to be',

@@ -1663,6 +1663,7 @@ const KEEP_TIME = 10_000;
 
 /** Fails if an app loses what a person did when the phone is turned, or when Android ends the app in the background. */
 async function checkKeeps(driver, { after, except }, { privacy, signal }) {
+  if (driver.target === 'browser') return checkTurned(driver, { after, except }, { privacy, signal });
   if (after === 'ended' && driver.target !== 'android') throw new Error('assertKeeps: ended is for Android only. Use assertKeeps: turned');
   const before = await driver.elements();
   if (!before.some((e) => e.text)) throw new Error('there is nothing on the screen that could be lost. Put this step after the ones that open it and fill it in');
@@ -1706,6 +1707,55 @@ async function checkKeeps(driver, { after, except }, { privacy, signal }) {
   }
   if (problems.length) throw new Error(`the app loses what the person did ${problems.join('\nand ')}`);
   return notes.length ? { text: notes.join('; ') } : {};
+}
+
+/** How long a page gets to draw itself anew. */
+const TURN_REST = 600;
+
+/** Turns the phone, or makes the window narrow, and back, and fails if the page loses what the person did. */
+async function checkTurned(driver, { after, except }, { privacy, signal }) {
+  if (after === 'ended') throw new UsageError('assertKeeps: ended is for Android only. In a browser, use assertKeeps, or assertUnsaved for a page that is loaded again');
+  const state = async () => {
+    const [{ fields }, dialogs, place] = [await driver.fieldsNow(), await driver.openDialogs(), await driver.placeNow()];
+    // Of two fields with one name, each for its own width, the one that shows is the first.
+    const seen = {};
+    const shown = fields.filter(({ isHidden }) => !isHidden).map((field) => ({ ...field, nth: (seen[`${field.kind} ${field.label}`] = (seen[`${field.kind} ${field.label}`] ?? 0) + 1) }));
+    return { address: driver.page.url(), dialogs, place, fields: shown };
+  };
+  const before = await state();
+  const filled = before.fields.filter(({ value, kind }) => (kind === 'box' ? value === 'on' : value.trim()));
+  const isDown = before.place.top > before.place.height / 2;
+  if (!filled.length && !before.dialogs.length && !isDown) throw new Error('nothing is filled in, ticked or open here that could be lost. Put this step after the ones that do that');
+  const say = (text) => (privacy.screenHidden || !text ? 'a field' : `"${cutText(privacy.clean(text))}"`);
+  const lostIn = (now) => {
+    if (now.address !== before.address) return [`the page is another one: ${privacy.clean(now.address)}`];
+    return [
+      ...filled.flatMap((field) => {
+        const other = fieldLike(field, now.fields);
+        if (other && isKept(field.value, other.value)) return [];
+        if (!other) return now.isTurned ? [] : [`${say(field.label)} is gone`]; // one that is not shown can still come back
+        // What somebody typed stays out of reports.
+        return [`${say(field.label)} ${field.kind === 'box' ? 'is not ticked any more' : field.kind === 'choice' ? 'has lost what was chosen' : 'has lost its text'}`];
+      }),
+      ...(!now.isTurned && before.dialogs.length && !now.dialogs.length ? ['the dialog that was open is closed'] : []),
+      // A turned page that fits the screen cannot stay where it was.
+      ...(!now.isTurned && isDown && now.place.top < 2 && turned.place.most > before.place.height / 2 ? ['the page is at its start again'] : []),
+    ].filter((line) => !except?.some((part) => line.includes(part)));
+  };
+  let turned;
+  await driver.whileTurned(async () => {
+    await sleep(TURN_REST, signal);
+    turned = { ...(await state()), isTurned: true };
+  });
+  await sleep(TURN_REST, signal);
+  const [there, back] = [lostIn(turned), lostIn(await state())];
+  const isPhone = driver.profile.hasTouch;
+  const problems = [
+    ...(back.length ? [`${isPhone ? 'once the phone was turned and turned back' : 'once the window was made narrow and wide again'}:`, ...back] : []),
+    ...(there.length && !back.length ? [`while ${isPhone ? 'the phone is turned' : 'the window has another width'}:`, ...there] : []),
+  ];
+  if (problems.length) throw new Error(`the page loses what the person did ${problems.join('\n')}\nKeep one form for all widths and change its looks with CSS. A component that is drawn for one width only loses its state`);
+  return { text: `${count(filled.length, 'filled-in field')}${before.dialogs.length ? ', the open dialog' : ''} and the place on the page are still there` };
 }
 
 /** What to do about a column in the wrong order. */

@@ -6066,8 +6066,8 @@
       }
      },
      "assertKeeps": {
-      "description": "Fail if the app loses what was typed when the phone turns or Android ends the app",
-      "markdownDescription": "Fail if the app loses what was typed when the phone turns or Android ends the app.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if an app or a page loses what was typed when the phone turns or Android ends the app",
+      "markdownDescription": "Fail if an app or a page loses what was typed when the phone turns or Android ends the app.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "anyOf": [
        {
         "$ref": "#/definitions/assertKeeps.after"
