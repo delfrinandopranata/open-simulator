@@ -72,6 +72,7 @@ import { jumpLinks, jumpNow } from './jumps.js';
 import { rangeNow, sliderNear } from './range.js';
 import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
+import { composedNow, fieldInUse } from './composing.js';
 import { fullHeightNow } from './full-height.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
@@ -2293,6 +2294,81 @@ export class BrowserDriver {
     } finally {
       await state.evaluate(afterPicks).catch(() => {}); // the page can be another one
       await state.dispose().catch(() => {});
+    }
+  }
+
+  /**
+   * Writes a word into the field that has the focus as people write Japanese: they type how it sounds, and Enter takes what the keyboard
+   * offers. Resolves to what that Enter did to the page, in Chrome and in Safari, and to what the field holds.
+   */
+  async tryComposing({ sounds, word, rest }) {
+    if (this.engine !== 'chromium') throw new UsageError(`${this.engine} has no keyboard for Japanese here. Use Chromium for assertComposes`);
+    const { page } = this;
+    const handle = await page.evaluateHandle(fieldInUse);
+    const field = handle.asElement();
+    if (!field) return undefined;
+    const session = await this.context.newCDPSession(page);
+    const asked = [];
+    const onRequest = (request) => {
+      if (/^https?:/.test(request.url())) asked.push(`${request.method()} ${new URL(request.url()).pathname}`);
+    };
+    const look = async () => ({ address: page.url(), ...(await field.evaluate(composedNow, word).catch(() => ({ hasLeft: true }))) });
+    const key = (type, code) => session.send('Input.dispatchKeyEvent', { type, key: 'Enter', code: 'Enter', windowsVirtualKeyCode: code });
+    const write = async () => {
+      for (const text of [...sounds, word]) {
+        await session.send('Input.imeSetComposition', { text, selectionStart: text.length, selectionEnd: text.length });
+        await sleep(50);
+      }
+      await sleep(rest);
+    };
+    const clear = async () => {
+      if (!(await look()).value) return;
+      await page.keyboard.press('ControlOrMeta+A');
+      await page.keyboard.press('Backspace');
+      await sleep(100);
+    };
+    /** What `work` did to the page that it does not do by itself. */
+    const effectOf = async (work, known) => {
+      const before = await look();
+      const from = asked.length;
+      await work();
+      await sleep(rest);
+      const after = await look();
+      return { after, asked: [...new Set(asked.slice(from))].filter((one) => !known.includes(one)), hasLeft: !!after.hasLeft || after.address !== before.address, isEmpty: !!before.value && !after.hasLeft && !after.value, isShown: after.shown > before.shown };
+    };
+    page.on('request', onRequest);
+    try {
+      const { value: old } = await look();
+      await clear();
+      await write();
+      const known = asked.splice(0); // also what comes by itself every now and then, and what looks for suggestions
+      await sleep(rest);
+      known.push(...asked.splice(0));
+      const chrome = await effectOf(() => key('rawKeyDown', 229), known);
+      if (chrome.asked.length || chrome.hasLeft || chrome.isEmpty || chrome.isShown) return { chrome };
+      await session.send('Input.insertText', { text: word });
+      await key('keyUp', 13);
+      await sleep(rest);
+      known.push(...asked.splice(0));
+      const { value } = await look();
+      if (value !== word) return { chrome, value };
+      await clear();
+      await write();
+      // Older versions of Safari say that the word is done before they tell of the key (WebKit bug 165004).
+      const safari = await effectOf(async () => {
+        await session.send('Input.insertText', { text: word });
+        await key('rawKeyDown', 229);
+        await key('keyUp', 13);
+      }, known);
+      if (!safari.hasLeft) {
+        await clear();
+        if (old) await page.keyboard.insertText(old);
+      }
+      return { chrome, value, safari };
+    } finally {
+      page.off('request', onRequest);
+      await session.detach().catch(() => {}); // the page can be closed
+      await handle.dispose().catch(() => {});
     }
   }
 
