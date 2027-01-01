@@ -144,6 +144,8 @@ export function whatIsHere() {
     links: all.filter((el) => el.matches('main a[href], [role=main] a[href], li a[href], td a[href], article a[href]') && !el.closest('nav, header, footer, [role=navigation]') && el.origin === location.origin && el.pathname !== location.pathname && !el.target && !el.hasAttribute('download')).map(alone).filter(Boolean),
     // Another part of the app. One that the server sends whole has no parts that a release could take away.
     area: all.filter((el) => el.matches('a[href]') && el.closest('nav, header, aside, [role=navigation]') && el.origin === location.origin && el.pathname !== location.pathname && !el.target && !el.hasAttribute('download') && !/log ?out|sign ?out|abmelden|keluar/i.test(nameOf(el))).map(alone).find(Boolean),
+    // In such a language already, or with a link or a button that leads to one.
+    hasRight: getComputedStyle(document.body).direction === 'rtl' || /^(ar|he|iw|fa|ur)\b/i.test(document.documentElement.lang) || /العربية|עברית|فارسی|اردو/.test(document.body.innerText) || Boolean(document.querySelector('link[hreflang^=ar], link[hreflang^=he], link[hreflang^=fa], link[hreflang^=ur]')),
     hasBars: all.some((el) => /^(fixed|sticky)$/.test(getComputedStyle(el).position) && el.getBoundingClientRect().width > innerWidth / 2 && !el.closest('dialog, [role=dialog]')),
     hasJumps: all.filter((el) => el.matches('a[href*="#"]:not([role], [aria-expanded], [aria-controls])') && el.hash.length > 1 && el.href.split('#')[0] === location.href.split('#')[0] && document.getElementById(el.hash.slice(1)) && !document.getElementById(el.hash.slice(1)).contains(el)).length > 1,
     hasData: performance.getEntriesByType('resource').some(({ initiatorType }) => /^(fetch|xmlhttprequest)$/.test(initiatorType)),

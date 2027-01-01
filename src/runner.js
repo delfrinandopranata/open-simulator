@@ -16,6 +16,7 @@ import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
 import { AMOUNTS, GROUPED, isGrouped, judgeAmounts } from './decimals.js';
+import { groupBy } from './groups.js';
 import { namesWrong } from './names.js';
 import { judgeField } from './autofill.js';
 import { judgeOldTab } from './new-version.js';
@@ -3426,6 +3427,34 @@ async function checkBars(driver, { except }, { privacy }) {
   return { text: count ? `${count === 1 ? 'the bar hides' : `${count} bars hide`} nothing for good and leave${count === 1 ? 's' : ''} at least ${Math.round(Math.min(...seen.map(({ free }) => free)) * 100)}% of the screen free` : 'no bar stays in its place on this page' };
 }
 
+/** Fails if the page is not laid out as people need it who read from right to left, as in Arabic or Hebrew. */
+async function checkRightToLeft(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a list can still be on its way
+  const { lang, isRight, direction, root, isTurned, found } = await driver.rightToLeftHere();
+  const say = (text) => (privacy.screenHidden ? 'another' : text.startsWith('<') ? privacy.clean(text) : `"${cutText(privacy.clean(text))}"`);
+  const what = ({ text, tag }) => `${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}" ` : ''}${privacy.clean(tag)}`;
+  const lines = [];
+  if (direction !== 'rtl') {
+    if (isTurned) lines.push(`the page does not turn with dir="rtl": its CSS says direction: ltr for ${root === 'rtl' ? 'body' : 'html'}. Take that line out`);
+    else lines.push(`the page is in a language that is written from right to left and is laid out from left to right. Write <html lang="${privacy.clean(lang)}" dir="rtl">`);
+  }
+  for (const all of groupBy(found, ({ kind, tag, side, css, from }) => (from ? [kind, side, css, from] : [kind, tag, side, css]).join(' ')).values()) {
+    const [first] = all;
+    const { kind, side, css, use, from, gap, other, more, ground } = first;
+    const name = `${what(first)}${all.length > 1 ? ` and ${all.length - 1} more like it` : ''}`;
+    const [stays, touches] = all.length > 1 ? ['stay', 'touch'] : ['stays', 'touches'];
+    if (from) lines.push(`${name} ${stays} at the ${side}, since ${privacy.clean(from)} has ${css}. Use ${use} there`);
+    else if (kind === 'out') lines.push(`${name} ${all.length > 1 ? 'stick' : 'sticks'} out of ${privacy.clean(ground)} by ${more}px. Look for left, right, float or text-align in its CSS, and use the start and the end in their place`);
+    else if (kind === 'side') lines.push(`${name} ${stays} at the ${side}. Use ${use} in place of ${css}`);
+    else if (kind === 'gap') lines.push(`${name} ${touches} ${say(other)}, from which it is ${gap}px away else. Use margin-inline-start and margin-inline-end, or gap, in place of margin-left and margin-right`);
+    else if (kind === 'over') lines.push(`${name} and ${say(other)} lie over each other. Use padding-inline-start and inset-inline-start in place of padding-left and left`);
+    else lines.push(`the page scrolls ${more}px to the side${first.tag ? `, as far as ${what(first)}` : ''}. Something stands out at the left there, such as what is hidden with left: -9999px. Hide it with clip-path: inset(50%)`);
+  }
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the page is not right for people who read from right to left, as in Arabic or Hebrew:\n${problems.slice(0, MAX_AWKWARD).join('\n')}${problems.length > MAX_AWKWARD ? `\n... and ${problems.length - MAX_AWKWARD} more` : ''}`);
+  return { text: isTurned ? 'everything changes sides when the page is laid out from right to left' : `the page is laid out from right to left${isRight ? '' : ', although its texts are not'}` };
+}
+
 /** How high the address bar of a phone's browser is, about: 81 points in Safari on an iPhone 14, 56 in Chrome on Android. */
 const ADDRESS_BAR = 80;
 
@@ -4848,6 +4877,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkScreenReader(driver, step, { privacy, signal, since });
     case 'assertPictures':
       return checkPictures(driver, step, { privacy });
+    case 'assertRightToLeft':
+      return checkRightToLeft(driver, step, { privacy });
     case 'assertBars':
       return checkBars(driver, step, { privacy });
     case 'assertFullHeight':
