@@ -10,7 +10,7 @@ import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { parseFlow } from '../src/flow.js';
 import { adviceFor } from '../src/save-steps.js';
-import { fakeGitHub } from './helpers/fake-github.js';
+import { fakeGitHub, goodReport, zipOf } from './helpers/fake-github.js';
 
 const bin = fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url));
 
@@ -178,6 +178,17 @@ test('simulator_save writes the steps that passed as a flow, and tries it in a n
   for (const file of ['../out.yaml', '/tmp/out.yaml', 'notes.txt']) assert.ok((await call('simulator_save', { file })).isError, file);
   await symlink(tmpdir(), join(dir, 'away'));
   assert.match(text(await call('simulator_save', { file: 'away/new/out.yaml' })), /must be in the folder/);
+
+  // A cloud run began from the start, so one that passed needs no other try.
+  await fakeGitHub(t, { artifact: zipOf(goodReport({ steps: ['install', 'launch', 'assertVisible'].map((action) => ({ action, ok: true, ms: 1 })) })), title: 'open-simulator ios' });
+  const other = await connect({}, dir);
+  t.after(() => other.client.close());
+  const cloud = { target: 'ios', device: 'iPhone 17', app: 'build/My.app', repo: 'me/app' };
+  const ran = await other.call('simulator_cloud_run', { ...cloud, steps: [{ launch: 'com.example.app' }, { assertVisible: 'Hello' }] });
+  assert.ok(!ran.isError, text(ran));
+  assert.match(text(await other.call('simulator_save', { file: 'phone.yaml' })), /^Saved 3 steps[^]*passed from the start in the cloud, on iPhone 17, iOS 26\.5\. Run it again with: .* cloud phone\.yaml/);
+  const phone = parseFlow(await read('phone.yaml'));
+  assert.deepEqual([phone.target, phone.device, phone.steps.map((s) => s.action)], ['ios', 'iPhone 17', ['install', 'launch', 'assertVisible']]);
 
   // A page that is another one the second time.
   let visits = 0;

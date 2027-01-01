@@ -74,7 +74,8 @@ npx -y github:delfrinandopranata/open-simulator#v1 run tests/sign-up.yaml
 
 - It writes only `.yaml` files in the folder that the agent works in, and replaces a file only if the agent asks for that.
 - Text that was typed stands in the file as it is. Let the agent type passwords [from a secret](keep-passwords-out-of-reports.md).
-- A test for a phone is not tried at once, because starting a second phone takes minutes. The answer says how to run it.
+- After a [cloud run](run-in-the-cloud.md), it saves the steps of that run, for an iPhone or an Android phone too. A run that passed needs no other try.
+- A test for a phone on your own computer is not tried at once, because starting a second phone takes minutes. The answer says how to run it.
 
 ## See also
 
