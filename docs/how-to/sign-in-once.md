@@ -44,6 +44,22 @@ steps:
   - assertNotVisible: Remove member
 ```
 
+## Check where the sign-in leads
+
+Somebody taps a link to an order in a mail, signs in, and lands on the start page. `assertSignsIn` finds that. Put it on a page that only people who are signed in see:
+
+```yaml
+steps:
+  - useSession: ada
+  - open: http://localhost:3000/orders?status=open
+  - assertSignsIn:
+      - type: { text: ada@example.com, into: Email }
+      - type: { secret: login_password, into: Password }
+      - tap: Sign in
+```
+
+It also finds a sign-in page that sends people to any site that stands in its address, as in `/login?next=https://...`. To see whether the sign-out works, use `assertSignsOut`.
+
 ## Where a session is kept
 
 A kept session opens the account without a password. open-simulator writes it into your home folder, in `~/.local/state/open-simulator/sessions`, readable only by you. It is not in your project, so it cannot be committed, and not in the report. What looks like a key in it shows as `•••` in reports, though a screenshot still shows whatever your app displays.

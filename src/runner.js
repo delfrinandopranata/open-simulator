@@ -45,6 +45,7 @@ import { moreThanBefore, unsaid, withoutQuery } from './reconnects.js';
 import { hasChanged, judgeShared } from './shareable.js';
 import { isRefusal, judgeTwice } from './retries.js';
 import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
+import { FOREIGN_HOST, foreignWays, isAsked, waysBack } from './signs-in.js';
 import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
@@ -573,6 +574,82 @@ async function checkExpires(driver, step, { privacy, signal }) {
     throw new Error(`the page does not cope when the session ends before ${button}:\n${problems.join('\n')}${advice}`);
   }
   return { text: `${isSignIn ? 'the page asks for a new sign-in' : `the page says ${say(words)}`}, and ${count(filled.length, 'field is', 'fields are')} still filled in${step.steps ? ' afterwards' : ''}` };
+}
+
+/** How long a page has to stay the same after a sign-in to count as the one that people land on, in milliseconds. */
+const LANDED_TIME = 1_500;
+
+/** Opens the page as somebody who is not signed in, signs in, and fails if that leads elsewhere, or to a foreign site that stands in the address. */
+async function checkSignsIn(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const asked = driver.page.url();
+  const say = (address) => privacy.clean(address);
+  const named = (address) => SIGN_IN_PAGE.test(new URL(address).pathname + new URL(address).hash.split('?')[0]);
+  if (!/^https?:/.test(asked)) throw new Error('assertSignsIn needs a page with an address. Put it on a page that only people who are signed in see');
+  if (await driver.asksToSignIn()) throw new Error(`${say(asked)} asks for a password already. Sign in first, and put assertSignsIn on another page that only people who are signed in see`);
+  /** Whether the page asks for a sign-in. Some ask for the name first and for the password later. */
+  const asks = async () => (await driver.asksToSignIn()) || (!named(asked) && named(driver.page.url()));
+  const landing = async ({ isOver = () => false, within = timeout } = {}) => {
+    let last;
+    let since = Date.now();
+    for (const until = Date.now() + Math.max(within, LANDED_TIME * 2); ; await sleep(200, signal)) {
+      const address = driver.page.url();
+      const isSignIn = await asks();
+      if (address !== last || isSignIn || driver.loading()) since = Date.now();
+      last = address;
+      if (isOver() || Date.now() - since >= LANDED_TIME || (Date.now() > until && !driver.loading()) || Date.now() > until + timeout) return { address, isSignIn };
+    }
+  };
+  const signIn = () => doInner(driver, step.steps, 'signing in', { privacy, signal });
+  const openAsStranger = async (address) => {
+    await driver.forget('all');
+    await driver.open('about:blank'); // an address that differs in its # only would not load anew
+    await driver.open(address);
+    for (const until = Date.now() + timeout; !(await asks()); await sleep(200, signal)) if (Date.now() > until) return false;
+    return true;
+  };
+
+  if (!(await openAsStranger(asked))) throw new Error(`${say(asked)} asks nobody to sign in. Put assertSignsIn on a page that only people who are signed in see`);
+  const door = driver.page.url();
+  await signIn();
+  const { address: landed, isSignIn } = await landing();
+  if (isSignIn) throw new Error(`the page still asks for a sign-in after these steps, at ${say(landed)}`);
+  const problems = [];
+  if (!isAsked(asked, landed)) {
+    // The address can lead on by itself, such as from /orders to /orders/open.
+    await driver.open(asked);
+    const { address } = await landing();
+    if (!isAsked(address, landed)) problems.push(`people who ask for ${say(asked)} land on ${say(landed)} after the sign-in. Keep the address that they asked for, such as in ?next=, and lead them there`);
+  }
+
+  const ways = waysBack(door, asked);
+  let untried = 0;
+  for (const way of ways) {
+    for (const foreign of foreignWays(asked)) {
+      const trap = way.with(foreign);
+      const left = await driver.leadsTo(FOREIGN_HOST, async (isThere) => {
+        if (!(await openAsStranger(trap)) || isThere()) return;
+        // What the steps wait for does not show when they lead somewhere else.
+        await signIn().catch((err) => {
+          if (err instanceof CancelledError) throw err;
+        });
+        if (isThere() || !(await landing({ isOver: isThere, within: 0 })).isSignIn || isThere()) return;
+        // Some stay on the sign-in page when they do not know the way, although somebody is signed in then.
+        await driver.open(asked);
+        if ((await landing({ within: 0 })).isSignIn) untried++;
+      });
+      if (!left) continue;
+      problems.push(`the sign-in page sends people to a foreign site that stands in its address as "${way.name}", so a link to your own sign-in can lead them to a copy that asks for the password again: ${say(trap)}. Take only addresses of your own site there, and compare the origin of new URL(value, location.origin)`);
+      break;
+    }
+  }
+  if (ways.length) {
+    await driver.open(asked);
+    if (await asks()) await signIn();
+  }
+  if (problems.length) throw new Error(problems.join('\n'));
+  const more = !ways.length ? '' : untried ? `. ${untried} of ${ways.length * 4} foreign addresses could not be tried, because the sign-in did not work with them` : ', and the sign-in page leads to no foreign site';
+  return { text: `people land on ${say(landed)} after the sign-in${more}` };
 }
 
 /** Saves a form after somebody else changed another field of the same thing, and fails if that change is gone. */
@@ -3028,6 +3105,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkAsked(driver, step, { privacy });
     case 'assertPrivate':
       return checkPrivate(driver, step, { privacy, signal });
+    case 'assertSignsIn':
+      return checkSignsIn(driver, step, { privacy, signal });
     case 'assertSignsOut':
       return checkSignOut(driver, step, { privacy, signal });
     case 'assertSameDay':

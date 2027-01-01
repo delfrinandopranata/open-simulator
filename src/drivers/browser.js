@@ -1236,6 +1236,21 @@ export class BrowserDriver {
     }
   }
 
+  /** Whether a page sets out for this host during the work, which gets a function that tells so at any time. */
+  async leadsTo(host, work) {
+    let isThere = false;
+    const look = (request) => {
+      if (request.isNavigationRequest() && new URL(request.url()).hostname === host) isThere = true;
+    };
+    this.context.on('request', look);
+    try {
+      await work(() => isThere);
+      return isThere;
+    } finally {
+      this.context.off('request', look);
+    }
+  }
+
   /** Do something that leaves the page. Resolves to what it asked in a dialog of the browser, and then the page stays. Browsers use words of their own for the first kind, so that one is empty. */
   async leaving(work) {
     const asked = [];

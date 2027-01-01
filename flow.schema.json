@@ -4465,6 +4465,32 @@
        "type": "null"
       }
      },
+     "assertSignsIn": {
+      "description": "Open the page without a session, sign in with the steps, and fail if people do not land on it",
+      "markdownDescription": "Open the page without a session, sign in with the steps, and fail if people do not land on it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertSignsIn.steps"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "steps"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/assertSignsIn.steps"
+      }
+     },
      "assertSignsOut": {
       "description": "Do the steps that sign out, and fail if private data can still be seen",
       "markdownDescription": "Do the steps that sign out, and fail if private data can still be seen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -9298,6 +9324,13 @@
     }
    ],
    "description": "Other people of this flow, by their names. Without this, all of them"
+  },
+  "assertSignsIn.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
   },
   "assertSignsOut.steps": {
    "type": "array",
