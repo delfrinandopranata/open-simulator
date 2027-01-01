@@ -47,7 +47,7 @@ let server;
 let base;
 let driver;
 before(async () => {
-  const pages = new Map([['/table', table('$12.25')], ['/unit', table('$7.75')], ['/late', table('$12.25', true)], ['/cart', cart('$11.00')], ['/off', cart('$11.10')], ['/figures', figures], ['/lines', lines], ['/summary', page(['Subtotal (2 items)|$12.25', 'Shipping|$3.00', 'Tax (10%)|$1.53', 'Total|$16.78'].map((line) => `<div class="row"><span>${line.replace('|', '</span><span>')}</span></div>`).join(''))]]);
+  const pages = new Map([['/table', table('$12.25')], ['/unit', table('$7.75')], ['/late', table('$12.25', true)], ['/cart', cart('$11.00')], ['/off', cart('$11.10')], ['/figures', figures], ['/lines', lines], ['/summary', page(['Subtotal (2 items)|$12.25', 'Shipping|$3.00', 'Tax (10%)|$1.53', 'Total|$16.78'].map((line) => `<div class="row"><span>${line.split('|').join('</span><span>')}</span></div>`).join(''))]]);
   server = createServer((req, res) => {
     res.setHeader('content-type', 'text/html');
     res.end(pages.get(req.url) ?? '');
