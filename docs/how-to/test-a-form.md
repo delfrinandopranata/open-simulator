@@ -23,6 +23,7 @@ steps:
 | Step | What it finds |
 |---|---|
 | `assertFields` | The wrong keyboard on a phone, and fields that a password manager cannot fill in |
+| `assertCalendar` | A date picker that gives people in other time zones the day before, or that only a mouse can use. It picks a day, so put it before the field is filled in |
 | `assertTyping` | Letters that get lost, or a cursor that jumps |
 | `assertPastes` | A field that refuses a paste, and a code or card number that is cut off because of its spaces |
 | `assertPicks` | Suggestions, such as towns, that only a mouse can choose, or that are lost in the next field |

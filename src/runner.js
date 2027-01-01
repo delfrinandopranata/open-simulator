@@ -13,6 +13,7 @@ import { mostSaid, wayOf } from './failures.js';
 import { filmOf, pngOf } from './film.js';
 import { orderOf } from './order.js';
 import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
+import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
 import { judgeFilter, judgePages } from './pages.js';
 import { isPicked, pickOf } from './picks.js';
@@ -1683,6 +1684,74 @@ async function checkSorting(driver, step, { privacy, signal }) {
   if (problems.length) throw new Error(`the column ${describe(step)} does not sort as it should:\n${problems.join('\n')}`);
   const both = orders.some(({ up }) => up) && orders.some(({ down }) => down);
   return { text: `${taps.at(-1).values.length} rows in order${both ? ', both ways' : ''}` };
+}
+
+/** Far ahead of Greenwich and far behind it, where a day that passes through Greenwich becomes another one. */
+const FAR_ZONES = [['Pacific/Kiritimati', 'far east, 14 hours ahead of Greenwich'], ['Pacific/Pago_Pago', 'far west, 11 hours behind Greenwich']];
+
+/** Picks a day in the calendar of a field, and fails if another one arrives, or if not everybody can pick one. */
+async function checkCalendar(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const name = describe(step);
+  const say = (text) => (privacy.screenHidden ? 'another date' : `"${cutText(privacy.clean(text))}"`);
+  const open = async (time = timeout) => {
+    const { found } = await waitForElement(driver, step, { timeout: time, signal, toTap: true });
+    const { x, y } = await approach(driver, step, found);
+    return driver.calendarOf(x, y, { timeout: Math.min(time, EXPAND_TIME) });
+  };
+  /** What is wrong with a day after a tap on it. */
+  const judge = ({ day, before, after }, where = '') => {
+    if (after.value === before.value) return holdsDay(after.value, day) ? [] : [`a tap on ${day} leaves ${after.value ? say(after.value) : 'nothing'} in the field${where}`];
+    const was = new Map(before.sent.map((field) => [field.name, field.value]));
+    const sent = after.sent.find((field) => field.value !== was.get(field.name) && dateIn(field.value) && dateIn(field.value).day !== day);
+    if (!holdsDay(after.value, day)) return [`a tap on ${day} puts ${say(after.value)} into the field${where}`];
+    return sent ? [`a tap on ${day} makes the form send ${say(sent.value)} as ${say(sent.name)}${where}`] : [];
+  };
+  const calendar = await open();
+  const lines = [];
+  let picked;
+  try {
+    if (calendar.isNative) throw new Error(`${name} has the calendar of the browser itself, which everybody can use. assertCalendar is for one that the page draws`);
+    picked = await calendar.pick();
+    if (!picked) throw new Error(`no calendar opens after a tap on ${name}`);
+    if (picked.isFull) throw new Error(`the calendar of ${name} shows no day that can be chosen. Open a month that has one before this step`);
+    lines.push(...judge(picked));
+    const { after, day, other } = picked;
+    const next = after.isText && other && holdsDay(after.value, day) ? withDay(after.value, day, other) : undefined;
+    // Who can write the date needs no calendar.
+    const canWrite = after.isParts || (next !== undefined && holdsDay(await calendar.write(next), other));
+    const keys = canWrite ? undefined : await calendar.byKeys();
+    if (keys && !keys.isStuck) {
+      const instead = next === undefined ? '' : ', and a date that somebody writes into the field is not taken';
+      if (keys.noStop) lines.push(`the Tab key does not reach ${name}${instead}. Use a button or a field`);
+      else if (!keys.opens) lines.push(`the keyboard does not open the calendar${instead}`);
+      else if (!keys.moves) lines.push(`the arrow keys do not go from day to day${instead}`);
+      else if (!keys.takes) lines.push(`Enter does not choose the day that the arrow keys lead to${instead}`);
+      else if (!holdsDay(keys.value, keys.day) && !lines.length) lines.push(`Enter on ${keys.day} puts ${say(keys.value)} into the field`);
+    }
+    if ((await calendar.close()) === false) lines.push('Escape does not close the calendar');
+  } finally {
+    await calendar.end();
+  }
+  let zones = 0;
+  // A day that is wrong here is so everywhere.
+  for (const [zone, where] of lines.some((line) => line.startsWith('a tap on')) ? [] : FAR_ZONES) {
+    const wrong = await driver.inZone(zone, async () => {
+      const there = await open(Math.max(timeout, REACH_TIME)).catch(() => undefined); // it may have needed steps that the reload took back
+      if (!there) return undefined;
+      try {
+        const seen = await there.pick();
+        return seen && !seen.isFull ? judge(seen, `, ${where}`) : undefined;
+      } finally {
+        await there.end();
+      }
+    });
+    if (wrong) zones++;
+    lines.push(...(wrong ?? []).map((line) => `${line}. Build the text from getFullYear(), getMonth() and getDate(), and not with toISOString()`));
+  }
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the calendar of ${name} is not right:\n${problems.join('\n')}`);
+  return { text: `${picked.day} arrives as ${say(picked.after.value)}${zones ? ', also far east and west of Greenwich' : ''}` };
 }
 
 /** How long a list gets to show its new order after an entry was dropped, in milliseconds. */
@@ -3904,6 +3973,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkPages(driver, step, { privacy, signal });
     case 'assertSorts':
       return checkSorting(driver, step, { privacy, signal });
+    case 'assertCalendar':
+      return checkCalendar(driver, step, { privacy, signal });
     case 'assertReorders':
       return checkReorder(driver, step, { privacy, signal });
     case 'assertExports':
