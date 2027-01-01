@@ -39,7 +39,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasDates, hasData, hasJumps, hasBars, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasDates, hasData, hasJumps, hasBars, hasTrackers, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   return [
@@ -55,6 +55,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     (area ?? links[0]) && { step: { assertNewVersion: [{ tap: { text: area ?? links[0], exact: true } }] }, about: `"${area ?? links[0]}" in a tab from before a release` },
     hasJumps && { step: 'assertJumps', about: 'the links to parts of the page' },
     hasBars && { step: 'assertBars', about: 'the bars that stay in their place' },
+    hasTrackers && { step: 'assertAdBlocker', about: 'the page without its trackers' },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
     ...menus.slice(0, MOST_MENUS).map((text) => ({ step: { assertMenu: { text, exact: true } }, about: `the menu behind "${text}"` })),
     slides && { step: { assertSlides: { text: slides, exact: true } }, about: `the carousel that "${slides}" turns` },
@@ -82,7 +83,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewVersion', 'assertJumps', 'assertBars', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
+export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewVersion', 'assertJumps', 'assertBars', 'assertAdBlocker', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
@@ -94,7 +95,7 @@ const NO_FILTER = /no list on the page changes|As most entries do not hold it/;
 /** A title is not what was looked for, and a button that is a picture can go without a tooltip. */
 const NO_TIP = /stands only in a title attribute/;
 /** What a step says that passed because there was nothing for it. */
-const NOTHING_TO_DO = /asks for no data|load no further part of the app|kept all further parts|no bar stays in its place|holds no (list and no )?text/;
+const NOTHING_TO_DO = /asks for no data|asks for nothing that ad blockers stop|load no further part of the app|kept all further parts|no bar stays in its place|holds no (list and no )?text/;
 const MAX_LINES = 6;
 
 const nameOf = (step) => (typeof step === 'string' ? step : Object.keys(step)[0]);

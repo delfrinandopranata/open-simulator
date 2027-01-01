@@ -30,6 +30,7 @@ import { restless } from './calm.js';
 import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
 import { isRefusal } from '../retries.js';
+import { stoppedBy } from '../blocked.js';
 import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
 import { chosenFiles, rulesOf } from './rules.js';
 import { asksPassword, openDialogs, savedFields, yesButton } from './saved-fields.js';
@@ -1729,6 +1730,31 @@ export class BrowserDriver {
       await forms.evaluate(({ end }) => end()).catch(() => {}); // the page can be another one
       for (const one of [fields, forms]) await one.dispose().catch(() => {});
     }
+  }
+
+  /** Does this while the browser stops trackers and ads, and resolves to what it stopped, the errors of the scripts of the page and the error that ended the work. */
+  async withBlocker(own, work) {
+    const { page } = this;
+    const stopped = new Set();
+    const handler = (route) => {
+      const name = stoppedBy(route.request().url(), own);
+      if (!name || (route.request().isNavigationRequest() && route.request().frame() === page.mainFrame())) return route.fallback().catch(() => {}); // a page can give up a request that waits
+      stopped.add(name);
+      return route.abort('blockedbyclient').catch(() => {});
+    };
+    const before = this.takeErrors();
+    await page.route('**/*', handler);
+    let error;
+    try {
+      await work();
+    } catch (err) {
+      error = err;
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
+    const errors = this.takeErrors();
+    this.#errors.push(...before);
+    return { stopped: [...stopped], errors, error };
   }
 
   /** What bars that stay in their place hide at the start and the end of the page, and how much they leave free, as it is, with the phone held sideways and with the largest text. */
@@ -4211,7 +4237,8 @@ export class BrowserDriver {
   /** What is on the page that a step can try, for `suggest`. */
   async whatIsHere() {
     const [here, { lists }] = [await this.page.evaluate(whatIsHere), await this.page.evaluate(listsNow, {})];
-    return { ...here, lists };
+    const scripts = await this.page.evaluate(() => [...document.scripts].map((el) => el.src));
+    return { ...here, lists, hasTrackers: scripts.some((address) => stoppedBy(address)) };
   }
 
   /** What the page shows once its lists are others than `before` and stay so. Resolves to nothing if they do not change. */

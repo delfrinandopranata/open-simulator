@@ -3212,6 +3212,43 @@ async function checkOtherTab(driver, { steps, except, timeout = DEFAULT_TIMEOUT 
   }
 }
 
+/** Opens the page and does the steps as usual and with an ad blocker, and fails if something is missing with it. */
+async function checkWithBlocker(driver, { steps = [], block = [], except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const address = driver.page.url();
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const play = async (name) => {
+    for (const step of opening(address)) await runStep(driver, normalizeStep(step), { signal });
+    const first = (await driver.atRest(rest)).lines;
+    try {
+      await doInner(driver, steps, name, { privacy, signal });
+    } finally {
+      play.last = [...new Set([...first, ...(await driver.atRest(rest)).lines])];
+    }
+    return play.last;
+  };
+  const usual = await play('without an ad blocker');
+  const { stopped, errors, error } = await driver.withBlocker(block, () => play('with an ad blocker'));
+  const now = play.last;
+  if (signal?.aborted) throw error;
+  if (!stopped.length) return { text: `the page asks for nothing that ad blockers stop${block.length ? '' : '. To stop a tracker of your own, name a part of its address in block'}` };
+  const names = `${stopped.slice(0, MAX_SHOWN_LINES).join(', ')}${stopped.length > MAX_SHOWN_LINES ? ` and ${stopped.length - MAX_SHOWN_LINES} more` : ''}`;
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  let lacks = changesOf(now, usual).came.filter((line) => !passes(line));
+  // What differs each time by itself says nothing.
+  if (error || lacks.length) {
+    const again = new Set(await play('without an ad blocker'));
+    lacks = lacks.filter((line) => again.has(line));
+  }
+  const problems = [
+    ...(error ? [privacy.clean(error.message)] : []),
+    ...(!now.length && usual.length ? ['the page is empty'] : [...lacks.slice(0, MAX_SHOWN_LINES).map((line) => `${say(line)} does not come`), ...(lacks.length > MAX_SHOWN_LINES ? [`... and ${lacks.length - MAX_SHOWN_LINES} more`] : [])]),
+  ].filter((line) => !passes(line));
+  if (!problems.length) return { text: `all comes without ${privacy.clean(names)} too` };
+  const reasons = errors.filter((line) => line.startsWith('error in the page')).slice(0, 3).map((line) => privacy.clean(line));
+  throw new Error(`the page does not work with an ad blocker, which stops ${privacy.clean(names)}:\n${[...problems, ...reasons].join('\n')}\nDo not wait for a tracker and do not take for granted that it is there: window.gtag?.(...)`);
+}
+
 /** How much of the height bars have to leave free. */
 const FREE = 0.5;
 const WHEN = { now: '', sideways: 'with the phone held sideways, ', large: 'with text of twice the size, ' };
@@ -4557,6 +4594,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
+    case 'assertAdBlocker':
+      return checkWithBlocker(driver, step, { privacy, signal });
     case 'assertNewVersion':
       return checkNewVersion(driver, step, { privacy, signal });
     case 'assertOtherTab':
