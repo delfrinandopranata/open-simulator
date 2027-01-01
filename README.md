@@ -185,6 +185,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether forms say what is wrong | `assertExplains` sends a form that is filled in wrongly and tells if nobody sees or hears why, or if it is empty again |
 | Whether messages reach everybody | `assertAnnounces: Add to cart` taps the button, and tells if screen readers do not say what comes up then, or if it is gone before people can read it or tap "Undo" |
 | Whether people can type in peace | `assertTyping` types into every field and tells if the focus is gone after a letter, the cursor jumps to the end or letters get lost |
+| Whether people can paste | `assertPastes` pastes into every field and tells if one refuses it, as some do with passwords, if only the first digit of a code arrives, or if a card number or an IBAN is cut off because of its spaces |
 | Whether tables sort correctly | `assertSorts` taps the head of a column and tells if 10 comes before 9, dates are sorted as text or small letters come after all capitals |
 | Whether lists are complete | `assertPages` goes through a list with "Next", "Load more" or by scrolling, and tells if entries come twice, if some never show or if the last page leads nowhere |
 | Whether totals are right | `assertAddsUp: { text: Total, of: Price }` adds up what stands in a cart, a table or an invoice, and tells how much the total is off |

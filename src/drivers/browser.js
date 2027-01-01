@@ -39,8 +39,9 @@ import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
-import { fieldNow, focusField, typingFields } from './typing.js';
+import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
+import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { textsNow } from './amounts.js';
@@ -2869,6 +2870,89 @@ export class BrowserDriver {
       return { tried, found };
     } finally {
       await fields.dispose().catch(() => {}); // what was typed can have led to another page
+    }
+  }
+
+  /**
+   * Paste into the text fields of the page what people copy. Resolves to how many there were and to what went wrong. What stood in them before
+   * is there again afterwards.
+   */
+  async tryPasting({ most }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(typingFields);
+    const found = [];
+    let tried = 0;
+    try {
+      const all = (await fields.evaluate((list) => list.map(({ el: _, ...one }) => one))).map((field, i) => ({ ...field, i }));
+      const at = (i) => page.evaluate(focusField, { fields, i });
+      const look = (i) => page.evaluate(fieldNow, { fields, i });
+      const empty = async (i) => (await at(i)) && page.keyboard.press('Delete');
+      /** What is there once the page had its time, or the most that stood there: a page can send a whole code by itself and empty the boxes. */
+      const settled = async (read) => {
+        let best = await read();
+        for (let n = 0; n < 4; n++) {
+          await sleep(ANSWER_REST / 4);
+          const now = await read();
+          if (now.value.length >= best.value.length) best = now;
+        }
+        return best;
+      };
+      const paste = async (i, text) => {
+        await empty(i);
+        if (!(await at(i))) return undefined;
+        await page.evaluate(pasteText, text);
+        return settled(() => look(i));
+      };
+      // Boxes for one digit each are one field for people. They come last, because a whole code is often sent at once.
+      const { boxes, single } = codeBoxes(all);
+      for (const field of single) {
+        // What somebody formatted in an editor would be plain afterwards.
+        if (tried === most || (field.isEditor && field.before)) continue;
+        const sample = samplesFor(field);
+        const { i } = field;
+        const say = (why) => found.push({ text: field.text, tag: field.tag, why });
+        let { plain } = sample;
+        let first = await paste(i, plain);
+        if (!first) continue;
+        tried += 1;
+        if (!first.value.trim() && !sample.what && !field.isNumber && field.type !== 'password') {
+          // Some take digits only and do not say so.
+          plain = '1234';
+          first = (await paste(i, plain)) ?? first;
+        }
+        if (!first.value.trim()) {
+          // A field with rules of its own can refuse all that is made up, also when somebody types it.
+          for (const key of plain.slice(0, 4)) await page.keyboard.press(key === ' ' ? 'Space' : key);
+          if ((await settled(() => look(i))).value.trim()) say('it takes nothing of what somebody pastes, also from a password manager, although people can type into it');
+        } else if (sample.written) {
+          const second = await paste(i, sample.written);
+          const why = second && judgeWritten({ ...sample, kept: first.value, got: second.value, isWrong: sample.what === 'address' && second.isWrong && !first.isWrong });
+          if (why) say(why);
+        }
+        await empty(i);
+        if (field.before && (await at(i))) await page.keyboard.insertText(field.before);
+      }
+      for (const box of boxes) {
+        if (tried === most) break;
+        const code = '123456789'.slice(0, box.length);
+        for (const { i } of box) await empty(i);
+        if (!(await at(box[0].i))) continue;
+        tried += 1;
+        await page.evaluate(pasteText, code);
+        const whole = async () => ({ value: (await Promise.all(box.map(({ i }) => look(i)))).map(({ value }) => value).join('') });
+        // A page that leads on took the code.
+        const got = await settled(whole).catch((err) => (!/context was destroyed|navigat|JSHandle/i.test(err.message) ? Promise.reject(err) : undefined));
+        if (!got) break;
+        const why = judgeBoxes({ code, got: got.value });
+        if (why) found.push({ text: box[0].text, tag: box[0].tag, why });
+        for (const { i, before } of box) {
+          await empty(i);
+          if (before && (await at(i))) await page.keyboard.insertText(before);
+        }
+      }
+      return { tried, found };
+    } finally {
+      await fields.dispose().catch(() => {}); // a code can have led to another page
     }
   }
 
