@@ -1,5 +1,7 @@
 /** Which names and mail addresses real people have that forms often refuse or change, for the step `assertNames`. */
 
+import { groupBy } from './groups.js';
+
 /** For each kind of field, one that every form takes, and then the others. */
 export const SAMPLES = {
   // Many people in Indonesia have one name only.
@@ -41,7 +43,7 @@ export function judgeName({ text, known, now }) {
 /** The lines on a field: what it changes, and what it refuses with which words. `say` puts a text of the page into quotes. */
 export function namesWrong(found, say) {
   const lines = found.filter(({ becomes }) => becomes !== undefined).map(({ text, becomes }) => `"${text}" becomes ${becomes ? say(becomes) : 'nothing'}`);
-  const refused = Map.groupBy(found.filter((one) => one.refused !== undefined), (one) => one.refused);
+  const refused = groupBy(found.filter((one) => one.refused !== undefined), (one) => one.refused);
   for (const [words, all] of refused) lines.push(`it calls ${all.map(({ text }) => `"${text}"`).join(', ')} wrong${words ? `, with ${say(words)}` : ''}`);
   return lines;
 }
