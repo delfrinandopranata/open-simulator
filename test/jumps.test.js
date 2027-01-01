@@ -55,3 +55,19 @@ test('a part that comes too late for its address is found', async () => {
 test('a page without such links says so', async () => {
   assert.equal(await check('<a href="/teas">Teas</a> <a href="#">Menu</a> <a href="#/cart">Cart</a> <a href="#a" role="tab">A</a><p id="a">A</p>'), 'no link on this page leads to a part of it');
 });
+
+// As in Furo's documentation: the Tab key after a jump makes the page glide on to the next link, at its end, and the next jump came in the middle of that.
+test('a page that glides to its parts is not taken for one that stays', async () => {
+  const kinds = [...Array(12).keys()];
+  body = `<style>html { scroll-behavior: smooth } section { height: 100px; scroll-margin-top: 4px }</style><nav style="position: fixed; top: 0; right: -300px; width: 300px">${kinds.slice(6).map((i) => `<p><a href="#kind-${i}">Kind ${i}</a></p>`).join('')}</nav>${kinds.map((i) => `<section id="kind-${i}"><h2>Tea ${i}</h2></section>`).join('')}<div style="height: 500px"></div><a href="/about">About</a>`;
+  const phones = await Promise.all(Array.from({ length: 6 }, () => createDriver('browser', { device: 'Pixel 9' })));
+  try {
+    await Promise.all(phones.map(async (phone) => {
+      await phone.open(`http://127.0.0.1:${server.address().port}/`);
+      const { jumps } = await phone.followJumps();
+      assert.deepEqual(jumps.filter(({ landed }) => !landed.isIn), []);
+    }));
+  } finally {
+    await Promise.all(phones.map((phone) => phone.stop()));
+  }
+});

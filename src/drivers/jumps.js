@@ -25,6 +25,17 @@ export function jumpLinks() {
   return first.map((el) => ({ el, part: partOf(el), hash: el.hash, isOwn: isOwn(el), name: named(el.innerText) || named(el.ariaLabel) || named(el.title) || el.hash }));
 }
 
+/** Waits until the page has drawn where it stands and did not scroll for `ms`. */
+export async function scrollSettled(ms) {
+  let last = scrollY;
+  let since = performance.now();
+  for (const until = since + 1_000; performance.now() < until; ) {
+    await new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve)));
+    if (scrollY !== last) [last, since] = [scrollY, performance.now()];
+    else if (performance.now() - since >= ms) return;
+  }
+}
+
 /** Where the part is that this address or link leads to, and what lies on it. `go` brings the link to the screen first and puts the keyboard on it. */
 export function jumpNow(links, { i, go, hash }) {
   const link = links?.[i];
