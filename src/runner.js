@@ -458,6 +458,102 @@ const LEAVE_TIME = 3_000;
 const GONE_REST = 800;
 const ASKS_UNSAVED = /unsaved|not saved|discard|leave|lose|lost|ungespeichert|nicht gespeichert|verwerfen|verlassen|belum disimpan|buang|tinggalkan|hilang|non enregistr|quitter|abandonner|sin guardar|descartar|salir|não salv|sair/i;
 
+/** What buttons that lead to the step before are called, with an arrow or without. */
+const BACK_BUTTON = /^[\s←‹«<⟵]*(go )?(back|previous|prev)( step)?\s*$|^[\s←‹«<⟵]*(zurück|kembali|sebelumnya|retour|précédent|atrás|volver|anterior|voltar|indietro|vorige|terug|戻る|返回|上一步|이전|назад)\s*$/i;
+/** What is typed into the next step to see whether it stays. */
+const WIZARD_TEXT = 'Tea';
+
+/** Goes on in a form of several steps, back and on again, and fails if an answer is lost on the way. */
+async function checkWizard(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const button = describe(step);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text.trim()))}"`);
+  const visible = (fields) => fields.filter(({ isHidden }) => !isHidden);
+  const isAnswer = ({ kind, value, isOff }) => !isOff && (kind === 'box' ? value === 'on' : value.trim() !== '');
+  const go = async (target) => {
+    const { found } = await waitForElement(driver, target, { timeout, signal, toTap: true });
+    const { x, y } = await approach(driver, target, found);
+    await driver.tap(x, y);
+  };
+  /** The fields that show once they are as wanted and rest, or what is there when the time is over. */
+  const settled = async (isDone, time) => {
+    let last;
+    for (const until = Date.now() + time; ; ) {
+      await sleep(200, signal);
+      const fields = visible((await driver.fieldsNow()).fields);
+      const now = JSON.stringify(fields);
+      if ((isDone(fields) && now === last && !driver.loading()) || Date.now() > until) return fields;
+      last = now;
+    }
+  };
+  await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const mine = visible((await driver.fieldsNow()).fields).filter(isAnswer);
+  if (!mine.length) throw new Error(`no field of this step is filled in, so nothing can get lost. Fill in the form before this step, and leave the tap on ${button} to it`);
+  const isFirst = (fields) => mine.some((field) => fieldLike(field, fields));
+  const isNext = (fields) => !isFirst(fields);
+  const lostIn = (fields, wanted = mine) => wanted.filter((field) => !isKept(field.value, fieldLike(field, fields)?.value ?? ''));
+  const on = async () => {
+    await go(step);
+    return settled(isNext, timeout);
+  };
+  const names = (lost) => `${lost.slice(0, MAX_MISFITS).map(({ label }) => say(label)).join(', ')}${lost.length > MAX_MISFITS ? ` and ${lost.length - MAX_MISFITS} more` : ''} ${lost.length === 1 ? 'does' : 'do'} not hold what was filled in any more`;
+  const lines = [];
+
+  const address = driver.page.url();
+  let second = await on();
+  if (!isNext(second)) throw new Error(`${button} does not lead to the next step: ${say(mine.find((field) => fieldLike(field, second)).label)} still shows. Fill in all that this step needs before`);
+  const back = step.back ?? (await driver.elements()).filter(({ text, disabled }) => !disabled && BACK_BUTTON.test(text ?? '')).map(({ text }) => ({ text, exact: true }))[0];
+  if (back) {
+    // Something typed here has to live through the way back as well.
+    const own = second.find(({ kind, value, takes, isOff }) => kind === 'text' && takes === 'words' && !value && !isOff);
+    let typed;
+    if (own) {
+      const { place } = await driver.fieldsNow(undefined, { show: { kind: own.kind, label: own.label, nth: own.nth } });
+      if (place) {
+        await driver.tap(...place);
+        await driver.type(WIZARD_TEXT);
+        const now = fieldLike(own, (await driver.fieldsNow()).fields);
+        if (now?.value === WIZARD_TEXT) typed = now;
+      }
+    }
+    const way = describe(back);
+    await go(back);
+    const first = await settled((fields) => isFirst(fields) && !lostIn(fields).length, Math.min(timeout, SAVED_TIME));
+    if (!isFirst(first)) throw new Error(`${way} does not lead back to the step before: ${say(mine[0].label)} does not show. Name the button that does, such as back: Previous`);
+    const lost = lostIn(first);
+    if (lost.length) lines.push(`after ${way}, ${names(lost)}`);
+    second = await on();
+    // With an answer missing the page may not go on, which is the same mistake.
+    if (!isNext(second)) {
+      if (!lost.length) lines.push(`${button} does not lead on a second time, although everything is filled in`);
+    } else if (typed) {
+      second = await settled((fields) => !lostIn(fields, [typed]).length, CLOSE_TIME);
+      if (lostIn(second, [typed]).length) lines.push(`what somebody writes into ${say(typed.label)} is gone when they go back once and on again`);
+      else {
+        const { place } = await driver.fieldsNow(undefined, { show: { kind: typed.kind, label: typed.label, nth: typed.nth } });
+        if (place) {
+          await driver.tap(...place);
+          await driver.clear({ toType: true });
+        }
+      }
+    }
+  }
+  if (isNext(second)) {
+    let hasLeft = false;
+    const asked = await driver.leaving(async () => { hasLeft = (await driver.back()) === false; });
+    if (!asked.length) {
+      const first = hasLeft ? [] : await settled((fields) => isFirst(fields) && !lostIn(fields).length, Math.min(timeout, SAVED_TIME));
+      const lost = lostIn(first);
+      if (!isFirst(first)) lines.push(`the Back of the browser or the phone leads out of the form and not to the step before${driver.page.url() === address && !hasLeft ? '' : ', so the answers are gone for whoever presses it'}. Give each step an entry of its own, with history.pushState or an address`);
+      else if (lost.length) lines.push(`after the Back of the browser or the phone, ${names(lost)}`);
+      else if (!isNext(await on())) lines.push(`${button} does not lead on after the Back of the browser or the phone`);
+    }
+  }
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the form does not keep its answers on the way back:\n${problems.join('\n')}`);
+  return { text: `${count(mine.length, 'answer is', 'answers are')} still there after going back${back ? '' : ' with the browser'}` };
+}
+
 /** Leaves a form that is filled in, and fails if the page neither asks nor has the texts when the person comes back. */
 async function checkUnsaved(driver, step, { privacy, signal }) {
   const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text.trim()))}"`);
@@ -3666,6 +3762,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkFilters(driver, step, { privacy, signal });
     case 'assertBack':
       return checkBack(driver, step, { privacy, signal });
+    case 'assertWizard':
+      return checkWizard(driver, step, { privacy, signal });
     case 'assertUnsaved':
       return checkUnsaved(driver, step, { privacy, signal });
     case 'assertCalm':
