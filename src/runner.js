@@ -3212,6 +3212,33 @@ async function checkOtherTab(driver, { steps, except, timeout = DEFAULT_TIMEOUT 
   }
 }
 
+/** How much of the height bars have to leave free. */
+const FREE = 0.5;
+const WHEN = { now: '', sideways: 'with the phone held sideways, ', large: 'with text of twice the size, ' };
+
+/** Looks at the start and the end of the page, and fails if people cannot see them for bars, or see little of the page. */
+async function checkBars(driver, { except }, { privacy }) {
+  const seen = await driver.barsHere();
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const known = new Set();
+  const problems = seen.flatMap(({ how, free, height, bars, start, end }) => {
+    const lines = [];
+    for (const [side, hidden] of [['end', end], ['start', start]]) {
+      const all = hidden.filter(({ text }) => !known.has(side + text));
+      for (const { text } of all) known.add(side + text);
+      if (!all.length) continue;
+      const [first] = [...all].sort((a, b) => Number(b.isControl) - Number(a.isControl));
+      const size = bars.find(({ name }) => name === first.bar)?.height;
+      lines.push(`${WHEN[how]}${say(first.text)}${all.length > 1 ? ` and ${all.length - 1} more` : ''} at the ${side} of the page ${all.length > 1 ? 'lie' : 'lies'} behind ${privacy.clean(first.bar)}, and no scrolling brings ${all.length > 1 ? 'them' : 'it'} out. Give the page a padding at the ${side === 'end' ? 'bottom' : 'top'}${size ? ` of ${size}px` : ' as high as the bar'}`);
+    }
+    if (free < FREE) lines.push(`${WHEN[how]}${bars.map(({ name, height: high }) => `${privacy.clean(name)} (${high}px)`).join(' and ')} leave only ${Math.round(free * 100)}% of the ${height}px of the screen for the page. Let bars scroll away where the screen is low, as with @media (min-height: 500px) around position: fixed`);
+    return lines;
+  }).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`bars that stay in their place are in the way:\n${problems.join('\n')}`);
+  const count = Math.max(...seen.map(({ bars }) => bars.length));
+  return { text: count ? `${count === 1 ? 'the bar hides' : `${count} bars hide`} nothing for good and leave${count === 1 ? 's' : ''} at least ${Math.round(Math.min(...seen.map(({ free }) => free)) * 100)}% of the screen free` : 'no bar stays in its place on this page' };
+}
+
 /** Does the steps twice, the second time without the files that they load, as in a tab from before a release, and fails if people are stuck there. */
 async function checkNewVersion(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
   const rest = { timeout: Math.min(timeout, SAVED_TIME) };
@@ -4609,6 +4636,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkScreenReader(driver, step, { privacy, signal, since });
     case 'assertPictures':
       return checkPictures(driver, step, { privacy });
+    case 'assertBars':
+      return checkBars(driver, step, { privacy });
     case 'assertJumps':
       return checkJumps(driver, step, { privacy });
     case 'assertLinksShow':

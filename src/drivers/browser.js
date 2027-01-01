@@ -51,6 +51,7 @@ import { boxesNow } from './select-all.js';
 import { passwordFields, passwordNow, watchForms } from './password.js';
 import { stepperAt, stepperNow } from './stepper.js';
 import { startCountdown } from './countdown.js';
+import { barsNow, scrollPage } from './bars.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
@@ -398,6 +399,8 @@ const ANSWER_TIME = 5_000;
 const LETTER_TIME = 40;
 /** What `assertShowsPassword` types. */
 const PASSWORD_TEXT = 'Green-tea-42';
+/** For `assertBars`: how long a bar gets to slide away or to come back after the page scrolled, in milliseconds. */
+const BAR_REST = 350;
 /** An address without what only tells caches apart. */
 const plainAddress = (address) => address.split(/[?#]/)[0];
 /** For `assertStepper`: how long an amount has to stay the same, how quickly people tap after each other, and how long the server takes meanwhile, in milliseconds. */
@@ -1726,6 +1729,51 @@ export class BrowserDriver {
       await forms.evaluate(({ end }) => end()).catch(() => {}); // the page can be another one
       for (const one of [fields, forms]) await one.dispose().catch(() => {});
     }
+  }
+
+  /** What bars that stay in their place hide at the start and the end of the page, and how much they leave free, as it is, with the phone held sideways and with the largest text. */
+  async barsHere() {
+    const { page } = this;
+    const scroll = async (how) => {
+      const state = await page.evaluate(scrollPage, how);
+      await sleep(BAR_REST); // some bars slide away or come back
+      return state;
+    };
+    const look = async () => {
+      const { places } = await scroll({ to: 'middle' });
+      const middle = await page.evaluate(barsNow);
+      let end;
+      for (let tries = 0, length = -1; tries < 4 && !end; tries++) {
+        const now = await scroll({ to: 'end' });
+        // A list that loads more each time has no end.
+        if (now.length === length) end = await page.evaluate(barsNow);
+        length = now.length;
+      }
+      await scroll({ to: 'start' });
+      const start = await page.evaluate(barsNow);
+      await scroll({ to: 'was', was: places });
+      return { free: middle.free, height: middle.height, bars: middle.bars, end: end?.hidden.filter(({ side }) => side === 'bottom') ?? [], start: start.hidden.filter(({ side }) => side === 'top') };
+    };
+    const [screen, scale] = [this.#screen, this.#textScale];
+    const { width, height } = screen ?? this.profile.viewport;
+    const seen = [{ how: 'now', ...(await look()) }];
+    try {
+      if (this.profile.hasTouch && height > width) {
+        this.#screen = { width: height, height: width };
+        await this.#resize();
+        seen.push({ how: 'sideways', ...(await look()) });
+        this.#screen = screen;
+      }
+      if (scale === 1) {
+        this.#textScale = TEXT_SCALES.largest;
+        await this.#resize();
+        seen.push({ how: 'large', ...(await look()) });
+      }
+    } finally {
+      [this.#screen, this.#textScale] = [screen, scale];
+      await this.#resize();
+    }
+    return seen;
   }
 
   /** Does this, and resolves to the scripts and designs of the app that the open page loaded for it and did not have before. */
