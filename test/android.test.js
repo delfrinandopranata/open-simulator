@@ -4,7 +4,7 @@ import { createServer } from 'node:http2';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { afterEach, beforeEach, test } from 'node:test';
-import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, windowSize, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readNotifications, readyTime, smallOnScreen, startWith, wayClear } from '../src/drivers/android.js';
+import { AndroidDriver, asBuilt, canScrollAt, findUnnamed, installPackages, keyboardTop, largestScreen, windowSize, parseCrashes, parseDevices, parseStart, parseUiAutomator, readNodes, readNotifications, readyTime, smallOnScreen, startWith, touchedWindow, wayClear } from '../src/drivers/android.js';
 import { findElement } from '../src/elements.js';
 import { checkRequest, normalizeStep } from '../src/flow.js';
 import { zip } from './helpers/zip.js';
@@ -1271,4 +1271,29 @@ if (fs.readFileSync(${JSON.stringify(join(dir, 'tries'))}, 'utf8').trim().split(
   await manager('Warning: Failed to find package nothing', 9);
   await assert.rejects(installPackages(file, ['nothing'], { pause: 1 }), /Failed to find package/);
   assert.equal((await tries()).length, 1);
+});
+
+test('a tap on a question about a permission waits until touches reach it', async () => {
+  const dump = (window) => `INPUT MANAGER (dumpsys input)\n  FocusedDisplayId: 0\n  FocusedWindows:\n    displayId=0, name='d2f1a0c ${window}'\n  TouchStates: <no displays touched>\n`;
+  assert.equal(touchedWindow(dump('tea/tea.Main')), 'tea/tea.Main');
+  assert.equal(touchedWindow('  FocusedWindows: <none>\n'), undefined);
+  const phoneWith = async (app, windows) => {
+    const driver = new AndroidDriver();
+    const asked = [];
+    driver.adb = async (args, { binary } = {}) => {
+      const command = args.at(-1);
+      let stdout = '';
+      if (command.startsWith('uiautomator dump')) stdout = `<hierarchy rotation="0"><node index="0" text="Don't allow" resource-id="" class="android.widget.Button" package="${app}" content-desc="" clickable="true" enabled="true" bounds="[100,1500][980,1600]" /></hierarchy>`;
+      else if (command === 'dumpsys input') asked.push('look'), (stdout = windows.length > 1 ? windows.shift() : windows[0]);
+      else if (command.startsWith('input tap')) asked.push('tap');
+      return { code: 0, stdout: binary ? Buffer.from(stdout) : stdout, stderr: '' };
+    };
+    await driver.elements();
+    await driver.tap(540, 1552);
+    return asked;
+  };
+  const question = 'com.google.android.permissioncontroller';
+  assert.deepEqual(await phoneWith(question, [dump('tea/tea.Main'), dump(`${question}/com.android.Grant`)]), ['look', 'look', 'tap']);
+  assert.deepEqual(await phoneWith(question, ['']), ['look', 'tap'], 'an Android version that does not say');
+  assert.deepEqual(await phoneWith('tea', [dump('other/.Main')]), ['tap'], 'an app of its own');
 });
