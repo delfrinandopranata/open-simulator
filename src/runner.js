@@ -1580,6 +1580,53 @@ async function checkExplains(driver, step, { privacy, signal }) {
   return { text: `${refused ? 'the browser' : 'the page'} says ${first ? say(first) : 'what is wrong'}` };
 }
 
+/** How long a message waits for people who read it, in milliseconds: to notice it, for each of its words, and if it holds a button. */
+const NOTICE_TIME = 1_000;
+const WORD_TIME = 300;
+const BUTTON_TIME = 5_000;
+const MOST_READING = 10_000;
+/** How long after the first message others count as well, in milliseconds. */
+const MESSAGE_REST = 800;
+
+/** Taps a button, and fails if what the page says then does not reach everybody. */
+async function checkAnnounces(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const needs = ({ text, buttons }) => Math.min(MOST_READING, Math.max(buttons.length ? BUTTON_TIME : 0, NOTICE_TIME + (/\s/.test(text) ? text.split(' ').length : Math.ceil(text.length / 3)) * WORD_TIME));
+  const wanted = (messages) => messages.filter(({ text }) => step.says === undefined || text.toLowerCase().includes(String(step.says).toLowerCase()));
+  const started = Date.now();
+  const { isNew, button, messages: all } = await driver.tapForMessage(x, y, ({ button, messages, isLoading }) => {
+    if (signal?.aborted) throw new CancelledError('cancelled');
+    const passed = Date.now() - started;
+    const those = wanted(messages);
+    if (!those.length) return passed > timeout || (button && step.says === undefined && !isLoading && passed > MESSAGE_REST * 2);
+    return those.every((one) => (one.isGone || !one.isFloating || one.lasted >= needs(one)) && (one.isGone || one.lasted >= MESSAGE_REST)) && (!isLoading || passed > timeout);
+  });
+  const messages = wanted(all);
+  if (!messages.length) {
+    if (isNew) return { text: `${describe(step)} opens a new page, which screen readers read from its start` };
+    if (step.says !== undefined) throw new Error(`${say(String(step.says))} did not show after a tap on ${describe(step)}${all.length ? `. The page says ${all.slice(0, 3).map(({ text }) => say(text)).join(', ')}` : ''}`);
+    if (button) return { text: `only ${describe(step)} itself changed, and it has the focus` };
+    throw new Error(`the page says nothing after a tap on ${describe(step)}. ${whyNothing(found)}`);
+  }
+  const heard = messages.filter(({ isHeard }) => isHeard);
+  const some = heard.length ? heard : messages;
+  const first = some.find(({ isReplaced }) => !isReplaced) ?? some[0];
+  const seconds = (ms) => `${(ms / 1000).toFixed(1)} s`;
+  const lines = [
+    !heard.length && !isNew && !(button && step.says === undefined && !messages.some(({ isFloating }) => isFloating)) && `screen readers do not say ${say(first.text)}. Put it into an element with role="status" that is on the page before, or move the focus to it`,
+    !messages.some(({ inSight }) => inSight) && `${say(first.text)} is ${first.side} the edge of the screen, so nobody sees it`,
+    ...messages.filter((one) => one.isFloating && one.isGone && !one.isReplaced && !isNew && one.lasted < needs(one) - 200).slice(0, MAX_MISFITS).map((one) => (one.buttons.length
+      ? `${say(one.text)} is gone after ${seconds(one.lasted)}, and with it the button ${say(one.buttons[0])}. Let it stay until people close it, or for ${seconds(needs(one))} at least`
+      : `${say(one.text)} is gone after ${seconds(one.lasted)}, too soon to read it. Let it stay for ${seconds(needs(one))} at least`)),
+  ];
+  const problems = lines.filter((line) => line && !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`what the page says after a tap on ${describe(step)} does not reach everybody:\n${problems.join('\n')}`);
+  return { text: `the page says ${say(first.text)}` };
+}
+
 /** Opens a dialog, and fails if people without a mouse cannot use it, or if a part of it is out of reach. */
 async function checkDialog(driver, step, { privacy, signal }) {
   const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
@@ -3189,6 +3236,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSorting(driver, step, { privacy, signal });
     case 'assertAddsUp':
       return checkSum(driver, step, { privacy, signal });
+    case 'assertAnnounces':
+      return checkAnnounces(driver, step, { privacy, signal });
     case 'assertExplains':
       return checkExplains(driver, step, { privacy, signal });
     case 'assertDialog':
