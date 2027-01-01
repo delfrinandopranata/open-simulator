@@ -98,8 +98,8 @@ export function whatIsHere() {
   let beside = top && top.closest('th, [role=columnheader]')?.nextElementSibling;
   while (beside && !words(beside.innerText)) beside = beside.nextElementSibling;
   const selectAll = top && (isLone(controlName(top)) ? { text: controlName(top), exact: true } : top.id ? { id: top.id } : words(beside?.innerText) ? { leftOf: words(beside.innerText) } : undefined);
-  const REFUSE = /^(reject|refuse|decline|deny)( all| cookies| all cookies| optional| non-essential)*$|^(only|accept only|use only) (necessary|essential|required)|^necessary (cookies )?only$|^(alle )?ablehnen$|^nur (notwendige|erforderliche|essenzielle)|^(tout )?refuser|^rechazar|^(rejeitar|recusar)|^rifiuta|^(alles )?weigeren|^tolak/i;
-  const ACCEPT = /^(accept|allow|agree)( all| cookies| all cookies)*$|^i agree$|^alle(s)? (akzeptieren|zulassen|accepteren|toestaan)$|^akzeptieren$|^(tout )?accepter|^aceptar|^aceitar|^accetta|^terima|^setuju/i;
+  const REFUSE = /^(reject|refuse|decline|deny)( all| cookies| optional| non-essential)*$|^(only|accept only|use only) (necessary|essential|required)|^necessary (cookies )?only$|^(alle )?ablehnen$|^nur (notwendige|erforderliche|essenzielle)|^(tout )?refuser|^rechazar|^(rejeitar|recusar)|^rifiuta|^(alles )?weigeren|^tolak/i;
+  const ACCEPT = /^(accept|allow|agree)( all| cookies)*$|^i agree$|^alle(s)? (akzeptieren|zulassen|accepteren|toestaan)$|^akzeptieren$|^(tout )?accepter|^aceptar|^aceitar|^accetta|^terima|^setuju/i;
   const aboutCookies = (el) => {
     for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) if (/cookie/i.test(box.innerText) && box.innerText.length < 2000) return true;
     return false;
