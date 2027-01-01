@@ -1309,8 +1309,9 @@ export const askingForPictures = (source) => JSON.stringify({ ...readSource(sour
 export const MAX_ROWS = 200;
 
 /**
- * The flow once for each entry of its `each`, as `{source, row}` with the values in their places. `row` tells them apart, such as
- * `2-ada-example-com`, and is empty for a flow without `each`.
+ * The flow once for each entry of its `each`, as `{source, row, place}` with the values in their places. `row` tells them apart, such as
+ * `ada-example-com`, and is empty for a flow without `each`. It has no number where it can, so that one more line in a table
+ * does not rename the tests below it, which earlier results know by their names. `place` is for messages, such as `row 2, ada`.
  */
 export function oneForEach(source) {
   const { each, steps, ...rest } = readSource(source);
@@ -1320,16 +1321,21 @@ export function oneForEach(source) {
   };
   const rows = valuesOf(typeof each === 'string' ? readRows(each) : each, fail);
   if (rows.length > MAX_ROWS) fail(`each can have at most ${MAX_ROWS} entries, and this has ${rows.length}`);
+  const taken = new Set();
   return rows.map((values, i) => {
     const about = filled(rest, values);
     // The name stands in every report, where typed text does not.
     const [[column, value]] = Object.entries(values);
     const first = /pass|secret|token|pin$|code/i.test(column) ? '' : String(value).trim();
     const number = String(i + 1).padStart(String(rows.length).length, '0');
+    const word = first.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30).replace(/^-|-$/g, '') || number;
+    let row = word;
+    // Some disks do not tell capital letters apart.
+    for (let n = 2; taken.has(row.toLowerCase()); n++) row = `${word}-${n}`;
+    taken.add(row.toLowerCase());
     // Two tests with one name cannot be told apart in a list.
-    if (about.name !== undefined && about.name === rest.name) about.name = `${about.name} ${number}${first && ` (${first.slice(0, 40)})`}`;
-    const word = first.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30).replace(/^-|-$/g, '');
-    return { source: JSON.stringify({ ...about, steps: [{ run: { with: values, steps } }] }), row: [number, word].filter(Boolean).join('-') };
+    if (about.name !== undefined && about.name === rest.name) about.name = `${about.name} (${first && row === word ? first.slice(0, 40) : row})`;
+    return { source: JSON.stringify({ ...about, steps: [{ run: { with: values, steps } }] }), row, place: `row ${i + 1}${first && `, ${first.slice(0, 40)}`}` };
   });
 }
 

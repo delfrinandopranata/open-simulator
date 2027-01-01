@@ -321,7 +321,7 @@ async function command(argv) {
   const requestsOf = async (from) => {
     const source = ['explore', 'check'].includes(name) && APP.test(from) ? JSON.stringify({ target: /\.apk$/i.test(from) ? 'android' : 'ios', steps: [{ install: from }] }) : name === 'demo' ? await demoFlow() : await readFlow(from);
     const rows = oneForEach(source);
-    return (await Promise.all(rows.map(({ source: own, row }) => naming(row && `row ${row}`, () => requestsFor(from, own, row))))).flat();
+    return (await Promise.all(rows.map(({ source: own, row, place }) => naming(place, () => requestsFor(from, own, row, place))))).flat();
   };
   const naming = async (what, work) => {
     try {
@@ -330,7 +330,7 @@ async function command(argv) {
       throw what && err instanceof UsageError ? new UsageError(`${what}: ${err.message}`, { cause: err }) : err;
     }
   };
-  const requestsFor = async (from, source, row) => {
+  const requestsFor = async (from, source, row, place) => {
     const flow = parseFlow(source);
     if (baseUrl) {
       const { from: site, steps } = movedTo(baseUrl, flow.steps);
@@ -356,7 +356,7 @@ async function command(argv) {
       const chosen = { target, device, engine, api: opt.api ?? flow.api };
       checkRequest({ ...chosen, steps, runner: opt.runner, allowPaid: opt['allow-paid'] });
       if (target === 'browser') new BrowserDriver(chosen); // Checks the device name, and starts nothing.
-      return { source, row, isOneOfDevices: devices.length > 1, flow: { ...flow, steps }, chosen, usual, places };
+      return { source, row, place, isOneOfDevices: devices.length > 1, flow: { ...flow, steps }, chosen, usual, places };
     });
   };
 
@@ -372,8 +372,8 @@ async function command(argv) {
     const take = (i, found) =>
       inFlow(i, async () => {
         if (isRun) {
-          for (const { row, chosen, flow } of found.filter((each, at) => each.row !== found[at - 1]?.row)) {
-            await naming(row && `row ${row}`, () => {
+          for (const { place, chosen, flow } of found.filter((each, at) => each.row !== found[at - 1]?.row)) {
+            await naming(place, () => {
               checkOpens(chosen.target, flow.steps);
               checkSecrets(flow.steps);
               checkFiles(flow.steps);
