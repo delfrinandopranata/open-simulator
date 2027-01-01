@@ -143,6 +143,7 @@ export const ACTIONS = {
   assertLoading: null,
   assertPlays: null,
   assertAsksOnce: null,
+  assertSignsIn: 'steps',
   assertSignsOut: 'steps',
   assertPrivate: 'text',
   assertKeyboard: null,
@@ -296,6 +297,7 @@ export const FIELDS = {
   assertLoading: ['except'],
   assertPlays: ['except'],
   assertAsksOnce: ['except'],
+  assertSignsIn: ['steps', 'timeout'],
   assertSignsOut: ['steps', 'except'],
   assertPrivate: ['text', 'from', 'except'],
   assertKeyboard: ['except'],
@@ -366,6 +368,7 @@ const BROWSER_ONLY = {
   assertLoading: [],
   assertPlays: [],
   assertAsksOnce: [],
+  assertSignsIn: [],
   assertSignsOut: [],
   assertPrivate: [],
   assertLatestWins: [],
@@ -936,6 +939,15 @@ export function normalizeStep(step, index = 0) {
       params.from = [params.from].flat();
       if (!params.from.length || !params.from.every(isText)) fail('from must be the name of a person of this flow, such as Ben, or a list of them');
     }
+  } else if (action === 'assertSignsIn') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertSignsIn needs the steps that sign in, such as [{ type: { into: Email, text: ada@example.com } }, { type: { into: Password, secret: test_password } }, { tap: Sign in }]');
+    const allowed = [...REPEATABLE, 'type'];
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertSignsIn cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!allowed.includes(inner.action)) fail(`assertSignsIn cannot take ${inner.action}. It takes ${allowed.join(', ')}`);
+      return inner;
+    });
   } else if (action === 'assertSignsOut') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertSignsOut needs the steps that sign out, such as [{ tap: Sign out }]');
     params.steps = params.steps.map((step, i) => {
