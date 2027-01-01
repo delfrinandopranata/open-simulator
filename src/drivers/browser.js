@@ -61,6 +61,7 @@ import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
 import { ALSO, meaningOf, PERSON } from '../autofill.js';
 import { judgeMissing, wrongAddresses } from '../not-found.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
+import { kindOf, judgeName, SAMPLES } from '../names.js';
 import { counted, counterOf, emojisFor, judgeCounter, judgeEmojis, judgeOver } from '../limits.js';
 import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
@@ -4116,6 +4117,57 @@ export class BrowserDriver {
         }
       }
       return { tried, found };
+    } finally {
+      await fields.dispose().catch(() => {}); // what was typed can have led to another page
+    }
+  }
+
+  /**
+   * Type names and mail addresses that real people have into the fields for them, and leave the field each time. Resolves to the fields that were
+   * tried, each with what it changed or refused. What stood in them before is there again afterwards.
+   */
+  async tryNames({ most }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(typingFields);
+    const tried = [];
+    try {
+      const all = await fields.evaluate((list) => list.map(({ el: _, ...one }) => one));
+      for (const [i, field] of all.entries()) {
+        const { kind } = kindOf(field) ?? {};
+        if (!kind || tried.length === most) continue;
+        const write = async (text) => {
+          if (!(await page.evaluate(focusField, { fields, i }))) return undefined;
+          await page.keyboard.press('Delete');
+          await page.keyboard.type(text, { delay: LETTER_TIME / 4 });
+          await page.evaluate(fieldNow, { fields, i }); // finds the field again if the page drew it anew
+          await page.evaluate(() => document.activeElement?.blur());
+          let last; // the words on the name before can still fade out
+          for (const until = Date.now() + ANSWER_TIME; ; await sleep(ANSWER_REST)) {
+            const { value, isWrong, near, live } = await page.evaluate(limitNow, { fields, i });
+            const now = { value, isWrong, texts: [...near.map((one) => one.text), ...live] };
+            if ((last && isDeepStrictEqual(last, now)) || Date.now() > until) return now;
+            last = now;
+          }
+        };
+        const [plain, ...others] = SAMPLES[kind].filter((text) => !field.limit || text.length <= field.limit);
+        const known = plain && (await write(plain));
+        if (!known?.value) continue;
+        known.text = plain;
+        const one = { text: field.text, tag: field.tag, found: [] };
+        tried.push(one);
+        for (const text of others) {
+          const now = await write(text);
+          if (!now) break;
+          const wrong = judgeName({ text, known, now });
+          if (wrong) one.found.push({ text, ...wrong });
+        }
+        if (await page.evaluate(focusField, { fields, i })) {
+          await page.keyboard.press('Delete');
+          if (field.before) await page.keyboard.insertText(field.before);
+          await page.evaluate(() => document.activeElement?.blur());
+        }
+      }
+      return tried;
     } finally {
       await fields.dispose().catch(() => {}); // what was typed can have led to another page
     }

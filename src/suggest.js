@@ -39,7 +39,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasDates, hasData, hasJumps, hasBars, hasTrackers, isPhone, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasDates, hasData, hasJumps, hasBars, hasTrackers, isPhone, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   return [
@@ -76,6 +76,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     hasDates && { step: 'assertSameDay', about: 'the dates' },
     typing && { step: 'assertTyping', about: 'the text fields' },
     limits && { step: 'assertLimits', about: 'the longest texts that fields take' },
+    hasPeople && { step: 'assertNames', about: 'the fields for names and mail addresses' },
     decimals && { step: { assertDecimals: { text: decimals, exact: true } }, about: `amounts in "${decimals}"` },
     writes && { step: { assertComposes: { text: writes, exact: true } }, about: `Japanese in "${writes}"` },
     shows && { step: 'assertShowsPassword', about: 'the button that shows the password' },
@@ -86,13 +87,13 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewVersion', 'assertJumps', 'assertBars', 'assertFullHeight', 'assertAdBlocker', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
+export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewVersion', 'assertJumps', 'assertBars', 'assertFullHeight', 'assertAdBlocker', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
 /** Those that other browsers cannot do. */
 const CHROMIUM_ONLY = ['assertComposes'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
-const NO_FIT = /not on screen|takes no text after a tap|matches \d+ elements|no text field to (type|paste) into|no text field here with a counter|no field here that a browser fills in|nothing comes up when the pointer|nothing opens after a tap|no other slide shows after a tap|so this is no carousel|no download started within|reads no other|no menu opens after a tap|opens a dialog and no menu|no menu opens on this one|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere|is no box to tick|no entry with a box to tick|nothing changes at|so it is no switch|has no room for an amount|no amount beside|no button that shows the password|so this is no button for an amount|no countdown on the page|none counts down/;
+const NO_FIT = /not on screen|takes no text after a tap|matches \d+ elements|no text field to (type|paste) into|no text field here with a counter|no field here that a browser fills in|nothing comes up when the pointer|nothing opens after a tap|no other slide shows after a tap|so this is no carousel|no download started within|reads no other|no menu opens after a tap|opens a dialog and no menu|no menu opens on this one|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere|is no box to tick|no entry with a box to tick|nothing changes at|so it is no switch|no field here for a name|has no room for an amount|no amount beside|no button that shows the password|so this is no button for an amount|no countdown on the page|none counts down/;
 /** A tap on the head of a column can also open a menu, so only a head with aria-sort says that it sorts. */
 const NO_ORDER = /nothing moves after a tap on it/;
 /** A button with a word of the entries can also do something else than filter by it. Then most entries do not hold it. */

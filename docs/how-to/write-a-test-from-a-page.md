@@ -51,6 +51,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | Dates | `assertSameDay` |
 | Text fields | `assertTyping` |
 | A larger field with a `maxlength`, or a counter such as "0/200" | `assertLimits` |
+| A field for a mail address, or one that `autocomplete` marks as a name | `assertNames` |
 | A field for an amount with decimals, such as one with `inputmode="decimal"` | `assertDecimals` |
 | A field for a message, which stands alone and not in a longer form | `assertComposes` |
 | A field for a mail address, a password, a phone number, a code, a card or an IBAN | `assertPastes` |

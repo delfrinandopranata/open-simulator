@@ -118,6 +118,7 @@ before(async () => {
     if (req.url === '/js/gtm.js') return res.setHeader('content-type', 'text/javascript').end('window.gtmReady = () => {};');
     if (req.url === '/room') return res.end('<!doctype html><html lang="en"><title>Room</title><meta name="viewport" content="width=device-width"><style>body { margin: 0; height: 100vh; display: grid; grid-template-rows: 1fr auto }</style><h1>Room</h1><button>Send</button></html>');
     if (req.url === '/chat') return res.end('<!doctype html><html lang="en"><title>Chat</title><h1>Chat</h1><ul id="all"></ul><textarea id="f" aria-label="Message"></textarea><script>f.onkeydown = (event) => { if (event.key !== "Enter") return; event.preventDefault(); all.append(f.value); f.value = ""; };</script></html>');
+    if (req.url === '/people') return res.end('<!doctype html><html lang="en"><title>Join</title><h1>Join</h1><label>Full name <input autocomplete="name" pattern="[A-Za-z ]+"></label></html>');
     if (req.url === '/amount') return res.end('<!doctype html><html lang="en"><title>Offer</title><h1>Offer</h1><label>Price <input id="p" inputmode="decimal"></label><p id="out">0</p><script>p.oninput = () => { out.textContent = `You get ${2 * p.value}`; };</script></html>');
     if (req.url === '/film') return res.end('<!doctype html><html lang="en"><title>Film</title><h1>Film</h1><p>It takes 120 seconds</p></html>');
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
@@ -312,7 +313,7 @@ test('suggest follows the links to parts of the page', async () => {
 test('suggest fills in a form with two fields that a browser knows', async () => {
   const { code, out } = await cli('suggest', `${base}/join`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 0, out);
-  assert.match(out, /- assertLimits\n\s*- assertShowsPassword\n\s*- assertPastes\n\s*- assertAutofills\n/);
+  assert.match(out, /- assertLimits\n\s*- assertNames\n\s*- assertShowsPassword\n\s*- assertPastes\n\s*- assertAutofills\n/);
   assert.doesNotMatch(sent.join(), /joined/);
 });
 
@@ -358,4 +359,10 @@ test('suggest types an amount with a comma', async () => {
   const { code, out } = await cli('suggest', `${base}/amount`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /amounts in "Price": .*:\n\s+after 10,05 the page shows "You get NaN"/, out);
+});
+
+test('suggest types names that real people have', async () => {
+  const { code, out } = await cli('suggest', `${base}/people`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the fields for names and mail addresses: .*:\n\s+field "Full name" <input>: it calls "Siobhan O'Brien", "José Núñez"/, out);
 });

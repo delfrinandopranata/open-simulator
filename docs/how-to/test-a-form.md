@@ -28,6 +28,7 @@ steps:
 | `assertStepper` | A + that loses quick taps, and an amount that goes below zero or turns a typed 3 into 13 |
 | `assertCountdown` | A wait such as "Send again in 30 s" that falls behind while the phone is locked, or after which the button stays off |
 | `assertTyping` | Letters that get lost, or a cursor that jumps |
+| `assertNames` | Names such as O'Brien, José or Suharto, and addresses such as anna+shop@example.com, that the form refuses or changes |
 | `assertDecimals: Price` | An amount such as 10,05 that becomes 1005 or NaN, since the page knows only the dot |
 | `assertLimits` | A long text that is cut off without a word, and a counter such as "0/200" that is wrong or that screen readers do not hear |
 | `assertPastes` | A field that refuses a paste, and a code or card number that is cut off because of its spaces |
