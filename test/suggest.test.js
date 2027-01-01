@@ -71,6 +71,7 @@ before(async () => {
         draw(teas);
       </script></html>`);
     }
+    if (req.url === '/sum') return res.end('<!doctype html><html lang="en"><title>Cart</title><h1>Cart</h1><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>$4.50</td></tr><tr><td>Assam</td><td>$3.25</td></tr><tr><td>Total</td><td>$7.75</td></tr></table></html>');
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
     res.statusCode = 404;
     return res.end();
@@ -202,4 +203,13 @@ test('without takes only steps that suggest tries', () => {
   const flow = (without) => parseFlow(JSON.stringify([{ open: 'https://shop.example' }, { suggest: { without } }]));
   assert.deepEqual(flow('assertTyping').steps[1].without, ['assertTyping']);
   assert.throws(() => flow(['assertLabels']), new RegExp(`They are ${SUGGESTED.join(', ')}`));
+});
+
+test('suggest writes a test for a total that is right', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const { code, out: said } = await cli('suggest', `${base}/sum`, '--out', out);
+  assert.equal(code, 0, said);
+  assert.match(said, /- assertAddsUp: \{"text":"Total","of":"Price"\}/);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
 });

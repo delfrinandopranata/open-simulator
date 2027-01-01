@@ -25,6 +25,8 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A field to search in, above a list | `assertSearch`, with a word from the list |
 | Heads of a table that can be tapped, the first four | `assertSorts` |
 | "Next", "Load more", or page numbers | `assertPages` |
+| A button, a box to tick or an option whose name some entries of a list hold | `assertFilters` |
+| A total that is the sum of a column, or of the lines above it | `assertAddsUp` |
 | A link to another page of the site | `assertBack` |
 | Buttons that say that they open a dialog, the first three | `assertDialog` |
 | Data that a script asks the server for | `assertAsksOnce`, `assertCopes`, `assertHandlesErrors` |

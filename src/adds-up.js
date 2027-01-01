@@ -193,3 +193,44 @@ export function written(parts) {
   const some = shown.length > MOST_SHOWN ? [...shown.slice(0, MOST_SHOWN - 1), `${shown.length - MOST_SHOWN + 1} more`] : shown;
   return some.join(' + ').replaceAll('+ -', '- ');
 }
+
+const TOTAL = /^(grand |order |cart |estimated |invoice )?(total|subtotal|sub-total|sum)( due| price| amount| cost)?$|^(amount|balance) due$|^(gesamt|gesamtsumme|gesamtbetrag|summe|zwischensumme)$|^(sous-)?total( ttc| ht)?$|^(importe )?total$|^(total (harga|belanja|bayar)|jumlah)$|^(totaal|subtotaal|totale|totalt|summa)$|^(合計|小計|总计|小计|합계)$/i;
+/** What shops take off, which many write without a minus. */
+const TAKEN_OFF = /discount|coupon|voucher|promo|savings|gift card|rabatt|gutschein|remise|réduction|descuento|desconto|sconto|korting|diskon|割引|折扣|할인/i;
+/** More lines than this above a total are no summary. */
+const MOST_LINES = 6;
+
+/** The sums that are right on this page today, as fields of the step: each total that a column, or the lines right above it, add up to. */
+export function sumsIn(look) {
+  const { texts, language } = look;
+  const nameOf = (text) => text.split(/[(:]/)[0].trim();
+  const isRight = (step) => {
+    const { lacks, total, parts } = partsOfSum(look, step);
+    if (lacks || parts.length < 2) return false;
+    const judged = judgeSum({ total, parts }, language);
+    // Zeros add up to zero whatever they stand for.
+    return Boolean(judged.isRight) && !judged.currencies.length && /[1-9]/.test(total.digits) && parts.filter(({ amount }) => /[1-9]/.test(amount.digits)).length > 1;
+  };
+  const totals = [...new Set(texts.filter(({ isField, isHead }) => !isField && !isHead).map(({ text }) => nameOf(text)).filter((text) => TOTAL.test(text)))];
+  const heads = [...new Set(texts.filter(({ isHead, text }) => isHead && text.length <= 40).map(({ text }) => text))];
+  return totals.flatMap((text) => {
+    const label = named(texts, text).filter(({ isHead }) => !isHead).at(-1);
+    if (!label) return [];
+    // "3" below "Quantity" can be right as well, but the money matters more.
+    const columns = heads.flatMap((of) => [{ text, of }, ...heads.filter((times) => times !== of).map((times) => ({ text, of, times }))]).filter(isRight);
+    const isMoney = (step) => Boolean(partsOfSum(look, step).total.currency);
+    const column = columns.find((step) => isMoney(step) && !step.times) ?? columns.find(isMoney) ?? columns.find((step) => !step.times) ?? columns[0];
+    if (column) return [column];
+    // "Subtotal", "Shipping" and "Tax" begin at the same place as "Total", right above it.
+    const lines = texts.filter((one) => !one.isField && !one.isHead && one !== label && one.y < label.y && Math.abs(one.x - label.x) < 3 && /\p{L}/u.test(one.text)).sort((a, b) => b.y - a.y).slice(0, MOST_LINES).map((one) => nameOf(one.text)).filter(Boolean);
+    for (let i = 2; i <= lines.length; i++) {
+      const names = lines.slice(0, i).reverse();
+      if (new Set(names).size < names.length) break;
+      const minus = names.filter((name) => TAKEN_OFF.test(name));
+      const of = names.filter((name) => !minus.includes(name));
+      const step = [{ text, of: names }, ...(minus.length && of.length ? [{ text, of, minus }] : [])].find(isRight);
+      if (step) return [step];
+    }
+    return [];
+  });
+}

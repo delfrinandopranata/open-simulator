@@ -12,7 +12,7 @@ import { USUAL_KINDS } from './copes.js';
 import { mostSaid, wayOf } from './failures.js';
 import { filmOf, pngOf } from './film.js';
 import { orderOf } from './order.js';
-import { judgeSum, partsOfSum, written } from './adds-up.js';
+import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { judgeFilter, judgePages } from './pages.js';
 import { foundLines, moreOf, NOWHERE, saysNothingFound, waysToWrite } from './search.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
@@ -1129,7 +1129,7 @@ async function suggest(driver, step, { signal }) {
   try {
     return await suggestSteps(step, {
       address: driver.page.url(),
-      look: () => driver.whatIsHere(),
+      look: async () => ({ ...(await driver.whatIsHere()), sums: sumsIn((await driver.textsNow()) ?? { texts: [] }) }),
       open: (address) =>
         driver.letThrough(async () => {
           for (const one of opening(address)) await runStep(driver, normalizeStep(one), { signal });
