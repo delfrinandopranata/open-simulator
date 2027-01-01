@@ -47,9 +47,11 @@ import { tabsAt, tabsNow } from './tabs.js';
 import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { beforeHover, hoverNow } from './hovers.js';
+import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
 import { ALSO, meaningOf, PERSON } from '../autofill.js';
+import { judgeMissing, wrongAddresses } from '../not-found.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
 import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
@@ -4243,6 +4245,33 @@ export class BrowserDriver {
       }
       const { watch } = how.at(-1) ?? {};
       return watch ? watch(tab, address) : watchLoad(tab, address, ...how);
+    });
+  }
+
+  /** What the site shows at addresses that do not exist. Resolves to what is wrong with each: `{address, lines}`. */
+  async missing() {
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) throw new Error('only a site that a server sends can be asked for a page that it does not have. Start your app, and open its address');
+    return this.#aside(async (inTab) => {
+      const look = async (at) => {
+        const load = await this.#loader(at);
+        let status;
+        const prepare = (tab) => tab.on('response', (response) => {
+          if (response.request().isNavigationRequest() && response.frame() === tab.mainFrame()) status = response.status();
+        });
+        const finish = async (tab) => ({ landed: tab.url(), ...(await tab.evaluate(whereOn)) });
+        try {
+          const seen = await load(inTab, undefined, undefined, { prepare, finish });
+          const isElsewhere = at !== address && seen.landed !== at && /^https?:/.test(seen.landed) && !seen.asksIn;
+          return { ...seen, status, ...(isElsewhere && { there: await (await this.#loader(seen.landed))(inTab) }) };
+        } catch (err) {
+          if (!/net::|NS_ERROR/.test(err.message)) throw err;
+          return { failed: status ? `the server answers ${status} and sends nothing with it` : readable(err.message.split('\n')[0]) };
+        }
+      };
+      const [usual, ...shown] = await Promise.all([address, ...wrongAddresses(address)].map(look));
+      if (usual.failed) throw new Error(`the page did not open a second time: ${usual.failed}`);
+      return wrongAddresses(address).map((asked, i) => ({ address: readable(asked), lines: judgeMissing(asked, usual, shown[i]) }));
     });
   }
 

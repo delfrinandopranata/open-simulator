@@ -38,6 +38,7 @@ const ABOUT = {
   assertCopied: 'Wait until the copied text holds this',
   assertFast: 'Fail if the page took too long to show, or jumps while it loads',
   assertAutofills: 'Fail if a form does not take what the browser fills in by itself, such as an address or a password',
+  assertNotFound: 'Fail if people are lost at an address of the site that does not exist, such as a deleted entry',
   assertPastes: 'Fail if a field refuses what somebody pastes, or cuts off a code, a card number or an IBAN with spaces in it',
   assertTyping: 'Fail if a field loses letters, the focus or the place of the cursor while somebody types',
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',

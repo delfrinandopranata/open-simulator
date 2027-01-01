@@ -2665,6 +2665,14 @@ async function checkTracking(driver, { except }, { privacy, since }) {
   return denied ? { text: `Google got ${denied} ${denied === 1 ? 'request' : 'requests'} marked as refused, without a cookie` } : {};
 }
 
+/** Opens addresses of the site that do not exist, and fails if people are lost there. */
+async function checkNotFound(driver, { except }, { privacy }) {
+  const all = await driver.missing();
+  const found = all.flatMap(({ address, lines }) => lines.map((line) => `${address} ${line}`)).filter((line) => !except?.some((part) => line.includes(part)));
+  if (found.length) throw new Error(`people are lost at an address that does not exist:\n${privacy.clean(found).join('\n')}`);
+  return { text: `tried ${all.map(({ address }) => privacy.clean(address)).join(' and ')}` };
+}
+
 /** Refuses in the question about cookies, and fails if that is harder than to agree, if the page follows people all the same, or if it asks again. */
 async function checkConsent(driver, step, { privacy, signal }) {
   const { accept, except, timeout = DEFAULT_TIMEOUT } = step;
@@ -4071,6 +4079,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkLinks(driver, step, { privacy });
     case 'assertNoTracking':
       return checkTracking(driver, step, { privacy, since });
+    case 'assertNotFound':
+      return checkNotFound(driver, step, { privacy });
     case 'assertConsent':
       return checkConsent(driver, step, { privacy, signal });
     case 'assertInstallable':

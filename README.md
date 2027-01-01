@@ -165,6 +165,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | That a repair works | [`proof`](docs/how-to/prove-a-repair.md) puts the run that failed and the run that passes side by side, for a pull request |
 | Whether Back leads back | `assertBack` for a list that starts at its top again, a filter that is empty, or a dialog that closes the whole app |
 | Whether links work | `assertLinks` for links that lead to a missing page, a site that is gone, `localhost`, or a part that the page does not have |
+| What people see at a wrong address | `assertNotFound` opens a page and an entry that do not exist, and tells if people get an empty page, an endless wait, no word about it or no way on, and if search engines keep it |
 | Whether Google finds a page | `assertFindable` for a forgotten `noindex`, a `robots.txt` that keeps Google away, a wrong main address or a title that is still "Vite App" |
 | Whether people can install a web app | `assertInstallable` for a manifest, a name, a start page and icons that phones accept |
 | Whether a web app works without a network | `assertWorksOffline` for a page, a picture or a script that its service worker did not save |
