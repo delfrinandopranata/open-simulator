@@ -47,6 +47,7 @@ import { tabsAt, tabsNow } from './tabs.js';
 import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { beforeHover, hoverNow } from './hovers.js';
+import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
@@ -1623,6 +1624,38 @@ export class BrowserDriver {
     } finally {
       await state.dispose().catch(() => {}); // the page can be another one
     }
+  }
+
+  /**
+   * Follow the switch at this place. `now` tells how it is, `turn` does something and tells whether it is the other way then and whether that
+   * was sent to the server or kept in the browser. With `byLooks`, what it says about itself does not count.
+   */
+  async switchHere(x, y, { timeout, byLooks }) {
+    const { page } = this;
+    // With a mouse, it looks different as soon as that is over it.
+    if (!this.profile.hasTouch) await this.hover(x, y);
+    const state = await page.evaluateHandle(switchAt, [x, y]);
+    const now = (how) => state.evaluate(switchNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so this is no switch') : err; });
+    const turn = async (work) => {
+      const before = await now();
+      const from = this.#sent.length;
+      const last = this.#sent.at(-1);
+      await work();
+      let after = await now();
+      const isOther = (one) => one.isGone || (byLooks || before.on === undefined ? one.looks !== before.looks || one.name !== before.name : one.on !== before.on);
+      for (const until = Date.now() + timeout; !isOther(after) && Date.now() < until; after = await now()) await sleep(50);
+      await sleep(OPEN_REST); // it can slide, and a request can wait for a second tap
+      for (const until = Date.now() + ANSWER_TIME; this.loading() && Date.now() < until; ) await sleep(50);
+      const sent = this.#sent.slice(last === this.#sent[from - 1] ? from : this.#sent.lastIndexOf(last) + 1).filter((request) => changesServer(request) && !trackerOf(request.url()));
+      // Where a finger was, some paint a circle that fades.
+      for (let last = await now(), until = Date.now() + timeout; ; last = after) {
+        await sleep(OPEN_REST / 2);
+        after = await now();
+        if (after.looks === last.looks || Date.now() > until) break;
+      }
+      return { before, after, isTurned: isOther(after), looksOther: after.looks !== before.looks, isSent: sent.length > 0, isKept: after.kept !== before.kept };
+    };
+    return { now, turn, tap: () => turn(() => this.tap(x, y)), press: (key) => turn(() => page.keyboard.press(key)), end: () => state.dispose().catch(() => {}) };
   }
 
   /**
