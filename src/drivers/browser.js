@@ -39,6 +39,7 @@ import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
+import { passBy, poorPictures } from './pictures.js';
 import { beforeHover, hoverNow } from './hovers.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
@@ -336,6 +337,11 @@ const DIALOG_TIME = 1_000;
 const DIALOG_STOPS = 60;
 /** For `assertExplains`: how long the answer to a form has to stay the same, and how long that may take, in milliseconds. */
 const ANSWER_REST = 400;
+/** How many screens down pictures are looked for, how long each stays, and how long a picture may take, in milliseconds. Up to so many times its size, a picture still looks fine. */
+const PICTURE_SCREENS = 30;
+const PICTURE_REST = 60;
+const PICTURE_TIME = 8_000;
+const PICTURE_SOFT = 1.2;
 /** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
 const HOVER_REST = 500;
 const HOVER_STEPS = 8;
@@ -3280,6 +3286,13 @@ export class BrowserDriver {
         .map((el) => ({ address: el.currentSrc, own: [el.naturalWidth, el.naturalHeight], shown: [el.offsetWidth, el.offsetHeight], dots: devicePixelRatio })),
     ));
     return { files: files.filter((file) => file && !file.unread), unread: files.filter((file) => file?.unread).length, pictures };
+  }
+
+  /** The pictures of the page that did not load, that are out of shape or that are blurry. */
+  async poorPictures() {
+    await this.page.waitForLoadState('networkidle', { timeout: LOADS_TIME }).catch(() => {});
+    await this.#answerOf((page) => page.evaluate(passBy, { most: PICTURE_SCREENS, rest: PICTURE_REST }));
+    return this.#answerOf((page) => page.evaluate(poorPictures, { patience: PICTURE_TIME, soft: PICTURE_SOFT }));
   }
 
   /** Where the page and its frames show a text with this mark, and what they made of the tag in it. */
