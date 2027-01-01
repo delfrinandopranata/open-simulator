@@ -9,6 +9,7 @@ import { createDriver } from '../src/drivers/index.js';
 import { checkRequest, parseFlow } from '../src/flow.js';
 import { findMail, MailServer, readMail } from '../src/mail.js';
 import { runFlow } from '../src/runner.js';
+import { freePort } from './helpers/free-port.js';
 
 const read = (text, envelope) => readMail(Buffer.from(text.replace(/\n/g, '\r\n')), envelope);
 
@@ -103,14 +104,6 @@ const talk = (port, lines) =>
     socket.on('close', () => done(answers));
   });
 const send = (port, to, message) => talk(port, ['EHLO app\r\n', 'MAIL FROM:<shop@example.com> SIZE=100\r\n', `RCPT TO:<${to}>\r\n`, 'DATA\r\n', `${message.replace(/\n/g, '\r\n')}\r\n.\r\n`, 'QUIT\r\n']);
-
-const freePort = async () => {
-  const server = createServer().listen(0, '127.0.0.1');
-  await new Promise((done) => server.once('listening', done));
-  const { port } = server.address();
-  await new Promise((done) => server.close(done));
-  return port;
-};
 
 test('the mail server takes what apps send', async (t) => {
   const port = await freePort();

@@ -8,20 +8,12 @@ import { test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parse } from 'yaml';
 import { localServers, startServer } from '../src/server.js';
+import { freePort } from './helpers/free-port.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const newDir = () => mkdtempSync(join(tmpdir(), 'os-server-'));
 const signal = new AbortController().signal;
 const node = (file) => `"${process.execPath}" "${file}"`;
-
-/** A port that nothing uses. */
-const freePort = async () => {
-  const server = createServer();
-  await new Promise((done) => server.listen(0, '127.0.0.1', done));
-  const { port } = server.address();
-  await new Promise((done) => server.close(done));
-  return port;
-};
 
 /** A server as npm starts one: from a program that only waits for it. It is slow to begin, and first answers with an error. */
 const slowServer = (port) => {
