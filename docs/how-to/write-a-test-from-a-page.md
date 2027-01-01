@@ -35,6 +35,10 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A button in a carousel whose name says "next", in some languages | `assertSlides` |
 | Tabs that say so with `role="tab"`, the first that is not open | `assertTabs` |
 | A question of an FAQ, an accordion or a "Show more" that says whether it is open, the first three | `assertExpands` |
+| A box in the head of a table or called "Select all", above other boxes | `assertSelectsAll` |
+| Sliders with a name, the first two | `assertRange` |
+| Switches that say so with `role="switch"`, the first two | `assertSwitch` |
+| A question about cookies with a button to refuse, in some languages | `assertConsent` |
 | A field that is marked as one with suggestions, the first two | `assertPicks`, with the first letters of a suggestion |
 | A tooltip or a menu that comes up under the pointer, the first three, on a desktop | `assertHover` |
 | Data that a script asks the server for | `assertAsksOnce`, `assertLoading`, `assertCopes`, `assertHandlesErrors` |
