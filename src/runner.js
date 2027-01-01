@@ -1520,6 +1520,38 @@ async function checkTyping(driver, { except }, { privacy }) {
   return { text: `typed into ${count(tried, 'field')}` };
 }
 
+/** A word as people write it in Japanese: how it sounds, and what the keyboard then offers. */
+const COMPOSED = { sounds: ['に', 'にほ', 'にほん'], word: '日本' };
+/** How long a page gets to send what it should not. */
+const COMPOSED_REST = 500;
+
+/** Writes a word as on a Japanese keyboard, and fails if the Enter that takes it does something else as well. */
+async function checkComposing(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const target = { ...step, field: 'text' };
+  const { found } = await waitForElement(driver, target, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, target, found);
+  await driver.tap(x, y);
+  const seen = await driver.tryComposing({ ...COMPOSED, rest: COMPOSED_REST });
+  if (!seen) throw new Error(`${describe(step)} takes no text after a tap on it`);
+  const { word } = COMPOSED;
+  const tell = (effect) => effect && [
+    effect.hasLeft && 'leaves the page',
+    effect.isShown && `puts "${word}" on the page`,
+    effect.isEmpty && 'empties the field',
+    effect.asked.length && `sends ${effect.asked.slice(0, 3).map((one) => privacy.clean(one)).join(', ')}`,
+  ].filter(Boolean).join(', ');
+  const LEAVE_OUT = "Leave it out with if (event.key === 'Enter' && (event.isComposing || event.keyCode === 229)) return";
+  const [chrome, safari] = [tell(seen.chrome), tell(seen.safari)];
+  const problems = [
+    chrome && `the Enter that only takes a word of the keyboard ${chrome}. ${LEAVE_OUT}`,
+    seen.value !== undefined && seen.value !== word && `"${word}" becomes ${seen.value ? (privacy.screenHidden ? 'another text' : `"${cutText(privacy.clean(seen.value))}"`) : 'nothing'}. Do not change the text between compositionstart and compositionend`,
+    safari && `in older versions of Safari, the Enter that only takes a word of the keyboard ${safari}, since event.isComposing is false there by then. ${LEAVE_OUT}`,
+  ].filter((line) => line && !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`${describe(step)} does not work for people who write Japanese or Chinese:\n${problems.join('\n')}`);
+  return { text: `"${word}" was written as on a Japanese keyboard, and Enter only took it` };
+}
+
 /** Fills the text fields of the page up to their limit and over it, and fails if text is lost without a word or if a counter is wrong. */
 async function checkLimits(driver, { except }, { privacy }) {
   await driver.linesAtRest(); // a form can still be on its way
@@ -2163,6 +2195,7 @@ async function suggest(driver, step, { signal }) {
   try {
     return await suggestSteps(step, {
       address,
+      engine: driver.engine,
       look: async () => {
         const here = { ...(await driver.whatIsHere()), sums: sumsIn((await driver.textsNow()) ?? { texts: [] }) };
         if (driver.profile.hasTouch) here.hovers = []; // no mouse
@@ -4725,6 +4758,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertComposes':
+      return checkComposing(driver, step, { privacy, signal });
     case 'assertPicks':
       return checkPicks(driver, step, { privacy, signal });
     case 'assertSearch':
