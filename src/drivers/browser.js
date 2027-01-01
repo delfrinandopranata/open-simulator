@@ -82,6 +82,7 @@ import { composedNow, fieldInUse } from './composing.js';
 import { amountField, amountNow } from './decimals.js';
 import { linkAt } from './new-tab.js';
 import { makeOld } from './old-browser.js';
+import { lostStyles, makeOldStyles, oldStyles } from './old-styles.js';
 import { fullHeightNow } from './full-height.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
@@ -1801,13 +1802,13 @@ export class BrowserDriver {
     return { isAsked, errors, error };
   }
 
-  /** Does this, and resolves to the files with scripts that the page loaded meanwhile, by their address, and the errors of its scripts. */
-  async withScripts(work) {
+  /** Does this, and resolves to the files with scripts and with styles that the page loaded meanwhile, by their address, and the errors of its scripts. */
+  async withFiles(work) {
     const { page } = this;
-    const files = new Map();
+    const files = { script: new Map(), stylesheet: new Map() };
     const before = this.takeErrors();
     const onResponse = (response) => {
-      if (response.request().resourceType() === 'script') files.set(response.url(), response.text().catch(() => '')); // a page can go on before all of it came
+      files[response.request().resourceType()]?.set(response.url(), response.text().catch(() => '')); // a page can go on before all of it came
     };
     page.on('response', onResponse);
     try {
@@ -1817,14 +1818,29 @@ export class BrowserDriver {
     }
     const errors = this.takeErrors();
     this.#errors.push(...before, ...errors);
-    return { files: new Map(await Promise.all([...files].map(async ([address, code]) => [address, await code]))), errors };
+    const read = async (some) => new Map(await Promise.all([...some].map(async ([address, text]) => [address, await text])));
+    return { scripts: await read(files.script), styles: await read(files.stylesheet), errors };
   }
 
-  /** Does this as in an older browser, which lacks these objects and functions and cannot read these files. Resolves to the errors of the scripts of the page and the error that ended the work. */
-  async asOldBrowser({ unreadable, ...old }, work) {
+  /**
+   * Does this as in an older browser, which lacks these objects and functions, cannot read these files and does not know this `news` in `styles`.
+   * Resolves to the errors of the scripts of the page, the error that ended the work and the names of the styles that were left out.
+   */
+  async asOldBrowser({ unreadable, styles, news, ...old }, work) {
     const { page } = this;
     const before = this.takeErrors();
     const script = await page.addInitScript(makeOld, old);
+    const inPage = await page.addInitScript({ content: `(${makeOldStyles})(${oldStyles}, ${JSON.stringify(news)})` });
+    const gone = new Set();
+    const older = new Map();
+    for (const [address, css] of styles) {
+      const read = oldStyles(css, news);
+      for (const name of read.gone) gone.add(name);
+      if (read.css !== css) older.set(address, read.css);
+    }
+    const hasOlder = (url) => older.has(url.href);
+    const answerOlder = (route) => route.fulfill({ contentType: 'text/css; charset=utf-8', headers: { 'access-control-allow-origin': '*' }, body: older.get(route.request().url()) }).catch(() => {}); // the page can be gone
+    if (older.size) await page.route(hasOlder, answerOlder);
     const isUnreadable = (url) => unreadable.has(url.href);
     const refuse = (route) => route.fulfill({ contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' }, body: "throw new SyntaxError('this browser cannot read the file')" }).catch(() => {}); // the page can be gone
     if (unreadable.size) await page.route(isUnreadable, refuse);
@@ -1835,11 +1851,14 @@ export class BrowserDriver {
       error = err;
     } finally {
       await script.dispose().catch(() => {}); // the page can be closed
+      await inPage.dispose().catch(() => {});
       if (unreadable.size) await page.unroute(isUnreadable, refuse).catch(() => {});
+      if (older.size) await page.unroute(hasOlder, answerOlder).catch(() => {});
     }
+    for (const name of await page.evaluate(lostStyles).catch(() => [])) gone.add(name);
     const errors = this.takeErrors();
     this.#errors.push(...before);
-    return { errors, error };
+    return { errors, error, gone: [...gone] };
   }
 
   /**
