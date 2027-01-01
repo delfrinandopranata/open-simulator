@@ -147,6 +147,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether a page survives translation by the browser | `assertBrowserTranslates: [{ tap: Add to cart }]` does your steps while the page is translated as Chrome does it, and tells if the app breaks or shows an old number |
 | Whether a page works with an ad blocker | `assertAdBlocker: [{ tap: Sign up }]` does your steps while trackers and ads are stopped, and tells if a button then does nothing because it waits for one |
 | Whether the page rests when nobody looks | `assertRests` puts the page in the background for 10 minutes, which pass in seconds, and tells what it goes on asking your server for |
+| Whether a stray key does harm | `assertShortcuts` presses single letters and tells which ones do something, also while somebody types or copies |
 | Whether the page asks too often | `assertAsksOnce` finds data that is asked for twice, and lists that send a request for each of their entries |
 | Whether the page copes with other data | `assertCopes` opens it again with empty lists and very long names, to find pages that break, run over their edge or do not say that there is nothing |
 | What people see while it loads | `assertLoading` holds the data back for 4 seconds, to find pages that say "No orders yet" although the answer is still on the way, or that show no sign that something is coming |

@@ -64,6 +64,7 @@ export const ABOUT = {
   assertHandlesErrors: 'Fail if the page does not cope when a request for data fails',
   assertInstallable: 'Fail if the page cannot be installed as an app',
   assertKeeps: 'Fail if an app or a page loses what was typed when the phone turns or Android ends the app',
+  assertShortcuts: 'Fail if a single letter does something on the page, also while somebody types or copies',
   assertKeyboard: 'Fail if something cannot be reached or used with the keyboard alone',
   assertLabels: 'Fail if a button or a field has no name for screen readers',
   assertLight: 'Fail if the page or the app is heavier than it has to be',
@@ -279,6 +280,7 @@ const KINDS = {
   into: about(ref('elementOrPoint'), 'The field to type into'),
   jumps: { type: 'number', minimum: 0 },
   key: TEXT,
+  keys: about(orList({ type: ['string', 'number'] }), 'The keys that the page uses on purpose, each a single letter, number or sign'),
   known: file('txt'),
   language: { type: 'string', pattern: '^[A-Za-z]{2,3}(-[A-Za-z0-9]+)*$' },
   latitude: { type: 'number', minimum: -90, maximum: 90 },
@@ -414,7 +416,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertHidesAccounts: ['account', 'into', 'steps'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLetsGo', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'assertWrongClock', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLetsGo', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertShortcuts', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'assertWrongClock', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 

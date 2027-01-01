@@ -1392,6 +1392,60 @@ async function checkScreenReader(driver, step, { privacy, signal, since }) {
   throw new Error(`${count} wrong for people who hear the page with a screen reader:\n${privacy.clean(missed.slice(0, MAX_UNNAMED)).join('\n')}${rest}`);
 }
 
+/** What somebody can say or type by mistake. */
+const SINGLE_KEYS = [...'abcdefghijklmnopqrstuvwxyz0123456789/?.,'];
+/** What these do together with Ctrl in every browser. */
+const WITH_CTRL = { a: 'selects all', c: 'copies', d: 'sets a bookmark', f: 'searches the page', p: 'prints', r: 'loads the page again', s: 'saves', v: 'pastes', x: 'cuts', z: 'undoes' };
+const MOST_SHORTCUTS = 10;
+
+/** Presses single keys, and fails if they do something outside of fields, or what they do comes also while somebody types or copies. */
+async function checkShortcuts(driver, { keys: wanted, except }, { privacy, signal }) {
+  const address = driver.page.url();
+  const openAnew = async () => {
+    await driver.open('about:blank'); // an address that differs in its # only would not load anew
+    await driver.open(address);
+    await driver.linesAtRest({ most: 3_000 });
+  };
+  const look = async (key, how) => {
+    await openAnew();
+    return signsOfTouch(await driver.afterKey(key, how));
+  };
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const tell = ({ kind, text }) => ({ leads: () => `it leads to ${privacy.clean(text)}`, tab: () => 'it opens a tab', sends: () => `it sends ${privacy.clean(text)}`, state: () => `the cursor goes to ${say(text.replace(/^focus +/, ''))}`, shows: () => `${say(text)} shows`, gone: () => `${say(text)} is gone` })[kind]();
+  const told = (signs) => `${signs.slice(0, MAX_SHOWN_SIGNS).map(tell).join(', ')}${signs.length > MAX_SHOWN_SIGNS ? ` and ${signs.length - MAX_SHOWN_SIGNS} more` : ''}`;
+  const kinds = await driver.kindsOfFields();
+  const alone = await look(undefined);
+  const acting = [];
+  let left = wanted ?? SINGLE_KEYS;
+  while (left.length && acting.length < MOST_SHORTCUTS) {
+    if (signal?.aborted) throw new CancelledError('cancelled');
+    if (!wanted) await openAnew();
+    const key = wanted ? left[0] : await driver.firstKeyThatActs(left);
+    if (!key) break;
+    left = left.slice(left.indexOf(key) + 1);
+    const first = await look(key);
+    const signs = first.length ? onlyByTouch(first, await look(key), alone) : [];
+    if (signs.length) acting.push({ key, signs });
+  }
+  const problems = [];
+  for (const { key, signs } of acting) {
+    if (!wanted?.includes(key)) problems.push(`${key} alone: ${told(signs)}`);
+    for (const into of kinds) {
+      const typed = onlyByTouch(await look(key, { into }), signs, alone);
+      if (typed.length) problems.push(`${key} typed into ${into}: ${told(typed)}`);
+    }
+    if (!WITH_CTRL[key]) continue;
+    const together = onlyByTouch(await look(`Control+${key}`), signs, alone);
+    if (together.length) problems.push(`ctrl+${key}, which ${WITH_CTRL[key]}: ${told(together)}`);
+  }
+  await openAnew();
+  const lines = problems.filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) {
+    throw new Error(`single keys do something that people may not want:\n${lines.slice(0, MAX_MISFITS).join('\n')}${lines.length > MAX_MISFITS ? `\n... and ${lines.length - MAX_MISFITS} more` : ''}\nPeople who dictate, or whose hands shake, press such keys without meaning it: let them switch these off, or ask for ctrl or alt with them. Those that are there on purpose go into keys, as in assertShortcuts: { keys: [j, k] }. Do nothing while a field has the cursor (look at event.composedPath()[0], also for isContentEditable), or while ctrlKey, metaKey or altKey is true`);
+  }
+  return { text: acting.length ? `${acting.map(({ key }) => key).join(', ')} ${acting.length === 1 ? 'does' : 'do'} nothing while somebody types or copies` : 'no single key does anything' };
+}
+
 /** How long `assertRests` leaves the page in the background. They pass in seconds. */
 const HIDDEN_MINUTES = 10;
 
@@ -5465,6 +5519,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkTyping(driver, step, { privacy });
     case 'assertFields':
       return checkFields(driver, step, { privacy, signal, since });
+    case 'assertShortcuts':
+      return checkShortcuts(driver, step, { privacy, signal });
     case 'assertKeyboard':
       return checkKeyboard(driver, step, { privacy });
     case 'assertPrints':

@@ -194,6 +194,7 @@ export const ACTIONS = {
   assertSignsOut: 'steps',
   assertPrivate: 'text',
   assertKeyboard: null,
+  assertShortcuts: null,
   assertFast: 'within',
   assertKeeps: 'after',
   assertNoLeak: 'steps',
@@ -394,6 +395,7 @@ export const FIELDS = {
   assertSignsOut: ['steps', 'except'],
   assertPrivate: ['text', 'from', 'except'],
   assertKeyboard: ['except'],
+  assertShortcuts: ['keys', 'except'],
   assertFast: ['within', 'jumps'],
   assertKeeps: ['after', 'except'],
   assertNoLeak: ['steps', 'times'],
@@ -511,6 +513,7 @@ const BROWSER_ONLY = {
   assertDecimals: [],
   assertPicks: [],
   assertKeyboard: [],
+  assertShortcuts: [],
   assertLinksShow: [],
   assertPictures: [],
   assertJumps: [],
@@ -1080,6 +1083,11 @@ export function normalizeStep(step, index = 0) {
       if (![...REPEATABLE, 'type'].includes(inner.action)) fail(`assertFilters cannot take ${inner.action}. It takes ${[...REPEATABLE, 'type'].join(', ')}`);
       return inner;
     });
+  } else if (action === 'assertShortcuts') {
+    if (params.keys !== undefined) {
+      params.keys = [params.keys].flat().map(String);
+      if (!params.keys.length || params.keys.some((key) => [...key].length !== 1 || !key.trim())) fail("assertShortcuts takes the keys that the page uses on purpose, each a single letter, number or sign, such as { keys: [j, k, '/'] }");
+    }
   } else if (action === 'assertUnsaved') {
     for (const [name, what] of [['steps', 'the steps that leave the form, such as [{ tap: Home }]'], ['again', 'the steps that lead to the form again, such as [{ tap: New note }]']]) {
       if (params[name] === undefined) continue;
