@@ -1973,6 +1973,32 @@ async function checkHover(driver, step, { privacy, signal }) {
   return { text: text ? `${say(text)} comes up` : 'nothing else comes up' };
 }
 
+/** Switches between tabs, and fails if not everybody can, or if something is lost on the way. */
+async function checkTabs(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const seen = await driver.tryTabs(x, y, { timeout: step.timeout ?? EXPAND_TIME });
+  if (!seen) throw new Error(`${describe(step)} is no tab: nothing of its kind stands beside it`);
+  const [from, to] = [say(seen.names.from), say(seen.names.to)];
+  if (seen.isSame) throw new Error(`the page shows the same after a tap on ${from} and on ${to}`);
+  const { first, there, back, wanted, isTab, isStop, goes, opensByKey, lost } = seen;
+  const missing = takenAway(first.texts, back.texts);
+  const marks = there.tabs.map(({ says }) => says);
+  const marked = there.tabs.filter(({ says }) => says);
+  const lines = [
+    lost && `what somebody types into ${say(lost.name)} is gone when they go to the other tab and come back to ${say(lost.tab)}. Hide the tab in place of taking it out, or keep what is in it`,
+    missing.length && `${say(missing[0])}${missing.length > 1 ? ` and ${missing.length - 1} more` : ''} ${missing.length > 1 ? 'are' : 'is'} missing when somebody comes back to ${from}`,
+    !isStop ? `the Tab key does not reach ${to}, so nobody can open it without a mouse or a finger. Use a button` : isTab && !goes ? `the arrow keys do not lead from ${from} to ${to}, as screen readers promise for role="tab"` : !opensByKey && `the keyboard does not open ${to}`,
+    marks.every((one) => one === undefined)
+      ? `screen readers do not say which tab is open. Give the tabs role="tab" and aria-selected, or the open one aria-current="true"`
+      : (!marks[wanted] || marked.length > 1) && `screen readers hear that ${marked.length ? marked.map(({ name }) => say(name)).join(' and ') : 'no tab'} is open, and it is ${to}`,
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the tabs ${from} and ${to} are not right:\n${problems.join('\n')}`);
+  return { text: `from ${from} to ${to} and back` };
+}
+
 /** Opens and closes a part of the page, and fails if not everybody can do that, or read what is in it. */
 async function checkExpanding(driver, step, { privacy, signal }) {
   const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
@@ -3655,6 +3681,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSum(driver, step, { privacy, signal });
     case 'assertAnnounces':
       return checkAnnounces(driver, step, { privacy, signal });
+    case 'assertTabs':
+      return checkTabs(driver, step, { privacy, signal });
     case 'assertExpands':
       return checkExpanding(driver, step, { privacy, signal });
     case 'assertHover':
