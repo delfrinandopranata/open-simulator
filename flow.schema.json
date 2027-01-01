@@ -3179,6 +3179,77 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertUndoes": {
+      "description": "Tap a button and then Undo, and fail if not everything is as before, also once the page is opened anew",
+      "markdownDescription": "Tap a button and then Undo, and fail if not everything is as before, also once the page is opened anew.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "undo": {
+         "$ref": "#/definitions/assertUndoes.undo"
+        },
+        "confirm": {
+         "$ref": "#/definitions/assertUndoes.confirm"
+        },
+        "steps": {
+         "$ref": "#/definitions/steps"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertCancels": {
       "description": "Tap Cancel in a form that was changed, and fail if the change is kept or still shows",
       "markdownDescription": "Tap Cancel in a form that was changed, and fail if the change is kept or still shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -9546,6 +9617,14 @@
   "assertCancels.confirm": {
    "$ref": "#/definitions/mark",
    "description": "The button that gives up the change, if the page asks"
+  },
+  "assertUndoes.undo": {
+   "$ref": "#/definitions/mark",
+   "description": "The button that undoes it, if its name is not clear"
+  },
+  "assertUndoes.confirm": {
+   "$ref": "#/definitions/mark",
+   "description": "The button that says yes, if the page asks and its name is not clear"
   },
   "assertDeletes.confirm": {
    "$ref": "#/definitions/mark",

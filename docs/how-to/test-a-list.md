@@ -16,6 +16,8 @@ steps:
   - open: http://localhost:3000/teas
   - assertShareable: [{ tap: Green }]
   - open: http://localhost:3000/teas
+  - assertUndoes: { text: Delete, near: Gyokuro 3 }
+  - open: http://localhost:3000/teas
   - assertDeletes: { text: Delete, near: Gyokuro 3 }
 ```
 
@@ -29,6 +31,7 @@ The page is opened anew before each step, so that no search or filter is left fr
 | `assertFilters` | Entries that do not fit the filter, and fitting ones that are gone |
 | `assertShareable` | A search or a filter that is gone when somebody opens the address |
 | `assertAddsUp` | A total that is not the sum of a column, as in `assertAddsUp: { text: Total, of: Price }` |
+| `assertUndoes` | An undo that leaves something behind, puts the entry in another place, or never reaches the server. Only for a page that offers one |
 | `assertDeletes` | A button that deletes without a question or an undo, and things that come back |
 
 To have the first four steps written for your page, run [`suggest`](write-a-test-from-a-page.md) on it.

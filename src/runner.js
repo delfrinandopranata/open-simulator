@@ -47,6 +47,7 @@ import { hasChanged, judgeShared } from './shareable.js';
 import { isRefusal, judgeTwice } from './retries.js';
 import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
 import { FOREIGN_HOST, foreignWays, isAsked, waysBack } from './signs-in.js';
+import { judgeUndo, takenAway } from './undoes.js';
 import { lettersToType, opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
@@ -888,6 +889,102 @@ async function checkDeletes(driver, step, { privacy, signal }) {
   const lines = problems.filter((line) => !step.except?.some((part) => line.includes(part)));
   if (lines.length) throw new Error(`deleting with ${button} goes wrong:\n${lines.join('\n')}`);
   return { text: `${thing} is gone, also when the page is opened anew. ${asked ? 'The page asked first' : canUndo ? 'The page offers an undo' : 'The page did not ask'}${answer.sent ? '' : '. Nothing was sent to a server, so it is gone in this browser only'}` };
+}
+
+/** How long a page may take to offer an undo, and how long it may take to send something after a tap, in milliseconds. */
+const OFFER_TIME = 5_000;
+const EARLY_TIME = 300;
+
+/** Does something that can be undone and undoes it, and fails if not everything is as before, on the page and once it is opened anew. */
+async function checkUndo(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const button = describe(step);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const address = driver.page.url();
+  const textsNow = async () => (await driver.fieldsNow()).texts;
+  /** What a second tab shows, once it is `done` or no longer changes. */
+  const inNewTab = (isDone) => driver.beside(async () => {
+    await driver.open(address);
+    if (step.steps) await doInner(driver, step.steps, 'in the second tab', { privacy, signal });
+    let last;
+    let same = 0;
+    for (const until = Date.now() + SAVED_TIME; ; await sleep(400, signal)) {
+      const texts = await textsNow();
+      same = JSON.stringify(texts) === last && !driver.loading() ? same + 1 : 0;
+      if (same >= (isDone(texts) ? 1 : 4) || Date.now() > until) return texts;
+      last = JSON.stringify(texts);
+    }
+  });
+  const before = await textsNow();
+  const beforeAnew = await inNewTab((texts) => !takenAway(before, texts).length);
+
+  const offers = async () => (await driver.elements()).filter((one) => one.width > 0 && !one.coveredBy && UNDO.test(one.text ?? '')).sort((a, b) => a.text.length - b.text.length);
+  const old = (await offers()).map(({ text }) => text);
+  /** The button that undoes it. One that was there all the time, as in an editor, counts only if no other comes. */
+  const findUndo = async (within) => {
+    let one;
+    for (const until = Date.now() + within; ; await sleep(100, signal)) {
+      if (step.undo) [one] = matchElements(await driver.elements(), { action: 'tap', ...step.undo });
+      else {
+        const all = await offers();
+        one = all.find(({ text }) => !old.includes(text)) ?? (Date.now() > until ? all[0] : undefined);
+      }
+      if (one || Date.now() > until) return one;
+    }
+  };
+  let undo;
+  const act = (work) => driver.whileSaving(async () => {
+    await driver.sayingYes(work);
+    undo = await findUndo(Math.min(timeout, OFFER_TIME));
+  }, { timeout, within: EARLY_TIME });
+  let first = await act(() => driver.tap(x, y));
+  const isStill = async () => driver.page.url() === address && !takenAway(before, await textsNow()).length;
+  if (step.confirm) first = await act(() => runStep(driver, normalizeStep({ tap: step.confirm }), { signal }));
+  else if (!undo) {
+    const question = await driver.yesButton(found.text, [x, y]);
+    if (question.place) first = await act(() => driver.tap(...question.place));
+    else if (question.asks) throw new Error(`the page asks something after ${button}, and none of its buttons is clearly the yes. Name it: confirm: Yes, archive it`);
+  }
+  if (first.refused.length) throw new Error(`the server did not do what ${button} says: ${privacy.clean(first.refused.join(', '))}`);
+  if (!undo) throw new Error(step.undo ? `${describe(step.undo)} does not show after a tap on ${button}` : `the page offers no undo after a tap on ${button}. If its button has another name, give it: undo: Bring it back`);
+  if (await isStill()) throw new Error(`nothing goes away after a tap on ${button}, so nobody could tell what an undo brings back`);
+  const hasLeft = driver.page.url() !== address;
+  // What the flow names comes first, and what the button says last.
+  const isOf = (text, name) => name !== undefined && text.toLowerCase().includes(String(name).toLowerCase());
+  const rank = (text) => (isOf(text, step.near?.text) || (text.length > 3 && isOf(String(step.text ?? ''), text) && text.length < String(step.text).length) ? 0 : isOf(text, step.text) ? 2 : 1);
+  const taken = takenAway(before, await textsNow()).sort((a, b) => rank(a) - rank(b));
+
+  // It can still slide in.
+  const then = await driver.whileSaving(() => runStep(driver, normalizeStep({ tap: step.undo ?? { text: undo.text, exact: true } }), { signal }), { timeout });
+  const linesOf = ({ missing, twice, moved }, where) => [
+    missing.length && `${say(missing[0])}${missing.length > 1 ? ` and ${missing.length - 1} more` : ''} ${missing.length > 1 ? 'do' : 'does'} not come back${where}`,
+    twice.length && `${say(twice[0])} stands there more often than before${where}`,
+    ...moved.map(({ text, from, to }) => `${say(text)} comes back in another place${where}: ${to === undefined ? 'at the start' : `behind ${say(to)}`}, and not ${from === undefined ? 'at the start' : `behind ${say(from)}`}`),
+  ].filter(Boolean);
+  const problems = [];
+  if (then.refused.length) problems.push(`the server did not take the undo: ${privacy.clean(then.refused.join(', '))}`);
+  if (!hasLeft) {
+    let lines;
+    for (const until = Date.now() + SAVED_TIME; ; await sleep(250, signal)) {
+      lines = linesOf(judgeUndo({ before, now: await textsNow(), taken }), '');
+      if (!lines.length || Date.now() > until) break;
+    }
+    problems.push(...lines);
+  }
+  // Some pages wait with the deletion for as long as they offer the undo, and have to call it off then.
+  const late = first.sent || problems.length ? { sent: 0 } : await driver.whileSaving(() => {}, { timeout, within: UNDO_TIME });
+  const takenAnew = hasLeft ? takenAway(beforeAnew, []) : taken.filter((text) => beforeAnew.includes(text));
+  if (!problems.length && takenAnew.length) {
+    const judge = (now) => judgeUndo({ before: beforeAnew, now, taken: takenAnew });
+    const anew = judge(await inNewTab((texts) => !linesOf(judge(texts), '').length));
+    const why = !anew.missing.length ? '' : late.sent ? '. The page sent it to the server after the undo. Call that off' : then.sent ? '' : '. The undo was not sent to the server';
+    problems.push(...linesOf(anew, ' when the page is opened anew').map((line, i) => (i ? line : line + why)));
+  }
+  const lines = problems.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`${describe(step.undo ?? { text: undo.text })} after ${button} does not bring everything back:\n${lines.join('\n')}`);
+  return { text: `${describe(step.undo ?? { text: undo.text })} brings back ${say(taken[0] ?? takenAnew[0] ?? '')}${takenAnew.length ? ', also when the page is opened anew' : ''}` };
 }
 
 /** Sends a form with one wrong value at a time, and fails if the server takes what the page would refuse. */
@@ -3479,6 +3576,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkExpires(driver, step, { privacy, signal });
     case 'assertCancels':
       return checkCancels(driver, step, { privacy, signal });
+    case 'assertUndoes':
+      return checkUndo(driver, step, { privacy, signal });
     case 'assertDeletes':
       return checkDeletes(driver, step, { privacy, signal });
     case 'assertServerChecks':
