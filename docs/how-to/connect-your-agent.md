@@ -60,4 +60,23 @@ Then ask your agent something like:
 
 iPhone names use WebKit, so run `npx -y github:delfrinandopranata/open-simulator#v1 setup webkit` once first. Real iOS and Android need the steps [below](run-in-the-cloud.md).
 
-What the agent can then do is in the [list of tools](../reference/agent-tools.md). The server is also listed, with a check of its security, on [mcprush](https://mcprush.com/delfrinandopranata/open-simulator-mcp).
+## Keep what it did as a test
+
+An agent that has just tried your sign-up by hand knows the steps of a test for it. Ask for that:
+
+> Sign up as you did before, check that the welcome page shows, and save it as tests/sign-up.yaml.
+
+The tool `simulator_save` writes the steps that passed since the simulator started, and leaves out those that failed. In a browser it then runs the file once from the start, and says whether it passes. After that it needs no agent:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 run tests/sign-up.yaml
+```
+
+- It writes only `.yaml` files in the folder that the agent works in, and replaces a file only if the agent asks for that.
+- Text that was typed stands in the file as it is. Let the agent type passwords [from a secret](keep-passwords-out-of-reports.md).
+- After a [cloud run](run-in-the-cloud.md), it saves the steps of that run, for an iPhone or an Android phone too. A run that passed needs no other try.
+- A test for a phone on your own computer is not tried at once, because starting a second phone takes minutes. The answer says how to run it.
+
+## See also
+
+All that the agent can do is in the [list of tools](../reference/agent-tools.md). The server is also listed, with a check of its security, on [mcprush](https://mcprush.com/delfrinandopranata/open-simulator-mcp).

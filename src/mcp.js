@@ -11,6 +11,7 @@ import { ACTIONS, checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
 import { timeSpent } from './report.js';
 import { runFlow } from './runner.js';
+import { adviceFor, passedSteps, saveFlow } from './save-steps.js';
 import { ENGINES } from './targets.js';
 import { VERSION } from './version.js';
 
@@ -245,16 +246,26 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
   let idle;
   let stoppedIdle = false;
   let lastStart = { target: 'browser', options: {} };
+  // What passed on this simulator since it started, for simulator_save.
+  let passed = [];
+  // The cloud run whose result came after that, as `{flow, ok, device}`.
+  let inCloud;
   // Runs this server asked for, so that an id is enough to find one again.
   const cloudRuns = new Map();
   let lastRun;
+  // The flow of each of them.
+  const cloudFlows = new Map();
 
   /** Wait a while for a cloud run, then return its result or how to ask again. */
   const collect = async (run, { started, wait = CLOUD_WAIT, ...options }) => {
     const outDir = await newDir();
     const waitMs = Math.max(wait * 1000 - (Date.now() - started), 0);
     const result = await collectCloudRun({ ...run, outDir, waitMs, ...options });
-    if (!result.pending) return reply({ ...result, warnings: run.warnings }, outDir);
+    if (!result.pending) {
+      const flow = cloudFlows.get(run.id);
+      if (flow) inCloud = { flow: { ...flow, steps: passedSteps(flow.steps, result) }, ok: result.ok, device: result.device };
+      return reply({ ...result, warnings: run.warnings }, outDir);
+    }
     const lines = [
       `Not finished yet, so neither passed nor failed: ${result.progress}.`,
       `Call simulator_cloud_result with id "${result.id}"${cloudRuns.has(result.id) ? '' : ` and repo "${result.repo}"`} to get the result. The run goes on meanwhile, so you can do other work first. Do not start it again.`,
@@ -311,6 +322,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       return exclusive(extra, async (signal) => {
         await stopDriver();
         stoppedIdle = false;
+        passed = [];
         driver = await createDriver(target, options, { signal });
         deviceName = options.device;
         lastStart = { target, options };
@@ -333,6 +345,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         // A page needs no choice of a device first. After a rest, the same browser comes back.
         if (!driver && flow.steps[0].action === 'open' && lastStart.target === 'browser') {
           stoppedIdle = false;
+          passed = [];
           driver = await createDriver('browser', lastStart.options, { signal });
           deviceName = lastStart.options.device;
         }
@@ -342,9 +355,50 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         checkRequest({ target: driver.target, steps: flow.steps });
         const outDir = await newDir();
         const onStep = (entry, i) => progress(`step ${i + 1} of ${flow.steps.length}: ${entry.action} ${entry.ok ? 'ok' : 'failed'}`);
-        return reply(await runFlow(driver, flow, { outDir, signal, deviceName, onStep, tapScale: true }), outDir);
+        const report = await runFlow(driver, flow, { outDir, signal, deviceName, onStep, tapScale: true });
+        passed.push(...passedSteps(steps, report));
+        inCloud = undefined;
+        return reply(report, outDir);
       });
     },
+  );
+
+  server.registerTool(
+    'simulator_save',
+    {
+      description:
+        'Save what you did with simulator_do since the simulator started, or the steps of the cloud run whose result came last, as a flow file, a test that anybody can run again. Steps that failed are left out. For a browser on this machine it then runs the file once in a new one and says whether it passes. End with a step that checks the result, such as assertVisible, before you save.',
+      inputSchema: {
+        file: z.string().describe('Where to write it, in the folder of the project, such as tests/checkout.yaml'),
+        replace: z.boolean().optional().describe('Write over a file that exists'),
+      },
+    },
+    async ({ file, replace }, extra) =>
+      exclusive(extra, async (signal) => {
+        const { options } = lastStart;
+        const flow = inCloud?.flow ?? { target: lastStart.target, ...(options.device && { device: options.device }), ...(options.engine && { engine: options.engine }), steps: passed };
+        const { target, device } = flow;
+        if (!flow.steps.length) throw new Error(`no step passed ${inCloud ? 'in the last cloud run' : 'since the simulator started'}, so there is nothing to save; call simulator_do or simulator_cloud_run first`);
+        const text = await saveFlow(file, flow, { replace });
+        const notes = adviceFor(flow.steps).map((line) => `Note: ${line}`);
+        const saved = [`Saved ${flow.steps.length} ${flow.steps.length === 1 ? 'step' : 'steps'} as ${file}:`, '', text.trimEnd(), '', ...notes].join('\n');
+        const command = `npx -y github:delfrinandopranata/open-simulator#v1 ${target === 'browser' ? 'run' : 'run or cloud'} ${file}`;
+        if (inCloud?.ok) return say(`${saved}\nIt passed from the start in the cloud, on ${inCloud.device}. Run it again with: ${command.replace('run or cloud', 'cloud')}`);
+        if (target !== 'browser') return say(`${saved}\nNot tried from the start yet. Do that once, with: ${command}`);
+        // The one that the agent uses stays as it is.
+        const fresh = await createDriver('browser', { device, engine: flow.engine }, { signal });
+        try {
+          const outDir = await newDir();
+          const report = await runFlow(fresh, parseFlow(text), { outDir, signal, deviceName: device, onStep: () => {} });
+          const result = report.ok
+            ? `It passes from the start in a new browser. Run it with: ${command}`
+            : 'In a new browser it does not pass, see below. Mostly the steps need something that an earlier one left behind, such as an account that exists now. Change the file, and run it again.';
+          const { content, isError } = await reply(report, outDir);
+          return { content: [{ type: 'text', text: `${saved}\n${result}` }, ...(report.ok ? [] : content)], isError };
+        } finally {
+          await fresh.stop();
+        }
+      }),
   );
 
   server.registerTool('simulator_stop', { description: 'Stop the simulator.', inputSchema: {} }, (_, extra) =>
@@ -383,6 +437,8 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       const start = () => startCloudRun({ ...options, flow: JSON.stringify(steps), signal, onStatus });
       const run = await (options.push ? onCheckout(signal, start) : start());
       cloudRuns.set(run.id, run);
+      const { target, device, engine, app } = options;
+      cloudFlows.set(run.id, { target, ...(device && { device }), ...(engine && { engine }), steps: app ? [{ install: app }, ...steps] : steps });
       lastRun = run.id;
       return collect(run, { started, wait, cancelRun: true, signal, onStatus });
     },
