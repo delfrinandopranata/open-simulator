@@ -1748,6 +1748,19 @@ async function checkCopes(driver, { with: kinds = USUAL_KINDS, except }, { priva
   return { text: `tried ${tried} ${tried === 1 ? 'change' : 'changes'} of its data${more > 0 ? `; ${more} more were not tried` : ''}` };
 }
 
+/** Starts what the page can play, and fails if that does not work for everybody. */
+async function checkPlays(driver, { except }, { privacy }) {
+  const { problems: all, played, skipped, more } = await driver.plays();
+  const problems = all.map(({ name, why }) => privacy.clean(`${name}: ${why}`)).filter((line) => !except?.some((part) => line.includes(part)));
+  const notes = [
+    skipped.length && `this browser lacks the format of ${privacy.clean(skipped.map(({ name, format }) => `${name} (${format})`).join(', '))}, so nobody tried it. Chrome itself has it`,
+    more && `${more} more were not tried`,
+  ].filter(Boolean);
+  if (problems.length) throw new Error(`not everybody can play what is on the page:\n${problems.slice(0, MAX_MISSING).join('\n')}${problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : ''}${notes.length ? `\n(${notes.join('; ')})` : ''}`);
+  if (!all.length && !played && !skipped.length) return { text: 'there is no video and no sound on this page' };
+  return { text: [`${played} ${played === 1 ? 'plays' : 'play'}`, ...notes].join('; ') };
+}
+
 /** Holds the data of the page back, and fails if the page says nothing about it meanwhile, or something untrue. */
 async function checkLoading(driver, { except }, { privacy }) {
   const { problems: all, held, asked } = await driver.loadsWell();
@@ -2970,6 +2983,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
+    case 'assertPlays':
+      return checkPlays(driver, step, { privacy });
     case 'assertLoading':
       return checkLoading(driver, step, { privacy });
     case 'assertCopes':
