@@ -3,7 +3,7 @@ import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
 import { createDriver } from '../src/drivers/index.js';
 import { normalizeStep } from '../src/flow.js';
-import { wrongAddresses } from '../src/not-found.js';
+import { judgeMissing, wrongAddresses } from '../src/not-found.js';
 import { runStep } from '../src/runner.js';
 
 const page = (body) => `<!doctype html><html lang="en"><title>Tea</title><meta name="viewport" content="width=device-width"><header><a href="/">Shop</a></header>${body}</html>`;
@@ -79,4 +79,11 @@ test('the addresses that are tried name nothing that there is', () => {
   assert.deepEqual(at('/tea?id=17&tab=2'), ['/no-such-page-7f3a', '/tea?id=999999999&tab=2']);
   assert.deepEqual(at('/app/#/teas/17'), ['/app/#/no-such-page-7f3a', '/app/#/teas/999999999']);
   assert.deepEqual(at('/t/7c9e6679-7425-40de-944b-e07fc1f90ae7'), ['/no-such-page-7f3a', '/t/00000000-0000-4000-8000-000000000000']);
+});
+
+test('only the page in an address says that it is the one for what is missing, and not its port', () => {
+  const judge = (landed) => judgeMissing('http://localhost:40447/teas/9', { lines: ['All teas'], errors: [] }, { landed, lines: ['All teas'], errors: [], ways: 1, status: 200 });
+  const lost = (landed) => [`leads to ${landed} and does not say that the page is missing`];
+  for (const landed of ['http://localhost:40447/', 'http://localhost:40447/teas', 'http://terror-shop.example/', 'http://localhost:40447/teas/14045']) assert.deepEqual(judge(landed), lost(landed));
+  for (const landed of ['http://localhost:3000/404', 'http://localhost:3000/404.html', 'http://localhost:3000/#/not-found', 'http://localhost:3000/?error=missing']) assert.notDeepEqual(judge(landed), lost(landed));
 });
