@@ -91,6 +91,7 @@ const ABOUT = {
   assertPages: 'Go through a list page by page, and fail if entries come twice or never',
   assertAddsUp: 'Fail if a total is not the sum of its amounts, such as in a cart or an invoice',
   assertExports: 'Tap a button for a CSV or Excel file, and fail if the file does not hold what the table on the page shows',
+  assertReorders: 'Drag an entry of a list to another place, and fail if the keyboard cannot do that or if the new order is not kept',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertAnnounces: 'Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon',
   assertSlides: 'Turn a carousel, and fail if the keyboard or a finger cannot, if it never stops or if Tab leads to hidden slides',
@@ -341,6 +342,7 @@ const KINDS = {
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,
   to: about(ref('elementOrPoint'), 'Where to drop it'),
+  'assertReorders.to': about(ref('elementOrPoint'), 'The entry of the same list whose place it takes'),
   'assertMailed.to': about(WORDS, 'Who got the mail'),
   'openMail.to': about(WORDS, 'Who got the mail'),
   update: FLAG,
@@ -358,7 +360,7 @@ const KINDS = {
 };
 
 /** Steps that always need fields, because their usual value alone says too little. */
-const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
+const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
 const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */

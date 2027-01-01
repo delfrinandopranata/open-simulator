@@ -52,6 +52,7 @@ import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { textsNow } from './amounts.js';
+import { entriesAt, orderNow } from './reorders.js';
 import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
 import { whatIsHere } from './here.js';
@@ -354,6 +355,8 @@ const HOVER_REST = 500;
 const OPEN_REST = 500;
 /** How long a menu may take to follow a key, in milliseconds. */
 const MENU_KEY_REST = 100;
+/** How long a list gets to move an entry after each key, in milliseconds. */
+const KEY_REST = 250;
 /** How long a carousel may take to follow a finger, in milliseconds. */
 const FINGER_TIME = 1_000;
 /** How long a carousel is watched before anybody touches it, in milliseconds. Most wait 3 to 5 seconds before they turn. */
@@ -1671,6 +1674,77 @@ export class BrowserDriver {
     } finally {
       await state.dispose().catch(() => {}); // the page can be another one
     }
+  }
+
+  /** The two entries of a list at these places, for `tryReorder`. Resolves to nothing if they are in no list together. */
+  async orderAt(from, to, names) {
+    const { page } = this;
+    const state = await page.evaluateHandle(entriesAt, [[from.x, from.y], [to.x, to.y]]);
+    const known = await state.evaluate(({ names: all }) => all);
+    if (!known || known[0] === known[1]) return undefined;
+    // The name of an entry can hold its number, which changes when it moves.
+    const told = names.map((name, i) => (name && known[i].toLowerCase().includes(name.toLowerCase()) && !known[1 - i].toLowerCase().includes(name.toLowerCase()) ? name : known[i]));
+    return { now: (how) => state.evaluate(orderNow, { names: told, ...how }), end: () => state.dispose().catch(() => {}) };
+  }
+
+  /** Waits until the order is as wanted and rests, or the time is over. Resolves to the last look. */
+  async #ordered(now, isDone, timeout) {
+    let last;
+    let since = Date.now();
+    for (const until = Date.now() + timeout; ; await sleep(50)) {
+      const look = await now();
+      const text = JSON.stringify([look.at, look.to, look.copies, look.count]);
+      if (text !== last) [last, since] = [text, Date.now()];
+      if ((isDone(look) && Date.now() - since >= OPEN_REST) || Date.now() > until) return look;
+    }
+  }
+
+  /** Drag the first entry to the place of the second. Resolves to how they stood before and after. */
+  async dragEntry({ now }, { timeout }) {
+    const before = await now();
+    // Some show the handle only while the pointer is on the entry.
+    if (!this.#hasFingers) await this.page.mouse.move(before.from.x, before.from.y);
+    const grip = before.handle ?? before.from;
+    await this.drag(grip, { x: grip.x + before.by.x, y: grip.y + before.by.y });
+    const isDown = before.at < before.to;
+    const after = await this.#ordered(now, (look) => look.copies !== 1 || look.at < look.to !== isDown, timeout);
+    return { before, after, byFinger: this.#hasFingers };
+  }
+
+  /** Scroll with a finger that starts on an entry. Resolves to nothing where that cannot be tried. */
+  async scrollOverEntries({ now }) {
+    const before = await now();
+    if (!this.#hasFingers || before.room < 150 || before.below.y < 120) return undefined;
+    await this.#slide(before.below, { x: before.below.x, y: before.below.y - 100 });
+    await sleep(OPEN_REST);
+    const { top } = await now();
+    await this.page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), before.top);
+    await sleep(SAVED_REST);
+    return top - before.top > 20;
+  }
+
+  /** Move the first entry to the other side of the second with the keyboard alone. */
+  async moveByKeys({ now }, { timeout }) {
+    const start = await now();
+    const { at, to, isRow, keyed, buttons, hasMenu } = start;
+    const isDown = at < to;
+    const key = (isRow ? ['ArrowLeft', 'ArrowRight'] : ['ArrowUp', 'ArrowDown'])[Number(isDown)];
+    const isMoved = (look) => look.at >= 0 && look.to >= 0 && look.at < look.to !== isDown;
+    const press = async (name) => {
+      await this.#input((tab) => tab.keyboard.press(name));
+      await sleep(KEY_REST);
+    };
+    for (let i = 0; i < keyed; i++) {
+      for (const pick of ['Space', 'Enter', undefined]) {
+        await now({ focus: i });
+        if (pick) await press(pick);
+        for (let step = 0; step < Math.abs(at - to); step++) await press(pick ? key : `Alt+${key}`);
+        if (pick) await press(pick);
+        if (isMoved(await this.#ordered(now, isMoved, timeout))) return { byKey: true };
+        await press('Escape');
+      }
+    }
+    return { byKey: false, buttons, hasMenu, canFocus: keyed > 0 };
   }
 
   /**

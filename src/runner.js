@@ -1685,6 +1685,52 @@ async function checkSorting(driver, step, { privacy, signal }) {
   return { text: `${taps.at(-1).values.length} rows in order${both ? ', both ways' : ''}` };
 }
 
+/** How long a list gets to show its new order after an entry was dropped, in milliseconds. */
+const DROP_TIME = 2_000;
+/** How long it gets after the keys, in milliseconds. */
+const KEY_MOVE_TIME = 700;
+/** How long a page may take to store the new order, in milliseconds. */
+const STORE_TIME = 5_000;
+
+/** Drags an entry to the place of another, and fails if the new order is not kept or if not everybody can change it. */
+async function checkReorder(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const drop = Math.min(step.timeout ?? DROP_TIME, DROP_TIME);
+  const [name, other] = [describe(step), describe(step.to)];
+  const names = [step.text, step.to.text].map((text) => (text === undefined ? undefined : String(text).trim()));
+  const find = async () => {
+    await waitForElement(driver, step, { timeout, signal, toTap: true });
+    const { found: target } = await waitForElement(driver, step.to, { timeout, signal });
+    const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+    return driver.orderAt(center(found), center(target), names);
+  };
+  const lines = [];
+  let list = await find();
+  if (!list) throw new Error(`${name} and ${other} are not two entries of one list`);
+  try {
+    const { before, after, byFinger } = await driver.dragEntry(list, { timeout: drop });
+    const isDown = before.at < before.to;
+    if (after.copies === 1 && after.at < after.to === isDown) throw new Error(`nothing moves when ${byFinger ? `a finger drags ${name} to ${other}. If a mouse does it, nobody can sort this list on a phone. Else name` : `${name} is dragged to ${other}. Name`} two entries of one list that can be sorted, or what it is dragged by`);
+    if (after.copies !== 1 || after.count !== before.count) lines.push(after.copies ? `after the drop the list shows ${name} ${after.copies} times` : `after the drop ${name} is gone`);
+    for (const until = Date.now() + STORE_TIME; driver.loading() && Date.now() < until; ) await sleep(100, signal);
+    await sleep(GONE_REST, signal); // some wait a moment before they store it
+    await list.end();
+    await driver.reload();
+    list = await find();
+    if (!list) throw new Error(`after a reload ${name} and ${other} are not in one list any more`);
+    const again = await list.now();
+    if (again.at < again.to === isDown) lines.push('after a reload the old order is back. Store the new one when something is dropped');
+    if ((await driver.scrollOverEntries(list)) === false) lines.push('a finger that scrolls down over the list does not move the page. Give the entries a handle, or let them move only after a long press');
+    const { byKey, buttons, hasMenu, canFocus } = await driver.moveByKeys(list, { timeout: KEY_MOVE_TIME });
+    if (!byKey && !buttons.length && !hasMenu) lines.push(`${canFocus ? `the keyboard does not move ${name}, neither with the space bar or Enter and the arrow keys nor with Alt and the arrow keys` : `the keyboard reaches nothing that moves ${name}`}, and it has no button for that. Add buttons such as "Move up", or let the arrow keys move it`);
+    const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+    if (problems.length) throw new Error(`not everybody can sort the list of ${name}, or it does not last:\n${problems.join('\n')}`);
+    return { text: `moves ${isDown ? 'behind' : 'before'} ${other}${byKey ? ', and back with the keyboard' : ''}` };
+  } finally {
+    await list?.end();
+  }
+}
+
 /** Taps a button for a CSV or Excel file, and fails if the file does not hold what the table on the page shows. */
 async function checkExport(driver, step, { privacy, signal }) {
   const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
@@ -3858,6 +3904,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkPages(driver, step, { privacy, signal });
     case 'assertSorts':
       return checkSorting(driver, step, { privacy, signal });
+    case 'assertReorders':
+      return checkReorder(driver, step, { privacy, signal });
     case 'assertExports':
       return checkExport(driver, step, { privacy, signal });
     case 'assertAddsUp':

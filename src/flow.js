@@ -143,6 +143,7 @@ export const ACTIONS = {
   assertMenu: 'text',
   assertSlides: 'text',
   assertSorts: 'text',
+  assertReorders: 'text',
   assertExports: 'text',
   assertAddsUp: 'text',
   assertPages: 'text',
@@ -310,6 +311,7 @@ export const FIELDS = {
   assertMenu: [...TARGET, 'timeout', 'except'],
   assertSlides: [...TARGET, 'timeout', 'except'],
   assertSorts: [...TARGET, 'timeout', 'except'],
+  assertReorders: [...TARGET, 'to', 'timeout', 'except'],
   assertExports: [...TARGET, 'timeout', 'except'],
   assertAddsUp: ['text', 'of', 'minus', 'times', 'offBy', 'timeout'],
   assertSearch: ['text', 'into', 'timeout', 'except'],
@@ -412,6 +414,7 @@ const BROWSER_ONLY = {
   assertMenu: [],
   assertSlides: [],
   assertSorts: [],
+  assertReorders: [],
   assertExports: [],
   assertAddsUp: [],
   assertPages: [],
@@ -710,6 +713,12 @@ export function normalizeStep(step, index = 0) {
     // The same rules as for a tap, but the step has one timeout for both ends.
     if (isObject(params.to) && params.to.timeout !== undefined) fail('timeout belongs to the drag, not inside to');
     const { action: _, ...to } = normalizeStep({ tap: params.to }, index);
+    params.to = to;
+  }
+  if (action === 'assertReorders') {
+    if ((!isText(params.to) || !String(params.to).trim()) && !isObject(params.to)) fail('assertReorders needs to, an entry of the same list, such as assertReorders: { text: Milk, to: Bread }');
+    const { action: _, ...to } = normalizeStep({ tap: params.to }, index);
+    if (to.x !== undefined || to.timeout !== undefined) fail('to must be the text of an entry, or {id: ...}');
     params.to = to;
   }
   if (action === 'assertSearch' && (!isText(params.text) || !String(params.text).trim() || (!isText(params.into) && !isObject(params.into)))) fail('assertSearch needs text, something that the search finds, and into, the search field, such as assertSearch: { text: Jasmine, into: Search }');
