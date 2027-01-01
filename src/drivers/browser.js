@@ -72,6 +72,7 @@ import { jumpLinks, jumpNow } from './jumps.js';
 import { rangeNow, sliderNear } from './range.js';
 import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
+import { fullHeightNow } from './full-height.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
 import { changedList, isSamePage, narrowedList, sameList } from '../pages.js';
@@ -1755,6 +1756,11 @@ export class BrowserDriver {
     const errors = this.takeErrors();
     this.#errors.push(...before);
     return { stopped: [...stopped], errors, error };
+  }
+
+  /** What lies under the edge of a phone's screen while its browser shows an address bar as high as this. Resolves to nothing on a desktop. */
+  async fullHeightHere(bar) {
+    return this.#hasFingers ? this.page.evaluate(fullHeightNow, bar) : undefined;
   }
 
   /** What bars that stay in their place hide at the start and the end of the page, and how much they leave free, as it is, with the phone held sideways and with the largest text. */
@@ -4238,7 +4244,7 @@ export class BrowserDriver {
   async whatIsHere() {
     const [here, { lists }] = [await this.page.evaluate(whatIsHere), await this.page.evaluate(listsNow, {})];
     const scripts = await this.page.evaluate(() => [...document.scripts].map((el) => el.src));
-    return { ...here, lists, hasTrackers: scripts.some((address) => stoppedBy(address)) };
+    return { ...here, lists, hasTrackers: scripts.some((address) => stoppedBy(address)), isPhone: this.#hasFingers };
   }
 
   /** What the page shows once its lists are others than `before` and stay so. Resolves to nothing if they do not change. */

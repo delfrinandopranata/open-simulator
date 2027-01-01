@@ -116,6 +116,7 @@ before(async () => {
     if (req.url === '/part.js') return res.setHeader('content-type', 'text/javascript').end('export const text = "Sold 12";');
     if (req.url === '/ads') return res.end('<!doctype html><html lang="en"><title>Ads</title><script src="/js/gtm.js"></script><h1>Ads</h1><p id="out"></p><script>gtmReady(); out.textContent = "Open today";</script></html>');
     if (req.url === '/js/gtm.js') return res.setHeader('content-type', 'text/javascript').end('window.gtmReady = () => {};');
+    if (req.url === '/room') return res.end('<!doctype html><html lang="en"><title>Room</title><meta name="viewport" content="width=device-width"><style>body { margin: 0; height: 100vh; display: grid; grid-template-rows: 1fr auto }</style><h1>Room</h1><button>Send</button></html>');
     if (req.url === '/film') return res.end('<!doctype html><html lang="en"><title>Film</title><h1>Film</h1><p>It takes 120 seconds</p></html>');
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
     res.statusCode = 404;
@@ -326,4 +327,10 @@ test('suggest looks at a page without its trackers', async () => {
   const { code, out } = await cli('suggest', `${base}/ads`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /the page without its trackers: .*\/js\/gtm\.js:\n\s+"Open today" does not come\n\s+error in the page: gtmReady is not defined/, out);
+});
+
+test('suggest on a phone looks under its address bar', async () => {
+  const { code, out } = await cli('suggest', `${base}/room`, '--device', 'Pixel 9', '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the page under the address bar of a phone: .*:\n\s+"Send" ends \d+px under the edge of the screen/, out);
 });

@@ -3276,6 +3276,29 @@ async function checkBars(driver, { except }, { privacy }) {
   return { text: count ? `${count === 1 ? 'the bar hides' : `${count} bars hide`} nothing for good and leave${count === 1 ? 's' : ''} at least ${Math.round(Math.min(...seen.map(({ free }) => free)) * 100)}% of the screen free` : 'no bar stays in its place on this page' };
 }
 
+/** How high the address bar of a phone's browser is, about: 81 points in Safari on an iPhone 14, 56 in Chrome on Android. */
+const ADDRESS_BAR = 80;
+
+/** Fails if the address bar of a phone pushes something off the screen, since `100vh` does not count it. */
+async function checkFullHeight(driver, { except }, { privacy }) {
+  const seen = await driver.fullHeightHere(ADDRESS_BAR);
+  if (!seen) return { text: 'nothing here goes by the height of a phone. Set device: Pixel 9 or an iPhone for this step' };
+  const unread = seen.unread ? `. ${seen.unread === 1 ? 'A style sheet' : `${seen.unread} style sheets`} of another site could not be read` : '';
+  if (!seen.uses) return { text: `nothing here goes by the height of a phone in vh${unread}` };
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const list = (hidden, tell) => {
+    const all = [...hidden].sort((a, b) => Number(!!b.isControl) - Number(!!a.isControl)).filter(({ text }, i, some) => some.findIndex((one) => one.text === text) === i).filter((one) => !passes(tell(one)));
+    return [...all.slice(0, MAX_MISFITS).map(tell), ...(all.length > MAX_MISFITS ? [`... and ${all.length - MAX_MISFITS} more`] : [])];
+  };
+  const problems = [
+    ...list(seen.hidden.filter(({ isLost }) => isLost), ({ text, by, isHigh }) => `${say(text)} ${isHigh ? 'begins' : 'ends'} ${by}px ${isHigh ? 'over' : 'under'} the edge of the screen, and nothing there scrolls`),
+    ...list(seen.hidden.filter(({ isLost }) => !isLost), ({ text, by }) => `${say(text)} ends ${by}px under the edge of the screen until somebody scrolls`),
+  ];
+  if (problems.length) throw new Error(`while the browser of a phone shows its address bar, which 100vh does not count:\n${problems.join('\n')}\nUse 100dvh in place of 100vh (h-dvh in place of h-screen in Tailwind)`);
+  return { text: `the address bar of a phone hides nothing${unread}` };
+}
+
 /** Does the steps twice, the second time without the files that they load, as in a tab from before a release, and fails if people are stuck there. */
 async function checkNewVersion(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
   const rest = { timeout: Math.min(timeout, SAVED_TIME) };
@@ -4677,6 +4700,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkPictures(driver, step, { privacy });
     case 'assertBars':
       return checkBars(driver, step, { privacy });
+    case 'assertFullHeight':
+      return checkFullHeight(driver, step, { privacy });
     case 'assertJumps':
       return checkJumps(driver, step, { privacy });
     case 'assertLinksShow':
