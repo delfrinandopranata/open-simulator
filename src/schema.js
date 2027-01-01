@@ -91,6 +91,7 @@ const ABOUT = {
   assertAddsUp: 'Fail if a total is not the sum of its amounts, such as in a cart or an invoice',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertAnnounces: 'Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon',
+  assertExpands: 'Open and close a part of the page, and fail if the keyboard cannot, if screen readers do not hear it or if text in it is cut off',
   assertHover: 'Point at something, and fail if what comes up goes away too soon, or never comes for people without a mouse',
   assertExplains: 'Send a form that is filled in wrongly, and fail if people do not learn what is wrong',
   assertRoom: 'Fail if texts are cut off once they are longer, as in a translation, or spaced wider',

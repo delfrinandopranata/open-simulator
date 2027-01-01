@@ -73,7 +73,7 @@ before(async () => {
     }
     if (req.url === '/sum') return res.end('<!doctype html><html lang="en"><title>Cart</title><h1>Cart</h1><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>$4.50</td></tr><tr><td>Assam</td><td>$3.25</td></tr><tr><td>Total</td><td>$7.75</td></tr></table></html>');
     if (req.url.startsWith('/trip')) return res.end(`<!doctype html><html lang="en"><title>Trip</title><style>body { margin: 60px } .box { position: relative; display: inline-block } .tip { position: absolute; top: 100%; left: 0; width: 200px; background: white; display: none } .box:hover .tip${req.url.endsWith('mouse') ? '' : ', .box:focus-within .tip'} { display: block }</style>
-      <div class="box"><button>Prices</button><div class="tip">Taxes are in it</div></div><p>&nbsp;</p><button aria-label="Star"><svg width="20" height="20"></svg></button>
+      <div class="box"><button>Prices</button><div class="tip">Taxes are in it</div></div><p>&nbsp;</p><details><summary>Luggage</summary><p>Two bags</p></details><button aria-label="Star"><svg width="20" height="20"></svg></button>
       <label>City <input id="f" autocomplete="off" role="combobox" aria-expanded="false"></label><ul id="list" role="listbox" hidden></ul><label>Code <input autocomplete="one-time-code"></label><script>
       let at = -1;
       const close = () => { list.hidden = true; at = -1; f.removeAttribute('aria-activedescendant'); };
@@ -228,10 +228,10 @@ test('suggest tries a field with suggestions, what comes up under the pointer, a
   const [{ code, out: said }, mouse, phone] = await Promise.all([['/trip', 'Desktop Chrome'], ['/trip?mouse', 'Desktop Chrome'], ['/trip?mouse', 'Pixel 9']].map(([path, device], i) => cli('suggest', base + path, '--device', device, '--out', i ? join(out, String(i)) : out)));
   assert.equal(code, 0, said);
   // The button that is a picture has no tooltip, which is no mistake.
-  assert.match(said, /these work:\n\s*- assertPicks: \{"text":"Ban","into":"City"\}\n\s*- assertHover: \{"text":"Prices","exact":true\}\n\s*- assertTyping\n\s*- assertPastes\n/);
+  assert.match(said, /these work:\n\s*- assertExpands: \{"text":"Luggage","exact":true\}\n\s*- assertPicks: \{"text":"Ban","into":"City"\}\n\s*- assertHover: \{"text":"Prices","exact":true\}\n\s*- assertTyping\n\s*- assertPastes\n/);
   const again = await cli('run', join(out, 'suggested.yaml'), '--device', 'Desktop Chrome', '--out', join(out, 'again'));
   assert.equal(again.code, 0, again.out);
-  assert.match(mouse.out, /1 of 4 does not work:\n\s*1\. what comes up at "Prices": .*\n\s*"Taxes are in it" never comes for people without a mouse/);
+  assert.match(mouse.out, /1 of 5 does not work:\n\s*1\. what comes up at "Prices": .*\n\s*"Taxes are in it" never comes for people without a mouse/);
   assert.equal(phone.code, 0, phone.out);
   assert.doesNotMatch(phone.out, /assertHover/);
 });
