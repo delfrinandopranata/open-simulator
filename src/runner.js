@@ -15,6 +15,7 @@ import { orderOf } from './order.js';
 import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
+import { AMOUNTS, GROUPED, isGrouped, judgeAmounts } from './decimals.js';
 import { judgeField } from './autofill.js';
 import { judgeOldTab } from './new-version.js';
 import { changesOf, unnoticed } from './other-tab.js';
@@ -1550,6 +1551,27 @@ async function checkComposing(driver, step, { privacy, signal }) {
   ].filter((line) => line && !step.except?.some((part) => line.includes(part)));
   if (problems.length) throw new Error(`${describe(step)} does not work for people who write Japanese or Chinese:\n${problems.join('\n')}`);
   return { text: `"${word}" was written as on a Japanese keyboard, and Enter only took it` };
+}
+
+/** How long a page gets to work with an amount, in milliseconds. Many wait until somebody stops to type. */
+const AMOUNT_REST = 350;
+
+/** Types an amount as people in different countries write it, and fails if the page takes it for another one. */
+async function checkDecimals(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const target = { ...step, field: 'text' };
+  const { found } = await waitForElement(driver, target, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, target, found);
+  await driver.tap(x, y);
+  const seen = await driver.tryAmounts({ amounts: AMOUNTS, ...GROUPED, rest: AMOUNT_REST });
+  if (!seen) throw new Error(`${describe(step)} takes no text after a tap on it`);
+  const { amount, group, language } = seen.field;
+  if (!amount) throw new Error(`${describe(step)} has no room for an amount such as ${AMOUNTS[0]}, by its maxlength, min and max`);
+  const say = (text) => (privacy.screenHidden ? 'another text' : `"${cutText(privacy.clean(text))}"`);
+  const problems = judgeAmounts(seen, say).filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`${describe(step)} does not take an amount as people write it:\n${problems.join('\n')}`);
+  if (seen.comma && isGrouped({ group, amount, value: seen.comma.value })) return { text: `it takes ${amount}, and shows that a comma stands between thousands, as in ${language}. Put a step such as language: de-DE before this one to try it as people in other countries have it` };
+  return { text: seen.comma ? `${amount} and ${amount.replace('.', ',')} are the same amount` : `it takes ${amount}, and the browser itself reads a comma there` };
 }
 
 /** Fills the text fields of the page up to their limit and over it, and fails if text is lost without a word or if a counter is wrong. */
@@ -4808,6 +4830,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertDecimals':
+      return checkDecimals(driver, step, { privacy, signal });
     case 'assertComposes':
       return checkComposing(driver, step, { privacy, signal });
     case 'assertPicks':

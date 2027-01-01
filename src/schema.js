@@ -97,6 +97,7 @@ export const ABOUT = {
   assertDialog: 'Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit',
   assertPicks: 'Type into a field with suggestions, and fail if the keyboard cannot choose one or the choice is lost',
   assertComposes: 'Write Japanese into a field, and fail if the Enter that takes a word sends the text',
+  assertDecimals: 'Type an amount with a comma and with a dot, and fail if the page takes them for different ones',
   assertSearch: 'Search for something in several ways, and fail if a field does not find it in all of them',
   assertPages: 'Go through a list page by page, and fail if entries come twice or never',
   assertAddsUp: 'Fail if a total is not the sum of its amounts, such as in a cart or an invoice',

@@ -119,6 +119,7 @@ export function whatIsHere() {
     search: search && (fieldName(search) || search.id) ? { name: fieldName(search) || undefined, id: search.id || undefined } : undefined,
     filters,
     typing: fields.length > 0,
+    decimals: fields.filter((el) => el.inputMode === 'decimal' || (el.type === 'number' && (el.step === 'any' || Number(el.step) % 1 > 0))).map(fieldName).find(Boolean),
     // Where people write to each other, Enter often sends. In a longer form it does not.
     writes: all.filter((el) => (el.matches('textarea') ? isText(el) : el.matches('[contenteditable=true]') && isOn(el)) && !(el.closest('form') && [...el.closest('form').elements].filter(isText).length > 1)).map((el) => fieldName(el) || el.ariaLabel || '').find(Boolean),
     suggesting: suggesting.map((el) => (fieldName(el) ? fieldName(el) : { id: el.id })),
