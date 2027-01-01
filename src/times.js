@@ -56,14 +56,14 @@ export function startOrder(seconds, needs) {
   return [...order];
 }
 
-/** Write how long each flow took. Several runs of one count with their mean. One that failed may have stopped early, so it keeps the time that `dir` has of it. */
+/** Write how long each flow took. Several runs of one count with their mean. One that failed may have stopped early, so it keeps the time that `dir` has of it. None takes no time at all. */
 export async function writeTimes(dir, done, names) {
   const before = await readFile(join(dir, TIMES_FILE), 'utf8').then(JSON.parse).catch(() => undefined);
   const times = isRight(before) ? before : {};
   const all = {};
   for (const name of [...new Set(names)].sort()) {
     const took = done.filter((run) => (run.of ?? run.name) === name && run.report.ok && run.report.ms > 0).map((run) => run.report.ms);
-    const seconds = took.length ? Math.round(took.reduce((sum, ms) => sum + ms, 0) / took.length / 100) / 10 : Object.hasOwn(times, name) ? times[name] : undefined;
+    const seconds = took.length ? Math.max(0.1, Math.round(took.reduce((sum, ms) => sum + ms, 0) / took.length / 100) / 10) : Object.hasOwn(times, name) ? times[name] : undefined;
     if (seconds !== undefined) all[name] = seconds;
   }
   await mkdir(dir, { recursive: true });

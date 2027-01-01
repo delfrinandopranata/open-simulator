@@ -54,6 +54,7 @@ import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { textsNow } from './amounts.js';
 import { calendarField, calendarNow } from './calendar.js';
 import { entriesAt, orderNow } from './reorders.js';
+import { rangeNow, sliderNear } from './range.js';
 import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
 import { whatIsHere } from './here.js';
@@ -2377,6 +2378,52 @@ export class BrowserDriver {
       await session.send('Emulation.setTimezoneOverride', { timezoneId: '' }).catch(() => {});
       await session.detach().catch(() => {});
     }
+  }
+
+  /** The slider at this place, for `assertRange`, with what can be done with it. Resolves to nothing if there is none. */
+  async rangeOf(x, y) {
+    const state = await this.page.evaluateHandle(sliderNear, [x, y]);
+    const end = () => state.dispose().catch(() => {});
+    if (!(await state.evaluate(({ knobs }) => Boolean(knobs)))) return void (await end());
+    const now = (how) => state.evaluate(rangeNow, how);
+    /** Resolves to the slider once it rests. */
+    const rest = async () => {
+      let last;
+      for (const until = Date.now() + CHOICE_TIME; ; ) {
+        await sleep(KEY_REST);
+        const look = await now();
+        const text = JSON.stringify(look.knobs.map(({ share, said }) => [share, said]));
+        if (text === last || Date.now() > until) return look;
+        last = text;
+      }
+    };
+    const placeAt = ({ line, isVertical }, share) => {
+      const along = line.start + line.length * share;
+      return isVertical ? { x: line.across, y: along } : { x: along, y: line.across };
+    };
+    return {
+      now,
+      end,
+      byFinger: this.#hasFingers,
+      /** Takes the knob of this number to a share of the way. */
+      drag: async (knob, share) => {
+        const look = await now();
+        const { at } = look.knobs[knob];
+        const to = placeAt(look, share);
+        await this.#slide(at, look.isVertical ? { x: at.x, y: to.y } : { x: to.x, y: at.y });
+        return rest();
+      },
+      tap: async (share) => {
+        const { x: left, y: top } = placeAt(await now(), share);
+        await this.tap(left, top);
+        return rest();
+      },
+      press: async (knob, key) => {
+        const before = await now({ focus: knob });
+        await this.#input((tab) => tab.keyboard.press(key));
+        return { before, after: await rest() };
+      },
+    };
   }
 
   /** What the tables of the page show, for `assertExports`. */

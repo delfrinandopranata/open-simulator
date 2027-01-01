@@ -93,6 +93,7 @@ const ABOUT = {
   assertExports: 'Tap a button for a CSV or Excel file, and fail if the file does not hold what the table on the page shows',
   assertReorders: 'Drag an entry of a list to another place, and fail if the keyboard cannot do that or if the new order is not kept',
   assertCalendar: 'Pick a day in the calendar of a field, and fail if the field then holds another one, also in other time zones, or if the keyboard cannot do it',
+  assertRange: 'Move the knob of a slider, and fail if a finger or the keyboard cannot, if screen readers do not hear its value, or if two knobs get past each other',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertAnnounces: 'Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon',
   assertSlides: 'Turn a carousel, and fail if the keyboard or a finger cannot, if it never stops or if Tab leads to hidden slides',
