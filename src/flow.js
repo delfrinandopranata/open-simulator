@@ -14,6 +14,9 @@ import { lengthOf, placeOf, speedOf } from './route.js';
 import { tagsOf } from './tags.js';
 import { ANDROID_KEYS, androidProfile, androidSystem, ENGINES, FOLDS, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
+/** The largest file that `assertUploads` makes, in bytes. */
+const MAX_UPLOAD = 50 * 1024 * 1024;
+
 /** Every action a flow can use, with the type of its shorthand value. */
 export const ACTIONS = {
   install: 'path',
@@ -95,6 +98,7 @@ export const ACTIONS = {
   assertNoOverwrite: 'text',
   assertExpires: 'text',
   assertDeletes: 'text',
+  assertUploads: 'text',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -241,6 +245,7 @@ export const FIELDS = {
   assertExpires: [...TARGET, 'timeout', 'steps', 'except'],
   assertNoOverwrite: [...TARGET, 'timeout', 'steps', 'with'],
   assertDeletes: [...TARGET, 'timeout', 'gone', 'confirm', 'steps', 'except'],
+  assertUploads: [...TARGET, 'timeout', 'file', 'remove', 'send', 'max', 'steps', 'except'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
   assertPreview: ['except'],
   assertPrints: ['except'],
@@ -325,6 +330,7 @@ const BROWSER_ONLY = {
   assertNoOverwrite: [],
   assertExpires: [],
   assertDeletes: [],
+  assertUploads: [],
   assertBack: [],
   assertUnsaved: [],
   assertFilters: [],
@@ -583,7 +589,7 @@ export function normalizeStep(step, index = 0) {
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
   for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send', 'ended', 'update']) {
-    if (params[name] !== undefined && !(action === 'socket' && name === 'send') && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
+    if (params[name] !== undefined && !(['socket', 'assertUploads'].includes(action) && name === 'send') && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   if (action === 'background') params.time ??= 3_000;
   for (const name of ['timeout', 'ms', 'delay', 'time', 'within']) {
@@ -675,9 +681,19 @@ export function normalizeStep(step, index = 0) {
       params.confirm = button;
     }
   }
-  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertExpires'].includes(action) && params.steps !== undefined) {
+  if (action === 'assertUploads') {
+    if (typeof params.file !== 'string' || !params.file.trim()) fail('assertUploads needs file, one that the page should take, such as assertUploads: { text: Choose photo, file: photo.png }');
+    for (const [name, what] of [['remove', 'takes the file away again'], ['send', 'sends the form']]) {
+      if (params[name] === undefined) continue;
+      if (!isText(params[name]) && !isObject(params[name])) fail(`${name} must be the text of the button that ${what}, or {id: ...}`);
+      params[name] = normalizeStep({ tap: params[name] }, index);
+    }
+    if (params.max !== undefined) params.max = bytesOf(params.max) ?? fail('max must be the largest size that the page takes, such as 500KB or 2MB');
+    if (params.max > MAX_UPLOAD) fail('max can be 50MB at most');
+  }
+  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertExpires', 'assertUploads'].includes(action) && params.steps !== undefined) {
     const isSignIn = action === 'assertExpires';
-    const allowed = isSignIn ? [...REPEATABLE, 'type'] : REPEATABLE;
+    const allowed = isSignIn || action === 'assertUploads' ? [...REPEATABLE, 'type'] : REPEATABLE;
     if (!Array.isArray(params.steps) || !params.steps.length) fail(isSignIn ? 'steps must sign in again, such as [{ type: { into: Password, secret: test_password } }, { tap: Sign in }]' : 'steps must be the way back to the form, such as [{ tap: Edit }]');
     params.steps = params.steps.map((step, i) => {
       if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);

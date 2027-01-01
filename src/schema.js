@@ -68,6 +68,7 @@ const ABOUT = {
   assertSaves: 'Tap the button that saves a form, open the page again, and fail if something that was filled in is gone',
   assertNoOverwrite: 'Tap the button that saves a form after somebody else changed the same thing, and fail if their change is gone',
   assertExpires: 'End the session, tap a button that saves, and fail if the page says nothing or what was filled in is lost',
+  assertUploads: 'Pick a good and some wrong files in a file field, and fail if the page says nothing',
   assertDeletes: 'Tap a button that deletes something, and fail if the page neither asks nor offers an undo, or if it comes back',
   assertServerChecks: 'Tap the button of a filled form, and fail if the server takes it with a wrong value',
   assertSent: 'Wait until the page sent a request to an address that holds this text',
@@ -291,6 +292,10 @@ const KINDS = {
   'assertTranslated.steps': { type: 'array', minItems: 1, items: ref('switching') },
   'assertNoOverwrite.with': about({ type: 'object', minProperties: 1, maxProperties: 1, additionalProperties: { type: ['string', 'number'] } }, 'What the other person writes, under the label of its field, such as Notes: Call back'),
   'assertExpires.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertUploads.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertUploads.max': about({ type: 'string', pattern: '^\\d+(\\.\\d+)?\\s*([kK][bB]|[mM][bB])$' }, 'The largest size that the page takes, such as 5MB. A larger file is tried then'),
+  'assertUploads.remove': about(ref('mark'), 'The button that takes the file away again. The same file is picked once more after it'),
+  'assertUploads.send': about(ref('mark'), 'The button that sends the form, if the page or its server looks at the file only then'),
   'assertDeletes.gone': about(WORDS, 'A text of what is deleted. Not needed with near'),
   'assertDeletes.confirm': about(ref('mark'), 'The button that says yes, if the page asks and its name is not clear'),
   'assertServerChecks.with': about({ type: 'object', minProperties: 1, additionalProperties: orList({ type: ['string', 'number', 'boolean'] }) }, 'More wrong values, each under the label of its field, such as Quantity: -1'),
@@ -320,7 +325,7 @@ const KINDS = {
 };
 
 /** Steps that always need fields, because their usual value alone says too little. */
-const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], upload: ['file'] };
+const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
 const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'assertUnsaved', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
