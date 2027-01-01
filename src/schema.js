@@ -62,6 +62,7 @@ export const ABOUT = {
   assertLight: 'Fail if the page or the app is heavier than it has to be',
   assertLinks: 'Fail if a link of the page leads nowhere',
   assertPictures: 'Fail if a picture does not load, is squeezed or stretched, or looks blurry',
+  assertFullHeight: 'Fail if the address bar of a phone hides buttons or texts of the page, because something is as high as 100vh',
   assertBars: 'Fail if a bar that stays in its place hides the start or the end of the page, or takes more than half of a phone held sideways',
   assertJumps: 'Follow the links to parts of the page, and fail if a part is hidden by a bar, or if its address or the keyboard does not lead there',
   assertLinksShow: 'Fail if a link in a text cannot be told from the text',
