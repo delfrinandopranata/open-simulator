@@ -121,6 +121,8 @@ before(async () => {
     if (req.url === '/arabic') return res.end('<!doctype html><html lang="en"><meta charset="utf-8"><title>Teas</title><h1>Teas</h1><button>العربية</button><b style="float: right">5.00</b></html>');
     if (req.url === '/shelf') return res.end('<!doctype html><html lang="en"><title>Shelf</title><div id="app"></div><script>localStorage.setItem("seen", "1"); app.innerHTML = "<h1>Shelf</h1><p>Oolong</p>";</script></html>');
     if (req.url === '/posted') return res.end(`<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><p id="t"></p><script>const m = Math.round((Date.now() - ${Date.now() - 300_000}) / 60000); t.textContent = new Intl.RelativeTimeFormat('en').format(-m, 'minute');</script></html>`);
+    if (req.url === '/face.woff2') return void readFile(new URL('../site/font.woff2', import.meta.url)).then((font) => res.end(font));
+    if (req.url === '/faces') return res.end('<!doctype html><html lang="en"><title>Tea</title><style>@font-face { font-family: Own; src: url(/face.woff2); } h1 { font-family: Own; }</style><h1>Oolong</h1></html>');
     if (req.url === '/spoken') return res.end('<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><button aria-label="Submit form">Send</button></html>');
     if (req.url === '/count') return res.end('<!doctype html><html lang="en"><title>Count</title><h1>Count</h1><p id="all"></p><button id="more" aria-expanded="false" aria-controls="box">Details</button><div id="box" hidden>Grown in Japan</div><script>const number = document.createTextNode("0"); all.append(number, document.createTextNode(" open")); more.onclick = () => { box.hidden = !box.hidden; more.ariaExpanded = String(!box.hidden); number.data = box.hidden ? "0" : "1"; };</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
@@ -417,6 +419,12 @@ test('suggest opens a page that says how long ago something was with a wrong clo
   const { code, out } = await cli('suggest', `${base}/posted`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /how long ago something was, on a device with a wrong clock: .*:\n\s+with a clock that is 3 hours behind:\n\s+"in 175 minutes" shows/, out);
+});
+
+test('suggest opens a page without its fonts', async () => {
+  const { code, out } = await cli('suggest', `${base}/faces`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the page without its fonts: .*:\n\s+while Own is on its way, for up to 3 seconds, "Oolong" does not show/, out);
 });
 
 test('suggest says the words on a button that has another name', async () => {

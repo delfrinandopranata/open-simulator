@@ -62,6 +62,7 @@ import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
 import { cursorIn, inFocus, keyHit, watchChanges } from './shortcuts.js';
+import { textsWithFonts } from './fonts.js';
 import { keepTimers } from './rests.js';
 import { misnamed } from './spoken.js';
 import { shiftClock } from './wrong-clock.js';
@@ -392,6 +393,8 @@ const PICTURE_SOFT = 1.2;
 /** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
 const HOVER_REST = 500;
 /** How long what opens may take to slide, in milliseconds. */
+/** How long the texts of a page stand still before `assertFonts` takes them, in milliseconds. */
+const FONTS_REST = 1_000;
 /** How long the page is watched before the first key, and after each, in milliseconds. */
 const BEFORE_KEYS = 1_200;
 const AFTER_KEY = 120;
@@ -5726,6 +5729,42 @@ export class BrowserDriver {
       },
     }));
     return asked.map(({ method, url }) => ({ method, url: readable(url) }));
+  }
+
+  /** The texts and icons of the page with their fonts: as usual, while the fonts are still on their way, and without them, each in a tab of its own. Nothing if the page asks for no font. */
+  async withoutFonts() {
+    const load = await this.#loader();
+    const look = async (inTab, answer) => {
+      let asked = 0;
+      const seen = await load(inTab, {
+        watch: async (tab, address) => {
+          await tab.route(() => true, (route) => {
+            if (route.request().resourceType() !== 'font') return route.fallback();
+            asked++;
+            return answer === 'late' ? undefined : answer === 'never' ? route.abort() : route.fallback();
+          });
+          // A page is not loaded before its fonts are, so nothing waits for that here.
+          await tab.goto(address, { waitUntil: 'commit' });
+          const started = Date.now();
+          let last, texts, since;
+          do {
+            await sleep(150);
+            texts = await tab.evaluate(textsWithFonts).catch(() => []); // the page can go on to another one
+            const now = JSON.stringify(texts);
+            if (now !== last) [last, since] = [now, Date.now()];
+          } while (Date.now() - started < PAGE_TIME && (!texts.length || Date.now() - since < FONTS_REST));
+          await tab.unrouteAll({ behavior: 'ignoreErrors' });
+          return texts;
+        },
+      });
+      return { seen, asked };
+    };
+    return this.#aside(async (inTab) => {
+      const usual = await look(inTab);
+      if (!usual.asked) return undefined;
+      const [late, without] = await Promise.all(['late', 'never'].map((answer) => look(inTab, answer)));
+      return { usual: usual.seen, late: late.seen, without: without.seen };
+    });
   }
 
   /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */
