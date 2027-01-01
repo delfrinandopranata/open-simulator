@@ -242,6 +242,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether a checkout keeps the answers when somebody goes back | `assertWizard: Continue` goes to the next step and back, with the button of the page and with the browser, and tells which answers are gone |
 | Whether Cancel really cancels | `assertCancels: { text: Cancel, steps: [{ tap: Edit }] }` in place of the tap on the button tells if the form keeps the change, and if it is saved all the same when the page is opened anew |
 | Whether an upload field takes the wrong files | `assertUploads: { text: Choose photo, file: photo.png }` picks the photo, then a file of the wrong kind and an empty one, and tells if the page says nothing. With `remove: Remove` it picks the same photo again, which many pages ignore |
+| Whether a form tells who has an account | `assertHidesAccounts` sends a sign-in or a reset with the name of a test account and with made-up ones, and tells what gives it away: the words, the status, or 90 ms for one and 3 ms for the other |
 | Whether the server checks forms too | `assertServerChecks: Place order` sends your server the filled form with one wrong value at a time, such as -1 pieces or no mail address, to find what only the page refuses |
 | Whether an impatient person orders twice | `assertSendsOnce` taps a button twice before the server answers, and tells if the order goes out twice |
 | Whether an old answer replaces a new one | `assertLatestWins` lets the answer to the first of two searches or filters arrive last, and tells if the page then shows it |

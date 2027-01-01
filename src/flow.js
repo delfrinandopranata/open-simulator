@@ -186,6 +186,7 @@ export const ACTIONS = {
   assertPlays: null,
   assertAsksOnce: null,
   assertSignsIn: 'steps',
+  assertHidesAccounts: null,
   assertSignsOut: 'steps',
   assertPrivate: 'text',
   assertKeyboard: null,
@@ -381,6 +382,7 @@ export const FIELDS = {
   assertPlays: ['except'],
   assertAsksOnce: ['except'],
   assertSignsIn: ['steps', 'timeout'],
+  assertHidesAccounts: ['account', 'into', 'first', 'steps', 'timeout', 'except'],
   assertSignsOut: ['steps', 'except'],
   assertPrivate: ['text', 'from', 'except'],
   assertKeyboard: ['except'],
@@ -467,6 +469,7 @@ const BROWSER_ONLY = {
   assertPlays: [],
   assertAsksOnce: [],
   assertSignsIn: [],
+  assertHidesAccounts: [],
   assertSignsOut: [],
   assertPrivate: [],
   assertLatestWins: [],
@@ -1138,6 +1141,21 @@ export function normalizeStep(step, index = 0) {
       params.from = [params.from].flat();
       if (!params.from.length || !params.from.every(isText)) fail('from must be the name of a person of this flow, such as Ben, or a list of them');
     }
+  } else if (action === 'assertHidesAccounts') {
+    if (typeof params.account !== 'string' || params.account.trim().length < 3) fail('assertHidesAccounts needs account, the mail address or name of a test account, such as { account: ada@example.com, into: Email, steps: [{ tap: Reset password }] }');
+    if (typeof params.into !== 'string' || !params.into) fail('assertHidesAccounts needs into, the field for the mail address or the name, such as Email');
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertHidesAccounts needs the steps that send the form once the name is in it, such as [{ type: { into: Password, text: wrong } }, { tap: Sign in }]');
+    if (params.first !== undefined && !Array.isArray(params.first)) fail('first takes the steps that open the form, such as [{ tap: Log in }]');
+    const allowed = [...REPEATABLE, 'type'];
+    for (const list of ['first', 'steps']) {
+      params[list] = params[list]?.map((step, i) => {
+        if (isRun(step)) fail('assertHidesAccounts cannot take run. Write its steps in the list');
+        const inner = normalizeStep(step, i);
+        if (!allowed.includes(inner.action)) fail(`assertHidesAccounts cannot take ${inner.action}. It takes ${allowed.join(', ')}`);
+        return inner;
+      });
+    }
+    if (!params.first) delete params.first;
   } else if (action === 'assertSignsIn') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertSignsIn needs the steps that sign in, such as [{ type: { into: Email, text: ada@example.com } }, { type: { into: Password, secret: test_password } }, { tap: Sign in }]');
     const allowed = [...REPEATABLE, 'type'];

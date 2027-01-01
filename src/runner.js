@@ -46,6 +46,7 @@ import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
+import { onlyIn, signsOf, strangerLike, tellingTimes, withoutName } from './hides-accounts.js';
 import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
 import { sayWrong } from './server-checks.js';
@@ -839,6 +840,87 @@ async function checkSignsIn(driver, step, { privacy, signal }) {
   if (problems.length) throw new Error(problems.join('\n'));
   const more = !ways.length ? '' : untried ? `. ${untried} of ${ways.length * 4} foreign addresses could not be tried, because the sign-in did not work with them` : ', and the sign-in page leads to no foreign site';
   return { text: `people land on ${say(landed)} after the sign-in${more}` };
+}
+
+/** How often a form gets each kind of name. Fewer say nothing about the time, and more lock people out. */
+const NAME_TRIES = 3;
+
+/** Sends a form with the name of an account and with names that nobody has, and fails if something tells them apart. */
+async function checkHidesAccounts(driver, { account: known, into, first = [], steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const address = driver.page.url();
+  if (!/^https?:/.test(address)) throw new Error('assertHidesAccounts needs a page with an address, such as the one with the sign-in');
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const openAnew = async () => {
+    await driver.forget('all');
+    await driver.open('about:blank'); // an address that differs in its # only would not load anew
+    await driver.open(address);
+  };
+  const tries = { known: [], strange: [] };
+  const times = { known: new Map(), strange: new Map() };
+  const ask = async (kind) => {
+    const name = kind === 'known' ? known : strangerLike(known);
+    const names = [name, known];
+    await openAnew();
+    await doInner(driver, first, 'opening the form', { privacy, signal });
+    await runStep(driver, normalizeStep({ type: { into, text: name } }), { privacy, signal });
+    const before = new Set((await driver.atRest(rest)).lines);
+    let now;
+    const answers = await driver.withAnswers(async () => {
+      await doInner(driver, steps, 'sending the form', { privacy, signal });
+      now = (await driver.atRest(rest)).lines;
+    });
+    if (answers.some(({ status }) => status === 429)) return false;
+    tries[kind].push(signsOf({ names, lines: now.filter((line) => !before.has(line)), address: driver.page.url(), answers }));
+    for (const { method, url, took } of answers) {
+      const key = `${method} ${withoutName(new URL(url).pathname, names)}`;
+      if (took >= 0) times[kind].set(key, [...(times[kind].get(key) ?? []), took]);
+    }
+    return true;
+  };
+  // By turns, so that a server that gets slower or faster meanwhile does so for both.
+  const askAll = async () => {
+    for (let i = 0; i < NAME_TRIES; i++) {
+      for (const kind of i % 2 ? ['known', 'strange'] : ['strange', 'known']) if (!(await ask(kind))) return false;
+    }
+    return true;
+  };
+  const slowest = () => {
+    for (const [key, took] of times.known) {
+      const telling = tellingTimes(took, times.strange.get(key) ?? []);
+      if (telling) return { key, ...telling };
+    }
+    return undefined;
+  };
+  const isDone = await askAll();
+  const compare = () => [onlyIn(tries.known, tries.strange), onlyIn(tries.strange, tries.known)];
+  let telling = compare();
+  let time;
+  if (isDone && !telling.flat().length && slowest() && (await askAll())) {
+    // Once can be chance.
+    time = slowest();
+    telling = compare();
+  }
+  await openAnew();
+  if (!tries.known.length || !tries.strange.length) throw new Error('the server answers 429 to the first tries already, so nothing could be compared. Wait, or let your test system take more tries');
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const who = ['an account', 'nobody'];
+  const lines = (kind, tell) => telling.flatMap((signs, i) => signs.filter((sign) => sign.kind === kind).map((sign) => `${tell(sign)} only where the name belongs to ${who[i]}`)).filter((line) => !passes(line));
+  const onPage = [...lines('line', ({ text }) => `${say(text)} shows`), ...lines('place', ({ text }) => `the page leads to ${privacy.clean(text)}`)];
+  const fromServer = [
+    ...lines('status', ({ short, text }) => `${short} answers ${privacy.clean(text)}`),
+    ...lines('asked', ({ text }) => `the page asks for ${privacy.clean(text)}`),
+    ...lines('value', ({ short, text }) => `${short} holds ${privacy.screenHidden ? 'something' : cutText(privacy.clean(text))}`),
+  ];
+  const problems = [
+    ...[onPage, fromServer].flatMap((some) => [...some.slice(0, MAX_SHOWN_LINES), ...(some.length > MAX_SHOWN_LINES ? [`... and ${some.length - MAX_SHOWN_LINES} more`] : [])]),
+    ...(time ? [`${time.key} takes ${time.known} ms where the name belongs to an account, and ${time.strange} ms where it belongs to nobody`].filter((line) => !passes(line)) : []),
+  ];
+  if (problems.length) {
+    throw new Error(`the form tells strangers who has an account:\n${problems.join('\n')}\nSay the same to both, such as "This mail address or password is wrong" or "If there is an account, a mail is on its way", with the same status, and do the same work for both, such as checking the password against a made-up one`);
+  }
+  const count = tries.known.length + tries.strange.length;
+  return { text: `an account and nobody get the same answer, in ${count} tries${isDone ? '' : ', after which the server took no more'}` };
 }
 
 /** Saves a form after somebody else changed another field of the same thing, and fails if that change is gone. */
@@ -5039,6 +5121,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkAsked(driver, step, { privacy });
     case 'assertPrivate':
       return checkPrivate(driver, step, { privacy, signal });
+    case 'assertHidesAccounts':
+      return checkHidesAccounts(driver, step, { privacy, signal });
     case 'assertSignsIn':
       return checkSignsIn(driver, step, { privacy, signal });
     case 'assertSignsOut':

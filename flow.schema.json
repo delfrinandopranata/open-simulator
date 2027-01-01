@@ -6258,6 +6258,37 @@
        "$ref": "#/definitions/assertSignsIn.steps"
       }
      },
+     "assertHidesAccounts": {
+      "description": "Send a form with the name of an account and with names that nobody has, and fail if the page, the server or the time that it takes tells them apart",
+      "markdownDescription": "Send a form with the name of an account and with names that nobody has, and fail if the page, the server or the time that it takes tells them apart.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "type": "object",
+      "properties": {
+       "account": {
+        "$ref": "#/definitions/assertHidesAccounts.account"
+       },
+       "into": {
+        "$ref": "#/definitions/assertHidesAccounts.into"
+       },
+       "first": {
+        "$ref": "#/definitions/assertHidesAccounts.first"
+       },
+       "steps": {
+        "$ref": "#/definitions/assertHidesAccounts.steps"
+       },
+       "timeout": {
+        "$ref": "#/definitions/timeout"
+       },
+       "except": {
+        "$ref": "#/definitions/except"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "account",
+       "into",
+       "steps"
+      ]
+     },
      "assertSignsOut": {
       "description": "Do the steps that sign out, and fail if private data can still be seen",
       "markdownDescription": "Do the steps that sign out, and fail if private data can still be seen.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6626,6 +6657,7 @@
      "assertLoading",
      "assertPlays",
      "assertAsksOnce",
+     "assertHidesAccounts",
      "assertKeyboard",
      "assertFast",
      "assertKeeps",
@@ -11295,6 +11327,29 @@
    "type": "string",
    "pattern": "\\S",
    "description": "A text of the message, such as Added to cart"
+  },
+  "assertHidesAccounts.first": {
+   "type": "array",
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
+  },
+  "assertHidesAccounts.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
+  },
+  "assertHidesAccounts.account": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "The mail address or the name of a test account"
+  },
+  "assertHidesAccounts.into": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "The field for it, such as Email"
   },
   "assertSignsIn.steps": {
    "type": "array",
