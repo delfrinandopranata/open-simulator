@@ -4208,6 +4208,64 @@ export class BrowserDriver {
     return this.#aside((inTab) => inTab((tab) => watchLoad(tab, address, undefined, undefined, { finish: async (page) => ({ fields: (await page.evaluate(savedFields, { search: true })).fields, landed: page.url() }) })));
   }
 
+  /** Opens this address in a second tab, as people do who work in two, and leaves it open. It has what this tab keeps for itself, like a copy of it. */
+  async secondTab(address, { timeout }) {
+    const kept = await this.#keptInTab();
+    const asked = new Set();
+    this.#isAside = true;
+    let tab;
+    try {
+      tab = await this.context.newPage();
+      tab.on('request', (request) => request.resourceType() !== 'eventsource' && asked.add(request));
+      for (const name of ['requestfinished', 'requestfailed']) tab.on(name, (request) => asked.delete(request));
+      await this.#giveToTab(tab, kept);
+      await tab.goto(address, { waitUntil: 'load' });
+      // In a page that lies behind another one, a tap on a menu that just opened can miss it (Verdaccio's, made with MUI).
+      await this.page.bringToFront();
+    } catch (err) {
+      await tab?.close().catch(() => {});
+      throw err;
+    } finally {
+      this.#isAside = false;
+    }
+    const lines = async () => {
+      for (let tries = 0; ; tries++) {
+        try {
+          return (await tab.evaluate(readLines)).lines;
+        } catch (err) {
+          if (!MOVING.test(err.message) || tries > 20) throw err;
+          await sleep(100);
+        }
+      }
+    };
+    return {
+      /** What it shows once it rests. */
+      atRest: async () => {
+        let last;
+        let same = 0;
+        for (const until = Date.now() + timeout; ; await sleep(150)) {
+          const now = await lines();
+          same = !asked.size && now.length && last?.join('\n') === now.join('\n') ? same + 1 : 0;
+          last = now;
+          if (same >= 4 || Date.now() > until) return now;
+        }
+      },
+      lines,
+      /** What a page hears when somebody comes back to its tab. Here no tab is ever out of sight, so it has to be told. */
+      wake: async () => {
+        await tab.bringToFront();
+        await tab.evaluate(() => {
+          document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
+          window.dispatchEvent(new Event('focus'));
+        }).catch(() => {});
+      },
+      end: async () => {
+        await tab.close().catch(() => {});
+        await this.page.bringToFront().catch(() => {});
+      },
+    };
+  }
+
   /** Starts each video and sound of the page for a moment. */
   async plays() {
     return this.#answerOf((page) => page.evaluate(mediaProblems, HOW));

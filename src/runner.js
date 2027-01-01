@@ -15,6 +15,7 @@ import { orderOf } from './order.js';
 import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
+import { changesOf, unnoticed } from './other-tab.js';
 import { judgeFilter, judgePages } from './pages.js';
 import { isPicked, pickOf } from './picks.js';
 import { foundLines, moreOf, NOWHERE, saysNothingFound, waysToWrite } from './search.js';
@@ -2712,6 +2713,55 @@ async function checkShareable(driver, { steps, except, timeout = DEFAULT_TIMEOUT
   return { text: `${privacy.clean(address)} shows the same to somebody else` };
 }
 
+/** How many lines of each kind are named. */
+const MAX_SHOWN_LINES = 5;
+/** How long a second tab gets to show what was done in the first, once somebody comes back to it, in milliseconds. */
+const OTHER_TAB_TIME = 3_000;
+
+/** Does the steps while a second tab is open, and fails if that tab still shows what was before. */
+async function checkOtherTab(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const address = driver.page.url();
+  const here = await driver.atRest(rest);
+  const fresh = async () => {
+    const tab = await driver.secondTab(address, rest);
+    try {
+      return await tab.atRest();
+    } finally {
+      await tab.end();
+    }
+  };
+  const other = await driver.secondTab(address, rest);
+  try {
+    // What differs from one tab to the next by itself, such as an offer of the day, says nothing.
+    const before = await other.atRest();
+    const known = new Set(here.lines);
+    await doInner(driver, steps, 'in the first tab', { privacy, signal });
+    await driver.atRest(rest);
+    for (const until = Date.now() + STORE_TIME; driver.loading() && Date.now() < until; ) await sleep(100, signal);
+    const changes = changesOf(before, await fresh());
+    const again = new Set(changes.came.length ? await fresh() : []);
+    changes.came = changes.came.filter((line) => again.has(line));
+    changes.went = changes.went.filter((line) => known.has(line));
+    if (!changes.came.length && !changes.went.length) throw new Error('a tab that is opened after these steps shows the same as before, so there is nothing that another tab could miss');
+    await other.wake();
+    let missed;
+    for (const until = Date.now() + Math.min(timeout, OTHER_TAB_TIME); ; await sleep(150, signal)) {
+      missed = unnoticed(changes, before, await other.lines());
+      if ((!missed.lacks.length && !missed.still.length) || Date.now() > until) break;
+    }
+    const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+    const some = (all, line) => [...all.slice(0, MAX_SHOWN_LINES).map((text) => line(say(text))), ...(all.length > MAX_SHOWN_LINES ? [`... and ${all.length - MAX_SHOWN_LINES} more`] : [])];
+    // A page that is another one now has so many lines that the bare numbers among them say nothing.
+    const isMeant = (text, i, all) => !except?.some((part) => text.includes(part)) && (all.length <= MAX_SHOWN_LINES || /\p{L}{2}/u.test(text));
+    const problems = [...some(missed.still.filter(isMeant), (text) => `it still shows ${text}`), ...some(missed.lacks.filter(isMeant), (text) => `it does not show ${text}`)];
+    if (problems.length) throw new Error(`another tab with this page does not notice these steps when somebody comes back to it:\n${problems.join('\n')}\nListen for the event "storage" or a BroadcastChannel, or ask the server again on "visibilitychange"`);
+    return { text: 'another tab shows it too' };
+  } finally {
+    await other.end();
+  }
+}
+
 /** Follows the links to parts of the page, and fails if people do not land on one, or if its address does not lead there. */
 async function checkJumps(driver, { except }, { privacy }) {
   const { jumps, more } = await driver.followJumps();
@@ -3969,6 +4019,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
+    case 'assertOtherTab':
+      return checkOtherTab(driver, step, { privacy, signal });
     case 'assertShareable':
       return checkShareable(driver, step, { privacy, signal });
     case 'assertPlays':

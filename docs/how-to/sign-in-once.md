@@ -58,7 +58,7 @@ steps:
       - tap: Sign in
 ```
 
-It also finds a sign-in page that sends people to any site that stands in its address, as in `/login?next=https://...`. To see whether the sign-out works, use `assertSignsOut`.
+It also finds a sign-in page that sends people to any site that stands in its address, as in `/login?next=https://...`. To see whether the sign-out works, use `assertSignsOut`. To see whether a second open tab notices it, use `assertOtherTab`.
 
 ## Where a session is kept
 

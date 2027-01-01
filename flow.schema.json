@@ -3928,6 +3928,35 @@
        "$ref": "#/definitions/assertShareable.steps"
       }
      },
+     "assertOtherTab": {
+      "description": "Do the steps while a second tab is open, and fail if that tab still shows the old state when somebody comes back to it",
+      "markdownDescription": "Do the steps while a second tab is open, and fail if that tab still shows the old state when somebody comes back to it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertOtherTab.steps"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "steps"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/assertOtherTab.steps"
+      }
+     },
      "assertCalm": {
       "description": "Fail if something moves by itself for people who asked for less motion",
       "markdownDescription": "Fail if something moves by itself for people who asked for less motion.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -10036,6 +10065,13 @@
    "type": "number",
    "minimum": 0,
    "description": "How far the total may be off, such as 0.01"
+  },
+  "assertOtherTab.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
   },
   "assertShareable.steps": {
    "type": "array",
