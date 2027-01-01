@@ -2783,6 +2783,124 @@ async function checkShownPassword(driver, { except }, { privacy }) {
   return { text: `showed and hid ${count(tried.length, 'password')}` };
 }
 
+/** For `assertCountdown`, in milliseconds: how long texts are watched to find one that counts down, how long its pace is measured, how long the phone is locked, how long the page has afterwards to catch up, and how long what comes at the end can take. */
+const COUNT_WATCH = 2300;
+const COUNT_PACE = 3000;
+const LOCKED = 4000;
+const CATCH_UP = 1500;
+const AFTER_END = 2500;
+const COUNT_LOOK = 60;
+/** A countdown with fewer seconds left is only watched to its end. */
+const SHORT_COUNT = 9;
+const leftAs = (seconds) => {
+  const two = (n) => String(n).padStart(2, '0');
+  const [s, m, h] = [seconds % 60, Math.floor(seconds / 60) % 60, Math.floor(seconds / 3600)];
+  return h ? `${h}:${two(m)}:${two(s)}` : m ? `${m}:${two(s)}` : `${s} s`;
+};
+
+/** Watches a countdown while it runs, over a locked phone and, if it is not too far away, over its end. */
+async function checkCountdown(driver, step, { privacy, signal }) {
+  const problems = [];
+  const label = step.text === undefined ? undefined : String(step.text);
+  const then = step.then === undefined ? undefined : String(step.then);
+  const beside = label ? ` beside "${label}"` : '';
+  const pause = async (ms) => {
+    signal?.throwIfAborted();
+    await sleep(ms);
+  };
+  let at;
+  const find = async (tries) => {
+    let seen;
+    for (let n = 0; n < tries; n++) {
+      await at?.end();
+      at = await driver.countdownHere({ label });
+      await pause(COUNT_WATCH);
+      seen = await at.find();
+      if (seen.value !== undefined) return seen;
+    }
+    return seen;
+  };
+  /** Looks until it is so, and gives back what it saw last and when. */
+  const until = async (isSo, ms) => {
+    for (const end = Date.now() + ms; ; await pause(COUNT_LOOK)) {
+      const now = { ...(await at.look()), time: Date.now() };
+      if (isSo(now)) return { ...now, isSo: true };
+      if (now.time > end) return now;
+    }
+  };
+  try {
+    const first = await find(3);
+    if (first.value === undefined) throw new Error(first.rises ? `a number${beside} goes up, and none counts down` : `no countdown${beside || ' on the page'} goes down within ${COUNT_WATCH / 1000} s. Put this step after what starts it`);
+    if (first.isHeard) problems.push('screen readers read it out each second and nothing else gets through. Give it role="timer" and say only the last seconds, or the end, in a live element');
+    if (then && (await at.next(then)) === 'on') problems.push(`"${then}" can be tapped while it still counts`);
+    // The moment of a change says most exactly where it stands.
+    const change = async (from) => until((now) => now.isGone || now.value !== from.value, 2500);
+    let now = await change(first);
+    const isRunning = () => !now.isGone && !now.isBroken && now.value > 0;
+    let isSteady = true;
+    if (isRunning() && now.value >= SHORT_COUNT) {
+      const start = now;
+      await pause(COUNT_PACE);
+      now = await change(await at.look());
+      const gone = (now.time - start.time) / 1000;
+      const less = start.value - now.value;
+      if (isRunning() && Math.abs(less - gone) > 1.5) {
+        isSteady = false;
+        problems.push(less > gone ? `it loses ${less} s in ${Math.round(gone)} seconds. Two timers may run at once: stop the old one before a new one starts` : `it loses only ${Math.max(less, 0)} s in ${Math.round(gone)} seconds`);
+      }
+    }
+    const isLong = isRunning() && isSteady && now.value >= SHORT_COUNT;
+    if (isLong) {
+      const start = now;
+      const right = (time) => start.value - (time - start.time) / 1000;
+      await at.sleep(LOCKED);
+      now = await until((one) => one.isGone || Math.abs(one.value - right(one.time)) <= 1.4, CATCH_UP);
+      if (!now.isGone && !now.isSo && !now.isBroken) problems.push(`after the phone was locked for ${LOCKED / 1000} seconds it shows ${leftAs(now.value)}, and ${leftAs(Math.max(0, Math.round(right(now.time))))} is right. Work out what is left from the time at which it ends, and do not count ticks`);
+    }
+    if (step.keeps && isRunning()) {
+      const before = { ...now, time: Date.now() };
+      await driver.reload();
+      now = { ...(await find(3)), time: Date.now() };
+      const right = before.value - (now.time - before.time) / 1000;
+      if (now.value === undefined) problems.push(`it is gone when the page is opened anew, with ${leftAs(before.value)} left`);
+      else if (now.value > right + 3) problems.push(`it starts over when the page is opened anew: ${leftAs(before.value)} before, and ${leftAs(now.value)} after`);
+      if (now.value === undefined) now = { isGone: true, isLost: true };
+    }
+    const patience = (step.timeout ?? 60_000) / 1000;
+    let end = 'its end is further away than this step waits';
+    if (!now.isLost && (!isRunning() || now.value <= patience)) {
+      const isOver = (one) => one.isGone || one.isBroken || one.isBelow || one.value === 0;
+      while (!isOver(now)) {
+        const next = await until((one) => isOver(one) || one.value !== now.value, 3500);
+        if (!next.isSo) break;
+        // One that starts over, as for a code that changes, had its end.
+        if (next.value > now.value + 2) next.isGone = true;
+        now = next;
+      }
+      if (!isOver(now)) problems.push(`it stops at ${leftAs(now.value)} and does not end`);
+      else {
+        const wrong = now.isBelow || now.isBroken ? now : await until((one) => one.isBelow || one.isBroken, then ? 1500 : AFTER_END);
+        if (wrong.isBelow || wrong.isBroken) problems.push(`it goes on after its end and shows "${cutText(wrong.text ?? 'NaN')}". Stop it at 0`);
+        end = 'and over its end';
+        if (then) {
+          let state;
+          for (const last = Date.now() + AFTER_END; ; await pause(COUNT_LOOK)) {
+            state = await at.next(then);
+            if (['on', 'text'].includes(state) || Date.now() > last) break;
+          }
+          if (state === 'off') problems.push(`"${then}" is still off after the end`);
+          if (state === 'none') problems.push(`"${then}" does not come after the end`);
+        }
+      }
+    } else if (then && !now.isLost) throw new Error(`${leftAs(now.value)} are left, so this step cannot see whether "${then}" comes at the end. Give it a longer timeout, or let the test start with less time`);
+    const lines = problems.filter((line) => !step.except?.some((part) => line.includes(part)));
+    if (lines.length) throw new Error(`the countdown${beside} is not right:\n${privacy.clean(lines).join('\n')}`);
+    return { text: `counts right${isLong ? ' while the phone is locked' : ''}${end.startsWith('and') ? `${isLong ? ' ' : ', '}${end}` : `, ${end}`}` };
+  } finally {
+    await at?.end();
+  }
+}
+
 const QUICK_TAPS = 4;
 /** So many taps at most lead an amount down to its end. */
 const MOST_DOWN = 12;
@@ -4348,6 +4466,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkTracking(driver, step, { privacy, since });
     case 'assertShowsPassword':
       return checkShownPassword(driver, step, { privacy });
+    case 'assertCountdown':
+      return checkCountdown(driver, step, { privacy, signal });
     case 'assertStepper':
       return checkStepper(driver, step, { privacy, signal });
     case 'assertSwitch':

@@ -39,7 +39,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, hasJumps, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, shows, pastes, fills, selectAll, switches = [], stepper, ranges = [], consent }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, hasJumps, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   return [
@@ -61,6 +61,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     selectAll && { step: { assertSelectsAll: selectAll }, about: 'the box that ticks all entries' },
     ...ranges.slice(0, MOST_RANGES).map((text) => ({ step: { assertRange: { text, exact: true } }, about: `the slider "${text}"` })),
     stepper && { step: { assertStepper: { text: stepper, exact: true, least: 1 } }, about: `the amount that "${stepper}" makes larger` },
+    counts && { step: 'assertCountdown', about: 'the countdown' },
     ...switches.slice(0, MOST_SWITCHES).map((text) => ({ step: { assertSwitch: { text, exact: true } }, about: `the switch "${text}"` })),
     ...picks.map(({ into, text }) => ({ step: { assertPicks: { text, into } }, about: `the suggestions in "${into.id ?? into}"` })),
     ...hovers.slice(0, MOST_HOVERS).map((text) => ({ step: { assertHover: { text, exact: true } }, about: `what comes up at "${text}"`, isGuess: true })),
@@ -79,11 +80,11 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertJumps', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
+export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertJumps', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
-const NO_FIT = /not on screen|matches \d+ elements|no text field to (type|paste) into|no text field here with a counter|no field here that a browser fills in|nothing comes up when the pointer|nothing opens after a tap|no other slide shows after a tap|so this is no carousel|no download started within|reads no other|no menu opens after a tap|opens a dialog and no menu|no menu opens on this one|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere|is no box to tick|no entry with a box to tick|nothing changes at|so it is no switch|no amount beside|no button that shows the password|so this is no button for an amount/;
+const NO_FIT = /not on screen|matches \d+ elements|no text field to (type|paste) into|no text field here with a counter|no field here that a browser fills in|nothing comes up when the pointer|nothing opens after a tap|no other slide shows after a tap|so this is no carousel|no download started within|reads no other|no menu opens after a tap|opens a dialog and no menu|no menu opens on this one|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere|is no box to tick|no entry with a box to tick|nothing changes at|so it is no switch|no amount beside|no button that shows the password|so this is no button for an amount|no countdown on the page|none counts down/;
 /** A tap on the head of a column can also open a menu, so only a head with aria-sort says that it sorts. */
 const NO_ORDER = /nothing moves after a tap on it/;
 /** A button with a word of the entries can also do something else than filter by it. Then most entries do not hold it. */

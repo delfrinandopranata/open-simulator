@@ -113,6 +113,7 @@ export function whatIsHere() {
     selectAll,
     switches: loneNames('[role=switch]'),
     stepper: buttons.filter((el) => /^\+$|^(increase|increment|add one|one more|erhöhen|mehr|augmenter|aumentar|tambah)\b/i.test(nameOf(el)) && hasAmount(el)).map(alone).find(Boolean),
+    counts: all.some((el) => !el.children.length && !el.closest('a, time, td, video, [class*=player i]') && words(el.innerText).length <= 60 && /^\d{1,2}( ?: ?\d{2}){1,3}$|\b\d{1,3} ?(s|secs?|seconds?|sekunden|detik|segundos?|secondes?|秒|초)(?!\p{L})/iu.test(words(el.innerText))),
     ranges: loneNames('input[type=range], [role=slider]'),
     consent: refusal && { text: refusal, ...(agreement && { accept: agreement }) },
     search: search && (fieldName(search) || search.id) ? { name: fieldName(search) || undefined, id: search.id || undefined } : undefined,

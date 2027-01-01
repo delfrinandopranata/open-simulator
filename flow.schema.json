@@ -4671,6 +4671,44 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertCountdown": {
+      "description": "Watch a countdown, and fail if it falls behind while the phone is locked, goes below zero or stops before its end",
+      "markdownDescription": "Watch a countdown, and fail if it falls behind while the phone is locked, goes below zero or stops before its end.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/assertCountdown.text"
+        },
+        "then": {
+         "$ref": "#/definitions/assertCountdown.then"
+        },
+        "keeps": {
+         "$ref": "#/definitions/assertCountdown.keeps"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/assertCountdown.text"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertConsent": {
       "description": "Refuse cookies, and fail if the page follows people all the same, asks again, or makes it harder than to agree",
       "markdownDescription": "Refuse cookies, and fail if the page follows people all the same, asks again, or makes it harder than to agree.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6106,6 +6144,7 @@
      "suggest",
      "assertTapSize",
      "assertRoom",
+     "assertCountdown",
      "assertPages",
      "assertFields",
      "assertTyping",
@@ -9775,6 +9814,7 @@
       "assertSelectsAll",
       "assertRange",
       "assertStepper",
+      "assertCountdown",
       "assertSwitch",
       "assertPicks",
       "assertHover",
@@ -9812,6 +9852,7 @@
        "assertSelectsAll",
        "assertRange",
        "assertStepper",
+       "assertCountdown",
        "assertSwitch",
        "assertPicks",
        "assertHover",
@@ -10410,6 +10451,20 @@
    "type": "string",
    "pattern": "\\S",
    "description": "The head of the column with how many of each"
+  },
+  "assertCountdown.text": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "A text beside the countdown. Not needed if there is only one"
+  },
+  "assertCountdown.then": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "The start of a button or a text that has to be there once it ended, and no sooner, such as Send again"
+  },
+  "assertCountdown.keeps": {
+   "type": "boolean",
+   "description": "Whether it has to go on, and not start over, when the page is opened anew"
   },
   "assertStepper.least": {
    "type": "number",
