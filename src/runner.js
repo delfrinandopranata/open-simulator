@@ -2195,6 +2195,7 @@ async function suggest(driver, step, { signal }) {
   try {
     return await suggestSteps(step, {
       address,
+      engine: driver.engine,
       look: async () => {
         const here = { ...(await driver.whatIsHere()), sums: sumsIn((await driver.textsNow()) ?? { texts: [] }) };
         if (driver.profile.hasTouch) here.hovers = []; // no mouse

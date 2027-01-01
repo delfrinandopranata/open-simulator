@@ -227,6 +227,17 @@ test('what sends something to the server is neither right nor wrong, and what do
   assert.match((await suggestSteps({ without: ['assertDialog', 'assertTyping'] }, tools)).text, /^not tried to the end/);
 });
 
+test('suggest leaves out what only Chromium can do in other browsers', async () => {
+  const here = { typing: true, writes: 'Message', heads: [], dialogs: [], forms: [], links: [], lists: [] };
+  const tried = async (engine) => {
+    const steps = [];
+    await suggestSteps({}, { address: 'https://shop.example/', engine, look: async () => here, open: async () => {}, run: async (step) => void steps.push(Object.keys(step)[0] === '0' ? step : Object.keys(step)[0]), heldBack: () => 0 });
+    return steps;
+  };
+  assert.deepEqual(await tried('chromium'), ['assertTyping', 'assertComposes']);
+  assert.deepEqual(await tried('firefox'), ['assertTyping']);
+});
+
 test('a head without aria-sort that does not sort can have a menu, so only one with aria-sort is a mistake', async () => {
   const tools = { address: 'https://shop.example/', open: async () => {}, heldBack: () => 0, run: async () => { throw new Error('the column does not sort as it should:\nnothing moves after a tap on it'); } };
   const here = { heads: ['Born'], dialogs: [], forms: [], links: [], lists: [] };

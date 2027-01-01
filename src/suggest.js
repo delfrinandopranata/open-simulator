@@ -86,6 +86,8 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 
 /** The steps that `suggest` tries, for its `without`. */
 export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewVersion', 'assertJumps', 'assertBars', 'assertFullHeight', 'assertAdBlocker', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
+/** Those that other browsers cannot do. */
+const CHROMIUM_ONLY = ['assertComposes'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
@@ -118,9 +120,9 @@ const written = (step) => (typeof step === 'string' ? step : `${nameOf(step)}: $
  * `look` tells what is there, `open` goes to an address, `reach` scrolls to what is further down and tells
  * whether it had to, `run` does one step and `heldBack` counts the requests that were stopped.
  */
-export async function suggestSteps({ without = [] }, { address, look, open, reach, run, heldBack, signal }) {
+export async function suggestSteps({ without = [] }, { address, engine = 'chromium', look, open, reach, run, heldBack, signal }) {
   await open(address);
-  const steps = stepsFor(await look()).filter(({ step }) => !without.includes(nameOf(step)));
+  const steps = stepsFor(await look()).filter(({ step }) => !without.includes(nameOf(step)) && (engine === 'chromium' || !CHROMIUM_ONLY.includes(nameOf(step))));
   const good = [];
   const bad = [];
   const held = [];
