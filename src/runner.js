@@ -1283,6 +1283,16 @@ async function checkFields(driver, { except }, { privacy, signal, since }) {
 
 const MOST_TYPED = 20;
 
+/** Pastes into the fields of the page what people copy, and fails if it is refused or cut off. */
+async function checkPastes(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a form can still be on its way
+  const { tried, found } = await driver.tryPasting({ most: MOST_TYPED });
+  if (!tried) throw new Error('there is no text field to paste into. Open the form before this step');
+  const lines = found.map(({ text, tag, why }) => `field ${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}" ` : ''}${privacy.clean(tag)}: ${why}`).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`pasting does not work as it should:\n${lines.join('\n')}`);
+  return { text: `pasted into ${count(tried, 'field')}` };
+}
+
 /** Types into the fields of the page, and fails if letters, the focus or the place of the cursor get lost. */
 async function checkTyping(driver, { except }, { privacy }) {
   await driver.linesAtRest(); // a form can still be on its way
@@ -3332,6 +3342,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkKeeps(driver, step, { privacy, signal });
     case 'assertTranslated':
       return checkTranslation(driver, step, { privacy, signal });
+    case 'assertPastes':
+      return checkPastes(driver, step, { privacy });
     case 'assertTyping':
       return checkTyping(driver, step, { privacy });
     case 'assertFields':

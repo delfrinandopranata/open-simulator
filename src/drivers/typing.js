@@ -1,4 +1,4 @@
-/** All run in the page, for `assertTyping`, so each brings all that it needs. */
+/** All run in the page, for `assertTyping` and `assertPastes`, so each brings all that it needs. */
 
 /** The text fields of the page, for `fieldNow`, with what is known about each. */
 export function typingFields() {
@@ -21,6 +21,7 @@ export function typingFields() {
   };
   collect(document);
   return els.map((el) => {
+    const box = el.getBoundingClientRect();
     const names = [...[...(el.labels ?? [])].map((label) => label.innerText), el.ariaLabel, el.getAttribute('aria-labelledby')?.split(/\s+/).map((id) => el.getRootNode().getElementById?.(id)?.innerText).join(' '), el.placeholder, el.title, el.name, el.id].map(words);
     const isEditor = !('value' in el);
     const mark = el.id ? `#${el.id}` : el.name ? `[name=${el.name}]` : el.classList[0] ? `.${el.classList[0]}` : '';
@@ -31,6 +32,9 @@ export function typingFields() {
       tag: `<${el.localName}${mark}>`,
       room: el.maxLength > 0 ? el.maxLength : 1_000,
       type: el.type ?? 'text',
+      place: { y: Math.round(box.y + scrollY), width: Math.round(box.width), height: Math.round(box.height) },
+      names: names.filter(Boolean),
+      fills: (el.getAttribute('autocomplete') ?? '').toLowerCase().split(/\s+/).filter(Boolean),
       isNumber: ['tel', 'number'].includes(el.type) || ['numeric', 'decimal', 'tel'].includes(el.inputMode),
       // Words with a space between them make no sense in these.
       isOneWord: ['email', 'url', 'password'].includes(el.type) || /user|mail|pass|code|zip|post|slug|url|link|domain|host|iban|coupon|voucher|handle|token|key|sku|phone|number|\bid\b|\btag/i.test(names.join(' ')),
@@ -62,6 +66,15 @@ export function focusField({ fields, i, behind }) {
   }
 }
 
+/** Pastes a text into the field with the focus, as Ctrl+V does: the page gets it first, and can refuse it or write it itself. The clipboard stays as it is. */
+export function pasteText(text) {
+  let at = document.activeElement;
+  while (at?.shadowRoot?.activeElement) at = at.shadowRoot.activeElement;
+  const clipboardData = new DataTransfer();
+  clipboardData.setData('text/plain', text);
+  if (at.dispatchEvent(new ClipboardEvent('paste', { bubbles: true, cancelable: true, composed: true, clipboardData }))) document.execCommand('insertText', false, text);
+}
+
 /** What stands in a field, and whether it still has the focus. A page can draw it anew after each letter. */
 export function fieldNow({ fields, i }) {
   const field = fields[i];
@@ -70,5 +83,5 @@ export function fieldNow({ fields, i }) {
   const isAnew = !field.el.isConnected;
   if (isAnew && at?.localName === field.el.localName && at.name === field.el.name && at.type === field.el.type) field.el = at;
   const { el } = field;
-  return { value: field.isEditor ? el.innerText.trim() : el.value, hasFocus: at === el, isAnew, isPassedOn: !isAnew && at !== el && fields.some((other) => other.el === at) };
+  return { value: field.isEditor ? el.innerText.trim() : el.value, hasFocus: at === el, isAnew, isWrong: el.validity?.valid === false || el.ariaInvalid === 'true', isPassedOn: !isAnew && at !== el && fields.some((other) => other.el === at) };
 }

@@ -36,6 +36,7 @@ const ABOUT = {
   assertContrast: 'Fail if a text is hard to read on its background',
   assertCopied: 'Wait until the copied text holds this',
   assertFast: 'Fail if the page took too long to show, or jumps while it loads',
+  assertPastes: 'Fail if a field refuses what somebody pastes, or cuts off a code, a card number or an IBAN with spaces in it',
   assertTyping: 'Fail if a field loses letters, the focus or the place of the cursor while somebody types',
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
   assertFindable: 'Fail if search engines cannot find or show the page',
