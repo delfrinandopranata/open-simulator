@@ -40,6 +40,7 @@ import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { passBy, poorPictures } from './pictures.js';
+import { tabsAt, tabsNow } from './tabs.js';
 import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { beforeHover, hoverNow } from './hovers.js';
@@ -348,6 +349,8 @@ const PICTURE_SOFT = 1.2;
 const HOVER_REST = 500;
 /** How long what opens may take to slide, in milliseconds. */
 const OPEN_REST = 500;
+/** What is typed into a tab to see whether it stays. */
+const TAB_TEXT = 'tea';
 const HOVER_STEPS = 8;
 const HOVER_STEP_TIME = 10;
 const ANSWER_TIME = 5_000;
@@ -1584,6 +1587,96 @@ export class BrowserDriver {
         }
       }
       return { open, closed, after, hasStop, closes: true, opensByKey };
+    } finally {
+      await state.dispose().catch(() => {}); // the page can be another one
+    }
+  }
+
+  /**
+   * Go from one tab to the one at this place and back, with taps and with the keyboard, and with something typed in one of them. Resolves to
+   * nothing if it has no others beside it. `first` and `there` are what shows in the tabs, `back` is the first one again, and `lost` names the
+   * field that is empty after that.
+   */
+  async tryTabs(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(tabsAt, [x, y]);
+    const leaves = () => new Error('the tap leads to another page, so it is a link and no tab');
+    const now = (how) => state.evaluate(tabsNow, how).catch((err) => { throw MOVING.test(err.message) ? leaves() : err; });
+    /** What shows once that is something else than `before` and stays so. */
+    const settled = async (before) => {
+      let one;
+      let last;
+      let since = Date.now();
+      for (const until = Date.now() + timeout; ; await sleep(100)) {
+        one = await now();
+        const text = JSON.stringify(one.texts);
+        if (text !== last) [last, since] = [text, Date.now()];
+        const isOther = text !== JSON.stringify(before.texts);
+        if (isOther && !this.loading() && Date.now() - since >= OPEN_REST) return one;
+        if (Date.now() > until && !(isOther && this.loading() && Date.now() < until + PAGE_TIME)) return one;
+      }
+    };
+    try {
+      const { at: wanted, isTab, isVertical } = await state.evaluate(({ tab, tabs, isTab: is, isVertical: down }) => ({ at: tabs?.indexOf(tab) ?? -1, isTab: is, isVertical: down }));
+      if (wanted < 0) return undefined;
+      const to = async (i, before) => {
+        const { tabs } = await now({ focus: i });
+        await this.tap(tabs[i].x, tabs[i].y);
+        return settled(before);
+      };
+      let first = await now();
+      const open = first.tabs.findIndex((tab, i) => tab.says && i !== wanted);
+      const from = open >= 0 ? open : first.tabs.findIndex((tab, i) => i !== wanted && !tab.isOff);
+      if (from < 0) return undefined;
+      // Without a mark nobody knows which one is open, and with one it can be the wanted one.
+      if (open < 0) first = await to(from, first);
+      const there = await to(wanted, first);
+      const names = { from: first.tabs[from].name, to: first.tabs[wanted].name };
+      if (JSON.stringify(there.texts) === JSON.stringify(first.texts)) return { names, isSame: true };
+      const back = await to(from, there);
+      const seen = { names, first, there, back, from, wanted, isTab };
+
+      const hasField = (look, field) => look.fields.find((one) => one.name === field.name && one.nth === field.nth);
+      const own = (look, other) => look.fields.findIndex((field) => !field.value && !hasField(other, field));
+      for (const [here, away, look, other] of [[from, wanted, back, there], [wanted, from, there, back]]) {
+        const i = own(look, other);
+        if (i < 0) continue;
+        if (here === wanted) await to(wanted, back);
+        await now({ field: i });
+        await page.keyboard.type(TAB_TEXT);
+        const typed = await now();
+        if (typed.fields[i]?.value !== TAB_TEXT) break; // one with rules of its own
+        await to(away, typed);
+        const again = await to(here, await now());
+        const field = hasField(again, look.fields[i]);
+        if (field && field.value !== TAB_TEXT) seen.lost = { name: look.fields[i].name, tab: here === from ? names.from : names.to };
+        if (here === wanted) await to(from, again);
+        break;
+      }
+
+      const before = await now({ focus: isTab ? from : wanted });
+      seen.isStop = before.tabs[wanted].isStop || isTab;
+      if (isTab) {
+        const key = (isVertical ? ['ArrowUp', 'ArrowDown'] : ['ArrowLeft', 'ArrowRight'])[Number(wanted > from)];
+        for (let i = 0; i < before.tabs.length && (await now()).at !== wanted; i++) {
+          await page.keyboard.press(key);
+          await sleep(60);
+        }
+        seen.goes = (await now()).at === wanted;
+      }
+      if (isTab ? seen.goes : before.at === wanted) {
+        const isThere = (look) => JSON.stringify(look.texts) !== JSON.stringify(before.texts);
+        let look = isTab ? await now() : before;
+        if (isTab && !isThere(look)) await sleep(OPEN_REST);
+        look = await now();
+        for (const key of ['Enter', 'Space']) {
+          if (isThere(look)) break;
+          await page.keyboard.press(key);
+          look = await settled(before);
+        }
+        seen.opensByKey = isThere(look);
+      }
+      return seen;
     } finally {
       await state.dispose().catch(() => {}); // the page can be another one
     }
