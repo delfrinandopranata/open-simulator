@@ -42,6 +42,7 @@ import { sayWrong } from './server-checks.js';
 import { fieldLike, isKept, judgeSaved, pickOther } from './saves.js';
 import { HOLD_TIME } from './loading.js';
 import { moreThanBefore, unsaid, withoutQuery } from './reconnects.js';
+import { hasChanged, judgeShared } from './shareable.js';
 import { isRefusal, judgeTwice } from './retries.js';
 import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
 import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
@@ -1748,6 +1749,37 @@ async function checkCopes(driver, { with: kinds = USUAL_KINDS, except }, { priva
   return { text: `tried ${tried} ${tried === 1 ? 'change' : 'changes'} of its data${more > 0 ? `; ${more} more were not tried` : ''}` };
 }
 
+/** Chooses something, and fails if the address of the page does not lead somebody else to the same. */
+async function checkShareable(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const before = await driver.atRest(rest);
+  const start = driver.page.url();
+  await doInner(driver, steps, 'choosing', { privacy, signal });
+  const until = Date.now() + timeout;
+  let after = await driver.atRest(rest);
+  while (!hasChanged(before, after) && driver.page.url() === start && Date.now() < until) after = await driver.atRest(rest);
+  const address = driver.page.url();
+  if (!hasChanged(before, after)) throw new Error('these steps change nothing that people see, so there is nothing to share');
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  if (address === start) throw new Error(`the address stays ${privacy.clean(address)} after these steps, so whoever gets it does not see what was chosen. Write the choice into the address, such as ?color=green`);
+  const other = await driver.asOther(address);
+  const { missing, back, fields } = judgeShared(before, after, other);
+  const some = (all, line) => [...all.slice(0, MAX_MISFITS).map((text) => line(say(text))), ...(all.length > MAX_MISFITS ? [`... and ${all.length - MAX_MISFITS} more`] : [])];
+  const problems = [
+    other.isEmpty && 'the page is empty',
+    ...(other.isEmpty ? [] : [
+      ...fields.map(({ label, value, now }) => `${say(label)} holds ${now ? say(now) : 'nothing'}, and not ${say(value)}`),
+      ...some(missing, (text) => `${text} is missing`),
+      ...some(back, (text) => `${text} shows, although it was gone after the choice`),
+    ]),
+  ].filter((line) => line && !except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const landed = other.landed.split('#')[0] === address.split('#')[0] ? '' : ` and lands on ${privacy.clean(other.landed)}`;
+    throw new Error(`somebody else who opens ${privacy.clean(address)}${landed} does not see the same:\n${problems.join('\n')}`);
+  }
+  return { text: `${privacy.clean(address)} shows the same to somebody else` };
+}
+
 /** Starts what the page can play, and fails if that does not work for everybody. */
 async function checkPlays(driver, { except }, { privacy }) {
   const { problems: all, played, skipped, more } = await driver.plays();
@@ -2983,6 +3015,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
+    case 'assertShareable':
+      return checkShareable(driver, step, { privacy, signal });
     case 'assertPlays':
       return checkPlays(driver, step, { privacy });
     case 'assertLoading':

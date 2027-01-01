@@ -2,9 +2,9 @@
 
 /**
  * What stands in the fields of the page, and all of its text. With a place to tap, the fields are only those of the form
- * that this button belongs to. A field to `show` is scrolled to, and `place` is where it is then. Fields for passwords and files are left out: no page shows again what was in them.
+ * that this button belongs to. Fields to `search` in count only on demand, as nobody saves them. A field to `show` is scrolled to, and `place` is where it is then. Fields for passwords and files are left out: no page shows again what was in them.
  */
-export function savedFields({ at, show } = {}) {
+export function savedFields({ at, show, search } = {}) {
   const above = (el) => el.assignedSlot ?? el.parentElement ?? el.getRootNode().host;
   const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
   const holds = (outer, el) => {
@@ -19,7 +19,7 @@ export function savedFields({ at, show } = {}) {
   };
   const FIELDS = 'input:not([type=hidden], [type=submit], [type=button], [type=reset], [type=image], [type=file], [type=password], [type=search]), select, textarea, [contenteditable=""], [contenteditable=true], [role=switch], [role=checkbox]';
   const isBox = (el) => /^(checkbox|radio)$/.test(el.type ?? '') || el.matches('[role=switch], [role=checkbox]');
-  const all = within(document).filter((el) => el.matches(FIELDS));
+  const all = within(document).filter((el) => el.matches(search ? `${FIELDS}, input[type=search]` : FIELDS));
   let fields = all;
   if (at) {
     let opener = document.elementFromPoint(...at);

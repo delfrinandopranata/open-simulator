@@ -3305,6 +3305,24 @@ export class BrowserDriver {
     });
   }
 
+  /** What people read on the page and what stands in its fields, once it rests: `{lines, fields}`. */
+  async atRest({ timeout }) {
+    let last;
+    let same = 0;
+    for (const until = Date.now() + timeout; ; await new Promise((resolve) => setTimeout(resolve, 150))) {
+      const now = await this.#answerOfNext((page) => Promise.all([page.evaluate(readLines), page.evaluate(savedFields, { search: true })]));
+      const state = JSON.stringify([now[0].lines, now[1].fields, this.page.url()]);
+      same = state === last && !this.loading() && !now[0].turns ? same + 1 : 0;
+      last = state;
+      if (same >= 4 || Date.now() > until) return { lines: now[0].lines, fields: now[1].fields };
+    }
+  }
+
+  /** The same for somebody else, who opens this address in a tab that knows nothing of this one. */
+  async asOther(address) {
+    return this.#aside((inTab) => inTab((tab) => watchLoad(tab, address, undefined, undefined, { finish: async (page) => ({ fields: (await page.evaluate(savedFields, { search: true })).fields, landed: page.url() }) })));
+  }
+
   /** Starts each video and sound of the page for a moment. */
   async plays() {
     return this.#answerOf((page) => page.evaluate(mediaProblems, HOW));

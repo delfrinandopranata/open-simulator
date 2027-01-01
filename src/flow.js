@@ -117,6 +117,7 @@ export const ACTIONS = {
   assertBack: 'steps',
   assertUnsaved: 'steps',
   assertFilters: 'steps',
+  assertShareable: 'steps',
   assertCalm: null,
   assertContrast: null,
   assertLinksShow: null,
@@ -269,6 +270,7 @@ export const FIELDS = {
   assertBack: ['steps'],
   assertUnsaved: ['steps', 'again', 'except'],
   assertFilters: ['steps', 'shows', 'timeout', 'except'],
+  assertShareable: ['steps', 'timeout', 'except'],
   assertCalm: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
@@ -345,6 +347,7 @@ const BROWSER_ONLY = {
   assertBack: [],
   assertUnsaved: [],
   assertFilters: [],
+  assertShareable: [],
   assertCalm: [],
   assertPreview: [],
   assertPrints: [],
@@ -909,6 +912,15 @@ export function normalizeStep(step, index = 0) {
       });
     }
     if (params.again && !params.steps) fail('again needs steps that leave the form first, such as steps: [{ tap: Close }]');
+  } else if (action === 'assertShareable') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertShareable needs the steps that choose something, such as [{ tap: Green }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertShareable cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPLACING.includes(inner.action)) fail(`assertShareable cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      if (inner.secret || inner.codeFrom) fail('assertShareable cannot type a secret, as what is chosen stands in the address then');
+      return inner;
+    });
   } else if (action === 'assertBack') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertBack needs the steps that lead away, such as [{ tap: Shoes }]');
     params.steps = params.steps.map((step, i) => {

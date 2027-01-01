@@ -187,6 +187,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether lists are complete | `assertPages` goes through a list with "Next", "Load more" or by scrolling, and tells if entries come twice, if some never show or if the last page leads nowhere |
 | Whether totals are right | `assertAddsUp: { text: Total, of: Price }` adds up what stands in a cart, a table or an invoice, and tells how much the total is off |
 | Whether filters are right | `assertFilters: { steps: [{ tap: Green }], shows: Green }` tells if entries show that do not fit the filter, or if fitting ones are gone |
+| Whether people can share what they see | `assertShareable: [{ tap: Green }]` chooses a filter, opens the address in a fresh tab as a friend would, and tells if the filter is gone there |
 | Whether the search finds everything | `assertSearch` searches in small letters, with a space after the word and without accents, for something that is not there and for a bracket, and tells what goes wrong |
 | Whether a date is the same everywhere | `assertSameDay` opens the page in three time zones and names birthdays, due dates and others that show a day too early |
 | Whether nobody gets dizzy | `assertCalm` for carousels, decorations and videos that move on although a person asked their device for less motion |

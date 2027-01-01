@@ -3695,6 +3695,35 @@
        "$ref": "#/definitions/assertFilters.steps"
       }
      },
+     "assertShareable": {
+      "description": "Choose something, and fail if somebody else who opens the address of the page does not see it",
+      "markdownDescription": "Choose something, and fail if somebody else who opens the address of the page does not see it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertShareable.steps"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "steps"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/assertShareable.steps"
+      }
+     },
      "assertCalm": {
       "description": "Fail if something moves by itself for people who asked for less motion",
       "markdownDescription": "Fail if something moves by itself for people who asked for less motion.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -9048,6 +9077,13 @@
    "type": "number",
    "minimum": 0,
    "description": "How far the total may be off, such as 0.01"
+  },
+  "assertShareable.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
   },
   "assertFilters.steps": {
    "type": "array",
