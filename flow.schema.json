@@ -5792,6 +5792,77 @@
        ]
       }
      },
+     "assertLetsGo": {
+      "description": "Put a finger on a button, slide it off and lift it, and fail if the button acted although nobody tapped it",
+      "markdownDescription": "Put a finger on a button, slide it off and lift it, and fail if the button acted although nobody tapped it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "steps": {
+         "$ref": "#/definitions/assertLetsGo.steps"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertSearch": {
       "description": "Search for something in several ways, and fail if a field does not find it in all of them",
       "markdownDescription": "Search for something in several ways, and fail if a field does not find it in all of them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6644,6 +6715,7 @@
      "assertRoom",
      "assertCountdown",
      "assertPages",
+     "assertLetsGo",
      "assertFields",
      "assertTyping",
      "assertLimits",
@@ -11004,6 +11076,13 @@
    "type": "number",
    "minimum": 0,
    "description": "How far the total may be off, such as 0.01"
+  },
+  "assertLetsGo.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
   },
   "assertOldBrowser.steps": {
    "type": "array",

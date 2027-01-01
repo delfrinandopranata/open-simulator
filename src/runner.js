@@ -46,6 +46,7 @@ import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
+import { onlyByTouch, signsOfTouch } from './lets-go.js';
 import { onlyIn, signsOf, strangerLike, tellingTimes, withoutName } from './hides-accounts.js';
 import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
@@ -841,6 +842,90 @@ async function checkSignsIn(driver, step, { privacy, signal }) {
   const more = !ways.length ? '' : untried ? `. ${untried} of ${ways.length * 4} foreign addresses could not be tried, because the sign-in did not work with them` : ', and the sign-in page leads to no foreign site';
   return { text: `people land on ${say(landed)} after the sign-in${more}` };
 }
+
+/** How many buttons `assertLetsGo` touches when none is named. */
+const MOST_TOUCHED = 15;
+
+/** Puts a finger on buttons, slides it off and lifts it, and fails if they acted. */
+async function checkLetsGo(driver, step, { privacy, signal }) {
+  const { action: _, steps = [], except, timeout, ...target } = step;
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const isFinger = driver.profile.hasTouch;
+  const address = driver.page.url();
+  const reach = () => doInner(driver, steps, 'on the way to the buttons', { privacy, signal });
+  const openAnew = async () => {
+    await driver.open('about:blank'); // an address that differs in its # only would not load anew
+    await driver.open(address);
+    await reach();
+    await driver.linesAtRest();
+  };
+  const find = async (name) => {
+    if (!isNamed(target)) return (await driver.pressables()).find((one) => one.name === name);
+    const { found } = await waitForElement(driver, { ...target, action: 'tap' }, { timeout: timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
+    const { x, y } = await approach(driver, { ...target, action: 'tap' }, found);
+    return { name, x, y, height: found.height };
+  };
+  await reach();
+  let names = [describe(target)];
+  let left = 0;
+  if (!isNamed(target)) {
+    // With a mouse, menus and tabs of many systems open at once, and a tap beside them takes that back.
+    const all = (await driver.pressables()).filter(({ name, opens }) => !passes(name) && (isFinger || !opens));
+    if (!all.length) throw new Error('no button or link in the window that could be touched by mistake. Scroll to one first, or name it, as in assertLetsGo: Delete');
+    names = all.slice(0, MOST_TOUCHED).map(({ name }) => name);
+    left = all.length - names.length;
+  }
+  const look = async (at, options) => signsOfTouch(await driver.slipOff(at, options));
+  const acting = [];
+  // What a clock or a header that hides changes by itself.
+  let alone;
+  let touched = 0;
+  for (const name of names) {
+    if (signal?.aborted) throw new CancelledError('cancelled');
+    const at = await find(name);
+    if (!at) continue;
+    alone ??= await look(at, { isAlone: true });
+    touched++;
+    let signs = onlyByTouch(...Array(2).fill(await look(at)), alone);
+    if (!signs.length) continue;
+    // Once can be chance, so it has to come again on the page as it was, and not without the touch.
+    await openAnew();
+    const again = await find(name).catch((err) => (isNamed(target) && !steps.length ? undefined : Promise.reject(err)));
+    if (again) {
+      const without = await look(again, { isAlone: true });
+      await openAnew();
+      const place = await find(name);
+      if (place) signs = onlyByTouch(signs, await look(place), without);
+      await openAnew();
+    }
+    if (signs.length) acting.push({ name, signs });
+  }
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const tell = ({ kind, text }) =>
+    ({
+      leads: () => `it leads to ${privacy.clean(text)}`,
+      tab: () => 'it opens a tab',
+      sends: () => `it sends ${privacy.clean(text)}`,
+      state: () => 'it changes its state',
+      shows: () => `${say(text)} shows`,
+      gone: () => `${say(text)} is gone`,
+    })[kind]();
+  const lines = acting
+    .map(({ name, signs }) => {
+      const told = signs.map(tell).filter((line) => !passes(line));
+      const more = told.length - MAX_SHOWN_SIGNS;
+      return told.length && `${isNamed(target) ? name : say(name)}: ${told.slice(0, MAX_SHOWN_SIGNS).join(', ')}${more > 0 ? ` and ${more} more` : ''}`;
+    })
+    .filter(Boolean);
+  const how = isFinger ? 'a finger that comes down on it and slides away, as people do to scroll' : 'a mouse button that goes down on it and up somewhere else, as people do who notice a mistake';
+  if (lines.length) {
+    throw new Error(`${lines.length > 1 ? `${lines.length} buttons act` : 'a button acts'} on ${how}:\n${lines.slice(0, MAX_SHOWN_LINES).join('\n')}${lines.length > MAX_SHOWN_LINES ? `\n... and ${lines.length - MAX_SHOWN_LINES} more` : ''}\nLet it act on click, and not on pointerdown, touchstart, mousedown or touchend. A click comes only where the ${isFinger ? 'finger' : 'mouse'} also leaves on the button`);
+  }
+  return { text: `${isNamed(target) ? `${names[0]} does nothing` : touched === 1 ? '1 button does nothing' : `${touched} buttons do nothing`} when ${isFinger ? 'a finger' : 'the mouse'} slides off${left ? `, the first of ${touched + left}` : ''}` };
+}
+
+/** How much of what one button did a message names. */
+const MAX_SHOWN_SIGNS = 3;
 
 /** How often a form gets each kind of name. Fewer say nothing about the time, and more lock people out. */
 const NAME_TRIES = 3;
@@ -5121,6 +5206,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkAsked(driver, step, { privacy });
     case 'assertPrivate':
       return checkPrivate(driver, step, { privacy, signal });
+    case 'assertLetsGo':
+      return checkLetsGo(driver, step, { privacy, signal });
     case 'assertHidesAccounts':
       return checkHidesAccounts(driver, step, { privacy, signal });
     case 'assertSignsIn':
