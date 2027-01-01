@@ -42,6 +42,8 @@ export function filterToTry(filters = [], lists = []) {
 export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasDates, hasData, hasJumps, hasRight, hasBars, hasTrackers, hasStorage, isPhone, lists, cards = [], sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
+  /** What changes a text on the page when it is tapped. */
+  const changes = stepper ?? expands[0] ?? tabs ?? dialogs[0] ?? area;
   return [
     // The question about cookies lies over the rest.
     consent && { step: { assertConsent: consent }, about: `the question about cookies that "${consent.text}" refuses` },
@@ -59,6 +61,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     hasBars && { step: 'assertBars', about: 'the bars that stay in their place' },
     isPhone && { step: 'assertFullHeight', about: 'the page under the address bar of a phone' },
     hasStorage && { step: 'assertWorksWithoutStorage', about: 'the page without storage' },
+    changes && { step: { assertBrowserTranslates: [{ tap: { text: changes, exact: true } }] }, about: `"${changes}" while the browser translates the page` },
     hasTrackers && { step: 'assertAdBlocker', about: 'the page without its trackers' },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
     ...menus.slice(0, MOST_MENUS).map((text) => ({ step: { assertMenu: { text, exact: true } }, about: `the menu behind "${text}"` })),
@@ -90,13 +93,13 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertRightToLeft', 'assertBars', 'assertFullHeight', 'assertAdBlocker', 'assertWorksWithoutStorage', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
+export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertRightToLeft', 'assertBars', 'assertFullHeight', 'assertAdBlocker', 'assertWorksWithoutStorage', 'assertBrowserTranslates', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
 /** Those that other browsers cannot do. */
 const CHROMIUM_ONLY = ['assertComposes', 'assertNewTab'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
-const NO_FIT = /not on screen|takes no text after a tap|matches \d+ elements|no text field to (type|paste) into|no text field here with a counter|no field here that a browser fills in|nothing comes up when the pointer|nothing opens after a tap|no other slide shows after a tap|so this is no carousel|no download started within|reads no other|no menu opens after a tap|opens a dialog and no menu|no menu opens on this one|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere|is no box to tick|no entry with a box to tick|nothing changes at|so it is no switch|leads to no other page, so there is nothing|sends a form, so people|no field here for a name|has no room for an amount|no amount beside|no button that shows the password|so this is no button for an amount|no countdown on the page|none counts down/;
+const NO_FIT = /not on screen|no text on the page changes with these steps|takes no text after a tap|matches \d+ elements|no text field to (type|paste) into|no text field here with a counter|no field here that a browser fills in|nothing comes up when the pointer|nothing opens after a tap|no other slide shows after a tap|so this is no carousel|no download started within|reads no other|no menu opens after a tap|opens a dialog and no menu|no menu opens on this one|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere|is no box to tick|no entry with a box to tick|nothing changes at|so it is no switch|leads to no other page, so there is nothing|sends a form, so people|no field here for a name|has no room for an amount|no amount beside|no button that shows the password|so this is no button for an amount|no countdown on the page|none counts down/;
 /** A tap on the head of a column can also open a menu, so only a head with aria-sort says that it sorts. */
 const NO_ORDER = /nothing moves after a tap on it/;
 /** A button with a word of the entries can also do something else than filter by it. Then most entries do not hold it. */
@@ -104,7 +107,7 @@ const NO_FILTER = /no list on the page changes|As most entries do not hold it/;
 /** A title is not what was looked for, and a button that is a picture can go without a tooltip. */
 const NO_TIP = /stands only in a title attribute/;
 /** What a step says that passed because there was nothing for it. */
-const NOTHING_TO_DO = /asks for no data|nothing here goes by the height of a phone|asks for nothing that ad blockers stop|asks for nothing that the browser keeps|load no further part of the app|kept all further parts|no bar stays in its place|holds no (list and no )?text/;
+const NOTHING_TO_DO = /asks for no data|nothing here goes by the height of a phone|asks for nothing that ad blockers stop|asks for nothing that the browser keeps|asks browsers not to translate it|load no further part of the app|kept all further parts|no bar stays in its place|holds no (list and no )?text/;
 const MAX_LINES = 6;
 
 const nameOf = (step) => (typeof step === 'string' ? step : Object.keys(step)[0]);

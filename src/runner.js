@@ -3443,6 +3443,51 @@ async function checkWithoutStorage(driver, { steps = [], except, timeout = DEFAU
   return { text: seen.some(({ isAsked }) => isAsked) ? 'all comes too where the browser keeps nothing for the page' : 'the page asks for nothing that the browser keeps for it' };
 }
 
+/** Does the steps as usual and while the browser translates the page, and fails if the page breaks or shows old texts then. */
+async function checkTranslating(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const address = driver.page.url();
+  const passes = (line) => except?.some((part) => line.includes(part));
+  let first;
+  let end;
+  const open = async () => {
+    for (const step of opening(address)) await runStep(driver, normalizeStep(step), { signal });
+    first = (await driver.atRest(rest)).lines;
+  };
+  const work = async (name) => {
+    try {
+      await doInner(driver, steps, name, { privacy, signal });
+    } finally {
+      end = (await driver.atRest(rest)).lines;
+    }
+  };
+  const play = async () => {
+    await open();
+    await work('as usual');
+    return end;
+  };
+  const usual = await play();
+  if (usual.join('\n') === first.join('\n')) throw new Error('no text on the page changes with these steps, so a translation has nothing to break. Name steps that change one, such as [{ tap: Add to cart }]');
+  const { count: texts, errors, error } = await driver.whileTranslated(open, () => work('while the browser translates the page'));
+  if (signal?.aborted) throw error;
+  if (texts === 'no') return { text: 'the page asks browsers not to translate it, so people who need that cannot read it' };
+  const [start, now] = [first, end];
+  // The page is as the steps leave it, and what differs each time by itself says nothing.
+  const again = await play();
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const some = (all, line) => [...all.slice(0, MAX_SHOWN_LINES).map((text) => line(say(text))), ...(all.length > MAX_SHOWN_LINES ? [`... and ${all.length - MAX_SHOWN_LINES} more`] : [])];
+  const isNew = (line) => !passes(line);
+  const lacks = changesOf(now, usual).came.filter((line) => again.includes(line) && isNew(line));
+  const still = changesOf(usual, now).came.filter((line) => start.includes(line) && !again.includes(line) && isNew(line));
+  const problems = [
+    ...(error ? [privacy.clean(error.message)] : []),
+    ...(!now.length && usual.length ? ['the page is empty'] : [...some(still, (text) => `it still shows ${text}`), ...some(lacks, (text) => `${text} does not come`)]),
+  ].filter(isNew);
+  if (!problems.length) return { text: `the steps work while the browser translates the page too, with ${count(texts, 'text')}` };
+  const reasons = errors.filter((line) => line.startsWith('error in the page')).slice(0, 3).map((line) => privacy.clean(line));
+  throw new Error(`the page breaks while the browser translates it, as Chrome does for people who read another language:\n${[...problems, ...reasons].join('\n')}\nChrome puts <font> elements in the place of texts. Give a text that changes an element of its own, such as <span>{count}</span> beside other words, or translate="no"`);
+}
+
 /** How much of the height bars have to leave free. */
 const FREE = 0.5;
 const WHEN = { now: '', sideways: 'with the phone held sideways, ', large: 'with text of twice the size, ' };
@@ -4843,6 +4888,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkWithBlocker(driver, step, { privacy, signal });
     case 'assertWorksWithoutStorage':
       return checkWithoutStorage(driver, step, { privacy, signal });
+    case 'assertBrowserTranslates':
+      return checkTranslating(driver, step, { privacy, signal });
     case 'assertNewVersion':
       return checkNewVersion(driver, step, { privacy, signal });
     case 'assertOtherTab':

@@ -124,6 +124,7 @@ export const ACTIONS = {
   assertOtherTab: 'steps',
   assertNewVersion: 'steps',
   assertAdBlocker: 'steps',
+  assertBrowserTranslates: 'steps',
   assertWorksWithoutStorage: 'steps',
   assertCalm: null,
   assertContrast: null,
@@ -315,6 +316,7 @@ export const FIELDS = {
   assertOtherTab: ['steps', 'timeout', 'except'],
   assertNewVersion: ['steps', 'timeout', 'except'],
   assertAdBlocker: ['steps', 'block', 'timeout', 'except'],
+  assertBrowserTranslates: ['steps', 'timeout', 'except'],
   assertWorksWithoutStorage: ['steps', 'timeout', 'except'],
   assertCalm: ['except'],
   assertContrast: ['except'],
@@ -430,6 +432,7 @@ const BROWSER_ONLY = {
   assertOtherTab: [],
   assertNewVersion: [],
   assertAdBlocker: [],
+  assertBrowserTranslates: [],
   assertWorksWithoutStorage: [],
   assertCalm: [],
   assertPreview: [],
@@ -1081,6 +1084,14 @@ export function normalizeStep(step, index = 0) {
       return inner;
     });
     if (!params.steps) delete params.steps;
+  } else if (action === 'assertBrowserTranslates') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertBrowserTranslates needs the steps that change something on the page, such as [{ tap: Add to cart }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertBrowserTranslates cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPLACING.includes(inner.action)) fail(`assertBrowserTranslates cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      return inner;
+    });
   } else if (action === 'assertShareable') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertShareable needs the steps that choose something, such as [{ tap: Green }]');
     params.steps = params.steps.map((step, i) => {
