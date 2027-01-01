@@ -73,6 +73,7 @@ import { rangeNow, sliderNear } from './range.js';
 import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
 import { composedNow, fieldInUse } from './composing.js';
+import { amountField, amountNow } from './decimals.js';
 import { fullHeightNow } from './full-height.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
@@ -2373,6 +2374,57 @@ export class BrowserDriver {
       page.off('request', onRequest);
       await session.detach().catch(() => {}); // the page can be closed
       await handle.dispose().catch(() => {});
+    }
+  }
+
+  /**
+   * Types an amount into the field that has the focus, with a dot, with a comma and with its thousands apart, and leaves the field each time.
+   * Resolves to what the field and the page then show. What stood in it before is there again afterwards.
+   */
+  async tryAmounts({ amounts, plain, written, rest }) {
+    const { page } = this;
+    const handle = await page.evaluateHandle(fieldInUse);
+    const el = handle.asElement();
+    if (!el) return undefined;
+    try {
+      const look = async () => {
+        let last;
+        for (const until = Date.now() + ANSWER_TIME; ; ) {
+          const now = await el.evaluate(amountNow);
+          if ((last && isDeepStrictEqual(last, now)) || Date.now() > until) return now;
+          last = now;
+          await sleep(rest);
+        }
+      };
+      const field = await el.evaluate(amountField, amounts);
+      if (!field.amount) return { field };
+      const write = async (text) => {
+        await el.evaluate((at) => at.focus());
+        await page.keyboard.press('ControlOrMeta+A');
+        await page.keyboard.press('Backspace');
+        // Some fields, such as PrimeReact's, do not take that for all of the text.
+        const left = await el.evaluate((at) => (at.value ?? at.innerText).trim().length);
+        if (left) await page.keyboard.press('End');
+        for (let n = 0; n < Math.min(left, 30); n++) await page.keyboard.press('Backspace');
+        if (text) await page.keyboard.type(text, { delay: LETTER_TIME });
+        await el.evaluate((at) => at.blur());
+        await sleep(rest);
+        return look();
+      };
+      const before = await look();
+      const calm = [...new Set([...before.lines, ...(await write('')).lines])];
+      const dot = await write(field.amount);
+      const seen = { field, calm, dot };
+      if (!field.isNumber) {
+        seen.comma = await write(field.amount.replace('.', ','));
+        seen.plain = await write(plain);
+        seen.grouped = [];
+        for (const text of written) seen.grouped.push(await write(text));
+      }
+      await write(field.value);
+      return seen;
+    } finally {
+      await handle.dispose().catch(() => {}); // what was typed can have led to another page
     }
   }
 
