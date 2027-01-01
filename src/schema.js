@@ -57,6 +57,7 @@ export const ABOUT = {
   assertLoading: 'Fail if the page says nothing, or something untrue, while its data is still on the way',
   assertCopes: 'Fail if the page breaks when the server sends empty lists or long texts',
   assertPrivate: 'Fail if other people of the flow, or somebody who is not signed in, get this text from the server',
+  assertHidesAccounts: 'Send a form with the name of an account and with names that nobody has, and fail if the page, the server or the time that it takes tells them apart',
   assertSignsIn: 'Open the page without a session, sign in with the steps, and fail if people do not land on it',
   assertSignsOut: 'Do the steps that sign out, and fail if private data can still be seen',
   assertHandlesErrors: 'Fail if the page does not cope when a request for data fails',
@@ -374,6 +375,10 @@ const KINDS = {
   'assertPrivate.from': about(orList(WORDS), 'Other people of this flow, by their names. Without this, all of them'),
   'assertConsent.accept': about(WORDS, 'The button that agrees, such as Accept all, to see that both are there at once'),
   'assertAnnounces.says': about(WORDS, 'A text of the message, such as Added to cart'),
+  'assertHidesAccounts.first': { type: 'array', items: ref('replacing') },
+  'assertHidesAccounts.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertHidesAccounts.account': about(WORDS, 'The mail address or the name of a test account'),
+  'assertHidesAccounts.into': about(WORDS, 'The field for it, such as Email'),
   'assertSignsIn.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertSignsOut.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
   'assertCopes.with': about(orList({ enum: DATA_KINDS }), 'What the data is: empty lists, long texts, or a value that is missing. Without this, the first two'),
@@ -400,7 +405,7 @@ const KINDS = {
 };
 
 /** Steps that always need fields, because their usual value alone says too little. */
-const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
+const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertHidesAccounts: ['account', 'into', 'steps'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
 const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */

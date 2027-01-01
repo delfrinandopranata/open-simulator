@@ -1802,6 +1802,33 @@ export class BrowserDriver {
     return { isAsked, errors, error };
   }
 
+  /**
+   * Does this, and resolves to what the site itself answered to its scripts and forms meanwhile: for each request its method, address, status, text,
+   * where it leads to, and how long the server took for it in milliseconds.
+   */
+  async withAnswers(work) {
+    const { page } = this;
+    const asked = [];
+    const onRequest = (request) => {
+      const isForm = request.isNavigationRequest() && request.method() !== 'GET';
+      if ((isForm || /^(fetch|xhr)$/.test(request.resourceType())) && isSameSite(request.url(), page.url())) asked.push(request);
+    };
+    page.on('request', onRequest);
+    try {
+      await work();
+    } finally {
+      page.off('request', onRequest);
+    }
+    const read = async (request) => {
+      const response = await Promise.race([request.response().catch(() => null), sleep(1000)]);
+      if (!response) return undefined;
+      const body = request.isNavigationRequest() ? '' : await Promise.race([response.text().catch(() => ''), sleep(1000, undefined)]);
+      const { requestStart, responseStart } = request.timing();
+      return { method: request.method(), url: request.url(), status: response.status(), body: body ?? '', leadsTo: response.headers().location, took: responseStart - requestStart };
+    };
+    return (await Promise.all(asked.map(read))).filter(Boolean);
+  }
+
   /** Does this, and resolves to the files with scripts and with styles that the page loaded meanwhile, by their address, and the errors of its scripts. */
   async withFiles(work) {
     const { page } = this;

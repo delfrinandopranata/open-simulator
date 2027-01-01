@@ -37,6 +37,7 @@ steps:
 | `assertPicks` | Suggestions, such as towns, that only a mouse can choose, or that are lost in the next field |
 | `assertExplains` | An empty form that is refused without a word. Put it before the fields are filled in |
 | `assertHandlesErrors` | Words that are gone when the server fails. The browser answers for the server, so nothing is sent |
+| `assertHidesAccounts` | A sign-in or a reset that tells strangers who has an account |
 | `assertServerChecks` | A server that takes what the page would refuse. The right form goes out last |
 | `assertSendsOnce` | A second order when somebody taps twice |
 
