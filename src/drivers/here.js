@@ -121,6 +121,8 @@ export function whatIsHere() {
     typing: fields.length > 0,
     decimals: fields.filter((el) => el.inputMode === 'decimal' || (el.type === 'number' && (el.step === 'any' || Number(el.step) % 1 > 0))).map(fieldName).find(Boolean),
     hasPeople: fields.some((el) => el.type === 'email' || /\b(email|name|given-name|family-name)$/.test(el.autocomplete)),
+    // An entry that looks as if it leads somewhere, and holds no link.
+    cards: [...new Set(all.filter((el) => el.matches('li, article, tr, [class*=card i], [role=link]') && getComputedStyle(el).cursor === 'pointer' && getComputedStyle(el.parentElement).cursor !== 'pointer' && !el.closest('a[href], button, label, [role=menu], [role=listbox], [role=tablist]') && !el.querySelector('a[href], button, input')).map((el) => words([...el.querySelectorAll('*')].find((one) => !one.children.length && words(one.innerText))?.innerText ?? el.innerText)).filter((name) => name && name.length <= 60))].filter((name) => all.filter((el) => !el.children.length && words(el.innerText).toLowerCase() === name.toLowerCase()).length === 1),
     // Where people write to each other, Enter often sends. In a longer form it does not.
     writes: all.filter((el) => (el.matches('textarea') ? isText(el) : el.matches('[contenteditable=true]') && isOn(el)) && !(el.closest('form') && [...el.closest('form').elements].filter(isText).length > 1)).map((el) => fieldName(el) || el.ariaLabel || '').find(Boolean),
     suggesting: suggesting.map((el) => (fieldName(el) ? fieldName(el) : { id: el.id })),

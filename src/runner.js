@@ -1598,6 +1598,37 @@ async function checkNames(driver, { except }, { privacy }) {
   return { text: `${count(tried.length, 'field')} ${tried.length === 1 ? 'takes' : 'take'} the names and mail addresses that real people have` };
 }
 
+/** How long a page gets to open, and how long its address has to stay the same, in milliseconds. */
+const NEW_TAB = { time: 5_000, rest: 600 };
+
+/** Opens something in a new tab and in this one, and fails if people cannot do the first or land somewhere else. */
+async function checkNewTab(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { link, from, tab, status, isHere, here } = await driver.tryNewTab(x, y, NEW_TAB);
+  const what = describe(step);
+  if (link.isForm) throw new Error(`${what} sends a form, so people do not open it in a new tab`);
+  if (!here) throw new Error(`a tap on ${what} leads to no other page, so there is nothing to open in a new tab`);
+  /** An address as short as it can be and still be told from the page that it was on. */
+  const short = (address) => {
+    const url = new URL(address);
+    return privacy.clean(url.origin === new URL(from).origin ? url.pathname + url.search + url.hash : address);
+  };
+  const LINK = `Make it a link, such as <a href="${short(here)}">`;
+  const problems = [];
+  if (!link.isReal) problems.push(link.href === undefined ? `a tap leads to ${short(here)}, and it is no link but a ${privacy.clean(link.tag)}, so Ctrl and a long press offer no new tab. ${LINK}` : `a tap leads to ${short(here)}, and its href is ${link.href === null ? 'missing' : `"${cutText(privacy.clean(link.href))}"`}, so a new tab does not lead there. ${LINK}`);
+  else if (isHere) problems.push('with Ctrl it opens in this tab, and not in a new one. Let the browser follow the link if (event.ctrlKey || event.metaKey || event.shiftKey || event.button)');
+  else if (!tab) problems.push('with Ctrl no new tab opens. Let the browser follow the link if (event.ctrlKey || event.metaKey || event.shiftKey || event.button)');
+  else {
+    if (tab !== here) problems.push(`the new tab shows ${short(tab)}, and a tap leads to ${short(here)}`);
+    if (status >= 400) problems.push(`the server answers ${status} when ${short(tab)} is opened by its address, as in a new tab`);
+  }
+  const lines = problems.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`${what} does not open in a new tab as it should:\n${lines.join('\n')}`);
+  return { text: `a new tab leads to ${short(here)} as well` };
+}
+
 /** Fills in the form as the browser does, and fails if it is then worse off than when somebody types the same. */
 async function checkAutofill(driver, { except }, { privacy }) {
   await driver.linesAtRest(); // a form can still be on its way
@@ -4894,6 +4925,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkAutofill(driver, step, { privacy });
     case 'assertPastes':
       return checkPastes(driver, step, { privacy });
+    case 'assertNewTab':
+      return checkNewTab(driver, step, { privacy, signal });
     case 'assertNames':
       return checkNames(driver, step, { privacy });
     case 'assertLimits':

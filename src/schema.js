@@ -109,6 +109,7 @@ export const ABOUT = {
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertConsent: 'Refuse cookies, and fail if the page follows people all the same, asks again, or makes it harder than to agree',
   assertSelectsAll: 'Tick the box for all entries of a list, and fail if it and the entries do not fit together, or if a count beside it is wrong',
+  assertNewTab: 'Open something in a new tab and in this one, and fail if it is no real link or leads somewhere else there',
   assertSwitch: 'Turn a switch on and off, and fail if the keyboard cannot, if screen readers do not hear it, or if it shows something else than what was saved',
   assertCountdown: 'Watch a countdown, and fail if it falls behind while the phone is locked, goes below zero or stops before its end',
   assertStepper: 'Tap the + beside an amount, and fail if quick taps get lost, if the amount goes below zero or if somebody who types 3 gets 13',
