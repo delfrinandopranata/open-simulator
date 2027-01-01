@@ -14,7 +14,7 @@ steps:
   - screenshot: home
 ```
 
-`target` is `ios`, `android` or `browser`. `device`, `engine` and `api` can stand beside it, with the same values as the [options of the command line](command-line.md). `film: true` saves the screen after each step as `film.png`, an animated picture, for example to [show that a repair works](../how-to/prove-a-repair.md). `tags: [smoke]` are words to [choose flows by](../how-to/run-several-flows.md#choose-flows-by-tag). Steps that run a file of steps, only under a condition or once more are in [Run several flows](../how-to/run-several-flows.md).
+`target` is `ios`, `android` or `browser`. `device`, `engine` and `api` can stand beside it, with the same values as the [options of the command line](command-line.md). `film: true` saves the screen after each step as `film.png`, an animated picture, for example to [show that a repair works](../how-to/prove-a-repair.md). `each: people.csv` makes [a test of each line](../how-to/run-several-flows.md#make-a-test-of-each-line-of-a-table) of a table. `tags: [smoke]` are words to [choose flows by](../how-to/run-several-flows.md#choose-flows-by-tag). Steps that run a file of steps, only under a condition or once more are in [Run several flows](../how-to/run-several-flows.md).
 
 ## Let your editor check a flow
 

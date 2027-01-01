@@ -11,6 +11,7 @@ import { AT, cameFrom, withLines } from './lines.js';
 import { fromOthers } from './others.js';
 import { ANSWERS as PERMISSION_ANSWERS, missingOn, NAMES as PERMISSION_NAMES } from './permissions.js';
 import { lengthOf, placeOf, speedOf } from './route.js';
+import { readRows } from './rows.js';
 import { tagsOf } from './tags.js';
 import { ANDROID_KEYS, androidProfile, androidSystem, ENGINES, FOLDS, FREE_RUNNERS, IOS_KEYS, OWN_RUNNER, TARGETS } from './targets.js';
 
@@ -398,7 +399,7 @@ export const VISIONS = ['no red', 'no green', 'no blue', 'no colors', 'blurred',
 export const PREFERENCES = ['reduced motion', 'more contrast', 'forced colors', 'nothing'];
 export const BIOMETRICS = ['enrolled', 'match', 'noMatch'];
 export const TEXT_SIZES = ['normal', 'large', 'largest'];
-export const FLOW_FIELDS = ['name', 'description', 'tags', 'target', 'device', 'engine', 'api', 'film', 'steps'];
+export const FLOW_FIELDS = ['name', 'description', 'tags', 'target', 'device', 'engine', 'api', 'film', 'each', 'steps'];
 export const DIRECTIONS = ['up', 'down', 'left', 'right'];
 export const ZOOMS = ['in', 'out'];
 export const MEDIA = /[^/\\]\.(png|jpe?g|gif|webp|heic|mp4|mov)$/i;
@@ -1263,12 +1264,41 @@ export function inOneFile(source) {
 /** The same flow with the wish that the machine that runs it saves its pictures. */
 export const askingForPictures = (source) => JSON.stringify({ ...readSource(source), updatePictures: true });
 
+/** How many tests `each` may make of one flow. */
+export const MAX_ROWS = 200;
+
+/**
+ * The flow once for each entry of its `each`, as `{source, row}` with the values in their places. `row` tells them apart, such as
+ * `2-ada-example-com`, and is empty for a flow without `each`.
+ */
+export function oneForEach(source) {
+  const { each, steps, ...rest } = readSource(source);
+  if (each === undefined) return [{ source, row: '' }];
+  const fail = (message) => {
+    throw new UsageError(message.replace(/\bwith\b/, 'each'));
+  };
+  const rows = valuesOf(typeof each === 'string' ? readRows(each) : each, fail);
+  if (rows.length > MAX_ROWS) fail(`each can have at most ${MAX_ROWS} entries, and this has ${rows.length}`);
+  return rows.map((values, i) => {
+    const about = filled(rest, values);
+    // The name stands in every report, where typed text does not.
+    const [[column, value]] = Object.entries(values);
+    const first = /pass|secret|token|pin$|code/i.test(column) ? '' : String(value).trim();
+    const number = String(i + 1).padStart(String(rows.length).length, '0');
+    // Two tests with one name cannot be told apart in a list.
+    if (about.name !== undefined && about.name === rest.name) about.name = `${about.name} ${number}${first && ` (${first.slice(0, 40)})`}`;
+    const word = first.replace(/[^\p{L}\p{N}]+/gu, '-').slice(0, 30).replace(/^-|-$/g, '');
+    return { source: JSON.stringify({ ...about, steps: [{ run: { with: values, steps } }] }), row: [number, word].filter(Boolean).join('-') };
+  });
+}
+
 /** Parse a flow from YAML/JSON text, a list of steps, or `{target, device, steps}`. `device` can be a list. */
 export function parseFlow(source) {
   const flow = readSource(source);
   if (Array.isArray(flow.device) && (!flow.device.length || flow.device.some((name) => typeof name !== 'string' || !name.trim()))) {
     throw new UsageError('device must be a name or a list of names');
   }
+  if (flow.each !== undefined) throw new UsageError('each makes several tests of a flow, so it works only in a flow file that a command gets');
   return { ...flow, steps: flat(withFiles(flow.steps)) };
 }
 
