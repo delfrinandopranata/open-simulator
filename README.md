@@ -197,6 +197,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether forms say what is wrong | `assertExplains` sends a form that is filled in wrongly and tells if nobody sees or hears why, or if it is empty again |
 | Whether messages reach everybody | `assertAnnounces: Add to cart` taps the button, and tells if screen readers do not say what comes up then, or if it is gone before people can read it or tap "Undo" |
 | Whether people can type in peace | `assertTyping` types into every field and tells if the focus is gone after a letter, the cursor jumps to the end or letters get lost |
+| Whether the limit of a text is fair | `assertLimits` fills fields over their limit and tells if text is cut off without a word, if "12/200" is wrong, or if an emoji is cut in half |
 | Whether people can paste | `assertPastes` pastes into every field and tells if one refuses it, as some do with passwords, if only the first digit of a code arrives, or if a card number or an IBAN is cut off because of its spaces |
 | Whether a form takes what the browser fills in | `assertAutofills` fills in the address, the contact or the sign-in as Chrome does, types the same by hand, and tells where only the first loses a value, leaves the button off or ends in an error |
 | Whether suggestions can be chosen | `assertPicks: { text: Bog, into: City }` types that, and tells if the arrow keys and Enter do not choose a suggestion, if Enter sends the form instead, or if the choice is gone in the next field |

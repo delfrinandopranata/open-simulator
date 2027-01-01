@@ -1519,6 +1519,16 @@ async function checkTyping(driver, { except }, { privacy }) {
   return { text: `typed into ${count(tried, 'field')}` };
 }
 
+/** Fills the text fields of the page up to their limit and over it, and fails if text is lost without a word or if a counter is wrong. */
+async function checkLimits(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a form can still be on its way
+  const { tried, found } = await driver.tryLimits({ most: MOST_TYPED });
+  if (!tried) throw new Error('there is no text field here with a counter, and no field for a longer text with a maxlength. Open the form before this step');
+  const lines = found.map(({ text, tag, why }) => `field ${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}" ` : ''}${privacy.clean(tag)}: ${why}`).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`the limit of a text does not work as it should:\n${lines.join('\n')}`);
+  return { text: `filled ${count(tried, 'field')} over the limit` };
+}
+
 /** Fills in the form as the browser does, and fails if it is then worse off than when somebody types the same. */
 async function checkAutofill(driver, { except }, { privacy }) {
   await driver.linesAtRest(); // a form can still be on its way
@@ -4383,6 +4393,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkAutofill(driver, step, { privacy });
     case 'assertPastes':
       return checkPastes(driver, step, { privacy });
+    case 'assertLimits':
+      return checkLimits(driver, step, { privacy });
     case 'assertTyping':
       return checkTyping(driver, step, { privacy });
     case 'assertFields':

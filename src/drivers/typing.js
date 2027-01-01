@@ -31,6 +31,7 @@ export function typingFields() {
       text: names.find(Boolean) ?? '',
       tag: `<${el.localName}${mark}>`,
       room: el.maxLength > 0 ? el.maxLength : 1_000,
+      limit: el.maxLength > 0 ? el.maxLength : undefined,
       type: el.type ?? 'text',
       place: { y: Math.round(box.y + scrollY), width: Math.round(box.width), height: Math.round(box.height) },
       names: names.filter(Boolean),

@@ -5463,6 +5463,25 @@
        "type": "null"
       }
      },
+     "assertLimits": {
+      "description": "Fill fields over their limit, and fail if text is cut off without a word or if the counter beside them is wrong",
+      "markdownDescription": "Fill fields over their limit, and fail if text is cut off without a word or if the counter beside them is wrong.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertPastes": {
       "description": "Fail if a field refuses what somebody pastes, or cuts off a code, a card number or an IBAN with spaces in it",
       "markdownDescription": "Fail if a field refuses what somebody pastes, or cuts off a code, a card number or an IBAN with spaces in it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6005,6 +6024,7 @@
      "assertPages",
      "assertFields",
      "assertTyping",
+     "assertLimits",
      "assertPastes",
      "assertNotFound",
      "assertAutofills",
@@ -9678,6 +9698,7 @@
       "assertHandlesErrors",
       "assertSameDay",
       "assertTyping",
+      "assertLimits",
       "assertPastes",
       "assertAutofills",
       "assertExplains"
@@ -9712,6 +9733,7 @@
        "assertHandlesErrors",
        "assertSameDay",
        "assertTyping",
+       "assertLimits",
        "assertPastes",
        "assertAutofills",
        "assertExplains"
