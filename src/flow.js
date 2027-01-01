@@ -101,6 +101,7 @@ export const ACTIONS = {
   assertDeletes: 'text',
   assertUndoes: 'text',
   assertCancels: 'text',
+  assertWizard: 'text',
   assertUploads: 'text',
   assertRetries: 'text',
   assertReconnects: 'address',
@@ -263,6 +264,7 @@ export const FIELDS = {
   assertNoOverwrite: [...TARGET, 'timeout', 'steps', 'with'],
   assertDeletes: [...TARGET, 'timeout', 'gone', 'confirm', 'steps', 'except'],
   assertUndoes: [...TARGET, 'timeout', 'undo', 'confirm', 'steps', 'except'],
+  assertWizard: [...TARGET, 'timeout', 'back', 'except'],
   assertCancels: [...TARGET, 'timeout', 'confirm', 'steps', 'except'],
   assertRetries: [...TARGET, 'timeout', 'again', 'once', 'steps', 'except'],
   assertReconnects: ['address', 'timeout', 'meanwhile', 'once', 'steps', 'except'],
@@ -365,6 +367,7 @@ const BROWSER_ONLY = {
   assertDeletes: [],
   assertUndoes: [],
   assertCancels: [],
+  assertWizard: [],
   assertUploads: [],
   assertRetries: [],
   assertReconnects: [],
@@ -735,6 +738,11 @@ export function normalizeStep(step, index = 0) {
     if (!isText(params.undo) && !isObject(params.undo)) fail('undo must be the text of the button that undoes it, or {id: ...}');
     const { action: _, ...button } = normalizeStep({ tap: params.undo }, index);
     params.undo = button;
+  }
+  if (action === 'assertWizard' && params.back !== undefined) {
+    if (!isText(params.back) && !isObject(params.back)) fail('back must be the text of the button that leads to the step before, or {id: ...}');
+    const { action: _, ...button } = normalizeStep({ tap: params.back }, index);
+    params.back = button;
   }
   if (['assertDeletes', 'assertUndoes', 'assertCancels'].includes(action) && params.confirm !== undefined) {
     if (!isText(params.confirm) && !isObject(params.confirm)) fail('confirm must be the text of the button that says yes, or {id: ...}');
