@@ -4004,6 +4004,25 @@
        "type": "null"
       }
      },
+     "assertJumps": {
+      "description": "Follow the links to parts of the page, and fail if a part is hidden by a bar, or if its address or the keyboard does not lead there",
+      "markdownDescription": "Follow the links to parts of the page, and fail if a part is hidden by a bar, or if its address or the keyboard does not lead there.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertScreenReader": {
       "description": "Fail if screen readers miss something, such as a picture without a description",
       "markdownDescription": "Fail if screen readers miss something, such as a picture without a description.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -5719,6 +5738,7 @@
      "assertContrast",
      "assertLinksShow",
      "assertPictures",
+     "assertJumps",
      "assertScreenReader",
      "assertFits",
      "explore",
@@ -9382,6 +9402,7 @@
       "assertExports",
       "assertAddsUp",
       "assertBack",
+      "assertJumps",
       "assertDialog",
       "assertMenu",
       "assertSlides",
@@ -9410,6 +9431,7 @@
        "assertExports",
        "assertAddsUp",
        "assertBack",
+       "assertJumps",
        "assertDialog",
        "assertMenu",
        "assertSlides",

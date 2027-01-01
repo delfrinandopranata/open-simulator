@@ -37,7 +37,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, pastes }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, hasJumps, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, pastes }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   return [
@@ -48,6 +48,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     file && { step: { assertExports: { text: file, exact: true } }, about: `the file behind "${file}"` },
     ...sums.slice(0, MOST_SUMS).map((sum) => ({ step: { assertAddsUp: sum }, about: `the sum "${sum.text}"`, isGuess: true })),
     links[0] && { step: { assertBack: [{ tap: { text: links[0], exact: true } }] }, about: `the way back from "${links[0]}"` },
+    hasJumps && { step: 'assertJumps', about: 'the links to parts of the page' },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
     ...menus.slice(0, MOST_MENUS).map((text) => ({ step: { assertMenu: { text, exact: true } }, about: `the menu behind "${text}"` })),
     slides && { step: { assertSlides: { text: slides, exact: true } }, about: `the carousel that "${slides}" turns` },
@@ -67,7 +68,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertPastes', 'assertExplains'];
+export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertJumps', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertPastes', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
