@@ -102,7 +102,7 @@ export async function poorPictures({ patience, soft }) {
     }
     // Of several backgrounds one on the other, none is the picture.
     const layer = style.backgroundImage;
-    const address = layer.startsWith('url("') && layer.indexOf('")') === layer.length - 2 ? layer.slice(5, -2) : '';
+    const address = /^url\("([^"]*)"\)$/.exec(layer)?.[1] ?? '';
     if (!address || address.startsWith('data:') || address.startsWith('#')) return;
     const own = await load(address);
     if (own === late) return;
