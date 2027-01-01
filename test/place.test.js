@@ -64,3 +64,19 @@ test('assertBack finds what people lose when they go back', async () => {
     await new Promise((resolve) => server.close(resolve));
   }
 });
+
+test('where the person is can be asked while the page before is on its way', async () => {
+  const driver = await createDriver('browser', { device: 'Pixel 9' });
+  try {
+    await driver.open('data:text/html,<title>Start</title><h1>Start</h1>');
+    const { page } = driver;
+    const { evaluate } = page;
+    page.evaluate = (...given) => {
+      page.evaluate = evaluate;
+      return given[0]?.name === 'placeHere' ? Promise.reject(new Error('page.evaluate: Execution context was destroyed, most likely because of a navigation')) : page.evaluate(...given);
+    };
+    assert.match((await driver.place()).address, /^data:text/);
+  } finally {
+    await driver.stop();
+  }
+});

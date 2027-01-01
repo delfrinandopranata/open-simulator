@@ -4530,6 +4530,34 @@
       ],
       "minProperties": 1
      },
+     "assertPicks": {
+      "description": "Type into a field with suggestions, and fail if the keyboard cannot choose one or the choice is lost",
+      "markdownDescription": "Type into a field with suggestions, and fail if the keyboard cannot choose one or the choice is lost.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "type": "object",
+      "properties": {
+       "text": {
+        "$ref": "#/definitions/text"
+       },
+       "into": {
+        "$ref": "#/definitions/into"
+       },
+       "option": {
+        "$ref": "#/definitions/option"
+       },
+       "timeout": {
+        "$ref": "#/definitions/timeout"
+       },
+       "except": {
+        "$ref": "#/definitions/except"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "text",
+       "into"
+      ],
+      "minProperties": 1
+     },
      "assertFields": {
       "description": "Fail if a form makes phones show the wrong keyboard or fill in nothing",
       "markdownDescription": "Fail if a form makes phones show the wrong keyboard or fill in nothing.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",

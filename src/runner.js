@@ -14,6 +14,7 @@ import { filmOf, pngOf } from './film.js';
 import { orderOf } from './order.js';
 import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { judgeFilter, judgePages } from './pages.js';
+import { isPicked, pickOf } from './picks.js';
 import { foundLines, moreOf, NOWHERE, saysNothingFound, waysToWrite } from './search.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
 import { judgeEchoes, probeOf } from './echo.js';
@@ -1490,6 +1491,118 @@ async function checkSorting(driver, step, { privacy, signal }) {
 
 /** How long a search field may wait for the end of the typing before it searches, in milliseconds. */
 const SEARCH_DELAY = 1_000;
+
+/** Types into a field with suggestions, and fails if one cannot be chosen in every way, or if the choice is lost. */
+async function checkPicks(driver, { text, into, option, timeout = driver.patience ?? DEFAULT_TIMEOUT, except }, { privacy, signal }) {
+  const start = driver.page.url();
+  const typed = String(text);
+  const say = (words) => (privacy.screenHidden ? 'a suggestion' : `"${cutText(privacy.clean(words))}"`);
+  let isOpen = true;
+  let place;
+  /** Type into the field, and do `work` once the suggestions are there, with the one that is meant. */
+  const suggest = async (work) => {
+    if (!isOpen) await driver.open(start);
+    isOpen = true;
+    const { found } = await waitForElement(driver, { action: 'tap', field: 'text', ...into }, { timeout, signal, toTap: true });
+    // A label can float up to the edge of its field once somebody is in it.
+    place ??= await approach(driver, { field: 'text', ...into }, found);
+    const { x, y } = place;
+    return driver.watchPicks([x, y], async (look) => {
+      await driver.tap(x, y);
+      await driver.clear({ toType: true, text: typed });
+      await driver.type(typed);
+      let now;
+      let pick;
+      for (const until = Date.now() + timeout; ; await sleep(100, signal)) {
+        now = await look();
+        pick = pickOf(now.options, { typed, option: option === undefined ? undefined : String(option) });
+        if (pick || Date.now() > until || now.hasLeft) break;
+      }
+      if (!pick) {
+        if (now.isNative) throw new UsageError(`the browser itself draws the suggestions of ${describe(into)}, and lets the keyboard choose. There is nothing to check`);
+        throw new Error(now.options.length ? `the suggestions for "${typed}" are ${now.options.slice(0, 5).map((one) => say(one.text)).join(', ')}, and not "${option ?? typed}"` : `nothing is suggested when "${typed}" is typed into ${describe(into)}`);
+      }
+      // Some come twice, first from what the page has and then from the server.
+      await sleep(PICK_REST, signal);
+      now = await look();
+      pick = pickOf(now.options, { typed, option: option === undefined ? undefined : String(option) }) ?? pick;
+      return work({ look, now, pick });
+    });
+  };
+  const settle = async (look, isOver) => {
+    let now;
+    for (const until = Date.now() + PICK_REST * 4; ; ) {
+      await sleep(100, signal);
+      now = await look();
+      if (now.hasLeft || isOver(now) || Date.now() > until) break;
+    }
+    if (now.hasLeft) isOpen = false;
+    return now;
+  };
+  const lines = [];
+
+  await suggest(async ({ look }) => {
+    await driver.key('escape');
+    const after = await settle(look, (one) => !one.options.length);
+    if (after.options.length) lines.push('Escape does not close the suggestions, which lie over what comes next');
+  });
+
+  let isOnly = false;
+  await suggest(async ({ look, now, pick: wanted }) => {
+    // Another one than the keyboard chooses afterwards, because some lists take a choice back when it is chosen again.
+    const pick = now.options.find((one) => one.text !== wanted.text) ?? wanted;
+    isOnly = pick === wanted;
+    await driver.tap(pick.x, pick.y);
+    const after = await settle(look, (one) => isPicked(one, { pick: pick.text, typed }));
+    if (after.hasLeft) return;
+    if (!isPicked(after, { pick: pick.text, typed })) return void lines.push(`a tap on ${say(pick.text)} does not take it`);
+    await driver.key('tab');
+    await sleep(PICK_REST * 2, signal);
+    const later = await look();
+    if (later.hasLeft) return void (isOpen = false);
+    if (!isPicked(later, { pick: pick.text, typed })) lines.push(`${say(pick.text)} is gone again when the person goes on to the next field`);
+    else if (later.options.length) lines.push('the suggestions stay open when the person goes on to the next field');
+  });
+
+  const choose = () => suggest(async ({ look, now, pick }) => {
+    let key = 'down';
+    let isSaid = now.isSaid && pick.isActive;
+    let marked = now;
+    const isMarked = () => marked.options.some((one) => one.isActive && one.text === pick.text);
+    const nth = now.options.findIndex((one) => one.text === pick.text);
+    for (let i = 0; i < MOST_PICKS && !isMarked() && !marked.hasLeft && (i <= nth || marked.isSaid); i++) {
+      const before = marked.options.find((one) => one.isActive)?.text;
+      await driver.key(key);
+      await sleep(60, signal);
+      marked = await look();
+      // Some begin at the choice from before, and end at the last one.
+      if (before && before === marked.options.find((one) => one.isActive)?.text) key = 'up';
+    }
+    isSaid ||= isMarked();
+    await driver.key('enter');
+    const after = await settle(look, (one) => isPicked(one, { pick: pick.text, typed }) || one.sent);
+    if (after.hasLeft) return { pick };
+    if (after.sent) lines.push(`Enter sends the form, and does not take ${say(pick.text)}, which the arrow key leads to. Keep the form from being sent while the suggestions are open`);
+    else if (!isPicked(after, { pick: pick.text, typed })) lines.push(`the arrow keys and Enter do not take ${say(pick.text)}, so nobody can choose without a mouse or a finger`);
+    else if (!isSaid) lines.push(`screen readers do not say which suggestion the arrow keys lead to. Give the field role="combobox" and aria-activedescendant, and each suggestion role="option"`);
+    return { pick };
+  });
+  const found = lines.length;
+  let first = await choose();
+  if (isOnly && lines.length > found && driver.page.url() === start) {
+    lines.length = found;
+    isOpen = false;
+    first = await choose();
+  }
+
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the suggestions in ${describe(into)} are not right:\n${problems.join('\n')}`);
+  return { text: `${say(first.pick.text)} can be chosen with the keyboard and with a tap` };
+}
+
+/** How long suggestions may take to come to rest, in milliseconds, and how often the arrow key is pressed at most. */
+const PICK_REST = 300;
+const MOST_PICKS = 30;
 
 /** Searches for something in the ways that people write it, for something that is nowhere, and for a bracket. */
 async function checkSearch(driver, { text, into, timeout, except }, { privacy, signal }) {
@@ -3367,6 +3480,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkFit(driver, step, { privacy, signal, since });
     case 'assertTapSize':
       return checkTapSize(driver, step, { privacy, signal, since });
+    case 'assertPicks':
+      return checkPicks(driver, step, { privacy, signal });
     case 'assertSearch':
       return checkSearch(driver, step, { privacy, signal });
     case 'assertPages':

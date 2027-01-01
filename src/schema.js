@@ -84,6 +84,7 @@ const ABOUT = {
   assertShared: 'Wait until a "Share" button shared this text',
   assertTapSize: 'Fail if something to tap is too small for a finger',
   assertDialog: 'Tap what opens a dialog, and fail if it does not work with the keyboard or does not fit',
+  assertPicks: 'Type into a field with suggestions, and fail if the keyboard cannot choose one or the choice is lost',
   assertSearch: 'Search for something in several ways, and fail if a field does not find it in all of them',
   assertPages: 'Go through a list page by page, and fail if entries come twice or never',
   assertAddsUp: 'Fail if a total is not the sum of its amounts, such as in a cart or an invoice',
@@ -347,7 +348,7 @@ const KINDS = {
 };
 
 /** Steps that always need fields, because their usual value alone says too little. */
-const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
+const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
 const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */

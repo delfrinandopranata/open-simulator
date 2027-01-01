@@ -40,6 +40,7 @@ import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { passBy, poorPictures } from './pictures.js';
+import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { beforeHover, hoverNow } from './hovers.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
@@ -1526,6 +1527,22 @@ export class BrowserDriver {
       }
       return { title, text, beyond, stays, closes, hasStop, focuses };
     } finally {
+      await state.dispose().catch(() => {});
+    }
+  }
+
+  /** Watch what the field at this place suggests while `work` goes on, which gets a function that looks. Forms are not sent meanwhile. */
+  async watchPicks([x, y], work) {
+    const { page } = this;
+    const address = page.url();
+    const state = await page.evaluateHandle(beforePicks, [x, y]);
+    try {
+      return await work(async () => {
+        const now = page.url() === address ? await state.evaluate(picksNow).catch(() => undefined) : undefined;
+        return now ?? { hasLeft: true, options: [], values: [], value: '', sent: 0 };
+      });
+    } finally {
+      await state.evaluate(afterPicks).catch(() => {}); // the page can be another one
       await state.dispose().catch(() => {});
     }
   }
@@ -3302,7 +3319,7 @@ export class BrowserDriver {
 
   /** Where the person is: the address, how far they scrolled, what they filled in and which dialogs are open. */
   async place() {
-    return this.#answerOf((page) => page.evaluate(placeHere));
+    return this.#answerOfNext((page) => page.evaluate(placeHere)); // Back can still be on its way
   }
 
   /** What moves by itself on the open page for somebody who asked their device for less motion. */
