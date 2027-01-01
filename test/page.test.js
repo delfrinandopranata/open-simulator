@@ -74,7 +74,8 @@ const pages = (port) => ({
   '/busy-photo': html(`<button style="width:150px;height:100px">Photo</button><p id="out"></p><script>let last = -1000;
     document.querySelector('button').onclick = ({ timeStamp }) => { if (timeStamp - last < 300) out.textContent = 'Liked'; last = timeStamp; const start = performance.now(); while (performance.now() - start < 250); }</script>`),
   '/photo': html(`<div style="height:500px;background:#ccc">Photo</div><button style="position:absolute;top:350px;left:190px" onclick="this.textContent = 'Liked'">Like</button>
-    <button style="position:absolute;top:0;left:0">Corner</button><div style="height:1500px"></div><button style="margin-left:190px" onclick="this.textContent = 'Sent'">Send</button>`),
+    <button style="position:absolute;top:0;left:0">Corner</button><div style="height:1500px"></div><button style="margin-left:190px" onclick="this.textContent = 'Sent'">Send</button>
+    <script>const seen = []; for (const type of ['touchstart', 'touchend', 'touchcancel', 'pointercancel', 'click', 'scroll']) addEventListener(type, (e) => seen.push(type + ' ' + e.target.nodeName + ' ' + Math.round(e.timeStamp) + ' ' + (e.touches?.[0] ?? e).clientX + ',' + (e.touches?.[0] ?? e).clientY), true);</script>`),
   // A click on "Products" leaves the page, so only pointing at it can open its menu.
   '/menu': html(`<style>ul { display: none; margin: 0; padding: 0; width: 150px } nav, li { width: 150px } nav:hover > ul, li:hover > ul, button:hover + p { display: block } button + p { display: none }</style>
     <nav><a href="/hidden">Products</a><ul><li>Shoes<ul><li onclick="out.textContent = 'Chose Boots'">Boots</li></ul></li></ul></nav><div style="height:120px"></div><button disabled>Pay</button><p>Add an address first</p><p id="out"></p>`),
@@ -1679,7 +1680,10 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         await see('Liked');
         await run({ scrollTo: 'Send' });
         await run({ tap: 'Send' });
-        await see('Sent');
+        // This tap got lost once on GitHub (PR 399), and what arrived tells why.
+        await see('Sent').catch(async (err) => {
+          throw new Error(`${err.message}. ${await driver.page.evaluate(() => `${seen.slice(-15).join(', ')}. Seen from ${visualViewport.offsetLeft},${visualViewport.offsetTop} at ${visualViewport.scale}, scrolled ${scrollY}, button ${JSON.stringify([...document.querySelectorAll('button')].at(-1).getBoundingClientRect())}`)}`, { cause: err });
+        });
         await run({ zoom: 'out' });
         await run({ zoom: 'out' });
         assert.equal(await scale(), 1);

@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { copyFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { createDriver } from '../../src/drivers/index.js';
+import { touchedWindow } from '../../src/drivers/android.js';
 import { ScreenReader } from '../../src/drivers/android-reader.js';
 import { framesOf } from '../../src/film.js';
 import { checkRequest, parseFlow } from '../../src/flow.js';
@@ -50,6 +51,10 @@ try {
   ]);
   assert.equal(first.steps[0].output, `installed ${APP}`);
   assert.match(first.steps.at(-1).output, /I\/Sample *: opened with 1 visits/);
+
+  // A tap on such a question waits for this, and would not wait at all if Android wrote it in another way.
+  const front = touchedWindow((await driver.shell('dumpsys input')).stdout);
+  assert.ok(front?.startsWith(`${APP}/`), `the window that takes touches is ${front}`);
 
   const ask = { tap: 'Ask for camera' };
   const denied = await passes('permissions', [
