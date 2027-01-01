@@ -3319,7 +3319,7 @@ export class BrowserDriver {
 
   /** Where the person is: the address, how far they scrolled, what they filled in and which dialogs are open. */
   async place() {
-    return this.#answerOf((page) => page.evaluate(placeHere));
+    return this.#answerOfNext((page) => page.evaluate(placeHere)); // Back can still be on its way
   }
 
   /** What moves by itself on the open page for somebody who asked their device for less motion. */
