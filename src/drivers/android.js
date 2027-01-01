@@ -1344,6 +1344,10 @@ export class AndroidDriver {
   }
 
   /** Airplane mode, which leaves adb connected unless that goes over the network too. */
+  async isOffline() {
+    return /^Active default network: none/m.test((await this.shell('dumpsys connectivity')).stdout);
+  }
+
   async network(state) {
     if (/:\d+$/.test(this.serial)) throw new Error(`${this.serial} is connected over the network, so going offline would lose it`);
     if (this.#borrowed && !Object.hasOwn(this.#borrowed, AIRPLANE)) {
@@ -1354,7 +1358,7 @@ export class AndroidDriver {
     await this.shell(`cmd connectivity airplane-mode ${offline ? 'enable' : 'disable'}`);
     // Apps notice only when Android has closed or opened its connection.
     const deadline = Date.now() + NETWORK_TIMEOUT;
-    while (/^Active default network: none/m.test((await this.shell('dumpsys connectivity')).stdout) !== offline) {
+    while ((await this.isOffline()) !== offline) {
       if (Date.now() > deadline) throw new Error(`the device did not go ${state} in ${NETWORK_TIMEOUT / 1000}s`);
       await sleep(500);
     }

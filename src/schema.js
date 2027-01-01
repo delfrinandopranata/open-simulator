@@ -348,7 +348,7 @@ const KINDS = {
   'assertSignsIn.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertSignsOut.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
   'assertCopes.with': about(orList({ enum: DATA_KINDS }), 'What the data is: empty lists, long texts, or a value that is missing. Without this, the first two'),
-  'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone'),
+  'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone. Android apps know none only'),
   'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),
   title: TEXT,

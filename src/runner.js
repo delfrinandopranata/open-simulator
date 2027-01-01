@@ -9,6 +9,7 @@ import { explore } from './explore.js';
 import { count, some } from './findings.js';
 import { exploreApp } from './explore-app.js';
 import { USUAL_KINDS } from './copes.js';
+import { ANSWER_TIME, judgeOffline, listen, toldBy } from './app-offline.js';
 import { mostSaid, wayOf } from './failures.js';
 import { filmOf, pngOf } from './film.js';
 import { orderOf } from './order.js';
@@ -2864,6 +2865,7 @@ async function checkInstallable(driver, { except }, { privacy }) {
 
 /** Fails if the page stays empty, loads forever or says nothing when one of its requests for data fails. */
 async function checkFailures(driver, { except, tap, answer }, { privacy, signal }) {
+  if (driver.target === 'android') return checkUnplugged(driver, tap, { except, privacy, signal });
   if (tap) return checkRefusal(driver, tap, { except, answer, privacy, signal });
   const { problems: all, tried, more } = await driver.failures(answer);
   const problems = all.filter((line) => !except?.some((part) => line.includes(part)));
@@ -3089,6 +3091,41 @@ async function checkRefusal(driver, target, { except, answer, privacy, signal })
   if (problems.length) throw new Error(`the page does not cope when ${privacy.clean(failed.join(', '))} fails${wayOf(answer)} after a tap on ${describe(target)}:\n${privacy.clean(problems).join('\n')}`);
   const words = said.length ? `: "${privacy.screenHidden ? 'a text' : cutText(privacy.clean(mostSaid(said)))}"` : spoke ? ' in a dialog' : '';
   return { text: `let ${privacy.clean(failed.join(', '))} fail${wayOf(answer)}${leadsTo ? `, and the page goes on to ${privacy.clean(leadsTo)}` : words && `, and the page says so${words}`}` };
+}
+
+/** Taps a button of a phone app while the connection is gone, and fails if people do not learn that, lose what they typed or cannot try again. */
+async function checkUnplugged(driver, target, { except, privacy, signal }) {
+  const isPoint = !isNamed(target);
+  if (isPoint) await checkOnScreen(driver, target);
+  const { x, y } = isPoint ? target : await approach(driver, target, (await waitForElement(driver, target, { timeout: target.timeout ?? driver.patience, signal, toTap: true })).found);
+  if (await driver.isOffline()) throw new Error('the device is offline already. Put network: online before this step');
+  const before = await driver.elements();
+  const toasts = async () => (await driver.toasts?.()) ?? [];
+  const heard = listen(before, await toasts());
+  const look = async () => heard.look(await driver.elements(), await toasts(), Date.now());
+  const buttonNow = () => distinctMatches(forTaps(matchElements(heard.last(), target)))[0];
+  let isOff;
+  try {
+    await driver.network('offline');
+    await sleep(500, signal);
+    await look();
+    // Some apps switch the button off, or put a page about the connection over it, before anybody taps.
+    const button = isPoint || buttonNow();
+    if (button && !button.disabled) await driver.tap(x, y);
+    const until = Date.now() + Math.max(ANSWER_TIME, driver.patience ?? 0);
+    for (;;) {
+      await sleep(300, signal);
+      const rests = await look();
+      isOff = !isPoint && Boolean(buttonNow()?.disabled);
+      if ((rests && heard.said.length && !heard.loads() && !isOff) || Date.now() > until) break;
+    }
+  } finally {
+    await driver.network('online');
+  }
+  const quote = (text) => (privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(text))}"`);
+  const problems = judgeOffline({ before, after: heard.last(), said: heard.said, loads: heard.loads(), isOff }, quote).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the app does not cope with a tap on ${describe(target)} while the connection is gone:\n${problems.join('\n')}`);
+  return { text: `without a connection${heard.said.length ? `, the app says ${quote(toldBy(heard.said))}` : ''}` };
 }
 
 /** Fails if the web app does not open, or misses something, without a network. */

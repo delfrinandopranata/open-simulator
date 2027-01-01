@@ -120,6 +120,19 @@ every app on the phone can start dev.opensimulator.sample.Main$Sync, which works
 
   const there = (name, words) => [{ tap: name }, see(words), 'back', see('Open cart')];
   await passes('toast', [{ open: 'sample-shop://now' }, { tap: 'Add to cart' }, { waitFor: 'Tea is in your cart' }, { assertNotVisible: { text: 'Tea is in your cart', timeout: SLOW } }, 'back']);
+  const order = (name) => [{ open: 'sample-order://now' }, { assertHandlesErrors: { tap: name } }];
+  const told = await passes('offline-told', order('Order well'));
+  assert.equal(told.steps[1].output, 'without a connection, the app says "You are offline. Try again later"');
+  for (const [name, error] of [
+    ['Order quietly', /^the app does not cope with a tap on "Order quietly" while the connection is gone:\nthe app does not say that it did not work$/],
+    ['Order badly', /:\npeople read "java\.net\.UnknownHostException: .*", which only a programmer understands\npeople have to fill in "Tea for Ann" again$/],
+    ['Order forever', /:\nthe app goes on loading for more than 15 seconds$/],
+  ]) {
+    const report = await flow(`offline-${name.split(' ')[1]}`, order(name));
+    assert.match(report.steps[1].error, error);
+    await passes('offline-over', ['back']);
+  }
+  await passes('offline-back', ['back', see('Link: ')]);
   const tidy = await passes('no-leak', [{ open: 'sample-shop://now' }, { assertNoLeak: { steps: there('Open help', 'How to use it'), times: 3 } }]);
   assert.equal(tidy.steps[1].output, 'nothing stays in memory after 3 times');
   const kept = await flow('leak', [{ open: 'sample-shop://now' }, { assertNoLeak: { steps: [{ tap: 'Read news' }, { tap: 'Take picture' }, ...there('Open cart', 'The cart is empty')], times: 3 } }]);

@@ -437,6 +437,47 @@ public class Main extends Activity {
         }
     }
 
+    /** Buttons that send an order and cope differently when that fails. */
+    public static class Order extends Activity {
+        private LinearLayout page;
+        private EditText name;
+
+        @Override
+        protected void onCreate(Bundle state) {
+            super.onCreate(state);
+            page = new LinearLayout(this);
+            page.setOrientation(LinearLayout.VERTICAL);
+            page.setPadding(0, 300, 0, 0);
+            name = new EditText(this);
+            name.setText("Tea for Ann");
+            page.addView(name);
+            send("Order well", (error) -> Toast.makeText(this, "You are offline. Try again later", Toast.LENGTH_LONG).show());
+            send("Order quietly", (error) -> { });
+            send("Order badly", (error) -> {
+                name.setText("");
+                TextView words = new TextView(this);
+                words.setText(error.toString());
+                page.addView(words);
+            });
+            send("Order forever", (error) -> page.addView(new android.widget.ProgressBar(this)));
+            setContentView(page);
+        }
+
+        private void send(String text, java.util.function.Consumer<IOException> failed) {
+            Button button = new Button(this);
+            button.setAllCaps(false);
+            button.setText(text);
+            button.setOnClickListener((view) -> new Thread(() -> {
+                try {
+                    new java.net.URL("https://example.com/order").openStream().close();
+                } catch (IOException error) {
+                    runOnUiThread(() -> failed.accept(error));
+                }
+            }).start());
+            page.addView(button);
+        }
+    }
+
     public static class Help extends Activity {
         @Override
         protected void onCreate(Bundle state) {

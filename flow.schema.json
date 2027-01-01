@@ -10607,7 +10607,7 @@
      "const": "none"
     }
    ],
-   "description": "What the browser answers in place of the server: 500, another code, or none for a connection that is gone"
+   "description": "What the browser answers in place of the server: 500, another code, or none for a connection that is gone. Android apps know none only"
   },
   "assertHandlesErrors.tap": {
    "$ref": "#/definitions/elementOrPoint",

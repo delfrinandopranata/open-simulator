@@ -416,7 +416,6 @@ const BROWSER_ONLY = {
   assertPastes: [],
   assertNotFound: [],
   assertAutofills: [],
-  assertHandlesErrors: [],
   assertCopes: [],
   assertLoading: [],
   assertPlays: [],
@@ -460,15 +459,17 @@ const BROWSER_ONLY = {
   open: ['user', 'secret'],
   compare: ['whole'],
 };
-const NOT_ON_IOS = { network: [], assertFast: [], assertNoLeak: [] };
+const NOT_ON_IOS = { network: [], assertFast: [], assertHandlesErrors: [], assertNoLeak: [] };
 const APPS_ONLY = { assertKeeps: [], assertNotified: [], openNotification: [], background: [], logs: [], addMedia: [], biometrics: [], launch: ['fresh', 'restart', 'permissions'], install: ['grant', 'update'] };
 const MISSING = {
   android: [[IOS_ONLY, 'ios'], [BROWSER_ONLY, 'browser']],
   ios: [[ANDROID_ONLY, 'android'], [NOT_ON_IOS, 'browser and android'], [BROWSER_ONLY, 'browser']],
   browser: [[ANDROID_ONLY, 'android'], [IOS_ONLY, 'ios'], [APPS_ONLY, 'ios and android']],
 };
-/** Whether a target has this step. */
-export const isFor = (target, action) => !MISSING[target].some(([steps]) => steps[action] && !steps[action].length);
+/** Steps that a target has only with this field. */
+const ONLY_WITH = { android: { assertHandlesErrors: 'tap' } };
+/** Whether a target has this step, also without any field. */
+export const isFor = (target, action) => !ONLY_WITH[target]?.[action] && !MISSING[target].some(([steps]) => steps[action] && !steps[action].length);
 export const ORIENTATIONS = ['portrait', 'landscape'];
 /** What an app has to survive. */
 export const KEPT_AFTER = ['turned', 'ended'];
@@ -1516,6 +1517,11 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
       const fields = missing[step.action];
       const field = fields?.find((name) => step[name] !== undefined);
       if (field || fields?.length === 0) throw new UsageError(`step ${i + 1}: ${field ? `${field} in ${step.action}` : step.action} works on ${where} only`);
+    }
+    const needed = ONLY_WITH[target]?.[step.action];
+    if (needed && step[needed] === undefined) throw new UsageError(`step ${i + 1}: on ${target}, ${step.action} needs ${needed}, such as ${step.action}: { ${needed}: Send }`);
+    if (step.action === 'assertHandlesErrors' && target === 'android' && typeof step.answer === 'number') {
+      throw new UsageError(`step ${i + 1}: answer: ${step.answer} works in browsers only. On android the connection is gone, which is answer: none`);
     }
     const refused = target !== 'browser' && step.permissions && missingOn(target, step.permissions).filter((name) => step.permissions[name] !== 'allow');
     if (refused?.length) throw new UsageError(`step ${i + 1}: ${refused.join(', ')} in permissions cannot be refused on ${target}. When the app asks, tap the answer`);
