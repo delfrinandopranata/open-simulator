@@ -29,7 +29,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A total that is the sum of a column, or of the lines above it | `assertAddsUp` |
 | A link to another page of the site | `assertBack` |
 | Buttons that say that they open a dialog, the first three | `assertDialog` |
-| Data that a script asks the server for | `assertAsksOnce`, `assertCopes`, `assertHandlesErrors` |
+| Data that a script asks the server for | `assertAsksOnce`, `assertLoading`, `assertCopes`, `assertHandlesErrors` |
 | Dates | `assertSameDay` |
 | Text fields | `assertTyping` |
 | A form with fields that have to be filled in | `assertExplains`, while the form is empty |

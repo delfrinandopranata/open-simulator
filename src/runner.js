@@ -40,6 +40,7 @@ import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
 import { sayWrong } from './server-checks.js';
 import { fieldLike, isKept, judgeSaved, pickOther } from './saves.js';
+import { HOLD_TIME } from './loading.js';
 import { moreThanBefore, unsaid, withoutQuery } from './reconnects.js';
 import { isRefusal, judgeTwice } from './retries.js';
 import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
@@ -1747,6 +1748,24 @@ async function checkCopes(driver, { with: kinds = USUAL_KINDS, except }, { priva
   return { text: `tried ${tried} ${tried === 1 ? 'change' : 'changes'} of its data${more > 0 ? `; ${more} more were not tried` : ''}` };
 }
 
+/** Holds the data of the page back, and fails if the page says nothing about it meanwhile, or something untrue. */
+async function checkLoading(driver, { except }, { privacy }) {
+  const { problems: all, held, asked } = await driver.loadsWell();
+  const say = (text) => (privacy.screenHidden ? 'something untrue' : `"${cutText(privacy.clean(text))}"`);
+  const about = {
+    breaks: ({ text }) => `a script of the page breaks: ${privacy.clean(text)}`,
+    value: ({ text }) => `the page shows ${say(text)}`,
+    untrue: ({ text }) => `the page says ${say(text)}, which is gone once the answer is there`,
+    silent: () => 'nothing says that something is coming. Show a sign, such as aria-busy="true" on the place where it will be',
+    blank: () => 'the page is empty, and nothing says that something is coming',
+  };
+  const names = privacy.clean(held.join(', '));
+  const problems = all.map((one) => about[one.kind](one)).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`while ${names} ${held.length === 1 ? 'is' : 'are'} still on the way:\n${problems.slice(0, MAX_MISSING).join('\n')}${problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : ''}`);
+  if (!held.length) return { text: asked ? 'the data that this page loads holds no text that it shows' : 'the page asks for no data while it loads' };
+  return { text: `held ${names} back for ${HOLD_TIME / 1000} seconds` };
+}
+
 /** Signs out with these steps, and fails if the next person at this computer, or somebody with the old key, still gets what is private. */
 async function checkSignOut(driver, { steps, except }, { privacy, signal }) {
   const before = await driver.signedIn();
@@ -2951,6 +2970,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkInstallable(driver, step, { privacy });
     case 'assertHandlesErrors':
       return checkFailures(driver, step, { privacy, signal });
+    case 'assertLoading':
+      return checkLoading(driver, step, { privacy });
     case 'assertCopes':
       return checkCopes(driver, step, { privacy });
     case 'assertAsksOnce':

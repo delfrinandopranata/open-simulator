@@ -43,6 +43,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     links[0] && { step: { assertBack: [{ tap: { text: links[0], exact: true } }] }, about: `the way back from "${links[0]}"` },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
     hasData && { step: 'assertAsksOnce', about: 'how often it asks for data' },
+    hasData && { step: 'assertLoading', about: 'what it says while data is on the way' },
     hasData && { step: 'assertCopes', about: 'other data than today' },
     hasData && { step: 'assertHandlesErrors', about: 'a server that fails' },
     hasDates && { step: 'assertSameDay', about: 'the dates' },
@@ -52,7 +53,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertAddsUp', 'assertBack', 'assertDialog', 'assertAsksOnce', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertExplains'];
+export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertAddsUp', 'assertBack', 'assertDialog', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
@@ -62,7 +63,7 @@ const NO_ORDER = /nothing moves after a tap on it/;
 /** A button with a word of the entries can also do something else than filter by it. Then most entries do not hold it. */
 const NO_FILTER = /no list on the page changes|As most entries do not hold it/;
 /** What a step says that passed because there was nothing for it. */
-const NOTHING_TO_DO = /asks for no data|holds no list and no text/;
+const NOTHING_TO_DO = /asks for no data|holds no (list and no )?text/;
 const MAX_LINES = 6;
 
 const nameOf = (step) => (typeof step === 'string' ? step : Object.keys(step)[0]);

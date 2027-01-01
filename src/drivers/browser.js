@@ -58,6 +58,7 @@ import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
 import { speed } from './speed.js';
 import { untilGone } from './gone.js';
+import { judgeWait, watchHeld } from '../loading.js';
 import { LiveLine } from './live-line.js';
 import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
@@ -3275,7 +3276,8 @@ export class BrowserDriver {
         await session.send('Network.enable');
         await session.send('Network.setBypassServiceWorker', { bypass: true });
       }
-      return watchLoad(tab, address, ...how);
+      const { watch } = how.at(-1) ?? {};
+      return watch ? watch(tab, address) : watchLoad(tab, address, ...how);
     });
   }
 
@@ -3299,6 +3301,21 @@ export class BrowserDriver {
         }
       }));
       return { problems: found.flat(), tried: found.length, more: changes.slice(MOST_CHANGED).filter(({ weight }) => weight !== 0).length, asked: usual.asked.length };
+    });
+  }
+
+  /** What the page shows while its data is still on the way: `{problems, held}`. */
+  async loadsWell() {
+    const load = await this.#loader();
+    return this.#aside(async (inTab) => {
+      const answers = new Answers();
+      const usual = await load(inTab, undefined, undefined, { prepare: (tab) => answers.listen(tab) });
+      await answers.read();
+      const held = answers.shown(usual.lines);
+      if (!held.length) return { problems: [], held: [], asked: usual.asked.length };
+      const seen = await load(inTab, undefined, undefined, { watch: async (tab, address) => watchHeld(tab, address, await answers.hold(tab, held)) });
+      const names = [...new Set(held.map(({ name }) => readable(name)))];
+      return { problems: seen.asked ? judgeWait({ ...seen, errors: seen.errors.filter((one) => !usual.errors.includes(one)) }) : [], held: seen.asked ? names : [], asked: usual.asked.length };
     });
   }
 

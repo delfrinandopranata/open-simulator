@@ -148,6 +148,30 @@ export class Answers {
     return DATA_KINDS.flatMap((kind) => all.filter((one) => one.kind === kind).sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)));
   }
 
+  /** The answers that bring most of the texts which the page shows. What an app asks for at its start, such as its settings, brings few. */
+  shown(lines) {
+    const page = plain(lines.join('\n'));
+    const all = this.#all.map((one) => ({ ...one, count: new Set([...valuesOf(one.data)].map(({ value }) => value).filter((value) => isWritten(value) && page.includes(plain(value)))).size }));
+    const most = Math.max(...all.map(({ count }) => count));
+    return all.filter(({ count }) => count && count > most / 2);
+  }
+
+  /** Hold these answers back in this tab until `release` is called. `heldAt` says since when one waits. */
+  async hold(tab, held) {
+    const keys = new Set(held.map(({ key }) => key));
+    const gate = {};
+    const opened = new Promise((resolve) => (gate.release = resolve));
+    await tab.route('**/*', untilGone(async (route) => {
+      const request = route.request();
+      if (isData(request) && keys.has(this.#keyOf(request))) {
+        gate.heldAt ??= Date.now();
+        await opened;
+      }
+      return route.fallback();
+    }));
+    return gate;
+  }
+
   /** Give this tab the changed answer. */
   async replace(tab, change) {
     const bodies = new Map([[change.key, JSON.stringify(changeData(this.#all.findLast(({ key }) => key === change.key).data, change))]]);

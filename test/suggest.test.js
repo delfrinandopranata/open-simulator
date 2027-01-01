@@ -122,13 +122,13 @@ test('suggest opens a page that loads data with other data, and with a server th
   const out = await mkdtemp(join(tmpdir(), 'suggest-'));
   const { code, out: said } = await cli('suggest', `${base}/data`, '--out', out);
   assert.equal(code, 1, said);
-  assert.match(said, /1 of 3 does not work:\n\s*1\. other data than today: .*\n\s*GET \S+\/api\/teas with an empty list: nothing says that there is nothing\n\s*these work:\n\s*- assertAsksOnce\n\s*- assertHandlesErrors/);
+  assert.match(said, /2 of 4 do not work:\n\s*1\. what it says while data is on the way: while GET \S+\/api\/teas is still on the way:\n\s*nothing says that something is coming\b.*\n\s*2\. other data than today: .*\n\s*GET \S+\/api\/teas with an empty list: nothing says that there is nothing\n\s*these work:\n\s*- assertAsksOnce\n\s*- assertHandlesErrors/);
 });
 
 test('a step that found nothing to do is not suggested', async () => {
   const here = { hasData: true, heads: [], dialogs: [], forms: [], links: [], lists: [] };
   const tools = { address: 'https://shop.example/', open: async () => {}, look: async () => here, heldBack: () => 0, run: async (step) => (step === 'assertCopes' ? { text: 'the page asks for no data while it loads' } : {}) };
-  assert.equal((await suggestSteps({}, tools)).text, 'these work:\n- assertAsksOnce\n- assertHandlesErrors');
+  assert.equal((await suggestSteps({}, tools)).text, 'these work:\n- assertAsksOnce\n- assertLoading\n- assertHandlesErrors');
 });
 
 test('a word to search for is one that only some entries have', () => {
