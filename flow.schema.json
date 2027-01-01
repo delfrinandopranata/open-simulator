@@ -4135,6 +4135,25 @@
        "type": "null"
       }
      },
+     "assertRightToLeft": {
+      "description": "Fail if the page does not change sides for people who read from right to left, as in Arabic or Hebrew",
+      "markdownDescription": "Fail if the page does not change sides for people who read from right to left, as in Arabic or Hebrew.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertFullHeight": {
       "description": "Fail if the address bar of a phone hides buttons or texts of the page, because something is as high as 100vh",
       "markdownDescription": "Fail if the address bar of a phone hides buttons or texts of the page, because something is as high as 100vh.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6445,6 +6464,7 @@
      "assertPictures",
      "assertJumps",
      "assertBars",
+     "assertRightToLeft",
      "assertFullHeight",
      "assertShowsPassword",
      "assertScreenReader",
@@ -10119,6 +10139,7 @@
       "assertNewTab",
       "assertNewVersion",
       "assertJumps",
+      "assertRightToLeft",
       "assertBars",
       "assertFullHeight",
       "assertAdBlocker",
@@ -10165,6 +10186,7 @@
        "assertNewTab",
        "assertNewVersion",
        "assertJumps",
+       "assertRightToLeft",
        "assertBars",
        "assertFullHeight",
        "assertAdBlocker",

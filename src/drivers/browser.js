@@ -53,6 +53,7 @@ import { passwordFields, passwordNow, watchForms } from './password.js';
 import { stepperAt, stepperNow } from './stepper.js';
 import { startCountdown } from './countdown.js';
 import { barsNow, scrollPage } from './bars.js';
+import { directionNow, sidesNow, slipsNow, turnPage } from './right-to-left.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
@@ -1814,6 +1815,28 @@ export class BrowserDriver {
       await this.#resize();
     }
     return seen;
+  }
+
+  /**
+   * What is wrong with the page where it is laid out from right to left. One in such a language is looked at as it is, and another one is turned
+   * and compared with how it was, and then turned back.
+   */
+  async rightToLeftHere() {
+    const { page } = this;
+    const now = await page.evaluate(directionNow);
+    if (now.direction === 'rtl') return { ...now, found: await page.evaluate(slipsNow) };
+    if (now.isRight) return { ...now, found: [] };
+    const before = await page.evaluateHandle(sidesNow);
+    const was = await page.evaluate(turnPage, { turn: true });
+    try {
+      await sleep(BAR_REST); // things can glide to the other side
+      await this.linesAtRest();
+      const turned = await page.evaluate(directionNow);
+      return { ...turned, isTurned: true, found: turned.direction === 'rtl' ? await page.evaluate(sidesNow, { before }) : [] };
+    } finally {
+      await page.evaluate(turnPage, { turn: false, was }).catch(() => {});
+      await before.dispose().catch(() => {});
+    }
   }
 
   /** Does this, and resolves to the scripts and designs of the app that the open page loaded for it and did not have before. */

@@ -191,6 +191,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether it stays quick | `assertNoLeak` for web and Android apps that keep more in memory each time a dialog or a screen opens |
 | Whether a program's mistakes show | `assertCleanText` for "Hello undefined", `NaN`, `{{name}}` and "CafÃ©" |
 | Whether forms are easy to fill in | `assertFields` for fields that make an iPhone zoom in, bring up the wrong keyboard, keep password managers out or refuse a paste |
+| Whether it works from right to left | `assertRightToLeft` lays the page out as for Arabic or Hebrew, and tells what stays at its old side, touches or sticks out there, with the CSS that does it |
 | Whether it is translated | `assertTranslated` switches the language, and lists the buttons, hints and sentences that stayed in the first one |
 | Whether a translation will fit | `assertRoom` makes all texts longer and spaces them wider, and lists those that are then cut off or lie over others |
 | Whether everybody can use it | `assertLabels` and `assertScreenReader` for people who hear a page, `assertContrast` for words that are too pale, `assertLinksShow` for links that only their color tells from the text, `assertFits` for pages that scroll sideways or cut words off, `assertTapSize` for buttons too small for a finger, `assertKeyboard` for people without a mouse, also where a fixed bar hides what has the focus |
