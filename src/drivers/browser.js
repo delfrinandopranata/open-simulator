@@ -75,6 +75,7 @@ import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
 import { composedNow, fieldInUse } from './composing.js';
 import { amountField, amountNow } from './decimals.js';
+import { linkAt } from './new-tab.js';
 import { fullHeightNow } from './full-height.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
@@ -2427,6 +2428,61 @@ export class BrowserDriver {
     } finally {
       await handle.dispose().catch(() => {}); // what was typed can have led to another page
     }
+  }
+
+  /**
+   * Opens what is at this place in a new tab, as Ctrl or a long press does, and then follows it in this one. Resolves to the link there, to
+   * where each of both leads, and to how the server answers when the address is opened anew.
+   */
+  async tryNewTab(x, y, { time, rest }) {
+    if (this.engine !== 'chromium') throw new UsageError(`assertNewTab works in Chromium only, and this is ${this.engine}`);
+    const { page } = this;
+    const from = page.url();
+    const link = await page.evaluate(linkAt, { x, y });
+    if (link.isForm) return { link, from };
+    /** The address of a tab once it stays the same, or undefined if it never leaves `start`. */
+    const landed = async (tab, start) => {
+      let last = tab.url();
+      let since = Date.now();
+      for (const until = Date.now() + time; Date.now() < until; await sleep(50)) {
+        if (tab.url() !== last) [last, since] = [tab.url(), Date.now()];
+        if (last !== start && Date.now() - since >= rest) break;
+      }
+      return last === start ? undefined : last;
+    };
+    const seen = { link, from };
+    if (link.isReal) {
+      await this.#aside(async () => {
+        const opened = [];
+        const onPage = (tab) => opened.push(tab);
+        this.context.on('page', onPage);
+        try {
+          await page.keyboard.down('ControlOrMeta');
+          try {
+            await page.mouse.click(x, y);
+          } finally {
+            await page.keyboard.up('ControlOrMeta');
+          }
+          for (const until = Date.now() + time; !opened.length && page.url() === from && Date.now() < until; ) await sleep(50);
+          const [tab] = opened;
+          if (tab) {
+            seen.tab = await landed(tab, 'about:blank');
+            await tab.waitForLoadState('load', { timeout: time }).catch(() => {}); // a slow page is no mistake here
+            const answer = await tab.goto(tab.url(), { timeout: 2 * time, waitUntil: 'commit' }).catch(() => undefined);
+            seen.status = answer?.status();
+          } else if (page.url() !== from) seen.isHere = true;
+        } finally {
+          this.context.off('page', onPage);
+          for (const tab of opened) await tab.close().catch(() => {});
+        }
+      });
+      if (seen.isHere) return { ...seen, here: await landed(page, from) };
+    }
+    const count = this.#pages.length;
+    await this.tap(x, y);
+    for (const until = Date.now() + time; page.url() === from && this.#pages.length === count && Date.now() < until; ) await sleep(50);
+    seen.here = this.#pages.length > count ? await landed(this.#pages.at(-1), 'about:blank') : await landed(page, from);
+    return seen;
   }
 
   async rightClick(x, y) {

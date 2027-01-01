@@ -118,6 +118,7 @@ before(async () => {
     if (req.url === '/js/gtm.js') return res.setHeader('content-type', 'text/javascript').end('window.gtmReady = () => {};');
     if (req.url === '/room') return res.end('<!doctype html><html lang="en"><title>Room</title><meta name="viewport" content="width=device-width"><style>body { margin: 0; height: 100vh; display: grid; grid-template-rows: 1fr auto }</style><h1>Room</h1><button>Send</button></html>');
     if (req.url === '/chat') return res.end('<!doctype html><html lang="en"><title>Chat</title><h1>Chat</h1><ul id="all"></ul><textarea id="f" aria-label="Message"></textarea><script>f.onkeydown = (event) => { if (event.key !== "Enter") return; event.preventDefault(); all.append(f.value); f.value = ""; };</script></html>');
+    if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
     if (req.url === '/people') return res.end('<!doctype html><html lang="en"><title>Join</title><h1>Join</h1><label>Full name <input autocomplete="name" pattern="[A-Za-z ]+"></label></html>');
     if (req.url === '/amount') return res.end('<!doctype html><html lang="en"><title>Offer</title><h1>Offer</h1><label>Price <input id="p" inputmode="decimal"></label><p id="out">0</p><script>p.oninput = () => { out.textContent = `You get ${2 * p.value}`; };</script></html>');
     if (req.url === '/film') return res.end('<!doctype html><html lang="en"><title>Film</title><h1>Film</h1><p>It takes 120 seconds</p></html>');
@@ -365,4 +366,10 @@ test('suggest types names that real people have', async () => {
   const { code, out } = await cli('suggest', `${base}/people`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /the fields for names and mail addresses: .*:\n\s+field "Full name" <input>: it calls "Siobhan O'Brien", "José Núñez"/, out);
+});
+
+test('suggest opens a card in a new tab', async () => {
+  const { code, out } = await cli('suggest', `${base}/cards`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /"Oolong" in a new tab: .*:\n\s+a tap leads to \/text, and it is no link but a <li>/, out);
 });

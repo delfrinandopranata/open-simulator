@@ -181,6 +181,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether a table of contents works | `assertJumps` follows the links to parts of the page, and tells if a fixed bar hides the heading, if the address of a part does not lead there, or if the keyboard goes on somewhere else |
 | Whether fixed bars are in the way | `assertBars` tells if a bar at the bottom hides the last button of the page for good, or if bars take more than half of a phone held sideways |
 | Whether the phone's address bar hides something | `assertFullHeight` finds the send button of a chat that is as high as `100vh`, and so lies under the edge while the browser shows its bar |
+| Whether entries open in a new tab | `assertNewTab: Green tea` opens an entry with Ctrl, as people do to compare several, and tells if it is no real link or leads somewhere else there |
 | Whether people can give their real name | `assertNames` types O'Brien, José Núñez, a single name and addresses such as anna+shop@example.com, and tells what the form refuses or changes |
 | Whether an amount may have a comma | `assertDecimals: Price` types 10,05 as well as 10.05, and tells if the page makes 1005 or NaN of it, or shows another total |
 | Whether a chat works in Japanese and Chinese | `assertComposes: Message` writes a word as on such a keyboard, and tells if the Enter that only takes the word sends the half-written message |

@@ -48,6 +48,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A field that is marked as one with suggestions, the first two | `assertPicks`, with the first letters of a suggestion |
 | A tooltip or a menu that comes up under the pointer, the first three, on a desktop | `assertHover` |
 | Data that a script asks the server for | `assertAsksOnce`, `assertLoading`, `assertCopes`, `assertHandlesErrors` |
+| A link to an entry, or a card that looks as if it leads somewhere | `assertNewTab` |
 | Dates | `assertSameDay` |
 | Text fields | `assertTyping` |
 | A larger field with a `maxlength`, or a counter such as "0/200" | `assertLimits` |
