@@ -14,7 +14,7 @@ const COUNTS = { k: 1e3, m: 1e6, bn: 1e9 };
 const AGO = { second: 1, minute: 60, hour: 3600, day: 86_400, week: 604_800, month: 2_629_800, year: 31_557_600 };
 
 /** A number as it is written with this sign before the decimals. */
-function numberIn(text, point) {
+export function numberIn(text, point) {
   const found = text.match(/^([-−+(]?)\s?(\p{Sc}|[A-Z]{3}\s|Rp\.?|kr\.?)?\s?([-−]?)(\d[\d.,'’\s]*)\s?(%|\p{Sc}|[A-Z]{3}|\p{L}{1,3})?\)?$/u);
   if (!found) return undefined;
   const [, sign, , inner, digits, unit = ''] = found;

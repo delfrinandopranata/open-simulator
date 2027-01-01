@@ -30,6 +30,7 @@ The page is opened anew before each step, so that no search or filter is left fr
 | `assertSearch` | A search that misses entries because of a space, an accent or a capital letter |
 | `assertFilters` | Entries that do not fit the filter, and fitting ones that are gone |
 | `assertShareable` | A search or a filter that is gone when somebody opens the address |
+| `assertExports` | A CSV or Excel file that lacks rows of the table, tears cells apart or breaks letters in Excel |
 | `assertAddsUp` | A total that is not the sum of a column, as in `assertAddsUp: { text: Total, of: Price }` |
 | `assertUndoes` | An undo that leaves something behind, puts the entry in another place, or never reaches the server. Only for a page that offers one |
 | `assertDeletes` | A button that deletes without a question or an undo, and things that come back |

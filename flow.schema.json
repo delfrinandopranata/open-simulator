@@ -4787,6 +4787,68 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertExports": {
+      "description": "Tap a button for a CSV or Excel file, and fail if the file does not hold what the table on the page shows",
+      "markdownDescription": "Tap a button for a CSV or Excel file, and fail if the file does not hold what the table on the page shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertAddsUp": {
       "description": "Fail if a total is not the sum of its amounts, such as in a cart or an invoice",
       "markdownDescription": "Fail if a total is not the sum of its amounts, such as in a cart or an invoice.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -9133,6 +9195,7 @@
       "assertSorts",
       "assertPages",
       "assertFilters",
+      "assertExports",
       "assertAddsUp",
       "assertBack",
       "assertDialog",
@@ -9160,6 +9223,7 @@
        "assertSorts",
        "assertPages",
        "assertFilters",
+       "assertExports",
        "assertAddsUp",
        "assertBack",
        "assertDialog",

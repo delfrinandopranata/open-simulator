@@ -90,6 +90,7 @@ const ABOUT = {
   assertSearch: 'Search for something in several ways, and fail if a field does not find it in all of them',
   assertPages: 'Go through a list page by page, and fail if entries come twice or never',
   assertAddsUp: 'Fail if a total is not the sum of its amounts, such as in a cart or an invoice',
+  assertExports: 'Tap a button for a CSV or Excel file, and fail if the file does not hold what the table on the page shows',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertAnnounces: 'Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon',
   assertSlides: 'Turn a carousel, and fail if the keyboard or a finger cannot, if it never stops or if Tab leads to hidden slides',
