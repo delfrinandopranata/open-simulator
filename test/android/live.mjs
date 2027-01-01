@@ -1,4 +1,4 @@
-// Tests an app of our own on a real emulator, from installation to crash. Usage: node test/android/live.mjs <app.apk> [report folder]
+// Tests an app of our own on a real emulator, from installation to crash. Usage: node test/android/live.mjs <app.apk> [report folder] [1/2 or 2/2 for a half of it]
 import assert from 'node:assert/strict';
 import { copyFile, readFile } from 'node:fs/promises';
 import { join } from 'node:path';
@@ -10,7 +10,8 @@ import { checkRequest, parseFlow } from '../../src/flow.js';
 import { fromMaestro } from '../../src/maestro.js';
 import { runFlow } from '../../src/runner.js';
 
-const [apk, out = 'android-live'] = process.argv.slice(2);
+const [apk, out = 'android-live', part] = process.argv.slice(2);
+assert.ok([undefined, '1/2', '2/2'].includes(part), 'the third word is 1/2, 2/2 or nothing');
 const APP = 'dev.opensimulator.sample';
 const SLOW = 60_000;
 const see = (text) => ({ waitFor: { text, timeout: SLOW } });
@@ -36,7 +37,8 @@ const passes = async (name, steps, options) => {
   return report;
 };
 
-try {
+/** From the first start to a crash, and all that people do with the app. */
+async function firstHalf() {
   const first = await passes('permission', [
     { install: { path: apk, grant: false } },
     { launch: APP },
@@ -276,6 +278,11 @@ env: { NAME: Ada }
   await passes('compare-rest', [{ longPress: 'Hold me' }, see('Held'), places[1]]);
   const changed = await flow('compare-changed', [{ compare: { file: part, of: 'Held', timeout: 0 } }]);
   assert.match(changed.steps[0].error, /% of the part differs from .*part\.png|and the part \d+ x \d+/);
+}
+
+/** What reaches the app from outside, and `explore`. */
+async function secondHalf() {
+  await passes('install', [{ install: apk }, { launch: { app: APP, fresh: true } }, see('Visits: 1')]);
   await passes('photo', [
     { addMedia: 'test/fixtures/photo.png' },
     { tap: 'Choose photo' },
@@ -358,6 +365,11 @@ env: { NAME: Ada }
   const tour = toured.steps[1].error ?? toured.steps[1].output;
   assert.match(tour, /Explored 4 screens with \d+ taps/);
   assert.doesNotMatch(tour, /could not go on/);
+}
+
+try {
+  if (part !== '2/2') await firstHalf();
+  if (part !== '1/2') await secondHalf();
   assert.ok(theirs < 5, `our reader did not work ${theirs} times`);
   console.log('\nAll as expected');
 } finally {

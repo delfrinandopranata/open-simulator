@@ -1505,9 +1505,13 @@ before(async () => {
 });
 after(() => http.close());
 
-// page-phone.test.js runs the same for a phone. Files are tested side by side, so nobody waits for both in a row.
+// Files are tested side by side, so four of them share these tests: this one and web-page-2.test.js for a computer, page-phone.test.js and
+// page-phone-2.test.js for a phone. Each takes every second test.
+const [part, parts] = (process.env.OPEN_SIMULATOR_TEST_PAGES_PART ?? '1/2').split('/').map(Number);
 for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrome']) {
-  test(`${device} shows and scrolls what a person can`, async (t) => {
+  test(`${device} shows and scrolls what a person can`, async (all) => {
+    let count = 0;
+    const t = { test: (...args) => (count++ % parts === part - 1 ? all.test(...args) : undefined) };
     const driver = await createDriver('browser', { device });
     const run = (step) => runStep(driver, normalizeStep(step));
     const see = (text) => run({ assertVisible: { text, timeout: 3000 } });
@@ -1719,6 +1723,7 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         assert.deepEqual(await clear({ id: 'stuck' }), { text: 'no field was emptied' });
       });
       await t.test('an option with a special space', async () => {
+        await run({ open: `${base}/clear` });
         await run({ select: { id: 'price', option: 'Rp 50.000' } });
         assert.equal(await driver.page.evaluate(() => document.querySelector('#price').selectedIndex), 1);
       });
@@ -1981,6 +1986,8 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         assert.match((await run('tree')).text, /"Remove" id=radix-cart-Tea testid=remove-Tea @/);
       });
       await t.test('errors that nobody sees on the page', async () => {
+        await run({ open: `${base}/form` });
+        await run({ type: { text: 'Ada', into: { id: 'name' } } }); // what is typed is hidden in errors
         await run({ open: `${base}/cart` });
         driver.takeErrors();
         await run('assertNoErrors');
@@ -1988,7 +1995,7 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         await driver.page.evaluate(() => void setTimeout(() => lost()));
         await assert.rejects(run('assertNoErrors'), (err) => {
           assert.match(err.message, /^the page had 2 errors:\n/);
-          assert.match(err.message, /^GET http:\S+\/api\/••• answered 500/m); // an earlier step typed Ada
+          assert.match(err.message, /^GET http:\S+\/api\/••• answered 500/m);
           assert.match(err.message, /error in the page: lost is not defined/);
           return true;
         });
@@ -3758,6 +3765,8 @@ for (const device of [process.env.OPEN_SIMULATOR_TEST_PAGES_ON ?? 'Desktop Chrom
         await see('Packed');
       });
       await t.test('an arrow key moves the slider that was tapped', async () => {
+        await run({ open: `${base}/login` });
+        await run({ tap: 'Log in' });
         await run({ tap: 'Eggs' });
         await see('5 eggs');
         await run({ key: 'ArrowRight' });
