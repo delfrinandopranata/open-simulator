@@ -48,6 +48,7 @@ import { columnNow, headAt } from './column.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
 import { changedList, isSamePage, narrowedList, sameList } from '../pages.js';
+import { beforeMessage, messagesNow } from './announces.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
@@ -2981,6 +2982,25 @@ export class BrowserDriver {
         return { fields: before.fields.length, refused, isNew, ...answer };
       }
       await sleep(100);
+    }
+  }
+
+  /** Taps, and tells what the page says then: see `messagesNow`. `isOver` looks at that, and says when nothing more is of interest. */
+  async tapForMessage(x, y, isOver) {
+    const { page } = this;
+    const state = await page.evaluateHandle(beforeMessage, [x, y]);
+    await this.tap(x, y);
+    let last = { button: false, messages: [] };
+    for (;;) {
+      const seen = await state.evaluate(messagesNow).catch(() => undefined);
+      // The button can lead to a new page, which is read from its start.
+      const isNew = !seen && !(await state.evaluate(() => true).catch(() => false));
+      if (seen) last = seen;
+      if (isNew || isOver({ ...last, isLoading: this.loading() })) {
+        await state.dispose().catch(() => {});
+        return { isNew, ...last };
+      }
+      await sleep(80);
     }
   }
 

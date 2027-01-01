@@ -4127,6 +4127,71 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertAnnounces": {
+      "description": "Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon",
+      "markdownDescription": "Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "says": {
+         "$ref": "#/definitions/assertAnnounces.says"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertSorts": {
       "description": "Tap the head of a table column, and fail if the column is not in order then",
       "markdownDescription": "Tap the head of a table column, and fail if the column is not in order then.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -9324,6 +9389,11 @@
     }
    ],
    "description": "Other people of this flow, by their names. Without this, all of them"
+  },
+  "assertAnnounces.says": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "A text of the message, such as Added to cart"
   },
   "assertSignsIn.steps": {
    "type": "array",
