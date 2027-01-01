@@ -12,6 +12,7 @@ import { USUAL_KINDS } from './copes.js';
 import { mostSaid, wayOf } from './failures.js';
 import { filmOf, pngOf } from './film.js';
 import { orderOf } from './order.js';
+import { judgeSum, partsOfSum, written } from './adds-up.js';
 import { judgeFilter, judgePages } from './pages.js';
 import { foundLines, moreOf, NOWHERE, saysNothingFound, waysToWrite } from './search.js';
 import { lengthOf, placeAfter, speedOf } from './route.js';
@@ -1048,6 +1049,32 @@ async function checkPages(driver, step, { privacy, signal }) {
   return { text: `${count(shown, 'entry', 'entries')} on ${count(looks.length, 'page')}${isOver ? '' : ', and there are more'}` };
 }
 const MOST_TWICE = 5;
+
+/** How long `assertAddsUp` waits for a total that a server works out, in milliseconds. */
+const SUM_TIME = 5_000;
+
+/** Fails if a total is not the sum of its amounts. */
+async function checkSum(driver, step, { privacy, signal }) {
+  const until = Date.now() + (step.timeout ?? SUM_TIME);
+  for (;; await sleep(200, signal)) {
+    const look = await driver.textsNow({ list: step.of.list });
+    const isLast = Date.now() >= until;
+    if (!look) {
+      if (isLast) throw new Error('the page did not stop loading');
+      continue;
+    }
+    const { lacks, total, parts } = partsOfSum(look, step);
+    const judged = !lacks && judgeSum({ total, parts }, look.language, step.offBy);
+    if (judged?.isRight && !judged.currencies.length) return { text: privacy.screenHidden ? 'the total is right' : privacy.clean(`${written(parts)} = ${total.shown}`) };
+    if (!isLast) continue;
+    if (lacks) throw new Error(privacy.clean(lacks));
+    if (privacy.screenHidden) throw new Error(`the amounts do not add up to "${step.text}"`);
+    if (judged.currencies.length) throw new Error(privacy.clean(`"${step.text}" adds up amounts of more than one currency: ${judged.currencies.join(' and ')}\n${written(parts)} = ${total.shown}`));
+    if (!judged.sum) throw new Error(privacy.clean(`these amounts are not written in the same way, so they cannot be added up: ${[...parts.map(({ amount }) => amount.shown), total.shown].join(', ')}`));
+    const advice = judged.isRounding ? '\nEach amount seems to be rounded on its own. Round once and add up what shows, or allow it with offBy' : '';
+    throw new Error(privacy.clean(`the amounts do not add up to "${step.text}":\n${written(parts)} = ${judged.sum}, but "${step.text}" shows ${total.shown}, which is ${judged.off} too ${judged.isMore ? 'much' : 'little'}${advice}`));
+  }
+}
 
 /** Chooses a filter, and fails if entries show that do not fit it, or if fitting ones are gone. */
 async function checkFilters(driver, step, { privacy, signal }) {
@@ -2622,6 +2649,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkPages(driver, step, { privacy, signal });
     case 'assertSorts':
       return checkSorting(driver, step, { privacy, signal });
+    case 'assertAddsUp':
+      return checkSum(driver, step, { privacy, signal });
     case 'assertExplains':
       return checkExplains(driver, step, { privacy, signal });
     case 'assertDialog':

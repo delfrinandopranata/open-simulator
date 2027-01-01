@@ -41,6 +41,7 @@ import { fieldNow, focusField, typingFields } from './typing.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
 import { crampedTexts } from './room.js';
 import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
+import { textsNow } from './amounts.js';
 import { columnNow, headAt } from './column.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
@@ -2668,6 +2669,14 @@ export class BrowserDriver {
       at = next.button;
     }
     return { looks, end: button && !at ? 'off' : 'most' };
+  }
+
+  /** Every text of the page with its place, for `assertAddsUp`. Resolves to nothing while the next page is on its way. */
+  textsNow(options) {
+    return this.page.evaluate(textsNow, options).catch((err) => {
+      if (/context was destroyed|navigation/i.test(err.message)) return undefined;
+      throw err;
+    });
   }
 
   /** What a list holds before and after `work`, such as choosing a filter. Resolves to nothing if no list changes. */
