@@ -60,6 +60,7 @@ import { speed } from './speed.js';
 import { untilGone } from './gone.js';
 import { judgeWait, watchHeld } from '../loading.js';
 import { LiveLine } from './live-line.js';
+import { HOW, mediaProblems } from './plays.js';
 import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
@@ -3302,6 +3303,11 @@ export class BrowserDriver {
       }));
       return { problems: found.flat(), tried: found.length, more: changes.slice(MOST_CHANGED).filter(({ weight }) => weight !== 0).length, asked: usual.asked.length };
     });
+  }
+
+  /** Starts each video and sound of the page for a moment. */
+  async plays() {
+    return this.#answerOf((page) => page.evaluate(mediaProblems, HOW));
   }
 
   /** What the page shows while its data is still on the way: `{problems, held}`. */
