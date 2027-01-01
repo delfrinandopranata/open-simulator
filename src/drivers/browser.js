@@ -2,6 +2,7 @@ import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { basename, extname, resolve } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import playwright from 'playwright-core';
 import { aimAt, center, pinchPoints, plain, swipePoints } from '../elements.js';
 import { CancelledError, UnavailableError, UsageError } from '../errors.js';
@@ -46,7 +47,9 @@ import { tabsAt, tabsNow } from './tabs.js';
 import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { beforeHover, hoverNow } from './hovers.js';
+import { autofilled, fillable, fillIn } from './autofill.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
+import { ALSO, meaningOf, PERSON } from '../autofill.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
 import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
 import { crampedTexts } from './room.js';
@@ -3619,6 +3622,62 @@ export class BrowserDriver {
         }
       }
       return { tried, found };
+    } finally {
+      await fields.dispose().catch(() => {}); // what was typed can have led to another page
+    }
+  }
+
+  /**
+   * Fill in the form of the page as the browser does with what it keeps of a person, and then type the same. Resolves to how the fields and the
+   * button were after each, or to undefined if there is nothing that a browser would fill in.
+   */
+  async tryAutofill({ most }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(fillable);
+    try {
+      const all = (await fields.evaluate(({ list }) => list.map(({ el: _, ...one }) => one))).map((field, i) => ({ ...field, i, meaning: meaningOf(field) }));
+      const known = all.filter(({ meaning }) => meaning);
+      // The browser fills in one form at a time.
+      const sizes = known.reduce((sizes, { form }) => sizes.set(form, (sizes.get(form) ?? 0) + 1), new Map());
+      const form = [...sizes].sort((a, b) => b[1] - a[1])[0]?.[0];
+      const wanted = known.filter((field) => field.form === form).slice(0, most).map((field) => ({ ...field, texts: [field.meaning === 'tel' && field.room < PERSON.tel.length ? PERSON['tel-national'] : PERSON[field.meaning], ...(ALSO[field.meaning] ?? [])] }));
+      if (!wanted.length) return undefined;
+      const fills = wanted.map(({ i, texts }) => ({ i, texts }));
+      const atRest = async () => {
+        let last;
+        for (const until = Date.now() + ANSWER_TIME; ; await sleep(ANSWER_REST)) {
+          const now = await page.evaluate(autofilled, { fields, form });
+          if ((last && isDeepStrictEqual(last, now)) || Date.now() > until) return now;
+          last = now;
+        }
+      };
+      const done = new Set(await page.evaluate(fillIn, { fields, fills }));
+      let filled = await atRest();
+      // A list such as the states can come only once the country is there. The browser fills in such a form once more.
+      const late = fills.filter(({ i }) => !done.has(i));
+      if (late.length && done.size) {
+        for (const i of await page.evaluate(fillIn, { fields, fills: late })) done.add(i);
+        filled = await atRest();
+      }
+      const tried = wanted.filter(({ i }) => done.has(i));
+      for (const { i, type, texts } of tried) {
+        if (type === 'select-one') {
+          // To choose the same once more would empty the lists that depend on it.
+          await atRest();
+          await page.evaluate(fillIn, { fields, fills: [{ i, texts }], isMissing: true });
+          continue;
+        }
+        const isOn = await page.evaluate(({ fields: { list }, i }) => {
+          list[i].el.focus();
+          list[i].el.select();
+          return list[i].el.matches(':focus');
+        }, { fields, i });
+        if (!isOn) continue;
+        await page.keyboard.press('Delete');
+        await page.keyboard.type(texts[0], { delay: LETTER_TIME });
+        await page.keyboard.press('Tab');
+      }
+      return { tried, filled, typed: await atRest() };
     } finally {
       await fields.dispose().catch(() => {}); // what was typed can have led to another page
     }

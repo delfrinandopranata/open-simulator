@@ -72,6 +72,7 @@ before(async () => {
       </script></html>`);
     }
     if (req.url === '/parts') return res.end('<!doctype html><html lang="en"><title>Guide</title><header style="position:sticky;top:0;height:50px;background:#fff">Shop</header><h1>Guide</h1><a href="#brew">Brewing</a> <a href="#keep">Keeping</a><h2 id="brew" style="scroll-margin-top:60px">How to brew</h2><p style="height:1500px">Hot</p><h2 id="keep">How to keep</h2><p style="height:1500px">Dry</p></html>');
+    if (req.url === '/join') return res.end('<!doctype html><html lang="en"><title>Join</title><h1>Join</h1><form action="/joined" method="post"><label>Mail <input type="email" autocomplete="username" required></label><label>Password <input type="password" autocomplete="new-password" required></label><button>Join</button></form></html>');
     if (req.url === '/export') return res.end('<!doctype html><html lang="en"><title>Stock</title><h1>Stock</h1><a href="data:text/csv,Tea,Price%0ASencha,5%0AAssam,3" download="stock.csv">Export as CSV</a><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>5</td></tr><tr><td>Assam</td><td>3</td></tr><tr><td>Rooibos</td><td>4</td></tr></table></html>');
     if (req.url === '/sum') return res.end('<!doctype html><html lang="en"><title>Cart</title><h1>Cart</h1><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>$4.50</td></tr><tr><td>Assam</td><td>$3.25</td></tr><tr><td>Total</td><td>$7.75</td></tr></table></html>');
     if (req.url === '/far') {
@@ -278,4 +279,11 @@ test('suggest follows the links to parts of the page', async () => {
   const { code, out } = await cli('suggest', `${base}/parts`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /the links to parts of the page: .*\n\s*"Keeping" leads to a part that lies behind "Shop" that stays at the top/);
+});
+
+test('suggest fills in a form with two fields that a browser knows', async () => {
+  const { code, out } = await cli('suggest', `${base}/join`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 0, out);
+  assert.match(out, /- assertPastes\n\s*- assertAutofills\n/);
+  assert.doesNotMatch(sent.join(), /joined/);
 });
