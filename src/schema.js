@@ -107,6 +107,7 @@ export const ABOUT = {
   assertComposes: 'Write Japanese into a field, and fail if the Enter that takes a word sends the text',
   assertDecimals: 'Type an amount with a comma and with a dot, and fail if the page takes them for different ones',
   assertSearch: 'Search for something in several ways, and fail if a field does not find it in all of them',
+  assertLetsGo: 'Put a finger on a button, slide it off and lift it, and fail if the button acted although nobody tapped it',
   assertPages: 'Go through a list page by page, and fail if entries come twice or never',
   assertAddsUp: 'Fail if a total is not the sum of its amounts, such as in a cart or an invoice',
   assertExports: 'Tap a button for a CSV or Excel file, and fail if the file does not hold what the table on the page shows',
@@ -334,6 +335,7 @@ const KINDS = {
   'assertCountdown.keeps': { type: 'boolean', description: 'Whether it has to go on, and not start over, when the page is opened anew' },
   'assertStepper.least': about({ type: 'number', minimum: 0 }, 'The amount at which the other button is not tapped any more, such as 1 in a cart, where that tap takes the entry out'),
   'assertAddsUp.offBy': about({ type: 'number', minimum: 0 }, 'How far the total may be off, such as 0.01'),
+  'assertLetsGo.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertOldBrowser.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertOldBrowser.browser': about({ anyOf: [WORDS, { type: 'array', minItems: 1, items: WORDS }] }, 'The older browsers, such as iOS 16, Safari 16.3, Chrome 109 or Firefox 115. Without it, iOS 16 and Chrome 109'),
   'assertWorksWithoutStorage.steps': { type: 'array', minItems: 1, items: ref('replacing') },
@@ -407,7 +409,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertHidesAccounts: ['account', 'into', 'steps'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLetsGo', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 

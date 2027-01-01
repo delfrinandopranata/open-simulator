@@ -61,6 +61,7 @@ import { directionNow, sidesNow, slipsNow, turnPage } from './right-to-left.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
+import { afterPress, pressables, pressedAt, scrollThere } from './lets-go.js';
 import { limitNow } from './limits.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
 import { ALSO, meaningOf, PERSON } from '../autofill.js';
@@ -387,6 +388,8 @@ const PICTURE_SOFT = 1.2;
 /** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
 const HOVER_REST = 500;
 /** How long what opens may take to slide, in milliseconds. */
+/** How far a finger slides away from a button, in pixels: farther than any button that is only large. */
+const SLIP_LENGTH = 150;
 const OPEN_REST = 500;
 /** How long a menu may take to follow a key, in milliseconds. */
 const MENU_KEY_REST = 100;
@@ -2347,6 +2350,45 @@ export class BrowserDriver {
     await this.page.evaluate((y) => scrollTo({ top: y, behavior: 'instant' }), before.top);
     await sleep(SAVED_REST);
     return top - before.top > 20;
+  }
+
+  /** The buttons and links in the window, for `assertLetsGo`. */
+  pressables() {
+    return this.page.evaluate(pressables);
+  }
+
+  /**
+   * Put a finger here, slide it off and lift it, or do the same with the mouse where there is no finger. Resolves to what the page was before and is after.
+   * What would change something on the server is held back meanwhile. With `isAlone` the page moves as it does then, and nothing touches it.
+   */
+  async slipOff({ x, y, height }, { isAlone = false } = {}) {
+    const { page } = this;
+    const address = page.url();
+    const before = await this.linesAtRest();
+    const pressed = await page.evaluateHandle(pressedAt, [x, y]);
+    const by = Math.max(SLIP_LENGTH, height / 2 + 60);
+    const { height: room } = await page.evaluate(() => ({ height: innerHeight }));
+    // Up, as people do who read on. Down could pull a sheet away.
+    const end = { x, y: y - by > 4 ? y - by : Math.min(y + by, room - 4) };
+    const tabs = this.context.pages().length;
+    const wasHeld = Boolean(this.#held);
+    await this.holdBack(true);
+    const held = this.#held.length;
+    try {
+      if (!isAlone) await this.#slide({ x, y }, end);
+      else if (this.#hasFingers) await pressed.evaluate(scrollThere, y - end.y);
+      else {
+        await page.mouse.move(x, y);
+        await pressed.evaluate(({ el }) => el?.focus?.({ preventScroll: true })); // as a mouse does too, which can bring up a tooltip
+        await page.mouse.move(end.x, end.y, { steps: DRAG_MOVES });
+      }
+      const after = await this.linesAtRest({ least: SAVED_REST });
+      const state = await pressed.evaluate(afterPress).catch(() => undefined); // gone with its page
+      return { before, after, address, landed: page.url(), sent: this.#held.slice(held), tabs: this.context.pages().length - tabs, state };
+    } finally {
+      await pressed.dispose().catch(() => {});
+      if (!wasHeld) await this.holdBack(false).catch(() => {});
+    }
   }
 
   /** Move the first entry to the other side of the second with the keyboard alone. */

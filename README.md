@@ -205,6 +205,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether menus work for everybody | `assertMenu: More` opens and closes it, and tells if the keyboard cannot use it, if it goes off the screen, if it stays open, or if the focus gets lost |
 | Whether tabs work, and keep what was typed | `assertTabs: Reviews` goes to that tab and back, and tells if typed text is gone then, if the keyboard cannot do it, or if screen readers do not hear which tab is open |
 | Whether "select all" selects all | `assertSelectsAll` ticks the box at the top of a list, takes one entry out and in again, and tells if one is left out, if hidden ones are ticked too, or if "3 selected" is wrong |
+| Whether scrolling buys something | `assertLetsGo` puts a finger on each button and slides it away, as people do to scroll, and tells which ones act all the same |
 | Whether a switch tells the truth | `assertSwitch` turns a switch or a "Like" button with a finger and the keyboard, and tells if screen readers do not hear it, if it is back after a while, or if it shows "on" although the server refused |
 | Whether + and - count right | `assertStepper` taps the + beside an amount quickly, goes down to the end and types an amount, and tells if taps get lost, if it goes below zero, or if somebody who types 3 gets 13 |
 | Whether a countdown is right | `assertCountdown` watches "Send again in 30 s" or "Offer ends in 2:15", and tells if it falls behind while the phone is locked, goes below zero, or never lets people go on |

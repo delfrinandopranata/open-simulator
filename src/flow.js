@@ -168,6 +168,7 @@ export const ACTIONS = {
   assertExports: 'text',
   assertAddsUp: 'text',
   assertPages: 'text',
+  assertLetsGo: 'text',
   assertSearch: 'text',
   assertComposes: 'text',
   assertDecimals: 'text',
@@ -367,6 +368,7 @@ export const FIELDS = {
   assertComposes: [...TARGET, 'timeout', 'except'],
   assertDecimals: [...TARGET, 'timeout', 'except'],
   assertPicks: ['text', 'into', 'option', 'timeout', 'except'],
+  assertLetsGo: [...TARGET, 'steps', 'timeout', 'except'],
   assertPages: [...TARGET, 'pages', 'timeout', 'except'],
   assertFields: ['except'],
   assertTyping: ['except'],
@@ -495,6 +497,7 @@ const BROWSER_ONLY = {
   assertExports: [],
   assertAddsUp: [],
   assertPages: [],
+  assertLetsGo: [],
   assertSearch: [],
   assertComposes: [],
   assertDecimals: [],
@@ -945,7 +948,17 @@ export function normalizeStep(step, index = 0) {
   if (action === 'swipe' && !DIRECTIONS.includes(params.direction)) fail(`swipe needs direction: ${DIRECTIONS.join(', ')}`);
   if (action === 'zoom' && !ZOOMS.includes(params.direction)) fail(`zoom needs direction: ${ZOOMS.join(' or ')}`);
   // Without anything to swipe or zoom, these are for the whole screen.
-  const wholeScreen = (['swipe', 'zoom'].includes(action) && Object.keys(params).length === 1) || (action === 'assertPages' && !TARGET.some((name) => params[name] !== undefined));
+  if (action === 'assertLetsGo') {
+    if (params.steps !== undefined && (!Array.isArray(params.steps) || !params.steps.length)) fail('assertLetsGo takes the steps that bring the buttons on the page, such as [{ tap: Menu }], or nothing');
+    params.steps = params.steps?.map((step, i) => {
+      if (isRun(step)) fail('assertLetsGo cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPLACING.includes(inner.action)) fail(`assertLetsGo cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      return inner;
+    });
+    if (!params.steps) delete params.steps;
+  }
+  const wholeScreen = (['swipe', 'zoom'].includes(action) && Object.keys(params).length === 1) || (['assertPages', 'assertLetsGo'].includes(action) && !TARGET.some((name) => params[name] !== undefined));
   if (FIELDS[action].includes('exact') && !wholeScreen) {
     const byPoint = params.x !== undefined || params.y !== undefined;
     for (const name of ['text', 'id', 'matches', 'idMatches']) {
@@ -1228,7 +1241,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
-  } else if (main && !(action === 'assertPages' && wholeScreen) && action !== 'assertReconnects' && action !== 'background') {
+  } else if (main && !(['assertPages', 'assertLetsGo'].includes(action) && wholeScreen) && action !== 'assertReconnects' && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
       if (!['screenshot', 'logs', 'assertMailed', 'openMail', 'assertCountdown'].includes(action)) fail(`${action} needs ${main}`);
