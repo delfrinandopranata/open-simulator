@@ -57,6 +57,8 @@ test('what menus do wrong is found', async () => {
     lost: 'once Escape has closed it, the focus is lost and not back on "More"',
   };
   for (const [wrong, line] of Object.entries(cases)) assert.equal(await check(menu(wrong)), WRONG + line, wrong);
+  // Where nothing takes the arrow keys, they scroll the page, and some menus close with that.
+  assert.equal(await check(`${menu('arrows')}<p style="height:2000px">Far</p><script>addEventListener('scroll', () => open(false));</script>`), WRONG + cases.arrows);
   assert.equal(await check(menu('said', 'arrows')), `${WRONG}screen readers do not hear that it is open: aria-expanded stays false\nthe arrow keys do not go through its entries, as screen readers promise for role="menu"`);
   assert.equal(await check(menu('outside'), { except: 'beside it' }), 'a menu of 3 opened and closed');
   assert.equal(await check(links('end')), `${WRONG}Tab does not go into it, but to "Buy". Put the menu right after the button in the page, or move the focus into it`);

@@ -30,6 +30,9 @@ test('what everybody can open and read passes', async () => {
   // A text that is cut off after some lines, and a button that is another one afterwards.
   const long = `<p id="t" style="width: 200px; height: 40px; overflow: hidden">${'Tea from the hills. '.repeat(20)}</p><button id="b" aria-expanded="false">Delivery</button><script>b.onclick = () => { const open = b.ariaExpanded !== 'true'; b.ariaExpanded = open; t.style.height = open ? 'auto' : '40px'; }</script>`;
   assert.match(await check(long), /^"Tea from the hills\..+ comes up$/);
+  // A menu at the side that is open at first. What is below it moves in and out of the box around it.
+  const side = `<div style="height:170px;overflow:hidden">${faq({ closed: 'visibility: hidden; transition: none;', button: '<button id="b" aria-expanded="true">Delivery</button>' })}<p>Payment</p><p>Returns</p><p>Jobs</p></div><script>a.classList.add('open')</script>`;
+  assert.equal(await check(side), good);
   assert.equal(await check('<div id="d"><button id="b" aria-expanded="false">Delivery</button></div><script>b.onclick = () => { d.innerHTML = "<p>It takes two days</p>"; }</script>'), '"It takes two days" comes up');
 });
 

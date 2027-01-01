@@ -68,6 +68,8 @@ const SCREEN_HIDDEN = 'hidden, because a secret was typed. Add reveal: true to t
 
 const DONE = { tap: 'tapped', doubleTap: 'tapped twice on', longPress: 'held', hover: 'pointed at', rightClick: 'right-clicked' };
 const SCROLL_TIMEOUT = 60_000;
+/** How long `suggest` scrolls to what it tries, in milliseconds. */
+const REACH_TIME = 10_000;
 const MAX_NOTE = 300;
 
 const PLACE_WORDS = { has: 'with', near: 'near', inside: 'inside', above: 'above', below: 'below', leftOf: 'left of', rightOf: 'right of' };
@@ -1818,6 +1820,7 @@ async function suggest(driver, step, { signal }) {
         return { ...here, picks };
       },
       open,
+      reach: (place) => scrollToElement(driver, place, { timeout: REACH_TIME, signal }).then((swipes) => swipes > 0, () => signal?.throwIfAborted()),
       run: (one) => runStep(driver, normalizeStep(one), { signal }),
       heldBack: () => driver.heldBack().length,
       signal,
@@ -1991,7 +1994,7 @@ async function checkMenu(driver, step, { privacy, signal }) {
     !hasStop ? `the Tab key does not reach ${describe(step)}, so nobody can open it without a mouse or a finger. Use a button` : opensByKey === false && 'neither Enter, the space bar nor the arrow key opens it',
     opensByKey && !hears && `screen readers do not hear that it is open${byKey.says === false ? ': aria-expanded stays false' : '. Give the button aria-expanded'}`,
     opensByKey && !reaches && (byKey.isList ? `the arrow keys do not go through its entries, as screen readers promise for role="${byKey.role}"` : `Tab does not go into it${leaves ? `, but to ${leaves === 'nothing' ? 'the end of the page' : say(leaves)}` : ''}. Put the menu right after the button in the page, or move the focus into it`),
-    opensByKey && !closes && 'Escape does not close it',
+    opensByKey && closes === false && 'Escape does not close it',
     closes && end.place !== 'button' && !end.isGone && `once Escape has closed it, the focus is ${end.place === 'nowhere' ? 'lost' : `on ${say(end.on)}`} and not back on ${describe(step)}`,
   ].filter(Boolean);
   const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
