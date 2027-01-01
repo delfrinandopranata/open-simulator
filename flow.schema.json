@@ -3849,6 +3849,25 @@
        "type": "null"
       }
      },
+     "assertPictures": {
+      "description": "Fail if a picture does not load, is squeezed or stretched, or looks blurry",
+      "markdownDescription": "Fail if a picture does not load, is squeezed or stretched, or looks blurry.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertScreenReader": {
       "description": "Fail if screen readers miss something, such as a picture without a description",
       "markdownDescription": "Fail if screen readers miss something, such as a picture without a description.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -5041,6 +5060,7 @@
      "assertCalm",
      "assertContrast",
      "assertLinksShow",
+     "assertPictures",
      "assertScreenReader",
      "assertFits",
      "explore",
@@ -8636,6 +8656,7 @@
       "assertNoErrors",
       "assertLight",
       "assertFits",
+      "assertPictures",
       "assertCleanText",
       "assertLabels",
       "assertScreenReader",
@@ -8665,6 +8686,7 @@
        "assertNoErrors",
        "assertLight",
        "assertFits",
+       "assertPictures",
        "assertCleanText",
        "assertLabels",
        "assertScreenReader",

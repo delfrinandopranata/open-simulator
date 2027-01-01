@@ -1261,6 +1261,22 @@ async function checkTapSize(driver, step, { privacy, signal, since }) {
   throw new Error(`${count} hard to hit with a finger:\n${lines.slice(0, MAX_SMALL).join('\n')}${rest}\n${advice}`);
 }
 
+/** Fails if pictures did not load, are out of shape or look blurry. */
+async function checkPictures(driver, { except }, { privacy }) {
+  const nameOf = ({ text, file, tag }, clean = (words) => words) => `picture ${text ? `"${clean(text)}" ` : ''}${clean(file)} ${clean(tag)}`;
+  const poor = (await driver.poorPictures()).filter((one) => !except?.some((part) => `${nameOf(one)} ${one.why}`.includes(part)));
+  if (!poor.length) return {};
+  // The same file in every row of a list is one mistake.
+  const groups = new Map();
+  for (const one of poor) {
+    const key = `${one.kind} ${one.file} ${one.why}`;
+    groups.set(key, [...(groups.get(key) ?? []), one]);
+  }
+  const lines = [...groups.values()].map(([one, ...others]) => `${privacy.screenHidden ? 'a picture' : nameOf(one, (words) => cutText(privacy.clean(words)))} at ${one.at.x},${one.at.y} ${one.why}${others.length ? `, and ${others.length} more like it` : ''}`);
+  const rest = lines.length > MAX_SMALL ? `\n... and ${lines.length - MAX_SMALL} more` : '';
+  throw new Error(`${count(poor.length, 'picture does', 'pictures do')} not look right:\n${lines.slice(0, MAX_SMALL).join('\n')}${rest}`);
+}
+
 /** Fails if fields are harder to fill in than they need to be. */
 async function checkFields(driver, { except }, { privacy, signal, since }) {
   const lineOf = ({ text, tag, why }) => `field ${text ? `"${text}" ` : ''}${tag}: ${why}`;
@@ -3328,6 +3344,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkContrast(driver, step, { privacy, signal, since });
     case 'assertScreenReader':
       return checkScreenReader(driver, step, { privacy, signal, since });
+    case 'assertPictures':
+      return checkPictures(driver, step, { privacy });
     case 'assertLinksShow':
       return checkLinkLooks(driver, step, { privacy, signal, since });
     case 'check':
