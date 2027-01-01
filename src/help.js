@@ -36,7 +36,7 @@ const OPTIONS = {
   'no-wait': ['--no-wait', 'cloud: only start the run and print its id\nresult: look once, do not wait'],
   'allow-paid': ['--allow-paid', 'cloud: allow a private repository or another machine, which GitHub charges for'],
   upgrade: ['--upgrade', 'init: replace a workflow that an earlier version made and you did not change'],
-  json: ['--json', 'demo, run, explore, check, suggest, merge, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
+  json: ['--json', 'demo, run, explore, check, suggest, merge, comment, proof, cloud, result, validate, doctor, list-devices, use: print one JSON result'],
   help: ['-h, --help', 'Show help, also for one command'],
   version: ['--version', 'Print the version'],
   watch: ['--watch', 'run: run again each time a file in this folder changes, until Ctrl-C'],
@@ -70,6 +70,14 @@ const COMMANDS = {
     more: '<folder> is the report folder of one part, or a folder that holds them. It answers 1 if a flow failed or a part is missing.',
     examples: ['merge parts', 'merge part-1 part-2 part-3 --out whole --json'],
     options: ['out', 'json'],
+    page: 'test-in-github-actions',
+  },
+  comment: {
+    usage: 'comment [folder]',
+    what: 'Write the result of a run on the pull request that this GitHub job is for',
+    more: '[folder] is a report folder, default open-simulator-out. Each later run of the job replaces the comment.\nThe job needs the permission pull-requests: write, and GITHUB_TOKEN in its environment.',
+    examples: ['comment', 'comment whole'],
+    options: ['json'],
     page: 'test-in-github-actions',
   },
   proof: {
