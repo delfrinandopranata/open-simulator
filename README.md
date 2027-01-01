@@ -229,6 +229,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether filters are right | `assertFilters: { steps: [{ tap: Green }], shows: Green }` tells if entries show that do not fit the filter, or if fitting ones are gone |
 | Whether people can share what they see | `assertShareable: [{ tap: Green }]` chooses a filter, opens the address in a fresh tab as a friend would, and tells if the filter is gone there |
 | Whether the search finds everything | `assertSearch` searches in small letters, with a space after the word and without accents, for something that is not there and for a bracket, and tells what goes wrong |
+| Whether a wrong clock breaks it | `assertWrongClock` opens the page on a device that is 3 hours behind and one that is ahead, and tells if a new message came "in 3 hours" or if people are signed out |
 | Whether a date is the same everywhere | `assertSameDay` opens the page in three time zones and names birthdays, due dates and others that show a day too early |
 | Whether nobody gets dizzy | `assertCalm` for carousels, decorations and videos that move on although a person asked their device for less motion |
 | Whether a comment can carry a script | `assertEscapes` types a harmless tag and quotes, and tells if the page takes them for HTML or shows `&amp;` to people |

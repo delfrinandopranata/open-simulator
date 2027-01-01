@@ -120,6 +120,7 @@ before(async () => {
     if (req.url === '/chat') return res.end('<!doctype html><html lang="en"><title>Chat</title><h1>Chat</h1><ul id="all"></ul><textarea id="f" aria-label="Message"></textarea><script>f.onkeydown = (event) => { if (event.key !== "Enter") return; event.preventDefault(); all.append(f.value); f.value = ""; };</script></html>');
     if (req.url === '/arabic') return res.end('<!doctype html><html lang="en"><meta charset="utf-8"><title>Teas</title><h1>Teas</h1><button>العربية</button><b style="float: right">5.00</b></html>');
     if (req.url === '/shelf') return res.end('<!doctype html><html lang="en"><title>Shelf</title><div id="app"></div><script>localStorage.setItem("seen", "1"); app.innerHTML = "<h1>Shelf</h1><p>Oolong</p>";</script></html>');
+    if (req.url === '/posted') return res.end(`<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><p id="t"></p><script>const m = Math.round((Date.now() - ${Date.now() - 300_000}) / 60000); t.textContent = new Intl.RelativeTimeFormat('en').format(-m, 'minute');</script></html>`);
     if (req.url === '/count') return res.end('<!doctype html><html lang="en"><title>Count</title><h1>Count</h1><p id="all"></p><button id="more" aria-expanded="false" aria-controls="box">Details</button><div id="box" hidden>Grown in Japan</div><script>const number = document.createTextNode("0"); all.append(number, document.createTextNode(" open")); more.onclick = () => { box.hidden = !box.hidden; more.ariaExpanded = String(!box.hidden); number.data = box.hidden ? "0" : "1"; };</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
     if (req.url === '/listens') return res.end('<!doctype html><html lang="en"><title>News</title><h1>News</h1><label>Email <input type="email" id="mail" autocomplete="email"></label><script src="https://listens.example/x.js"></script><script>mail.onchange = () => { fetch("https://listens.example/e", { method: "POST", mode: "no-cors", body: mail.value }).catch(() => {}); };</script></html>');
@@ -409,4 +410,10 @@ test('suggest translates a page on which something changes', async () => {
   const { code, out } = await cli('suggest', `${base}/count`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /"Details" while the browser translates the page: .*:\n\s+it still shows "0 open"\n\s+"1 open" does not come/, out);
+});
+
+test('suggest opens a page that says how long ago something was with a wrong clock', async () => {
+  const { code, out } = await cli('suggest', `${base}/posted`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /how long ago something was, on a device with a wrong clock: .*:\n\s+with a clock that is 3 hours behind:\n\s+"in 175 minutes" shows/, out);
 });

@@ -46,6 +46,7 @@ import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
+import { lostTexts, timeInWords, wrongTimes } from './wrong-clock.js';
 import { onlyByTouch, signsOfTouch } from './lets-go.js';
 import { onlyIn, signsOf, strangerLike, tellingTimes, withoutName } from './hides-accounts.js';
 import { lost } from './keeps.js';
@@ -3711,6 +3712,64 @@ async function checkOldBrowsers(driver, { browser: names = USUAL_OLD, steps = []
   return { text: `all comes in ${seen.map(({ browser }) => browser.label).join(' and ')} too` };
 }
 
+/** How far the clock is off when nobody says: what a device shows that was set to the time of another place, but not to its zone. */
+const CLOCK_OFF = '3h';
+
+/** Does the steps as usual and on a device whose clock is behind or ahead, and fails if the page shows impossible times or breaks then. */
+async function checkWrongClock(driver, { by: length = CLOCK_OFF, steps = [], except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const by = millisecondsOf(length);
+  const address = driver.page.url();
+  const passes = (line) => except?.some((part) => line.includes(part));
+  const play = async (off, name) => {
+    let seen = { lines: [] };
+    const { errors, error } = await driver.withClockOff(off, async () => {
+      const lines = [];
+      const look = async () => {
+        lines.push(...(await driver.atRest(rest)).lines);
+        seen = { lines, place: new URL(driver.page.url()).pathname, language: await driver.pageLanguage() };
+      };
+      for (const step of opening(address)) await runStep(driver, normalizeStep(step), { signal });
+      await look();
+      if (!steps.length) return;
+      try {
+        await doInner(driver, steps, name, { privacy, signal });
+      } finally {
+        await look();
+      }
+    });
+    if (signal?.aborted) throw error;
+    return { ...seen, errors: errors.filter((line) => line.startsWith('error in the page')), error };
+  };
+  const first = await play(0, 'as usual');
+  if (first.error) throw first.error;
+  const wrong = [];
+  for (const [off, way] of [[-by, 'behind'], [by, 'ahead']]) wrong.push({ name: `with a clock that is ${timeInWords(by)} ${way}`, ...(await play(off, `with a clock that is ${way}`)) });
+  // What differs each time by itself says nothing. Afterwards the page is as the steps leave it.
+  const last = await play(0, 'as usual');
+  for (const step of opening(address)) await runStep(driver, normalizeStep(step), { signal });
+  await doInner(driver, steps, 'as usual', { privacy, signal });
+  const usual = [first, last];
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const few = (lines) => [...lines.slice(0, MAX_SHOWN_LINES), ...(lines.length > MAX_SHOWN_LINES ? [`... and ${lines.length - MAX_SHOWN_LINES} more`] : [])];
+  const parts = wrong.flatMap(({ name, lines, place, language, errors, error }) => {
+    const leads = place && usual.every((one) => one.place !== place) && `the page leads to ${privacy.clean(place)}`;
+    const lost = lostTexts(lines, usual.map((one) => one.lines)).filter((line) => !passes(line));
+    const problems = [
+      ...new Set([
+        ...wrongTimes(lines, usual.map((one) => one.lines), language).filter((line) => !passes(line)).map((line) => `${say(line)} shows`),
+        ...(leads ? [leads] : []),
+        ...(error && !last.error ? [privacy.clean(error.message)] : []),
+        ...(!leads && !error ? lost.map((line) => `${say(line)} does not show`) : []),
+        ...errors.filter((line) => usual.every((one) => !one.errors.includes(line))).map((line) => privacy.clean(line)),
+      ]),
+    ].filter((line) => !passes(line));
+    return problems.length ? [`${name}:\n${few(problems).join('\n')}`] : [];
+  });
+  if (parts.length) throw new Error(`the page trusts the clock of the device, which can be wrong:\n${parts.join('\n')}\nCount from a time that the server sends along, show "just now" for what would lie ahead and 0 for what would be below it, and let the server say when a session or an offer ends`);
+  return { text: `nothing breaks with a clock that is ${timeInWords(by)} behind or ahead` };
+}
+
 /** Does the steps as usual and while the browser translates the page, and fails if the page breaks or shows old texts then. */
 async function checkTranslating(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
   const rest = { timeout: Math.min(timeout, SAVED_TIME) };
@@ -5206,6 +5265,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkAsked(driver, step, { privacy });
     case 'assertPrivate':
       return checkPrivate(driver, step, { privacy, signal });
+    case 'assertWrongClock':
+      return checkWrongClock(driver, step, { privacy, signal });
     case 'assertLetsGo':
       return checkLetsGo(driver, step, { privacy, signal });
     case 'assertHidesAccounts':

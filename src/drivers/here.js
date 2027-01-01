@@ -109,6 +109,12 @@ export function whatIsHere() {
   const answerTo = (kind) => buttons.filter((el) => kind.test(nameOf(el)) && aboutCookies(el)).map(alone).find(Boolean);
   const refusal = answerTo(REFUSE);
   const agreement = answerTo(ACCEPT);
+  /** How the page says that something was a while ago, in English and in its own language. */
+  const AGO = [/\b(\d+|an?) ?([smhd]|secs?|mins?|hrs?|seconds?|minutes?|hours?|days?)\.? ago\b|\bjust now\b/i];
+  try {
+    const own = new Intl.RelativeTimeFormat(document.documentElement.lang || 'en');
+    for (const unit of ['minute', 'hour', 'day']) AGO.push(new RegExp(own.format(-3, unit).replace(/[.*+?^${}()|[\]\\]/g, '\\$&').replace(/\p{Nd}+/gu, '\\p{Nd}+'), 'iu'));
+  } catch {} // no language that there is
   return {
     selectAll,
     switches: loneNames('[role=switch]'),
@@ -155,6 +161,7 @@ export function whatIsHere() {
     hasBars: all.some((el) => /^(fixed|sticky)$/.test(getComputedStyle(el).position) && el.getBoundingClientRect().width > innerWidth / 2 && !el.closest('dialog, [role=dialog]')),
     hasJumps: all.filter((el) => el.matches('a[href*="#"]:not([role], [aria-expanded], [aria-controls])') && el.hash.length > 1 && el.href.split('#')[0] === location.href.split('#')[0] && document.getElementById(el.hash.slice(1)) && !document.getElementById(el.hash.slice(1)).contains(el)).length > 1,
     hasData: performance.getEntriesByType('resource').some(({ initiatorType }) => /^(fetch|xmlhttprequest)$/.test(initiatorType)),
+    hasAgo: AGO.some((ago) => ago.test(document.body.innerText)),
     hasDates: all.some((el) => el.matches('time')) || /\b\d{4}-\d{2}-\d{2}\b|\b\d{1,2}[./]\d{1,2}[./]\d{4}\b|\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]* \d{1,2}, \d{4}\b/i.test(document.body.innerText),
   };
 }

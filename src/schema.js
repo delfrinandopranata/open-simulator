@@ -134,6 +134,7 @@ export const ABOUT = {
   assertTranslated: 'Do the steps that switch the language, and fail if texts stay in the old one',
   assertVisible: 'Wait until this shows',
   assertWorksOffline: 'Fail if the web app does not open without a network',
+  assertWrongClock: 'Open the page on a device whose clock is wrong, and fail if it shows times that cannot be, signs people out or breaks',
   assertSameDay: 'Fail if a date shows a day too early in some time zones',
   back: 'Go back',
   background: 'Leave the app for a while and come back to it',
@@ -262,6 +263,7 @@ const KINDS = {
   'upload.file': orList(WORDS),
   file: WORDS,
   'fold.state': oneOf(Object.keys(FOLDS)),
+  by: { type: 'string', pattern: '^\\d+(\\.\\d+)?\\s?[smhd]$' },
   forward: { type: 'string', pattern: '^\\d+(\\.\\d+)?\\s?[smhd]$' },
   fresh: about(FLAG, 'Forget the data and permissions of the app first'),
   from: about({ anyOf: [whole(100), { type: 'string', pattern: '^\\+?\\d{3,15}$' }] }, 'A phone number, such as "+15551234567"'),
@@ -336,6 +338,7 @@ const KINDS = {
   'assertStepper.least': about({ type: 'number', minimum: 0 }, 'The amount at which the other button is not tapped any more, such as 1 in a cart, where that tap takes the entry out'),
   'assertAddsUp.offBy': about({ type: 'number', minimum: 0 }, 'How far the total may be off, such as 0.01'),
   'assertLetsGo.steps': { type: 'array', minItems: 1, items: ref('replacing') },
+  'assertWrongClock.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertOldBrowser.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertOldBrowser.browser': about({ anyOf: [WORDS, { type: 'array', minItems: 1, items: WORDS }] }, 'The older browsers, such as iOS 16, Safari 16.3, Chrome 109 or Firefox 115. Without it, iOS 16 and Chrome 109'),
   'assertWorksWithoutStorage.steps': { type: 'array', minItems: 1, items: ref('replacing') },
@@ -409,7 +412,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertHidesAccounts: ['account', 'into', 'steps'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLetsGo', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLetsGo', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'assertWrongClock', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 

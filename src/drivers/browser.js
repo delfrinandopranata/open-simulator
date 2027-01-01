@@ -61,6 +61,7 @@ import { directionNow, sidesNow, slipsNow, turnPage } from './right-to-left.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
+import { shiftClock } from './wrong-clock.js';
 import { afterPress, pressables, pressedAt, scrollThere } from './lets-go.js';
 import { limitNow } from './limits.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
@@ -1889,6 +1890,32 @@ export class BrowserDriver {
     const errors = this.takeErrors();
     this.#errors.push(...before);
     return { errors, error, gone: [...gone] };
+  }
+
+  /**
+   * Does this on a device whose clock is off by this many milliseconds, and puts back what sites keep in the browser. Resolves to the errors
+   * of the scripts of the page and the error that ended the work.
+   */
+  async withClockOff(by, work) {
+    const { page } = this;
+    const before = this.takeErrors();
+    const kept = await this.context.storageState({ indexedDB: true }).catch(() => this.context.storageState());
+    const ofTab = await page.evaluate(() => [location.origin, { ...sessionStorage }]).catch(() => undefined); // a file may keep nothing
+    const script = by ? await page.addInitScript(shiftClock, by) : undefined;
+    let error;
+    try {
+      await work();
+    } catch (err) {
+      error = err;
+    } finally {
+      await script?.dispose().catch(() => {}); // the page can be closed
+      if (ofTab) await page.evaluate(([origin, items]) => { if (location.origin === origin) { sessionStorage.clear(); for (const [name, value] of Object.entries(items)) sessionStorage.setItem(name, value); } }, ofTab).catch(() => {});
+      await page.goto('about:blank').catch(() => {});
+      await this.context.setStorageState(kept).catch(() => {});
+    }
+    const errors = this.takeErrors();
+    this.#errors.push(...before);
+    return { errors, error };
   }
 
   /**
