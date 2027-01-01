@@ -6357,6 +6357,25 @@
        "type": "null"
       }
      },
+     "assertRests": {
+      "description": "Fail if the page goes on asking for data while it lies in the background, where nobody sees it",
+      "markdownDescription": "Fail if the page goes on asking for data while it lies in the background, where nobody sees it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertSignsIn": {
       "description": "Open the page without a session, sign in with the steps, and fail if people do not land on it",
       "markdownDescription": "Open the page without a session, sign in with the steps, and fail if people do not land on it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6785,6 +6804,7 @@
      "assertLoading",
      "assertPlays",
      "assertAsksOnce",
+     "assertRests",
      "assertHidesAccounts",
      "assertKeyboard",
      "assertFast",
