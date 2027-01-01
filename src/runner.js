@@ -15,6 +15,7 @@ import { orderOf } from './order.js';
 import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
+import { judgeField } from './autofill.js';
 import { changesOf, unnoticed } from './other-tab.js';
 import { judgeFilter, judgePages } from './pages.js';
 import { isPicked, pickOf } from './picks.js';
@@ -1516,6 +1517,23 @@ async function checkTyping(driver, { except }, { privacy }) {
   const lines = found.map(({ text, tag, why }) => `field ${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}" ` : ''}${privacy.clean(tag)}: ${why}`).filter((line) => !except?.some((part) => line.includes(part)));
   if (lines.length) throw new Error(`typing does not work as it should:\n${lines.join('\n')}`);
   return { text: `typed into ${count(tried, 'field')}` };
+}
+
+/** Fills in the form as the browser does, and fails if it is then worse off than when somebody types the same. */
+async function checkAutofill(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a form can still be on its way
+  const now = await driver.tryAutofill({ most: MOST_TYPED });
+  if (!now?.tried.length) throw new Error('there is no field here that a browser fills in, such as a name, an address, a mail address or a password. Open the form before this step');
+  const { tried, filled, typed } = now;
+  const problems = tried.flatMap(({ i, text, tag, texts }) => {
+    const why = judgeField({ value: texts[0], filled: filled.fields[i], typed: typed.fields[i] });
+    return why ? [`field ${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}" ` : ''}${privacy.clean(tag)} ${privacy.clean(why)}`] : [];
+  });
+  if (filled.isOff && !typed.isOff) problems.push(`the button ${filled.button && !privacy.screenHidden ? `"${cutText(privacy.clean(filled.button))}" ` : ''}stays off after the browser filled in the form, and is on when somebody types the same`);
+  for (const error of new Set(filled.errors)) problems.push(`the page has an error while the browser fills in the form: ${privacy.clean(error)}. Its "keydown" names no key, so event.key is undefined there`);
+  const lines = problems.filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`the form does not take what the browser fills in:\n${lines.join('\n')}`);
+  return { text: `filled in ${count(tried.length, 'field')}` };
 }
 
 /** Fails if a text shows what only a program should see, such as "Hello undefined" or "{{name}}". */
@@ -4161,6 +4179,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkKeeps(driver, step, { privacy, signal });
     case 'assertTranslated':
       return checkTranslation(driver, step, { privacy, signal });
+    case 'assertAutofills':
+      return checkAutofill(driver, step, { privacy });
     case 'assertPastes':
       return checkPastes(driver, step, { privacy });
     case 'assertTyping':
