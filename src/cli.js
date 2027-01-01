@@ -21,6 +21,7 @@ import { checkSecrets } from './redact.js';
 import { cell, timeSpent, writeOverview, writeSummary } from './report.js';
 import { clearReport, folderName, reportFailedStart, runFlow } from './runner.js';
 import { doctor, init, setupBrowser } from './setup.js';
+import { commentOnPullRequest } from './pr-comment.js';
 import { prove } from './proof.js';
 import { MOST_PAGES } from './check.js';
 import { taggedAs, tagsOf } from './tags.js';
@@ -603,6 +604,12 @@ async function command(argv) {
       log(`For a pull request: ${join(outDir, 'proof.md')}${proof.picture ? ` and ${join(outDir, proof.picture)}` : ''}. Page: ${join(outDir, 'index.html')}`);
       print(proof);
       return proof.ok ? EXIT.ok : EXIT.failed;
+    }
+    case 'comment': {
+      const comment = await cancellable((signal) => commentOnPullRequest(arg ?? outDir, { signal }));
+      log(comment ? `✅ The pull request has the result: ${comment.url}` : '✅ This job is for no pull request, so there is nothing to comment on');
+      print({ ok: true, version: VERSION, ...(comment ?? { state: 'none' }) });
+      return EXIT.ok;
     }
     case 'convert': {
       if (!arg) throw new UsageError(`convert takes a file: ${PROGRAM} convert recording.json > flow.yaml`);

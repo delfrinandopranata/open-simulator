@@ -16,6 +16,7 @@
 | `base-url` | [Test this site](../how-to/test-a-preview.md) instead of the one that the flows open first, such as the address of a preview deployment |
 | `tag` | Run [only the flows with one of these tags](../how-to/run-several-flows.md#choose-flows-by-tag), such as `smoke` or `not slow` |
 | `retries` | How often to [run a flow that failed again](../how-to/run-several-flows.md#run-a-failed-flow-again), such as `2`. Default: not at all |
+| `comment` | `true` [writes the result on the pull request](../how-to/test-in-github-actions.md#show-the-result-on-the-pull-request), in one comment that each run replaces. Default: `false` |
 | `artifact` | The name of the uploaded report. Default: `open-simulator` |
 | `retention-days` | How long GitHub keeps the report. Default: the setting of your repository |
 | `all-services` | `true` starts an iPhone with all its services, which is slower. Default: `false` |

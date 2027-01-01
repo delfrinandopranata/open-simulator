@@ -21,6 +21,32 @@ A pull request also shows the reason under *Files changed*, at the line of the s
 
 For a web app in your repository, `start: npm run dev` under `with` [starts its server](start-your-server.md) for the run.
 
+## Show the result on the pull request
+
+With `comment: true`, the pull request says which flows passed, and why the others did not, with a link to the report. Each later run replaces the comment, so there is only one:
+
+```yaml
+jobs:
+  web:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@v7
+      - uses: delfrinandopranata/open-simulator@v1
+        with:
+          target: browser
+          flow: flows
+          start: npm run dev
+          comment: true
+```
+
+- The job needs both permissions, because naming one takes away the others. Without `pull-requests: write` the job goes on and says what is missing.
+- GitHub lets no job write on a pull request from a fork or from Dependabot. There, the page of the job has the result.
+- Each job has a comment of its own, such as one for iOS and one for Android.
+- The comment holds the names of the flows and texts of your app, as the report does.
+
 ## Share the flows between jobs
 
 A folder of flows takes as long as all of them together, on phones above all, which run one after the other. Several jobs can share them:
@@ -62,6 +88,14 @@ To get one report instead of three, add a job that waits for them:
       - uses: actions/upload-artifact@v7
         if: always()
         with: { name: report, path: open-simulator-out }
+```
+
+For one comment instead of three, leave out `comment` in the jobs and add this step at the end, with the two permissions in the job `report`:
+
+```yaml
+      - if: always() && github.event.pull_request.head.repo.full_name == github.repository
+        run: npx -y github:delfrinandopranata/open-simulator#v1 comment
+        env: { GITHUB_TOKEN: '${{ github.token }}' }
 ```
 
 `merge` puts all flows on one page and into one `junit.xml`. It fails if a flow failed, and also if a part is missing, for example because its machine stopped, so that a run that is not whole never looks green. `junit.xml` then holds a failed test for that part, for CI servers that read only this file.

@@ -46,6 +46,22 @@ if (route.endsWith('/dispatches')) {
   fs.mkdirSync(dir, { recursive: true });
   fs.writeFileSync(dir + '/' + String(asked().length).padStart(3, '0'), body);
 }
+else if (/\\/issues\\/(\\d+\\/)?comments/.test(route)) {
+  // comments.json holds what the pull request has.
+  const file = s.dir + '/comments.json';
+  const all = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file)) : [];
+  if (s.refuse === 'comments' && method !== 'GET') { console.error('gh: Resource not accessible by integration (HTTP 403)'); process.exit(1); }
+  if (method === 'GET') out(paged(all));
+  else {
+    const { body } = JSON.parse(fs.readFileSync(0));
+    const old = method === 'PATCH' && all.find((c) => c.id === Number(route.split('/').at(-1)));
+    const comment = old || { id: all.length + 1, html_url: 'https://github.com/c/' + (all.length + 1), user: { type: 'Bot' }, author_association: 'NONE' };
+    comment.body = body;
+    if (!old) all.push(comment);
+    fs.writeFileSync(file, JSON.stringify(all));
+    out(comment);
+  }
+}
 else if (route.endsWith('/cancel')) out({});
 else if (route.endsWith('/zip')) {
   const own = s.dir + '/artifact-' + route.split('/').at(-2) + '.zip';
