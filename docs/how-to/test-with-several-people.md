@@ -78,4 +78,27 @@ Check on the server whose it is each time somebody asks
 
 It also asks as somebody who is not signed in. Take a text that your server sends as it is, such as a name.
 
+## Check that a chat comes back after a break
+
+Phones lose their network, and servers start again with each new version. `assertReconnects` opens the page in a second tab, cuts its WebSocket for 3 seconds, and lets somebody write meanwhile:
+
+```yaml
+steps:
+  - person: Ada
+  - run: shared/login-ada.yaml
+  - open: http://localhost:3000/chat
+  - assertReconnects:
+      address: /live
+      meanwhile:
+        - request: { url: http://localhost:3000/api/messages, method: POST, body: { text: See you at six } }
+      once: See you at six
+```
+
+```
+❌ assertReconnects: the page does not cope when its live connection to ws://localhost:3000/live is cut:
+"See you at six" came while the connection was away, and the page does not show it. Ask the server for what is new after each new connection
+```
+
+Without `meanwhile`, it checks that the page connects again, with a pause between its tries, and says again what it wants to hear about.
+
 It works in browsers, with up to 5 people. [Limits](../reference/limits.md) says what differs from people at two computers.

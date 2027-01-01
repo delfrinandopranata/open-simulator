@@ -40,6 +40,7 @@ import { lost } from './keeps.js';
 import { isSame, textsOn, untranslated } from './translated.js';
 import { sayWrong } from './server-checks.js';
 import { fieldLike, isKept, judgeSaved, pickOther } from './saves.js';
+import { moreThanBefore, unsaid, withoutQuery } from './reconnects.js';
 import { isRefusal, judgeTwice } from './retries.js';
 import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
 import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
@@ -144,6 +145,90 @@ async function checkSendsOnce(driver, step, { privacy, signal }) {
 /** How long an old message may stay after a second try worked, in milliseconds. Many go by themselves after 5 seconds. */
 const OLD_MESSAGE_TIME = 8_000;
 
+/** How often the page shows a text, once it rests. */
+async function timesShown(driver, wanted, { signal }) {
+  const words = (text) => String(text).replace(/\s+/g, ' ').trim().toLowerCase();
+  let last;
+  let same = 0;
+  for (const until = Date.now() + SAVED_TIME; ; await sleep(400, signal)) {
+    const { text } = await driver.fieldsNow();
+    same = text === last && !driver.loading() ? same + 1 : 0;
+    if (same >= 4 || Date.now() > until) return words(text).split(words(wanted)).length - 1;
+    last = text;
+  }
+}
+
+/** How long the connection is away, how long the page then has to come back, and how long it is watched after that, in milliseconds. */
+const AWAY_TIME = 3_000;
+const RETURN_TIME = 30_000;
+const SPEAK_TIME = 3_000;
+/** Who asks more often than this while the connection is away leaves no pause. */
+const MAX_TRIES = 10;
+
+/** Cuts the live connection of the page in a second tab, and fails if the page does not take it up again. */
+async function checkReconnects(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(String(text).trim()))}"`);
+  const address = driver.page.url();
+  return driver.beside(async () => {
+    const line = await driver.liveLine(step.address);
+    await driver.open(address);
+    if (step.steps) await doInner(driver, step.steps, 'in the second tab', { privacy, signal });
+    for (const until = Date.now() + timeout; !line.open.length; await sleep(100, signal)) {
+      if (Date.now() < until) continue;
+      if (line.links.length) throw new Error(`the connection to ${privacy.clean(withoutQuery(line.links.at(-1).url))} ended before this step could cut it`);
+      throw new Error(`the page opens no WebSocket${step.address ? ` to an address with "${privacy.clean(step.address)}"` : ''} in a second tab. If it does so later, add the steps that lead there, such as steps: [{ tap: Chat }]`);
+    }
+    // What the page says at the start belongs to the connection.
+    const state = () => `${line.links.length} ${line.links.reduce((sum, { sent }) => sum + sent.length, 0)}`;
+    let last = state();
+    let since = Date.now();
+    for (const until = Date.now() + SAVED_TIME; Date.now() - since < 1_500 && Date.now() < until; await sleep(100, signal)) {
+      if (state() === last) continue;
+      last = state();
+      since = Date.now();
+    }
+    const before = step.once === undefined ? undefined : await timesShown(driver, step.once, { signal });
+    const first = line.open;
+    if (!first.length) throw new Error('the connection ended by itself before this step could cut it');
+    const place = privacy.clean([...new Set(first.map(({ url }) => withoutQuery(url)))].join(', '));
+    const old = line.links.length;
+
+    await line.cut();
+    const cutAt = Date.now();
+    if (step.meanwhile) await doInner(driver, step.meanwhile, 'while the connection was away', { privacy, signal });
+    await sleep(Math.max(0, AWAY_TIME - (Date.now() - cutAt)), signal);
+    const tries = line.tries.filter((at) => at - cutAt < AWAY_TIME).length;
+    line.mend();
+    const backAt = Date.now();
+    const fresh = () => line.open.filter((link) => line.links.indexOf(link) >= old);
+    const isBack = () => fresh().some(({ at }) => Date.now() - at >= 500);
+    const patience = step.timeout ?? RETURN_TIME;
+    while (!isBack() && Date.now() - backAt < patience) await sleep(100, signal);
+
+    const problems = [];
+    if (tries > MAX_TRIES * first.length) problems.push(`the page asks for it ${tries} times in ${AWAY_TIME / 1000} seconds while it is away. Wait longer after each try, because all open pages do this at once when a server starts again`);
+    let took;
+    if (!isBack()) problems.push(`the page does not connect again within ${patience / 1000} seconds after the server is back${line.tries.length ? '' : ', and never tried'}`);
+    else {
+      took = Math.max(0, fresh()[0].at - backAt);
+      await sleep(SPEAK_TIME, signal);
+      const missing = unsaid(first, fresh());
+      if (missing.length) problems.push(`on the first connection the page sent ${missing.slice(0, 5).map(say).join(', ')}, and on the new one it does not. So the server may not know what to send`);
+      for (const more of moreThanBefore(first, line.open)) problems.push(`the page holds ${more.now} connections to ${privacy.clean(more.place)} now, and ${more.before} before`);
+      if (before !== undefined) {
+        const more = (await timesShown(driver, step.once, { signal })) - before;
+        if (more < 1) problems.push(`${say(step.once)} came while the connection was away, and the page does not show it. Ask the server for what is new after each new connection`);
+        else if (more > 1) problems.push(`${say(step.once)} is there ${more} times after that, and not once`);
+      }
+    }
+    const lines = problems.filter((problem) => !step.except?.some((part) => problem.includes(part)));
+    if (lines.length) throw new Error(`the page does not cope when its live connection to ${place} is cut:\n${lines.join('\n')}`);
+    const shown = before === undefined ? '' : `. ${say(step.once)}, which came meanwhile, is there once`;
+    return { text: `${took === undefined ? 'cut' : `the page took its connection to ${place} up again ${(took / 1000).toFixed(1)} s after the server was back`}${shown}` };
+  });
+}
+
 /** Sends something, loses the answer, sends it again, and fails if that is not possible or if the server did it twice. */
 async function checkRetries(driver, step, { privacy, signal }) {
   const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
@@ -151,18 +236,10 @@ async function checkRetries(driver, step, { privacy, signal }) {
   const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(String(text).trim()))}"`);
   const words = (text) => String(text).replace(/\s+/g, ' ').trim().toLowerCase();
   const address = driver.page.url();
-  /** How often a second tab shows the text, once its page rests. */
   const timesThere = () => driver.beside(async () => {
     await driver.open(address);
     if (step.steps) await doInner(driver, step.steps, 'in the second tab', { privacy, signal });
-    let last;
-    let same = 0;
-    for (const until = Date.now() + SAVED_TIME; ; await sleep(400, signal)) {
-      const { text } = await driver.fieldsNow();
-      same = text === last && !driver.loading() ? same + 1 : 0;
-      if (same >= 4 || Date.now() > until) return words(text).split(words(step.once)).length - 1;
-      last = text;
-    }
+    return timesShown(driver, step.once, { signal });
   });
   const before = step.once === undefined ? undefined : await timesThere();
   const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
@@ -2909,6 +2986,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSendsOnce(driver, step, { privacy, signal });
     case 'assertRetries':
       return checkRetries(driver, step, { privacy, signal });
+    case 'assertReconnects':
+      return checkReconnects(driver, step, { privacy, signal });
     case 'assertSaves':
       return checkSaves(driver, step, { privacy, signal });
     case 'assertNoOverwrite':
@@ -3138,7 +3217,7 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
   const privacy = privacyOf(driver);
   // Typed text is known before the first step, so even an early step cannot show it.
   for (const s of flow.steps) if (s.action === 'type' && s.text && !s.reveal) privacy.add(s.text);
-  for (const s of flow.steps) if (s.action === 'request') for (const key of keysOf(s.headers)) if (!key.includes('${')) privacy.add(key);
+  for (const s of flow.steps.flatMap((s) => [s, ...(s.meanwhile ?? [])])) if (s.action === 'request') for (const key of keysOf(s.headers)) if (!key.includes('${')) privacy.add(key);
   // The same for secrets, which a later step can spell out, such as one that looks for the text on the screen.
   for (const step of flow.steps) {
     const secret = secretOf(step);
@@ -3170,7 +3249,7 @@ export async function runFlow(host, { steps, film: filmed }, { outDir, deviceNam
   const saveProgress = () => writeFile(join(outDir, 'report.json'), JSON.stringify(report, null, 2));
   await saveProgress();
   // Before the first step, because an error page can show the address of a later one.
-  for (const step of flow.steps.flatMap((s) => [s, ...(s.steps ?? [])])) for (const password of passwordsIn(step.url ?? step.app ?? '')) privacy.add(password);
+  for (const step of flow.steps.flatMap((s) => [s, ...(s.steps ?? []), ...(s.meanwhile ?? [])])) for (const password of passwordsIn(step.url ?? step.app ?? '')) privacy.add(password);
   // All of the flow, also what does not run, so that two reports can be told to be of the same one.
   report.flowSteps = flow.steps.map((step) => summarize(shownStep(step, privacy)));
 

@@ -58,6 +58,7 @@ import { unheard } from './screen-reader.js';
 import { reactions } from './reactions.js';
 import { speed } from './speed.js';
 import { untilGone } from './gone.js';
+import { LiveLine } from './live-line.js';
 import { Sockets } from './sockets.js';
 import { smallTargets } from './tap-size.js';
 import { findBrowser } from './installed.js';
@@ -1776,6 +1777,13 @@ export class BrowserDriver {
   async socket(settings) {
     await this.#sockets.set(settings);
     await this.#answerSockets();
+  }
+
+  /** The live connections of this tab, from the next page on. They go to the real server. */
+  async liveLine(address) {
+    const line = new LiveLine(address);
+    await line.route(this.page);
+    return line;
   }
 
   async #answerSockets() {
