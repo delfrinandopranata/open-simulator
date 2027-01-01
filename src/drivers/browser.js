@@ -39,6 +39,7 @@ import { paleWords } from './contrast.js';
 import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
+import { beforeHover, hoverNow } from './hovers.js';
 import { fieldNow, focusField, pasteText, typingFields } from './typing.js';
 import { judgeTyped, jumped, sampleFor } from '../typing.js';
 import { codeBoxes, judgeBoxes, judgeWritten, samplesFor } from '../pastes.js';
@@ -335,6 +336,10 @@ const DIALOG_TIME = 1_000;
 const DIALOG_STOPS = 60;
 /** For `assertExplains`: how long the answer to a form has to stay the same, and how long that may take, in milliseconds. */
 const ANSWER_REST = 400;
+/** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
+const HOVER_REST = 500;
+const HOVER_STEPS = 8;
+const HOVER_STEP_TIME = 10;
 const ANSWER_TIME = 5_000;
 /** For `assertTyping`: how long a page has to handle a letter, in milliseconds. */
 const LETTER_TIME = 40;
@@ -1440,6 +1445,83 @@ export class BrowserDriver {
   /** Point at something without clicking, which opens the menus of many desktop pages. */
   async hover(x, y) {
     if (!(await this.approach(x, y))) throw new Error('a phone has no mouse to point with. Tap instead, or use a desktop such as "Desktop Chrome"');
+  }
+
+  /**
+   * Point at this place from afar, and look at what comes up. Resolves to its `text` and its place, and to whether it stays while the pointer goes to it,
+   * goes away on Escape and comes with the focus of the keyboard too. Without a text nothing came up, and `title` is what the browser itself would show.
+   */
+  async tryHover(x, y, { timeout }) {
+    const { page } = this;
+    const leave = async () => {
+      await page.mouse.move(1, 1);
+      await sleep(HOVER_REST);
+    };
+    await leave();
+    const state = await page.evaluateHandle(beforeHover, [x, y]);
+    const now = () => state.evaluate(hoverNow);
+    /** Resolves to what shows once it is `there`, or to nothing once it is gone. */
+    const wait = async (isThere, within, text) => {
+      for (const until = Date.now() + within; ; await sleep(50)) {
+        const one = (await now()).find((each) => text === undefined || each.text === text);
+        if (Boolean(one) === isThere || Date.now() > until) return one;
+      }
+    };
+    const point = () => page.mouse.move(x, y, { steps: 5 });
+    try {
+      const { title, hasStop } = await state.evaluate(({ title, stop }) => ({ title, hasStop: Boolean(stop) }));
+      await point();
+      if (!(await wait(true, timeout))) return { title };
+      await sleep(HOVER_REST); // it can slide in, and load what it says
+      const [first] = await now();
+      if (!first) return { title, flashes: true };
+      const { text, box, beyond, covers } = first;
+      const size = page.viewportSize();
+      const inside = (from, to, at) => Math.round(Math.min(Math.max(at, from + Math.min(4, (to - from) / 2)), to - Math.min(4, (to - from) / 2)));
+      const to = { x: inside(Math.max(box.left, 0), Math.min(box.right, size.width), x), y: inside(Math.max(box.top, 0), Math.min(box.bottom, size.height), y) };
+      for (let n = 1; n <= HOVER_STEPS; n++) {
+        await page.mouse.move(x + ((to.x - x) * n) / HOVER_STEPS, y + ((to.y - y) * n) / HOVER_STEPS);
+        await sleep(HOVER_STEP_TIME);
+      }
+      await sleep(HOVER_REST);
+      const stays = (await now()).some((each) => each.text === text);
+
+      let closes = true;
+      if (covers) {
+        await leave();
+        await wait(false, timeout, text);
+        await point();
+        if (await wait(true, timeout, text)) {
+          await page.keyboard.press('Escape');
+          closes = !(await wait(false, HOVER_REST * 2, text));
+        }
+      }
+      await leave();
+      await wait(false, timeout, text);
+      let focuses = false;
+      if (hasStop) {
+        // Pages tell the keyboard from a click by the last key.
+        await page.keyboard.press('Tab');
+        await state.evaluate(({ stop }) => {
+          stop.blur();
+          stop.focus();
+        });
+        focuses = Boolean(await wait(true, timeout, text));
+        if (!focuses && (await state.evaluate(({ stop }) => stop.hasAttribute('aria-haspopup') || stop.hasAttribute('aria-expanded')))) {
+          // A menu opens with a key, so that nobody has to go through it.
+          for (const key of ['Enter', 'ArrowDown']) {
+            if (await state.evaluate(({ stop }) => stop.matches('a[href]')) && key === 'Enter') continue;
+            await page.keyboard.press(key);
+            if ((focuses = Boolean(await wait(true, HOVER_REST * 2, text)))) break;
+          }
+          if (focuses) await page.keyboard.press('Escape');
+        }
+        await state.evaluate(({ stop }) => stop.blur());
+      }
+      return { title, text, beyond, stays, closes, hasStop, focuses };
+    } finally {
+      await state.dispose().catch(() => {});
+    }
   }
 
   async rightClick(x, y) {
