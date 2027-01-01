@@ -103,6 +103,7 @@ export const ABOUT = {
   assertConsent: 'Refuse cookies, and fail if the page follows people all the same, asks again, or makes it harder than to agree',
   assertSelectsAll: 'Tick the box for all entries of a list, and fail if it and the entries do not fit together, or if a count beside it is wrong',
   assertSwitch: 'Turn a switch on and off, and fail if the keyboard cannot, if screen readers do not hear it, or if it shows something else than what was saved',
+  assertCountdown: 'Watch a countdown, and fail if it falls behind while the phone is locked, goes below zero or stops before its end',
   assertStepper: 'Tap the + beside an amount, and fail if quick taps get lost, if the amount goes below zero or if somebody who types 3 gets 13',
   assertShowsPassword: 'Tap the eye in a password field, and fail if it sends the form, if the keyboard cannot use it or if iPhones change what is typed while it shows',
   assertAnnounces: 'Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon',
@@ -313,6 +314,9 @@ const KINDS = {
   'assertAddsUp.of': about({ anyOf: [WORDS, { type: 'array', minItems: 1, items: WORDS }, { type: 'object', required: ['list'], properties: { list: WORDS }, additionalProperties: false }] }, 'What it adds up: the head of a column, a list of names, or { list: a text of one entry }'),
   'assertAddsUp.minus': about(orList(WORDS), 'What is taken off, such as Discount'),
   'assertAddsUp.times': about(WORDS, 'The head of the column with how many of each'),
+  'assertCountdown.text': about(WORDS, 'A text beside the countdown. Not needed if there is only one'),
+  'assertCountdown.then': about(WORDS, 'The start of a button or a text that has to be there once it ended, and no sooner, such as Send again'),
+  'assertCountdown.keeps': { type: 'boolean', description: 'Whether it has to go on, and not start over, when the page is opened anew' },
   'assertStepper.least': about({ type: 'number', minimum: 0 }, 'The amount at which the other button is not tapped any more, such as 1 in a cart, where that tap takes the entry out'),
   'assertAddsUp.offBy': about({ type: 'number', minimum: 0 }, 'How far the total may be off, such as 0.01'),
   'assertOtherTab.steps': { type: 'array', minItems: 1, items: ref('replacing') },
@@ -377,7 +381,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 

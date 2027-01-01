@@ -50,6 +50,7 @@ import { beforeHover, hoverNow } from './hovers.js';
 import { boxesNow } from './select-all.js';
 import { passwordFields, passwordNow, watchForms } from './password.js';
 import { stepperAt, stepperNow } from './stepper.js';
+import { startCountdown } from './countdown.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
@@ -1723,6 +1724,18 @@ export class BrowserDriver {
       await forms.evaluate(({ end }) => end()).catch(() => {}); // the page can be another one
       for (const one of [fields, forms]) await one.dispose().catch(() => {});
     }
+  }
+
+  /** Notes all texts with a number, to find the one that counts down and to look at it. */
+  async countdownHere({ label }) {
+    const state = await this.page.evaluateHandle(startCountdown, { label });
+    return {
+      find: () => state.evaluate((all) => all.find()),
+      look: () => state.evaluate((all) => all.look()),
+      sleep: (time) => state.evaluate((all, ms) => all.sleep(ms), time),
+      next: (name) => state.evaluate((all, text) => all.next(text), name),
+      end: () => state.dispose().catch(() => {}),
+    };
   }
 
   /**

@@ -111,6 +111,8 @@ before(async () => {
       <script>more.onclick = () => { seats.textContent = Number(seats.textContent) + 1; }; less.onclick = () => { seats.textContent = Number(seats.textContent) - 1; };
       const boxes = [...document.querySelectorAll('tbody input')]; all.onchange = () => { for (const box of boxes) box.checked = all.checked; };
       if (localStorage.cookies) ask.remove(); for (const one of ask.querySelectorAll('button')) one.onclick = () => { localStorage.cookies = 1; ask.remove(); };</script></html>`);
+    if (req.url === '/offer') return res.end('<!doctype html><html lang="en"><title>Offer</title><h1>Offer</h1><p>The film takes 120 seconds</p><p>Ends in <b id="t"></b></p><script>const until = Date.now() + 200000; const draw = () => { const left = Math.ceil((until - Date.now()) / 1000); t.textContent = `${Math.floor(left / 60)}:${String(left % 60).padStart(2, "0")}`; }; draw(); setInterval(draw, 200);</script></html>');
+    if (req.url === '/film') return res.end('<!doctype html><html lang="en"><title>Film</title><h1>Film</h1><p>It takes 120 seconds</p></html>');
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
     res.statusCode = 404;
     return res.end();
@@ -301,4 +303,11 @@ test('suggest tries what ticks all entries, a slider, a switch and the question 
   assert.equal(code, 1, out);
   assert.match(out, /1 of 5 does not work:\n\s*1\. the box that ticks all entries: .*\n\s*it stays ticked when "Ada" is taken out/);
   assert.match(out, /- assertConsent: \{"text":"Reject all","accept":"Accept all"\}\n\s*- assertRange: \{"text":"Volume","exact":true\}\n\s*- assertStepper: \{"text":"\+","exact":true,"least":1\}\n\s*- assertSwitch: \{"text":"Mails","exact":true\}/);
+});
+
+test('suggest tries a countdown, and passes over a time that stands still', async () => {
+  const [offer, film] = await Promise.all(['/offer', '/film'].map(async (path) => cli('suggest', `${base}${path}`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')))));
+  assert.equal(offer.code, 0, offer.out);
+  assert.match(offer.out, /- assertCountdown\n/);
+  assert.match(film.out, /nothing here that these steps could try/);
 });

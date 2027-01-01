@@ -39,6 +39,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | Sliders with a name, the first two | `assertRange` |
 | Switches that say so with `role="switch"`, the first two | `assertSwitch` |
 | A + beside an amount, or a button such as "Increase quantity" | `assertStepper`, which does not go below 1 |
+| A time such as 0:30 or "30 seconds" that gets smaller | `assertCountdown` |
 | A question about cookies with a button to refuse, in some languages | `assertConsent` |
 | A field that is marked as one with suggestions, the first two | `assertPicks`, with the first letters of a suggestion |
 | A tooltip or a menu that comes up under the pointer, the first three, on a desktop | `assertHover` |

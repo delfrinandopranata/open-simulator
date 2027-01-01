@@ -143,6 +143,7 @@ export const ACTIONS = {
   assertSelectsAll: 'text',
   assertSwitch: 'text',
   assertStepper: 'text',
+  assertCountdown: 'text',
   assertConsent: 'text',
   assertHover: 'text',
   assertExpands: 'text',
@@ -323,6 +324,7 @@ export const FIELDS = {
   assertSelectsAll: [...TARGET, 'timeout', 'except'],
   assertSwitch: [...TARGET, 'timeout', 'except'],
   assertStepper: [...TARGET, 'least', 'timeout', 'except'],
+  assertCountdown: ['text', 'then', 'keeps', 'timeout', 'except'],
   assertAnnounces: [...TARGET, 'says', 'timeout', 'except'],
   assertHover: [...TARGET, 'timeout', 'except'],
   assertExpands: [...TARGET, 'timeout', 'except'],
@@ -439,6 +441,7 @@ const BROWSER_ONLY = {
   assertSelectsAll: [],
   assertSwitch: [],
   assertStepper: [],
+  assertCountdown: [],
   assertConsent: [],
   assertHover: [],
   assertExpands: [],
@@ -770,6 +773,10 @@ export function normalizeStep(step, index = 0) {
     params.into = field;
   } else if (action === 'type' && params.timeout !== undefined) fail('timeout is for finding the field that into names');
   if (action === 'assertNoOverwrite' && params.with !== undefined && !(isObject(params.with) && Object.keys(params.with).length === 1 && Object.values(params.with).every((value) => isText(value) && String(value).trim()))) fail('with must name one field and what the other person writes there, such as with: { Notes: Call back }');
+  if (action === 'assertCountdown') {
+    for (const name of ['text', 'then']) if (params[name] !== undefined && (!isText(params[name]) || !String(params[name]).trim())) fail(`${name} must be ${name === 'text' ? 'a text beside the countdown, such as text: Offer ends in' : 'what people can tap or read once it ended, such as then: Send again'}`);
+    if (params.keeps !== undefined && typeof params.keeps !== 'boolean') fail('keeps must be true, if the countdown has to go on when the page is opened anew, or false');
+  }
   if (action === 'assertStepper' && params.least !== undefined && !(Number.isFinite(params.least) && params.least >= 0)) fail('least must be the amount at which no tap should make it smaller, such as least: 1');
   if (action === 'assertAddsUp') {
     const isName = (value) => isText(value) && String(value).trim();
@@ -1121,7 +1128,7 @@ export function normalizeStep(step, index = 0) {
   } else if (main && !(action === 'assertPages' && wholeScreen) && action !== 'assertReconnects' && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
-      if (!['screenshot', 'logs', 'assertMailed', 'openMail'].includes(action)) fail(`${action} needs ${main}`);
+      if (!['screenshot', 'logs', 'assertMailed', 'openMail', 'assertCountdown'].includes(action)) fail(`${action} needs ${main}`);
     } else if (!isText(v)) fail(`${main} must be text`);
     else params[main] = String(v);
   }

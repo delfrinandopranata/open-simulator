@@ -193,6 +193,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether "select all" selects all | `assertSelectsAll` ticks the box at the top of a list, takes one entry out and in again, and tells if one is left out, if hidden ones are ticked too, or if "3 selected" is wrong |
 | Whether a switch tells the truth | `assertSwitch` turns a switch or a "Like" button with a finger and the keyboard, and tells if screen readers do not hear it, if it is back after a while, or if it shows "on" although the server refused |
 | Whether + and - count right | `assertStepper` taps the + beside an amount quickly, goes down to the end and types an amount, and tells if taps get lost, if it goes below zero, or if somebody who types 3 gets 13 |
+| Whether a countdown is right | `assertCountdown` watches "Send again in 30 s" or "Offer ends in 2:15", and tells if it falls behind while the phone is locked, goes below zero, or never lets people go on |
 | Whether everybody can open an FAQ or a "Show more" | `assertExpands: Delivery` opens and closes it, and tells if the keyboard cannot, if screen readers do not hear it, if the text is cut off, or if Tab leads to what is closed |
 | Whether tooltips and menus work for everybody | `assertHover: Products` points at it, and tells if what comes up closes on the way to it, goes off the screen, stays on Escape or never comes for people without a mouse |
 | Whether forms say what is wrong | `assertExplains` sends a form that is filled in wrongly and tells if nobody sees or hears why, or if it is empty again |
