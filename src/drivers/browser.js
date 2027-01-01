@@ -41,6 +41,7 @@ import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { passBy, poorPictures } from './pictures.js';
 import { beforeMenu, menuNow } from './menus.js';
+import { slidesAt, slidesNow } from './slides.js';
 import { tabsAt, tabsNow } from './tabs.js';
 import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
@@ -352,6 +353,12 @@ const HOVER_REST = 500;
 const OPEN_REST = 500;
 /** How long a menu may take to follow a key, in milliseconds. */
 const MENU_KEY_REST = 100;
+/** How long a carousel may take to follow a finger, in milliseconds. */
+const FINGER_TIME = 1_000;
+/** How long a carousel is watched before anybody touches it, in milliseconds. Most wait 3 to 5 seconds before they turn. */
+const SLIDES_WATCH = 6_500;
+/** How many hidden links of a carousel the keyboard is put on. */
+const SLIDES_STOPS = 12;
 /** What is typed into a tab to see whether it stays. */
 const TAB_TEXT = 'tea';
 const HOVER_STEPS = 8;
@@ -1590,6 +1597,76 @@ export class BrowserDriver {
         }
       }
       return { open, closed, after, hasStop, closes: true, opensByKey };
+    } finally {
+      await state.dispose().catch(() => {}); // the page can be another one
+    }
+  }
+
+  /**
+   * Turn a carousel with the button at this place, by the keyboard, by a tap and by a finger, after it was left alone for a while.
+   * Resolves to nothing if nothing else shows afterwards.
+   */
+  async trySlides(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(slidesAt, [x, y]);
+    const now = (how) => state.evaluate(slidesNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so this is no carousel') : err; });
+    /** Whether something else shows after this, once it rests. */
+    const turns = async (work, time = timeout) => {
+      await now({ mark: true });
+      await work();
+      for (const until = Date.now() + time; ; await sleep(50)) {
+        const one = await now();
+        if (!one.changed && Date.now() < until) continue;
+        await sleep(OPEN_REST);
+        return one.changed > 0;
+      }
+    };
+    try {
+      const { hasStop } = await state.evaluate(({ hasStop: has }) => ({ hasStop: has }));
+      await now({ mark: true });
+      for (const until = Date.now() + SLIDES_WATCH; Date.now() < until && !(await now({ watch: true })).changed; await sleep(200));
+      const seen = { hasStop };
+      for (const key of hasStop ? ['Enter', 'Space'] : []) {
+        seen.byKey = await turns(async () => {
+          await now({ focus: true });
+          await this.#input((tab) => tab.keyboard.press(key));
+        });
+        if (seen.byKey) break;
+      }
+      if (!seen.byKey && !(await turns(() => this.tap(x, y)))) return undefined;
+      await now({ learn: true });
+      const learnt = await now();
+      Object.assign(seen, { moves: learnt.moves, canPause: learnt.canPause });
+
+      const { frame, row } = learnt;
+      if (this.#hasFingers && frame && row !== undefined && frame.right - frame.left > 60) {
+        const wide = frame.right - frame.left;
+        const at = (share) => ({ x: Math.round(frame.left + wide * share), y: Math.round(row) });
+        // At the last slide it goes back only.
+        seen.byFinger = (await turns(() => this.#slide(at(0.8), at(0.15)), FINGER_TIME)) || (await turns(() => this.#slide(at(0.2), at(0.85)), FINGER_TIME));
+        const before = await now();
+        if (before.room > 150 && row > 110) {
+          await this.#slide(at(0.5), { x: at(0.5).x, y: Math.round(row) - 100 });
+          await sleep(OPEN_REST);
+          seen.letsScroll = before.top - (await now()).top > 20;
+        }
+      }
+
+      seen.lost = [];
+      const { stops } = await now();
+      for (let i = 0, tried = 0; i < stops.length && tried < SLIDES_STOPS; i++) {
+        if (stops[i].part >= 0.3) continue;
+        tried++;
+        await now({ stop: i });
+        let one;
+        for (let wait = 0; wait < 5; wait++) {
+          await sleep(150);
+          one = (await now()).stops[i];
+          if (!one || one.part >= 0.3) break;
+        }
+        if (one?.has && one.part < 0.3) seen.lost.push(one.name);
+      }
+      return seen;
     } finally {
       await state.dispose().catch(() => {}); // the page can be another one
     }

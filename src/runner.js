@@ -2073,6 +2073,26 @@ async function checkHover(driver, step, { privacy, signal }) {
 }
 
 /** Switches between tabs, and fails if not everybody can, or if something is lost on the way. */
+async function checkSlides(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const button = describe(step);
+  const seen = await driver.trySlides(x, y, { timeout: step.timeout ?? EXPAND_TIME });
+  if (!seen) throw new Error(`no other slide shows after a tap on ${button}. ${whyNothing(found)}`);
+  const { hasStop, byKey, byFinger, letsScroll, moves, canPause, lost } = seen;
+  const lines = [
+    moves && !canPause && 'it moves by itself, and has no button that stops it. Give it one that is called "Pause", or let people turn it themselves',
+    !hasStop ? `the Tab key does not reach ${button}. Use a button` : !byKey && `neither Enter nor the space bar turns it with ${button}`,
+    byFinger === false && 'a finger that swipes over it does not turn it',
+    letsScroll === false && 'a finger that scrolls down over it does not move the page. Give it touch-action: pan-y',
+    lost.length && `Tab leads to ${lost.slice(0, MAX_MISFITS).map(say).join(', ')}${lost.length > MAX_MISFITS ? ` and ${lost.length - MAX_MISFITS} more` : ''} on slides that nobody sees. Give them inert or visibility: hidden while they are out of sight`,
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the carousel that ${button} turns does not work for everybody:\n${problems.join('\n')}`);
+  return { text: `turns with ${button}${byFinger ? ', the keyboard and a finger' : ' and the keyboard'}` };
+}
+
 async function checkMenu(driver, step, { privacy, signal }) {
   const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
   const { x, y } = await approach(driver, step, found);
@@ -3807,6 +3827,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSum(driver, step, { privacy, signal });
     case 'assertAnnounces':
       return checkAnnounces(driver, step, { privacy, signal });
+    case 'assertSlides':
+      return checkSlides(driver, step, { privacy, signal });
     case 'assertMenu':
       return checkMenu(driver, step, { privacy, signal });
     case 'assertTabs':
