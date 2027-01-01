@@ -32,6 +32,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A link to another part of an app, which loads a script of its own for it | `assertNewVersion` |
 | Two or more links to parts of the page, such as a table of contents | `assertJumps` |
 | A bar that stays in its place while the page scrolls | `assertBars` |
+| A script of a tracker or an ad, which many browsers stop | `assertAdBlocker` |
 | Buttons that say that they open a dialog, the first three | `assertDialog` |
 | Buttons that say with `aria-haspopup` that they open a menu or a list, the first three | `assertMenu` |
 | A button in a carousel whose name says "next", in some languages | `assertSlides` |

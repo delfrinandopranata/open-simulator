@@ -142,6 +142,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether signing out really does | `assertSignsOut` signs out with your steps, then finds private data that Back still shows, a session that the server still accepts, or a key that stays in the browser |
 | Whether a second open tab keeps up | `assertOtherTab` does your steps in one tab, such as signing out or filling the cart, and tells what a second tab still shows when somebody comes back to it |
 | Whether an open tab survives a release | `assertNewVersion: [{ tap: Reports }]` does your steps while the old files of the app are gone, and tells if people then see an empty page or nothing at all |
+| Whether a page works with an ad blocker | `assertAdBlocker: [{ tap: Sign up }]` does your steps while trackers and ads are stopped, and tells if a button then does nothing because it waits for one |
 | Whether the page asks too often | `assertAsksOnce` finds data that is asked for twice, and lists that send a request for each of their entries |
 | Whether the page copes with other data | `assertCopes` opens it again with empty lists and very long names, to find pages that break, run over their edge or do not say that there is nothing |
 | What people see while it loads | `assertLoading` holds the data back for 4 seconds, to find pages that say "No orders yet" although the answer is still on the way, or that show no sign that something is coming |

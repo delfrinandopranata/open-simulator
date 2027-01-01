@@ -3986,6 +3986,41 @@
        "$ref": "#/definitions/assertNewVersion.steps"
       }
      },
+     "assertAdBlocker": {
+      "description": "Open the page and do the steps while an ad blocker stops trackers and ads, and fail if something does not work then",
+      "markdownDescription": "Open the page and do the steps while an ad blocker stops trackers and ads, and fail if something does not work then.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertAdBlocker.steps"
+        },
+        "block": {
+         "$ref": "#/definitions/assertAdBlocker.block"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/assertAdBlocker.steps"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertCalm": {
       "description": "Fail if something moves by itself for people who asked for less motion",
       "markdownDescription": "Fail if something moves by itself for people who asked for less motion.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6179,6 +6214,7 @@
      "assertLabels",
      "assertCleanText",
      "assertUnsaved",
+     "assertAdBlocker",
      "assertCalm",
      "assertContrast",
      "assertLinksShow",
@@ -9857,6 +9893,7 @@
       "assertNewVersion",
       "assertJumps",
       "assertBars",
+      "assertAdBlocker",
       "assertDialog",
       "assertMenu",
       "assertSlides",
@@ -9897,6 +9934,7 @@
        "assertNewVersion",
        "assertJumps",
        "assertBars",
+       "assertAdBlocker",
        "assertDialog",
        "assertMenu",
        "assertSlides",
@@ -10528,6 +10566,30 @@
    "type": "number",
    "minimum": 0,
    "description": "How far the total may be off, such as 0.01"
+  },
+  "assertAdBlocker.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
+  },
+  "assertAdBlocker.block": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    {
+     "type": "array",
+     "minItems": 1,
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     }
+    }
+   ],
+   "description": "Parts of addresses that the blocker stops as well"
   },
   "assertNewVersion.steps": {
    "type": "array",
