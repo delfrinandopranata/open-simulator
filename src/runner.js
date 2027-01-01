@@ -2293,6 +2293,8 @@ const MESSAGE_REST = 800;
 const HOVER_TIME = 2_000;
 /** How long something may take to open or to close, in milliseconds. */
 const EXPAND_TIME = 2_000;
+/** How long a switch gets to turn, in milliseconds. */
+const SWITCH_WAIT = 2_000;
 
 /** Points at something, and fails if what comes up is not for everybody. */
 async function checkHover(driver, step, { privacy, signal }) {
@@ -2663,6 +2665,82 @@ async function checkTracking(driver, { except }, { privacy, since }) {
     throw new Error(`${who} the visitor:\n${privacy.clean(problems).join('\n')}\nStart them only after the visitor agrees. This step belongs before that, or after a tap that refuses`);
   }
   return denied ? { text: `Google got ${denied} ${denied === 1 ? 'request' : 'requests'} marked as refused, without a cookie` } : {};
+}
+
+/** Turns a switch on and off in several ways, and fails if it tells people something else than what is. */
+async function checkSwitch(driver, step, { privacy, signal }) {
+  const { except } = step;
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  let byLooks = false;
+  const find = async () => {
+    const { found } = await waitForElement(driver, { ...step, action: 'tap' }, { timeout, signal, toTap: true });
+    const { x, y } = await approach(driver, step, found);
+    return { x, y, found, ...(await driver.switchHere(x, y, { timeout: SWITCH_WAIT, byLooks })) };
+  };
+  const word = (on) => (on ? 'on' : 'off');
+  const problems = [];
+  const address = driver.page.url();
+  let at = await find();
+  let first = await at.now();
+  const one = await at.tap();
+  if (one.after.isGone) throw new Error(`${describe(step)} is gone after the tap, so it is no switch`);
+  if (!one.isTurned && !one.looksOther) throw new Error(`nothing changes at ${describe(step)} after a tap. ${whyNothing(at.found)}`);
+  let isOther = true;
+  if (first.on === undefined) {
+    // A button can look different just because it was tapped. A switch is as before after the next tap.
+    const two = await at.tap();
+    if (!two.isTurned) throw new Error(`nothing changes at ${describe(step)} from one tap to the next, so it is no switch`);
+    first = two.after;
+    isOther = false;
+  }
+  const isHeard = one.isTurned && first.on !== undefined;
+  if (first.on === undefined) problems.push('screen readers do not hear whether it is on. Use role="switch" with aria-checked, or an <input type="checkbox">');
+  else if (!isHeard) {
+    problems.push(`it looks different after a tap, and screen readers still hear that it is ${word(one.after.on)}`);
+    byLooks = true;
+    await at.end();
+    at = await find();
+  }
+  /** How it is, in a way that can be compared. */
+  const sideOf = (now) => (isHeard ? now.on : `${now.looks}${now.name}`);
+  if (!first.hasStop) problems.push('the Tab key does not reach it, so nobody can turn it without a mouse or a finger');
+  else {
+    await at.now({ focus: true });
+    const byKey = await at.press('Space');
+    if (byKey.isTurned) isOther = !isOther;
+    else problems.push('the space bar does not turn it');
+  }
+  // It is as at first by now, unless the keyboard did nothing. Kept is what differs from that.
+  if (!isOther) isOther = (await at.tap()).isTurned;
+  let how = 'it sends and keeps nothing by itself';
+  const isSaved = one.isSent || one.isKept;
+  if (isSaved && isOther) {
+    const wanted = sideOf(await at.now());
+    await at.end();
+    await driver.open(address);
+    if (address.includes('#')) await driver.reload();
+    at = await find();
+    let now = await at.now();
+    for (const until = Date.now() + SWITCH_WAIT; sideOf(now) !== wanted && Date.now() < until; now = await at.now()) await sleep(100, signal);
+    const isStill = sideOf(now) === wanted;
+    how = 'it is the same once the page is opened anew';
+    if (!isStill) problems.push(isHeard ? `it is ${word(now.on)} again once the page is opened anew` : 'it is as before once the page is opened anew');
+    if (one.isSent && isStill) {
+      const { failed, isPlain } = await driver.tapFailing(at.x, at.y);
+      const after = await at.now();
+      if (failed.length && !isPlain && !after.isGone && sideOf(after) !== wanted) problems.push(`it shows ${isHeard ? word(after.on) : 'the other side'} although the server did not take it. Turn it back when the request fails`);
+      await at.end();
+      await driver.open(address);
+      if (address.includes('#')) await driver.reload();
+      at = await find();
+    }
+  }
+  // Leave it as it was.
+  if (sideOf(await at.now()) !== sideOf(first)) await at.tap();
+  await at.end();
+  const lines = problems.filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`the switch ${describe(step)} does not tell the truth:\n${privacy.clean(lines).join('\n')}`);
+  return { text: how };
 }
 
 /** Opens addresses of the site that do not exist, and fails if people are lost there. */
@@ -4079,6 +4157,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkLinks(driver, step, { privacy });
     case 'assertNoTracking':
       return checkTracking(driver, step, { privacy, since });
+    case 'assertSwitch':
+      return checkSwitch(driver, step, { privacy, signal });
     case 'assertNotFound':
       return checkNotFound(driver, step, { privacy });
     case 'assertConsent':
