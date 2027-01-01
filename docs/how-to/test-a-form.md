@@ -97,6 +97,29 @@ steps:
 
 Send only the fields that changed, or the version that the person saw, and let the server answer 409 if there is a newer one.
 
+## When the session ends
+
+Somebody writes for an hour, taps Save, and lands on the sign-in with all of it gone. `assertExpires` ends the session right before the tap. If the page leads to a sign-in, `steps` signs in again:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/customers/7
+  - type: { into: Notes, text: Likes green tea }
+  - assertExpires:
+      text: Save
+      steps:
+        - type: { into: Password, secret: test_password }
+        - tap: Sign in
+```
+
+```
+❌ assertExpires: the page does not cope when the session ends before "Save":
+"Notes" was filled in, and is empty after the new sign-in
+```
+
+Ask for the password in a dialog above the form, or keep the text in `sessionStorage` and put it back after the sign-in.
+
 ## See also
 
 - [Steps of a flow](../reference/steps.md) says what each step looks for, and [its limits](../reference/limits.md#browsers) what it cannot see.

@@ -195,6 +195,73 @@ async function checkSaves(driver, step, { privacy, signal }) {
   return { text: `${kept} of ${kept + seen.lost.length + unseen.length} fields are there after the page was opened again${unseen.length ? `. Not seen: ${privacy.screenHidden ? unseen.length : privacy.clean(unseen.map(({ label }) => label).join(', '))}` : ''}${sent ? '' : '. The tap sent nothing to a server, so they can be kept in this browser only'}` };
 }
 
+/** How long `assertExpires` waits for a word of the page after the server refused, in milliseconds. */
+const REFUSED_TIME = 5_000;
+const SAYS_SAVED = /\b(saved|success(ful|fully)?|gespeichert|tersimpan|berhasil|enregistrée?s?|guardad[oa]s?|salv[oa]s?)\b/i;
+const SAYS_NOT = /\b(not|no|nicht|tidak|gagal|pas|failed|error|unable|again|log|sign|session)\b|n't/i;
+const SAYS_SESSION = /\b(sign(ed)? ?(in|out)|log(ged)? ?(in|out)|session|expired|unauthori[sz]ed|forbidden|anmelden|abgemeldet|sitzung|abgelaufen|masuk|sesi|kedaluwarsa|connecter|connexion|expirée?|sesión|iniciar)\b/i;
+const SIGN_IN_PAGE = /\b(log-?in|sign-?in|sso|oauth2?|authorize|auth|session\/new|masuk|anmelden|connexion)\b/i;
+
+/** Ends the session while a form is filled in, saves, and fails if the page says nothing or what was filled in is lost. */
+async function checkExpires(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  if (step.text || step.id) for (const until = Date.now() + timeout; !(await driver.reveal(step)) && Date.now() < until; ) await sleep(200, signal);
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const button = describe(step);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text.trim()))}"`);
+  const address = driver.page.url();
+  const { fields } = await driver.fieldsNow([x, y]);
+  const filled = fields.filter(({ kind, value, isOff }) => kind === 'text' && value.trim() && !isOff);
+  if (!filled.length) throw new Error(`no field for text of the form that ${button} saves is filled in. Fill it in before this step`);
+  const before = new Set((await driver.fieldsNow()).texts);
+  const hadPassword = await driver.asksToSignIn();
+
+  let isRenewed = false;
+  const { sent, refused, said, isSignIn } = await driver.withoutSession(async () => {
+    const answers = await driver.tapSaving(x, y, { timeout });
+    const said = new Set();
+    for (const until = Date.now() + REFUSED_TIME; ; await sleep(200, signal)) {
+      const { texts } = await driver.fieldsNow();
+      // "Saving..." says nothing about the end.
+      for (const text of texts) if (!before.has(text) && /\p{L}{2}|\p{Lo}/u.test(text) && !/(\.\.\.|…)$/.test(text)) said.add(text);
+      const now = driver.page.url();
+      const isSignIn = (!hadPassword && (await driver.asksToSignIn())) || (now.split('#')[0] !== address.split('#')[0] && SIGN_IN_PAGE.test(now));
+      if (((said.size || isSignIn) && !driver.loading()) || Date.now() > until) {
+        isRenewed = Boolean(step.steps);
+        return { ...answers, said: [...said], isSignIn };
+      }
+    }
+  }, { bringBack: () => !isRenewed });
+  if (!sent) throw new Error(`a tap on ${button} sent nothing that changes something, so the end of the session did not show. ${whyNothing(found)}`);
+  const words = said.find((text) => SAYS_SESSION.test(text)) ?? said[0];
+  if (!refused.length && !isSignIn && !said.some((text) => SAYS_SESSION.test(text))) throw new Error(`the server took what ${button} sent without a session, so there was none to end. Sign in before this step. If somebody is signed in, the server does not check it: see assertPrivate`);
+
+  const wrong = said.find((text) => SAYS_SAVED.test(text) && !SAYS_NOT.test(text));
+  const answer = refused.length ? `the server refused it (${privacy.clean(refused.join(', '))})` : 'the server wants a sign-in';
+  const lines = [];
+  if (wrong && !isSignIn) lines.push(`the page says ${say(wrong)}, although ${answer}`);
+  else if (!said.length && !isSignIn) lines.push(`${answer}, and the page does not say a word about it, so people think that it is saved`);
+  const look = async () => {
+    for (const until = Date.now() + (step.steps ? SAVED_TIME : 0); ; await sleep(250, signal)) {
+      const seen = judgeSaved(filled, await driver.fieldsNow());
+      if ((!seen.lost.length && !seen.unknown.length && !driver.loading()) || Date.now() > until) return [...seen.lost, ...seen.unknown];
+    }
+  };
+  let lost = await look();
+  if (step.steps) {
+    await doInner(driver, step.steps, 'signing in again', { privacy, signal });
+    lost = await look();
+  } else if (lost.length && isSignIn) throw new Error(`the page leads to the sign-in, and the form is gone. Add the steps that sign in again, to see whether what was filled in comes back, such as steps: [{ type: { into: Password, secret: test_password } }, { tap: Sign in }]`);
+  lines.push(...lost.map(({ label, now }) => `${say(label)} was filled in, and is ${now === undefined ? 'nowhere on the page' : now.trim() ? 'something else' : 'empty'} ${step.steps ? 'after the new sign-in' : 'now'}`));
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    const advice = lost.length ? '\nAsk for the password in a dialog above the form, or keep what was typed, such as in sessionStorage, and put it back after the sign-in' : '\nSay that the session is over, and offer the sign-in';
+    throw new Error(`the page does not cope when the session ends before ${button}:\n${problems.join('\n')}${advice}`);
+  }
+  return { text: `${isSignIn ? 'the page asks for a new sign-in' : `the page says ${say(words)}`}, and ${count(filled.length, 'field is', 'fields are')} still filled in${step.steps ? ' afterwards' : ''}` };
+}
+
 /** Saves a form after somebody else changed another field of the same thing, and fails if that change is gone. */
 async function checkOverwrites(driver, step, { privacy, signal }) {
   const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
@@ -2608,6 +2675,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSaves(driver, step, { privacy, signal });
     case 'assertNoOverwrite':
       return checkOverwrites(driver, step, { privacy, signal });
+    case 'assertExpires':
+      return checkExpires(driver, step, { privacy, signal });
     case 'assertDeletes':
       return checkDeletes(driver, step, { privacy, signal });
     case 'assertServerChecks':

@@ -190,6 +190,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether nobody gets dizzy | `assertCalm` for carousels, decorations and videos that move on although a person asked their device for less motion |
 | Whether a comment can carry a script | `assertEscapes` types a harmless tag and quotes, and tells if the page takes them for HTML or shows `&amp;` to people |
 | Whether a form saves everything | `assertSaves: Save` taps the button, opens the page again and names each field that is empty or old again, although the page said "Saved" |
+| Whether a session may end while somebody types | `assertExpires: Save` ends the session before the tap, and tells if the page says nothing about it or loses what was filled in |
 | Whether two people can edit one thing | `assertNoOverwrite: Save` lets somebody else save another field while the form is open, and tells if this save wipes that out without a word |
 | Whether deleting is safe, and works | `assertDeletes: { text: Delete, near: Green tea }` tells if one tap deletes at once without a question or an undo, and if the thing is there again when the page is opened anew |
 | Whether the server checks forms too | `assertServerChecks: Place order` sends your server the filled form with one wrong value at a time, such as -1 pieces or no mail address, to find what only the page refuses |

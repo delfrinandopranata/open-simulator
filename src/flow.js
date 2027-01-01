@@ -93,6 +93,7 @@ export const ACTIONS = {
   assertServerChecks: 'text',
   assertSaves: 'text',
   assertNoOverwrite: 'text',
+  assertExpires: 'text',
   assertDeletes: 'text',
   assertPreview: null,
   assertPrints: null,
@@ -236,6 +237,7 @@ export const FIELDS = {
   assertEscapes: ['into', 'steps'],
   assertSendsOnce: [...TARGET, 'timeout'],
   assertSaves: [...TARGET, 'timeout', 'steps', 'except'],
+  assertExpires: [...TARGET, 'timeout', 'steps', 'except'],
   assertNoOverwrite: [...TARGET, 'timeout', 'steps', 'with'],
   assertDeletes: [...TARGET, 'timeout', 'gone', 'confirm', 'steps', 'except'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
@@ -319,6 +321,7 @@ const BROWSER_ONLY = {
   assertServerChecks: [],
   assertSaves: [],
   assertNoOverwrite: [],
+  assertExpires: [],
   assertDeletes: [],
   assertBack: [],
   assertFilters: [],
@@ -669,12 +672,14 @@ export function normalizeStep(step, index = 0) {
       params.confirm = button;
     }
   }
-  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes'].includes(action) && params.steps !== undefined) {
-    if (!Array.isArray(params.steps) || !params.steps.length) fail('steps must be the way back to the form, such as [{ tap: Edit }]');
+  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertExpires'].includes(action) && params.steps !== undefined) {
+    const isSignIn = action === 'assertExpires';
+    const allowed = isSignIn ? [...REPEATABLE, 'type'] : REPEATABLE;
+    if (!Array.isArray(params.steps) || !params.steps.length) fail(isSignIn ? 'steps must sign in again, such as [{ type: { into: Password, secret: test_password } }, { tap: Sign in }]' : 'steps must be the way back to the form, such as [{ tap: Edit }]');
     params.steps = params.steps.map((step, i) => {
       if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);
       const inner = normalizeStep(step, i);
-      if (!REPEATABLE.includes(inner.action)) fail(`${action} cannot take ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+      if (!allowed.includes(inner.action)) fail(`${action} cannot take ${inner.action}. It takes ${allowed.join(', ')}`);
       return inner;
     });
   }

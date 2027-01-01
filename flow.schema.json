@@ -2985,6 +2985,71 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertExpires": {
+      "description": "End the session, tap a button that saves, and fail if the page says nothing or what was filled in is lost",
+      "markdownDescription": "End the session, tap a button that saves, and fail if the page says nothing or what was filled in is lost.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "steps": {
+         "$ref": "#/definitions/assertExpires.steps"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertDeletes": {
       "description": "Tap a button that deletes something, and fail if the page neither asks nor offers an undo, or if it comes back",
       "markdownDescription": "Tap a button that deletes something, and fail if the page neither asks nor offers an undo, or if it comes back.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -8645,6 +8710,13 @@
     ]
    },
    "description": "What the other person writes, under the label of its field, such as Notes: Call back"
+  },
+  "assertExpires.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
   },
   "assertDeletes.gone": {
    "type": "string",
