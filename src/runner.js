@@ -3543,6 +3543,36 @@ async function checkRightToLeft(driver, { except }, { privacy }) {
   return { text: isTurned ? 'everything changes sides when the page is laid out from right to left' : `the page is laid out from right to left${isRight ? '' : ', although its texts are not'}` };
 }
 
+/** Fails if something goes missing in a contrast theme of Windows, which replaces the colors of a page. */
+async function checkHighContrast(driver, { except }, { privacy }) {
+  await driver.linesAtRest();
+  const { found, count, isLong } = await driver.highContrastHere();
+  const INSTEAD = {
+    mask: (tag) => `its icon is a mask over a background color, and the theme takes that color. Write @media (forced-colors: active) { ${tag} { background-color: CanvasText } }`,
+    svg: () => 'its icon keeps the color that is written into it. Use fill="currentColor" or stroke="currentColor" in the SVG',
+    img: () => 'its picture keeps its colors. Put one with another color into a <picture> with media="(forced-colors: active)", or use an SVG with currentColor',
+    background: () => 'it is drawn with background colors alone, which the theme takes. Give its parts a border: 1px solid transparent, which shows there only',
+  };
+  const TELL = {
+    gone: ({ by, part }) => `shows nothing there: ${INSTEAD[by](privacy.clean(part))}`,
+    edge: () => 'has no edge, so nobody sees where to type: it is set off by its background or a shadow alone. Give it a border: 1px solid transparent, which shows there only',
+    state: () => 'looks the same as one that is not chosen: only colors or a shadow tell it. Add a border, an underline or a tick',
+    focus: () => 'does not show when the keyboard is on it: it has a color or a box-shadow in place of an outline. Write outline: 2px solid transparent in place of outline: none',
+  };
+  const lines = [];
+  for (const all of groupBy(found, ({ what, by, part, in: themes }) => [what, by, by === 'mask' && part, themes].join(' ')).values()) {
+    const [first] = all;
+    const name = first.name && !privacy.screenHidden ? `"${cutText(privacy.clean(first.name))}"` : '';
+    const more = all.length > 1 ? ` and ${all.length - 1} more like it` : '';
+    const where = first.in.length > 1 ? '' : ` (only in a theme with ${first.in[0] === 'dark' ? 'white on black' : 'black on white'})`;
+    lines.push(`${name && `${name} `}<${privacy.clean(first.tag)}>${more} ${TELL[first.what](first)}${where}`);
+  }
+  const problems = lines.filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`something goes missing in the contrast themes of Windows, which replace the colors of a page:\n${problems.slice(0, MAX_AWKWARD).join('\n')}${problems.length > MAX_AWKWARD ? `\n... and ${problems.length - MAX_AWKWARD} more` : ''}`);
+  if (!count) return { text: 'there is no button, field or picture here that a contrast theme could hide' };
+  return { text: `${count === 1 ? 'the button, field or picture shows' : `all ${count} buttons, links, fields and pictures show`} in the contrast themes of Windows${isLong ? ', as far as the first screens of this page go' : ''}` };
+}
+
 /** How high the address bar of a phone's browser is, about: 81 points in Safari on an iPhone 14, 56 in Chrome on Android. */
 const ADDRESS_BAR = 80;
 
@@ -4969,6 +4999,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkScreenReader(driver, step, { privacy, signal, since });
     case 'assertPictures':
       return checkPictures(driver, step, { privacy });
+    case 'assertHighContrast':
+      return checkHighContrast(driver, step, { privacy });
     case 'assertRightToLeft':
       return checkRightToLeft(driver, step, { privacy });
     case 'assertBars':
