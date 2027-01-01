@@ -1404,10 +1404,16 @@ export class BrowserDriver {
       // In the other engines two touches are no double click, which is what most pages listen to.
       if (!this.#hasFingers) return page.mouse.dblclick(x, y, { delay: 50 }); // Flutter takes two clicks less than 40 ms apart for one
       const { left, top } = await this.#glass(page);
+      const session = await this.context.newCDPSession(page);
+      const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
       // A page that is busy with the first tap answers late, and a finger does not wait for that.
-      const first = page.touchscreen.tap(x - left, y - top);
-      const second = sleep(DOUBLE_TAP_GAP).then(() => page.touchscreen.tap(x - left, y - top));
+      const tap = () => Promise.all([touch('touchStart', { x: x - left, y: y - top }), touch('touchEnd')]);
+      const first = tap();
+      // A browser that is busy itself would pass on both at once. It answers this as soon as it took the first, whatever the page does.
+      await session.send('Browser.getVersion');
+      const second = sleep(DOUBLE_TAP_GAP).then(tap);
       await Promise.all([first, second]);
+      await session.detach();
       this.#zoomed = true; // which is what a page made for desktops does then
     });
   }
@@ -3303,6 +3309,24 @@ export class BrowserDriver {
       }));
       return { problems: found.flat(), tried: found.length, more: changes.slice(MOST_CHANGED).filter(({ weight }) => weight !== 0).length, asked: usual.asked.length };
     });
+  }
+
+  /** What people read on the page and what stands in its fields, once it rests: `{lines, fields}`. */
+  async atRest({ timeout }) {
+    let last;
+    let same = 0;
+    for (const until = Date.now() + timeout; ; await new Promise((resolve) => setTimeout(resolve, 150))) {
+      const now = await this.#answerOfNext((page) => Promise.all([page.evaluate(readLines), page.evaluate(savedFields, { search: true })]));
+      const state = JSON.stringify([now[0].lines, now[1].fields, this.page.url()]);
+      same = state === last && !this.loading() && !now[0].turns ? same + 1 : 0;
+      last = state;
+      if (same >= 4 || Date.now() > until) return { lines: now[0].lines, fields: now[1].fields };
+    }
+  }
+
+  /** The same for somebody else, who opens this address in a tab that knows nothing of this one. */
+  async asOther(address) {
+    return this.#aside((inTab) => inTab((tab) => watchLoad(tab, address, undefined, undefined, { finish: async (page) => ({ fields: (await page.evaluate(savedFields, { search: true })).fields, landed: page.url() }) })));
   }
 
   /** Starts each video and sound of the page for a moment. */

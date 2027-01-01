@@ -14,6 +14,8 @@ steps:
   - open: http://localhost:3000/teas
   - assertFilters: { steps: [{ tap: Green }], shows: Green }
   - open: http://localhost:3000/teas
+  - assertShareable: [{ tap: Green }]
+  - open: http://localhost:3000/teas
   - assertDeletes: { text: Delete, near: Gyokuro 3 }
 ```
 
@@ -25,6 +27,7 @@ The page is opened anew before each step, so that no search or filter is left fr
 | `assertPages` | Entries that come twice or never, and a last page that leads nowhere |
 | `assertSearch` | A search that misses entries because of a space, an accent or a capital letter |
 | `assertFilters` | Entries that do not fit the filter, and fitting ones that are gone |
+| `assertShareable` | A search or a filter that is gone when somebody opens the address |
 | `assertAddsUp` | A total that is not the sum of a column, as in `assertAddsUp: { text: Total, of: Price }` |
 | `assertDeletes` | A button that deletes without a question or an undo, and things that come back |
 
