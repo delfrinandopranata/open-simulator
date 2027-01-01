@@ -642,6 +642,7 @@ function readElements(view) {
       ...(isAsleep(el, (x + right) / 2, (y + bottom) / 2) && { asleep: true }),
       ...((el.closest('[role=tooltip]') || repeats(el)) && { tooltip: true }),
       ...(names.has(el) && { names: true }),
+      ...(el.matches('label[for]') && el.control && { labelFor: idOf(el.control) }),
       ...moving,
       ...cut,
       ...(takes && { takes }),

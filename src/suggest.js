@@ -60,8 +60,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     ...expands.slice(0, MOST_EXPANDS).map((text) => ({ step: { assertExpands: { text, exact: true } }, about: `what opens at "${text}"` })),
     selectAll && { step: { assertSelectsAll: selectAll }, about: 'the box that ticks all entries' },
     ...ranges.slice(0, MOST_RANGES).map((text) => ({ step: { assertRange: { text, exact: true } }, about: `the slider "${text}"` })),
-    // Not exact, since a label beside the switch has the same words.
-    ...switches.slice(0, MOST_SWITCHES).map((text) => ({ step: { assertSwitch: { text } }, about: `the switch "${text}"` })),
+    ...switches.slice(0, MOST_SWITCHES).map((text) => ({ step: { assertSwitch: { text, exact: true } }, about: `the switch "${text}"` })),
     ...picks.map(({ into, text }) => ({ step: { assertPicks: { text, into } }, about: `the suggestions in "${into.id ?? into}"` })),
     ...hovers.slice(0, MOST_HOVERS).map((text) => ({ step: { assertHover: { text, exact: true } }, about: `what comes up at "${text}"`, isGuess: true })),
     hasData && { step: 'assertAsksOnce', about: 'how often it asks for data' },
