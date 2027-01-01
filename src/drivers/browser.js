@@ -68,7 +68,7 @@ import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { textsNow } from './amounts.js';
 import { calendarField, calendarNow } from './calendar.js';
 import { entriesAt, orderNow } from './reorders.js';
-import { jumpLinks, jumpNow } from './jumps.js';
+import { jumpLinks, jumpNow, scrollSettled } from './jumps.js';
 import { rangeNow, sliderNear } from './range.js';
 import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
@@ -382,6 +382,7 @@ const CALENDAR_STOPS = 8;
 /** How long a page may scroll to one of its parts, and how long it has to stand still then, in milliseconds. */
 const JUMP_TIME = 2_500;
 const JUMP_REST = 300;
+const JUMP_SETTLE = 100;
 /** How many links to parts of the page are followed, and how many of their addresses are opened as well. */
 const MOST_JUMPS = 10;
 const MOST_ADDRESSES = 5;
@@ -2875,6 +2876,8 @@ export class BrowserDriver {
       for (const [i, { hash, name }] of all.slice(0, MOST_JUMPS).entries()) {
         const now = (how) => links.evaluate(jumpNow, { i, ...how });
         const { at } = await now({ go: true });
+        // The Tab key after the last jump can have started a smooth scroll to the next link, which would cut off this one.
+        await page.evaluate(scrollSettled, JUMP_SETTLE);
         await (at ? this.tap(at.x, at.y) : this.#input((tab) => tab.keyboard.press('Enter')));
         const landed = await rest(now);
         // Safari's Tab key passes over links.
