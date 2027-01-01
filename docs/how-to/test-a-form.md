@@ -149,6 +149,18 @@ steps:
 
 A page passes if it asks first, or if it keeps a draft.
 
+Text also gets lost when somebody turns the phone, or puts the window beside another one: many pages draw another form for another width, and it starts empty. `assertKeeps` does that and turns back:
+
+```yaml
+  - type: { into: Name, text: Ada }
+  - assertKeeps
+```
+
+```
+❌ assertKeeps: the page loses what the person did once the phone was turned and turned back:
+"Name" has lost its text
+```
+
 ## When somebody changes their mind
 
 A form that writes straight into the data of the page looks fine until somebody taps Cancel: the old name is gone all the same. `assertCancels` takes the place of the tap on that button. `steps` lead from the page to the form:

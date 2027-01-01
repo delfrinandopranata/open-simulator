@@ -403,6 +403,9 @@ const LETTER_TIME = 40;
 /** What `assertShowsPassword` types. */
 const PASSWORD_TEXT = 'Green-tea-42';
 /** For `assertBars`: how long a bar gets to slide away or to come back after the page scrolled, in milliseconds. */
+/** How wide the window of a desktop is beside another one, and alone. */
+const NARROW_WINDOW = 500;
+const WIDE_WINDOW = 1280;
 const BAR_REST = 350;
 /** An address without what only tells caches apart. */
 const plainAddress = (address) => address.split(/[?#]/)[0];
@@ -3189,6 +3192,27 @@ export class BrowserDriver {
     this.#screen = playwright.devices[orientation === 'landscape' ? `${upright} landscape` : upright].viewport;
     await this.#resize();
     return true;
+  }
+
+  /** Does this while the phone is held the other way, or while the window of a desktop is as narrow as half a screen or wide again. */
+  async whileTurned(work) {
+    const screen = this.#screen;
+    const { width, height } = screen ?? this.profile.viewport;
+    const upright = this.name.replace(/ landscape$/, '');
+    const other = playwright.devices[height > width ? `${upright} landscape` : upright]?.viewport;
+    this.#screen = this.profile.hasTouch ? other ?? { width: height, height: width } : { width: width > NARROW_WINDOW ? NARROW_WINDOW : WIDE_WINDOW, height };
+    try {
+      await this.#resize();
+      return await work();
+    } finally {
+      this.#screen = screen;
+      await this.#resize();
+    }
+  }
+
+  /** How far down the page is, and how far it can go. */
+  async placeNow() {
+    return this.page.evaluate(() => ({ top: scrollY, height: innerHeight, most: (document.scrollingElement ?? document.documentElement).scrollHeight - innerHeight }));
   }
 
   /** Larger text as in Chrome on Android, or after Ctrl and + on a desktop: all of the page grows, so less fits next to each other. */

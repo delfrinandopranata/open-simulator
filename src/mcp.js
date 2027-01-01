@@ -159,7 +159,7 @@ export const STEP_LINES = linesOf(String.raw`Steps, in order. Each is an action 
 "assertKeyboard" (browser: Tab reaches every control, leaves it again and shows where it is, not hidden behind a fixed bar; also takes "except"), \
 "assertFast" (browser and Android; browser: the largest part of the page showed within 2.5 seconds, and nothing jumped while it loaded; {"assertFast":"4s"} allows more time; Android: the app started within 5 seconds, or 2 if it was still in memory; put it after launch), \
 {"assertBack":[{"tap":"Shoes"}]} (browser: does these steps, goes back, and fails if the address, the place in a list or what was filled in is not as before; scroll down first), \
-"assertKeeps" (phone apps: turns the phone and back, on Android also lets the system end the app in the background, and fails if what was typed or ticked or the screen itself is gone; put it after the steps that fill something in; "turned" or "ended" does one of them; also takes "except", as {"assertKeeps":{"except":"Newsletter"}}), \
+"assertKeeps" (turns the phone and back, in a desktop browser makes the window narrow and wide again, in an app on Android also lets the system end the app in the background, and fails if what was typed or ticked, an open dialog or the screen itself is gone; put it after the steps that fill something in; "turned" or "ended" does one of them; also takes "except", as {"assertKeeps":{"except":"Newsletter"}}), \
 {"assertNoLeak":[{"tap":"Open"},{"tap":"Close"}]} (Android and Chromium: repeats steps that end where they began, and names what the app or the page keeps in memory each time), \
 {"screenshot":"name"}, \
 "tree", \
