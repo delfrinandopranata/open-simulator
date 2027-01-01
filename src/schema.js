@@ -100,6 +100,7 @@ export const ABOUT = {
   assertRange: 'Move the knob of a slider, and fail if a finger or the keyboard cannot, if screen readers do not hear its value, or if two knobs get past each other',
   assertSorts: 'Tap the head of a table column, and fail if the column is not in order then',
   assertConsent: 'Refuse cookies, and fail if the page follows people all the same, asks again, or makes it harder than to agree',
+  assertSelectsAll: 'Tick the box for all entries of a list, and fail if it and the entries do not fit together, or if a count beside it is wrong',
   assertSwitch: 'Turn a switch on and off, and fail if the keyboard cannot, if screen readers do not hear it, or if it shows something else than what was saved',
   assertAnnounces: 'Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon',
   assertSlides: 'Turn a carousel, and fail if the keyboard or a finger cannot, if it never stops or if Tab leads to hidden slides',

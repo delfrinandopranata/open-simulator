@@ -47,6 +47,7 @@ import { tabsAt, tabsNow } from './tabs.js';
 import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { beforeHover, hoverNow } from './hovers.js';
+import { boxesNow } from './select-all.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
@@ -1656,6 +1657,33 @@ export class BrowserDriver {
       return { before, after, isTurned: isOther(after), looksOther: after.looks !== before.looks, isSent: sent.length > 0, isKept: after.kept !== before.kept };
     };
     return { now, turn, tap: () => turn(() => this.tap(x, y)), press: (key) => turn(() => page.keyboard.press(key)), end: () => state.dispose().catch(() => {}) };
+  }
+
+  /** The box at this place that ticks all entries of a list, with ways to tap it or one of them. Each resolves to how all are afterwards. */
+  async boxesHere(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(switchAt, [x, y]);
+    const now = (how) => state.evaluate(boxesNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so this is no list to choose from') : err; });
+    const turn = async (work) => {
+      const signOf = ({ on, entries, counted }) => JSON.stringify([on, entries.map((one) => one.on), counted]);
+      const before = await now();
+      await work();
+      let after = await now();
+      for (const until = Date.now() + timeout; signOf(after) === signOf(before) && Date.now() < until; after = await now()) await sleep(50);
+      // The boxes come first and a count beside them later.
+      for (let last, until = Date.now() + timeout; last !== signOf(after) && Date.now() < until; after = await now()) {
+        last = signOf(after);
+        await sleep(OPEN_REST);
+      }
+      return { ...after, isSame: signOf(after) === signOf(before) };
+    };
+    const tap = (which) =>
+      turn(async () => {
+        const { at } = await now({ bring: which });
+        if (!at) throw new Error('a box of the list is too small to tap');
+        await this.tap(at.x, at.y);
+      });
+    return { now, tap, press: (key) => turn(() => page.keyboard.press(key)), end: () => state.dispose().catch(() => {}) };
   }
 
   /**
