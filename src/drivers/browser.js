@@ -4124,6 +4124,26 @@ export class BrowserDriver {
     }
   }
 
+  /** Who follows the visitor from now on, while `action` runs and after it. What was known before counts again afterwards. */
+  async trackingDuring(action) {
+    const before = this.#trackers;
+    this.#trackers = new Set();
+    try {
+      await action();
+      return await this.tracking();
+    } finally {
+      this.#trackers = new Set([...before, ...this.#trackers]);
+    }
+  }
+
+  /** Whether the page is longer than the screen and may not be scrolled. */
+  async isScrollLocked() {
+    return this.#answerOf((page) => page.evaluate(() => {
+      const all = [document.documentElement, document.body].filter(Boolean);
+      return Math.max(...all.map((el) => el.scrollHeight)) > innerHeight + 50 && all.some((el) => /^(hidden|clip)$/.test(getComputedStyle(el).overflowY) || (el === document.body && getComputedStyle(el).position === 'fixed'));
+    }));
+  }
+
   /** Who followed the visitor since the flow began. Such scripts often load last, so this waits until the page asks for nothing more. */
   async tracking(since) {
     const started = Date.now();
