@@ -101,6 +101,7 @@ export const ACTIONS = {
   assertDeletes: 'text',
   assertUploads: 'text',
   assertRetries: 'text',
+  assertReconnects: 'address',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -248,6 +249,7 @@ export const FIELDS = {
   assertNoOverwrite: [...TARGET, 'timeout', 'steps', 'with'],
   assertDeletes: [...TARGET, 'timeout', 'gone', 'confirm', 'steps', 'except'],
   assertRetries: [...TARGET, 'timeout', 'again', 'once', 'steps', 'except'],
+  assertReconnects: ['address', 'timeout', 'meanwhile', 'once', 'steps', 'except'],
   assertUploads: [...TARGET, 'timeout', 'file', 'remove', 'send', 'max', 'steps', 'except'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
   assertPreview: ['except'],
@@ -335,6 +337,7 @@ const BROWSER_ONLY = {
   assertDeletes: [],
   assertUploads: [],
   assertRetries: [],
+  assertReconnects: [],
   assertBack: [],
   assertUnsaved: [],
   assertFilters: [],
@@ -425,6 +428,8 @@ export const LONGER = { usual: 35, most: 200 };
 export const REPLACING = [...REPEATABLE, 'type'];
 /** What `assertTranslated` can do to switch the language. */
 export const SWITCHING = [...REPEATABLE, 'open', 'reload', 'language', 'launch', 'home'];
+/** What `assertReconnects` can do while the page has no connection. */
+export const MEANWHILE = ['request', 'wait'];
 /** Fewer rounds could grow by chance. */
 export const ROUNDS = { least: 3, usual: 5, most: 50 };
 /** How many pages `explore` opens at most. Each has a picture in the report. */
@@ -699,6 +704,22 @@ export function normalizeStep(step, index = 0) {
     if (params.once !== undefined && !(isText(params.once) && String(params.once).trim())) fail('once must be a text that stands there one time more after that, such as once: Green tea');
     if (params.steps && params.once === undefined) fail('steps lead to the text in once, so name that too, such as once: Green tea');
   }
+  if (action === 'assertReconnects') {
+    if (params.address !== undefined && !(isText(params.address) && String(params.address).trim())) fail('address must be a part of the address of the connection, such as /live');
+    if (params.address !== undefined) params.address = String(params.address);
+    if (params.once !== undefined && !(isText(params.once) && String(params.once).trim())) fail('once must be a text that comes while the connection is away, such as once: Hello');
+    if (Boolean(params.meanwhile) !== (params.once !== undefined)) fail('meanwhile and once belong together: what happens while the connection is away, and the text that it brings, such as meanwhile: [{ request: { url: http://localhost:3000/messages, body: { text: Hello } } }], once: Hello');
+    if (params.meanwhile) {
+      if (!Array.isArray(params.meanwhile)) fail('meanwhile must be a list of steps, such as [{ request: http://localhost:3000/messages }]');
+      params.meanwhile = params.meanwhile.map((step, i) => {
+        if (isRun(step)) fail('assertReconnects cannot take run. Write its steps in the list');
+        const inner = normalizeStep(step, i);
+        if (!MEANWHILE.includes(inner.action)) fail(`meanwhile cannot take ${inner.action}. It takes ${MEANWHILE.join(' and ')}`);
+        return inner;
+      });
+      if (params.meanwhile.every(({ action }) => action === 'wait')) fail('meanwhile needs a request that brings the text in once');
+    }
+  }
   if (action === 'assertUploads') {
     if (typeof params.file !== 'string' || !params.file.trim()) fail('assertUploads needs file, one that the page should take, such as assertUploads: { text: Choose photo, file: photo.png }');
     for (const [name, what] of [['remove', 'takes the file away again'], ['send', 'sends the form']]) {
@@ -709,9 +730,9 @@ export function normalizeStep(step, index = 0) {
     if (params.max !== undefined) params.max = bytesOf(params.max) ?? fail('max must be the largest size that the page takes, such as 500KB or 2MB');
     if (params.max > MAX_UPLOAD) fail('max can be 50MB at most');
   }
-  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertExpires', 'assertUploads', 'assertRetries'].includes(action) && params.steps !== undefined) {
+  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertExpires', 'assertUploads', 'assertRetries', 'assertReconnects'].includes(action) && params.steps !== undefined) {
     const isSignIn = action === 'assertExpires';
-    const allowed = action === 'assertRetries' ? SWITCHING : isSignIn || action === 'assertUploads' ? [...REPEATABLE, 'type'] : REPEATABLE;
+    const allowed = ['assertRetries', 'assertReconnects'].includes(action) ? SWITCHING : isSignIn || action === 'assertUploads' ? [...REPEATABLE, 'type'] : REPEATABLE;
     if (!Array.isArray(params.steps) || !params.steps.length) fail(isSignIn ? 'steps must sign in again, such as [{ type: { into: Password, secret: test_password } }, { tap: Sign in }]' : 'steps must be the way back to the form, such as [{ tap: Edit }]');
     params.steps = params.steps.map((step, i) => {
       if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);
@@ -960,7 +981,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
-  } else if (main && !(action === 'assertPages' && wholeScreen) && action !== 'background') {
+  } else if (main && !(action === 'assertPages' && wholeScreen) && action !== 'assertReconnects' && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
       if (!['screenshot', 'logs', 'assertMailed', 'openMail'].includes(action)) fail(`${action} needs ${main}`);
@@ -1354,7 +1375,7 @@ export function checkRequest({ target, device, engine, api, runner, allowPaid, s
   const keys = { android: ANDROID_KEYS, ios: IOS_KEYS }[target];
   const check = (step, i) => {
     if (step.when?.some((condition) => condition.target && condition.target !== target)) return; // it does not run here
-    step.steps?.forEach((inner) => check(inner, i));
+    for (const inner of [...(step.steps ?? []), ...(step.meanwhile ?? [])]) check(inner, i);
     if (step.action === 'install' && target === 'browser') {
       throw new UsageError(`step ${i + 1}: install works on ios and android only; use open for a browser`);
     }

@@ -8,7 +8,7 @@
  */
 import {
   ACTIONS, ANSWERS, BIOMETRICS, CALLS, DIRECTIONS, FIELDS, FLOW_FIELDS, LONGER, MAX_COORDINATE, MAX_DELAY, MAX_RETRIES, MAX_ROWS, MAX_SCREENS, MAX_STEPS, MAX_TAP_SIZE, MAX_TIMEOUT, MODES,
-  KEPT_AFTER, NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
+  KEPT_AFTER, NETWORK, NO_ANSWER, ORIENTATIONS, PERMISSIONS, PREFERENCES, REPEATABLE, REPLACING, ROUNDS, STATES, MEANWHILE, SWITCHING, TARGET, TEXT_SIZES, VISIONS, ZOOMS,
 } from './flow.js';
 import { CHECK_NAMES, MOST_PAGES } from './check.js';
 import { DATA_KINDS } from './copes.js';
@@ -69,6 +69,7 @@ const ABOUT = {
   assertNoOverwrite: 'Tap the button that saves a form after somebody else changed the same thing, and fail if their change is gone',
   assertExpires: 'End the session, tap a button that saves, and fail if the page says nothing or what was filled in is lost',
   assertRetries: 'Lose the answer to what a button sends, send it again, and fail if that is not possible or is done twice',
+  assertReconnects: 'Cut the live connection of the page, and fail if it does not connect again or misses something',
   assertUploads: 'Pick a good and some wrong files in a file field, and fail if the page says nothing',
   assertDeletes: 'Tap a button that deletes something, and fail if the page neither asks nor offers an undo, or if it comes back',
   assertServerChecks: 'Tap the button of a filled form, and fail if the server takes it with a wrong value',
@@ -296,6 +297,10 @@ const KINDS = {
   'assertRetries.steps': { type: 'array', minItems: 1, items: ref('switching') },
   'assertRetries.again': about({ anyOf: [ref('mark'), { type: 'array', minItems: 1, items: ref('repeatable') }] }, 'How people try again: another button, or a list of steps'),
   'assertRetries.once': about(WORDS, 'A text that has to be there one time more afterwards, and not twice, such as what was ordered'),
+  'assertReconnects.address': about(WORDS, 'A part of the address of the connection, such as /live. Without it, every connection counts'),
+  'assertReconnects.steps': { type: 'array', minItems: 1, items: ref('switching') },
+  'assertReconnects.meanwhile': about({ type: 'array', minItems: 1, items: ref('meanwhile') }, 'What happens while the connection is away, such as a request that writes a message'),
+  'assertReconnects.once': about(WORDS, 'The text that this brings, which has to be there one time more afterwards'),
   'assertUploads.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertUploads.max': about({ type: 'string', pattern: '^\\d+(\\.\\d+)?\\s*([kK][bB]|[mM][bB])$' }, 'The largest size that the page takes, such as 5MB. A larger file is tried then'),
   'assertUploads.remove': about(ref('mark'), 'The button that takes the file away again. The same file is picked once more after it'),
@@ -331,7 +336,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertTapSize', 'assertUnsaved', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertCopes', 'assertFast', 'assertKeeps', 'assertLight', 'assertPages', 'assertReacts', 'assertReconnects', 'assertTapSize', 'assertUnsaved', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 
@@ -384,7 +389,8 @@ const page = (action) => `${ABOUT[action]}.\n\n[All about this step](${STEPS_PAG
 function stepOf(actions, more = {}) {
   const bare = actions.filter((action) => !ACTIONS[action] || NEEDS_NOTHING.includes(action));
   const properties = Object.fromEntries(actions.map((action) => [action, { description: ABOUT[action], markdownDescription: page(action), ...valueOf(action) }]));
-  return objectOr({ type: 'object', properties: { ...properties, ...more }, additionalProperties: false, minProperties: 1, maxProperties: 1 }, { enum: bare });
+  const step = { type: 'object', properties: { ...properties, ...more }, additionalProperties: false, minProperties: 1, maxProperties: 1 };
+  return bare.length ? objectOr(step, { enum: bare }) : step;
 }
 
 const element = (names) => objectOr({ type: 'object', properties: fieldsOf('tap', names), additionalProperties: false, minProperties: 1, ...both(names) }, TEXT);
@@ -417,6 +423,7 @@ export function flowSchema() {
       repeatable: stepOf(REPEATABLE),
       replacing: stepOf(REPLACING),
       switching: stepOf(SWITCHING),
+      meanwhile: stepOf(MEANWHILE),
       mark: element(['text', 'id', 'exact', 'matches', 'idMatches']),
       element: element(parts),
       elementOrPoint: element([...parts, 'x', 'y']),

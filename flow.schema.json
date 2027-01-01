@@ -3322,6 +3322,47 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertReconnects": {
+      "description": "Cut the live connection of the page, and fail if it does not connect again or misses something",
+      "markdownDescription": "Cut the live connection of the page, and fail if it does not connect again or misses something.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "address": {
+         "$ref": "#/definitions/assertReconnects.address"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "meanwhile": {
+         "$ref": "#/definitions/assertReconnects.meanwhile"
+        },
+        "once": {
+         "$ref": "#/definitions/assertReconnects.once"
+        },
+        "steps": {
+         "$ref": "#/definitions/assertReconnects.steps"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/assertReconnects.address"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertPreview": {
       "description": "Fail if a shared link to the page shows no title, description or picture",
       "markdownDescription": "Fail if a shared link to the page shows no title, description or picture.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -4676,6 +4717,7 @@
      "assertNoErrors",
      "assertNoSecrets",
      "assertSecure",
+     "assertReconnects",
      "assertPreview",
      "assertPrints",
      "assertReacts",
@@ -7835,6 +7877,87 @@
     ]
    }
   },
+  "meanwhile": {
+   "type": "object",
+   "properties": {
+    "request": {
+     "description": "Call a server, to prepare data or to read a value for later steps",
+     "markdownDescription": "Call a server, to prepare data or to read a value for later steps.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+     "if": {
+      "type": "object"
+     },
+     "then": {
+      "type": "object",
+      "properties": {
+       "url": {
+        "$ref": "#/definitions/url"
+       },
+       "method": {
+        "$ref": "#/definitions/method"
+       },
+       "headers": {
+        "$ref": "#/definitions/headers"
+       },
+       "body": {
+        "$ref": "#/definitions/request.body"
+       },
+       "secret": {
+        "$ref": "#/definitions/secret"
+       },
+       "status": {
+        "$ref": "#/definitions/status"
+       },
+       "contains": {
+        "$ref": "#/definitions/request.contains"
+       },
+       "read": {
+        "$ref": "#/definitions/read"
+       },
+       "as": {
+        "$ref": "#/definitions/as"
+       },
+       "timeout": {
+        "$ref": "#/definitions/timeout"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "url"
+      ],
+      "minProperties": 1
+     },
+     "else": {
+      "$ref": "#/definitions/url"
+     }
+    },
+    "wait": {
+     "description": "Wait for a time, such as 2s",
+     "markdownDescription": "Wait for a time, such as 2s.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+     "if": {
+      "type": "object"
+     },
+     "then": {
+      "type": "object",
+      "properties": {
+       "ms": {
+        "$ref": "#/definitions/ms"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "ms"
+      ],
+      "minProperties": 1
+     },
+     "else": {
+      "$ref": "#/definitions/ms"
+     }
+    }
+   },
+   "additionalProperties": false,
+   "minProperties": 1,
+   "maxProperties": 1
+  },
   "mark": {
    "if": {
     "type": "object"
@@ -8994,6 +9117,31 @@
    "type": "string",
    "pattern": "\\S",
    "description": "A text that has to be there one time more afterwards, and not twice, such as what was ordered"
+  },
+  "assertReconnects.address": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "A part of the address of the connection, such as /live. Without it, every connection counts"
+  },
+  "assertReconnects.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/switching"
+   }
+  },
+  "assertReconnects.meanwhile": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/meanwhile"
+   },
+   "description": "What happens while the connection is away, such as a request that writes a message"
+  },
+  "assertReconnects.once": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "The text that this brings, which has to be there one time more afterwards"
   },
   "assertUploads.steps": {
    "type": "array",
