@@ -28,7 +28,7 @@ const check = async (html, steps = [], { step = 'assertKeeps', device = 'Pixel 9
 const FORM = '<label>Name <input name="who"></label><label><input type="checkbox" name="news"> Newsletter</label>';
 const FILL = [{ type: { into: 'Name', text: 'Ada' } }, { tap: 'Newsletter' }];
 /** Draws the form for a wide page and for a narrow one, as a component does that asks for the width. */
-const drawn = `<div id="app"></div><script>const wide = matchMedia('(min-width: 600px)'); const draw = () => { app.innerHTML = (wide.matches ? '<h1>Order</h1>' : '<h2>Order</h2>') + ${JSON.stringify(FORM)}; }; wide.onchange = draw; draw();</script>`;
+const drawn = `<template id="form">${FORM}</template><div id="app"></div><script>const wide = matchMedia('(min-width: 600px)'); const draw = () => { app.innerHTML = (wide.matches ? '<h1>Order</h1>' : '<h2>Order</h2>') + form.innerHTML; }; wide.onchange = draw; draw();</script>`;
 
 test('a form that CSS lays out keeps what was filled in', async () => {
   assert.equal(await check(FORM, FILL), '2 filled-in fields and the place on the page are still there');
