@@ -29,7 +29,7 @@ A recording says what you did, and not what should come of it. It checks only th
 - assertNoErrors
 ```
 
-Or turn it into a flow of its own and edit that. `convert` takes [Maestro files](run-maestro-tests.md) too:
+Or turn it into a flow of its own and edit that. `convert` takes [Maestro files](run-maestro-tests.md) and [recordings of Playwright](run-a-playwright-recording.md) too:
 
 ```bash
 npx -y github:delfrinandopranata/open-simulator#v1 convert buy.json > buy.yaml

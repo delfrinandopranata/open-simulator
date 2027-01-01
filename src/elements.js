@@ -39,10 +39,17 @@ export function recall(value, remembered, field) {
   return value.replace(/\$\{(\w+)\}/g, (as, name) => (remembered.has(name) ? (/^(matches|idMatches)$/.test(field) ? literally(remembered.get(name)) : remembered.get(name)) : as));
 }
 
+/** The kinds of elements that a step can ask for, as pages, iPhones and Android call them. A field to press such as "Submit" is an `input` on a page. */
+const KINDS = {
+  button: (e) => /^(?!radio).*button$|^summary$/i.test(e.role) || (e.role === 'input' && !e.takes && !e.opens && !e.states),
+  link: (e) => /^(a|link)$/i.test(e.role),
+};
+export const ROLES = Object.keys(KINDS);
+
 const hasOwnName = ({ text, id, matches, idMatches }) => Boolean(text || id || matches || idMatches);
 const hasName = (selector) => hasOwnName(selector) || Boolean(selector.has);
 /** Whether a selector names an element, rather than a position. A control without a name can be the closest one beside words. */
-export const isNamed = (selector) => hasName(selector) || Boolean(selector.leftOf || selector.rightOf);
+export const isNamed = (selector) => hasName(selector) || Boolean(selector.leftOf || selector.rightOf || (selector.role && ['near', ...PLACES].some((place) => selector[place])));
 
 /** Whether a label holds a text only as a part of a longer number, such as "Row 2" in "Row 29". */
 export function cutsNumber(text, words) {
@@ -90,11 +97,11 @@ export function matchElements(elements, { near, nth, ...selector }) {
     return mark ? besideOrBelow(mark, matchElements(elements, selector).filter((e) => e !== mark)).slice(0, 1) : [];
   }
   if (PLACES.some((place) => selector[place])) return matchInPlace(elements, selector);
-  const { text, id, exact, matches, idMatches, field } = selector;
+  const { text, id, exact, matches, idMatches, role, field } = selector;
   if (!field && elements.some((e) => e.unseen)) return matchElements(elements.filter((e) => !e.unseen), selector);
   const forStep = (list) => (field ? (fieldsOf(list, elements, field) ?? list) : list);
   const idPattern = idMatches && wholeText(idMatches);
-  const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!id || idsOf(e).includes(id)) && (!idPattern || idsOf(e).some((own) => idPattern.test(own))));
+  const candidates = elements.filter((e) => e.width > 0 && e.height > 0 && (!role || KINDS[role](e)) && (!id || idsOf(e).includes(id)) && (!idPattern || idsOf(e).some((own) => idPattern.test(own))));
   const uncoveredFirst = (a, b) => Boolean(a.coveredBy) - Boolean(b.coveredBy);
   if (!text && !matches) return forStep(candidates.sort(uncoveredFirst));
   const tooltipLast = (a, b) => Boolean(a.tooltip) - Boolean(b.tooltip);
@@ -236,9 +243,9 @@ function holdersOf(outers, elements, mark, isNamed) {
 }
 
 /** The elements that have all of `marks` in them. Without a name to go by, the smallest around each, and not also the list and the page around that. */
-function matchHolders(elements, marks, { text, id, exact, matches, idMatches }) {
-  const own = { text, id, exact, matches, idMatches };
-  const isNamed = hasOwnName(own);
+function matchHolders(elements, marks, { text, id, exact, matches, idMatches, role }) {
+  const own = { text, id, exact, matches, idMatches, role };
+  const isNamed = hasOwnName(own) || Boolean(role);
   const seenOnes = elements.filter((e) => !e.unseen);
   let outers = seenOnes.filter((e) => (isNamed ? matchElements([e], own).length : e.width > 0 && e.height > 0));
   for (const mark of marks) outers = holdersOf(outers, seenOnes, mark, isNamed);

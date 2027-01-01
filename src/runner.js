@@ -71,14 +71,15 @@ const SCROLL_TIMEOUT = 60_000;
 const MAX_NOTE = 300;
 
 const PLACE_WORDS = { has: 'with', near: 'near', inside: 'inside', above: 'above', below: 'below', leftOf: 'left of', rightOf: 'right of' };
-const describe = ({ text, id, matches, idMatches, nth, ...rest }) =>
+const describe = ({ text, id, matches, idMatches, role, nth, ...rest }) =>
   [
     nth && (nth === -1 ? 'the last of' : `number ${nth} of`),
     text && `"${text}"`,
     matches && `/${matches}/`,
     id && `id=${id}`,
     idMatches && `id=/${idMatches}/`,
-    !(text || matches || id || idMatches) && (rest.has ? 'the part' : 'the control'),
+    !(text || matches || id || idMatches) && (role ? `the ${role}` : rest.has ? 'the part' : 'the control'),
+    role && (text || matches || id || idMatches) && `(${role})`,
     ...Object.entries(PLACE_WORDS).map(([place, words]) => rest[place] && `${words} ${[rest[place]].flat().map(describe).join(' and ')}`),
   ]
     .filter(Boolean)
@@ -1252,7 +1253,7 @@ async function waitForElement(driver, selector, { timeout = DEFAULT_TIMEOUT, sig
         throw new Error(`${describe(selector)} matches ${matches.length} elements ${limit}: ${matches.slice(0, 5).map(at).join('; ')}. Add an id or near, or tap by x and y`);
       }
       const { optional, matches: pattern, idMatches } = selector;
-      const canAsk = !optional && !pattern && !idMatches && !PLACES.some((place) => selector[place]);
+      const canAsk = !optional && !pattern && !idMatches && !selector.role && !PLACES.some((place) => selector[place]);
       if (disabled || covered) {
         // The one that is meant can be further down in a dialog, above a page with one of the same name.
         const other = canAsk && !selector.nth && (await driver.reveal?.({ ...selector, exact: true }, { onlyAsk: true, enabled: true }));
@@ -2596,7 +2597,7 @@ async function scrollToElement(driver, selector, { timeout, signal }) {
   }
   const named = on?.inside && isNamed(selector.in);
   const anywhere = !on && !/^(up|down)$/.test(selector.direction) && !PLACES.some((place) => selector[place]);
-  const canReveal = anywhere && !selector.matches && !selector.idMatches;
+  const canReveal = anywhere && !selector.matches && !selector.idMatches && !selector.role;
   // Of the row that comes next only the edge can show, and a tap would miss it.
   const incoming = { up: 'bottom', down: 'top' }[selector.direction ?? 'up'] ?? 'none';
   const started = Date.now();
