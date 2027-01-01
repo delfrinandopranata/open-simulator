@@ -12,11 +12,12 @@ import { checkSecrets } from './redact.js';
 import { timeSpent } from './report.js';
 import { runFlow } from './runner.js';
 import { adviceFor, passedSteps, saveFlow } from './save-steps.js';
+import { helpAfter, helpFor, linesOf, shortHelp } from './step-help.js';
 import { ENGINES } from './targets.js';
 import { VERSION } from './version.js';
 
-// A backslash at the end joins two lines. With a line for each step, changes to different steps do not conflict.
-const STEPS_HELP = `Steps, in order. Each is an action name or an object with one action:
+// A line for each step, so that changes to different steps do not conflict. step-help.js takes the backslashes out.
+export const STEP_LINES = linesOf(String.raw`Steps, in order. Each is an action name or an object with one action:
 {"open":"https://example.com"}, \
 {"launch":"com.example.app"}, \
 {"install":"build/app.apk"}, \
@@ -178,7 +179,7 @@ which types the environment variable OPEN_SIMULATOR_SECRET_NAME. {"open":{"url":
 On Android only: {"sms":"Your code is 123456"} (also "from") lets a text message arrive, to test sign-in codes; {"call":"ring"} (or {"state":"ring","from":"+15551234567"}, then "answer", "end") is a phone call that comes in while the app is used; {"battery":5} (or {"level":5,"saver":true}, or "charging":true) is a weak battery; {"background":{"ended":true}} leaves the app, lets Android end it to have its memory, and comes back, to see what the app lost ({"background":"10s"} only leaves it, also on iOS). On iOS only: {"push":{"title":"Order","body":"On its way","data":{"order":7}}} sends the app a push notification; the app has to be allowed to show them first.
 On Android only: {"open":{"url":"https://example.com/a","app":"com.example.app"}} opens a link in the app, and {"install":{"path":"build/app.apk","grant":false}} lets it ask for permissions, which you then tap. iOS apps ask by default, unless you set "grant":true. {"install":{"path":"new.apk","update":true}} after an older version was installed and used tests the update, on Android and iOS: start the app again and look whether the sign-in and the data are still there.
 Add "exact":true to a tap to refuse unclear matches.
-Actions: ${Object.keys(ACTIONS).join(', ')}.`;
+Actions: ${Object.keys(ACTIONS).join(', ')}.`);
 
 const target = z.enum(TARGETS);
 /** Some agents send the list as text, or one step without a list. */
@@ -191,7 +192,8 @@ const asList = (given) => {
   }
   return value && typeof value === 'object' && !Array.isArray(value) ? [value] : value;
 };
-const steps = z.preprocess(asList, z.array(z.union([z.string(), z.record(z.string(), z.any())])).min(1)).describe(STEPS_HELP);
+const stepList = z.preprocess(asList, z.array(z.union([z.string(), z.record(z.string(), z.any())])).min(1));
+const steps = stepList.describe(shortHelp(STEP_LINES));
 const device = z.string().optional().describe('Such as "iPhone 17", "Pixel 9" or "Desktop Chrome"; Android uses profiles such as pixel_7, and "watch", "tv", "foldable", "car", "desktop" or "headset"');
 const engine = z.enum(ENGINES).optional().describe('Browser only');
 
@@ -214,6 +216,21 @@ function screenLine({ screen, finalScreenshot }) {
   if (!screen || !finalScreenshot) return undefined;
   const { width, height, scale = 1 } = screen;
   return `\nScreen: ${width}x${height}. Taps by x and y use these units${scale === 1 ? ', and so does the screenshot' : `. The screenshot has ${scale} pixels per unit, so divide a position in it by ${scale}`}.`;
+}
+
+/** An agent that wrote a step wrongly gets its help with the error, and needs no second question. */
+function withHelp(err) {
+  const help = err.code === 'usage' && helpAfter(STEP_LINES, err.message);
+  if (help) err.message += `\n\n${help}`;
+  return err;
+}
+/** Not async: a call that waits here would let a later one overtake it. */
+function flowOf(steps) {
+  try {
+    return parseFlow(steps);
+  } catch (err) {
+    throw withHelp(err);
+  }
 }
 
 /** The report as text, with the final screen as an image. */
@@ -367,7 +384,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       inputSchema: { steps },
     },
     async ({ steps }, extra) => {
-      const flow = parseFlow(steps);
+      const flow = flowOf(steps);
       checkSecrets(flow.steps);
       const progress = progressOf(extra);
       return exclusive(extra, async (signal) => {
@@ -430,6 +447,17 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       }),
   );
 
+  server.registerTool(
+    'simulator_steps',
+    {
+      description: 'Say how steps of simulator_do and simulator_cloud_run are written, with all that they take. Call it before you use one for the first time. A word such as "cookies" finds the steps about that.',
+      inputSchema: {
+        names: z.preprocess((given) => (typeof given === 'string' ? given.split(',') : given), z.array(z.string().trim().min(1)).min(1).max(20)).describe('Names of steps, such as ["mock","assertConsent"], or words'),
+      },
+    },
+    ({ names }) => say(helpFor(STEP_LINES, names).join('\n\n')),
+  );
+
   server.registerTool('simulator_stop', { description: 'Stop the simulator.', inputSchema: {} }, (_, extra) =>
     exclusive(extra, async () => {
       await stopDriver();
@@ -445,7 +473,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         'Run steps on a fresh, free GitHub machine: a real iOS simulator, Android emulator or browser. Takes 1 to 15 minutes, so it usually answers with an id first; then call simulator_cloud_result. Several runs can go on at once. Needs a public repository that has the open-simulator workflow, or a private one with runner self-hosted. Each run starts clean, so include every step. Steps and reports in a public repository can be read by anyone.',
       inputSchema: {
         target,
-        steps,
+        steps: stepList.describe('The steps, in order, written as for simulator_do, such as [{"open":"https://example.com"},{"tap":"Log in"},{"assertVisible":"Welcome"}]. simulator_steps says what there is and how a step is written'),
         device,
         engine,
         app: z.string().optional().describe('Path in the repository of an .apk, .app or zipped .app to install first'),
@@ -463,7 +491,10 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       const started = Date.now();
       const signal = AbortSignal.any([extra.signal, closing.signal]);
       const onStatus = progressOf(extra);
-      const start = () => startCloudRun({ ...options, flow: JSON.stringify(steps), signal, onStatus });
+      const start = () =>
+        startCloudRun({ ...options, flow: JSON.stringify(steps), signal, onStatus }).catch((err) => {
+          throw withHelp(err);
+        });
       const run = await (options.push ? onCheckout(signal, start) : start());
       cloudRuns.set(run.id, run);
       const { target, device, engine, app } = options;

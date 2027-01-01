@@ -22,7 +22,7 @@ export const SCHEMA_URL = `https://raw.githubusercontent.com/${REPO}/v1/flow.sch
 const STEPS_PAGE = `https://github.com/${REPO}/blob/v1/docs/reference/steps.md`;
 
 /** What each step does, in one line that an editor shows. */
-const ABOUT = {
+export const ABOUT = {
   addMedia: 'Put a photo or video on the phone',
   allow: 'Allow what the page will ask for',
   appearance: 'Turn dark mode on or off',

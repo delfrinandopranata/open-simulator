@@ -25,6 +25,7 @@ Commands:
   open-simulator use <device>            Save the device for later runs
   open-simulator result [id]             Get the result of a cloud run that you did not wait for
   open-simulator validate <flow>...      Check one or more flows without starting anything
+  open-simulator steps [name]...         List the steps of a flow, say how one is written, or find those about a word
   open-simulator convert <file>          Print a recording of Chrome or a Maestro file as a flow that you can edit
   open-simulator init                    Add the cloud workflow to this repository
   open-simulator mcp                     Start the MCP server for an agent

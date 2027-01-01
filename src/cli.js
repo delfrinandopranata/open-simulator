@@ -253,7 +253,7 @@ async function command(argv) {
     return EXIT.ok;
   }
   if (!isCommand(name)) throw unknownCommand(name);
-  if (extra.length && !['run', 'cloud', 'explore', 'check', 'suggest', 'validate', 'proof', 'merge'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
+  if (extra.length && !['run', 'cloud', 'explore', 'check', 'suggest', 'validate', 'proof', 'merge', 'steps'].includes(name)) throw new UsageError(`unexpected argument "${extra[0]}". Quote inline steps`);
   if (name === 'demo') {
     if (arg) throw new UsageError(`demo takes no flow. For your own: ${PROGRAM} run ${arg}`);
     if ((opt.target ?? 'browser') !== 'browser') throw new UsageError('demo runs in a browser only, on any device of list-devices --target browser');
@@ -923,6 +923,18 @@ async function command(argv) {
         platform: `${process.platform}-${process.arch}`,
         targets: Object.fromEntries(Object.entries(result).map(([target, problem]) => [target, { ready: !problem, ...(problem && { problem }) }])),
       });
+      return EXIT.ok;
+    }
+    case 'steps': {
+      const { allSteps, helpFor } = await import('./step-help.js');
+      if (!arg) {
+        const steps = allSteps();
+        const width = Math.max(...steps.map(([step]) => step.length)) + 2;
+        console.log(`${steps.map(([step, about]) => `${step.padEnd(width)}${about}`).join('\n')}\n\nHow one is written: ${PROGRAM} steps mock\nFind one: ${PROGRAM} steps cookies`);
+        return EXIT.ok;
+      }
+      const { STEP_LINES } = await import('./mcp.js');
+      console.log(helpFor(STEP_LINES, [arg, ...extra]).join('\n\n'));
       return EXIT.ok;
     }
     case 'mcp': {

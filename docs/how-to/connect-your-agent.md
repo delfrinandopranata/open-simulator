@@ -51,7 +51,8 @@ code --add-mcp '{"name":"open-simulator","type":"stdio","command":"npx","args":[
 ```markdown
 To check a change on a real screen, write the steps to a file and run
 `npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml`. For iOS or Android use `cloud flow.yaml --target ios`.
-Add `--json` for one JSON answer. Steps: https://github.com/delfrinandopranata/open-simulator/blob/main/docs/reference/steps.md
+To find a step, run `npx -y github:delfrinandopranata/open-simulator#v1 steps cookies`, and with its name to see how it is written.
+Add `--json` for one JSON answer. All steps: https://github.com/delfrinandopranata/open-simulator/blob/main/docs/reference/steps.md
 ```
 
 Then ask your agent something like:
