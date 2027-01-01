@@ -5,6 +5,7 @@ const MOST_DIALOGS = 3;
 const MOST_SUMS = 3;
 const MOST_HOVERS = 3;
 const MOST_EXPANDS = 3;
+const MOST_MENUS = 3;
 
 /** The first letters of what a field suggests, which bring the same suggestion again. */
 export const lettersToType = (suggestion = '') => suggestion.match(/[\p{L}\p{N}]{3}/u)?.[0];
@@ -36,7 +37,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists, sums = [], picks = [], hovers = [], expands = [], tabs, pastes }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], tabs, pastes }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   return [
@@ -47,6 +48,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     ...sums.slice(0, MOST_SUMS).map((sum) => ({ step: { assertAddsUp: sum }, about: `the sum "${sum.text}"`, isGuess: true })),
     links[0] && { step: { assertBack: [{ tap: { text: links[0], exact: true } }] }, about: `the way back from "${links[0]}"` },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
+    ...menus.slice(0, MOST_MENUS).map((text) => ({ step: { assertMenu: { text, exact: true } }, about: `the menu behind "${text}"` })),
     tabs && { step: { assertTabs: { text: tabs, exact: true } }, about: `the tab "${tabs}"` },
     ...expands.slice(0, MOST_EXPANDS).map((text) => ({ step: { assertExpands: { text, exact: true } }, about: `what opens at "${text}"` })),
     ...picks.map(({ into, text }) => ({ step: { assertPicks: { text, into } }, about: `the suggestions in "${into.id ?? into}"` })),
@@ -63,11 +65,11 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertAddsUp', 'assertBack', 'assertDialog', 'assertTabs', 'assertExpands', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertPastes', 'assertExplains'];
+export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertAddsUp', 'assertBack', 'assertDialog', 'assertMenu', 'assertTabs', 'assertExpands', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertPastes', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
-const NO_FIT = /not on screen|matches \d+ elements|no text field to (type|paste) into|nothing comes up when the pointer|nothing opens after a tap|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere/;
+const NO_FIT = /not on screen|matches \d+ elements|no text field to (type|paste) into|nothing comes up when the pointer|nothing opens after a tap|no menu opens after a tap|opens a dialog and no menu|no menu opens on this one|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere/;
 /** A tap on the head of a column can also open a menu, so only a head with aria-sort says that it sorts. */
 const NO_ORDER = /nothing moves after a tap on it/;
 /** A button with a word of the entries can also do something else than filter by it. Then most entries do not hold it. */

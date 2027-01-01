@@ -84,6 +84,7 @@ export function whatIsHere() {
     typing: fields.length > 0,
     suggesting: suggesting.map((el) => (fieldName(el) ? fieldName(el) : { id: el.id })),
     hovers: [...new Set(hovers.map(alone).filter(Boolean))],
+    menus: [...new Set(buttons.filter((el) => /^(true|menu|listbox)$/.test(el.getAttribute('aria-haspopup')) && !el.closest('[role=menu], [role=menubar], dialog')).map(alone).filter(Boolean))],
     tabs: all.filter((el) => el.matches('[role=tab][aria-selected=false]') && isOn(el)).map(nameOf).find((name) => name && name.length <= 60),
     expands: expands.map((el) => (el.matches('summary') ? words(el.innerText) : alone(el))).filter((name) => name && name.length <= 60),
     pastes: fields.some(isPasted),
