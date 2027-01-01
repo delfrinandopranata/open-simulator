@@ -27,6 +27,8 @@ const PAGES = new Map(Object.entries({
   // Many apps draw the question as a box that nothing marks as a dialog.
   '/box': app("const box = document.createElement('div'); box.style = 'position: fixed; inset: 0; background: white; padding: 90vh 0 0 50vw'; box.innerHTML = '<button>Cancel</button> <button>Delete</button>'; box.lastChild.onclick = async () => { box.remove(); await send(name); row.remove(); }; document.body.append(box);"),
   '/odd': app(ask('await send(name); row.remove();'), DIALOG.replace('>Delete<', '>Farewell<')),
+  // A field of the question has the word on the button in its name.
+  '/told': app(ask('await send(name); row.remove();'), DIALOG.replace('<dialog>', '<dialog><label>Farewell note <input></label>').replace('>Delete<', '>Farewell<')),
   '/native': app('if (confirm(`Delete ${name}?`)) { await send(name); row.remove(); }'),
   '/undo': app("await send(name); row.remove(); p.innerHTML = 'Deleted <button>Undo</button>';"),
   '/later': app("row.remove(); p.innerHTML = 'Deleted <button>Undo</button>'; setTimeout(() => send(name), 5000);"),
@@ -91,6 +93,8 @@ test('assertDeletes passes a page that asks or offers an undo, and really delete
     assert.deepEqual(teas, ['Assam', 'Sencha'], path);
   }
   assert.equal(await remove('/odd', { confirm: 'Farewell' }), `${gone}The page asked first`);
+  teas = ['Assam', 'Green tea', 'Sencha'];
+  assert.equal(await remove('/told', { confirm: 'Farewell' }), `${gone}The page asked first`);
   assert.equal(await remove('/undo'), `${gone}The page offers an undo`);
   assert.equal(await remove('/later'), `${gone}The page offers an undo`);
   assert.equal(driver.dialogAnswer, 'dismiss', 'the flow answers later questions as before');

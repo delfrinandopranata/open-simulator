@@ -140,6 +140,26 @@ steps:
 
 A page passes if it asks first, or if it keeps a draft.
 
+## When somebody changes their mind
+
+A form that writes straight into the data of the page looks fine until somebody taps Cancel: the old name is gone all the same. `assertCancels` takes the place of the tap on that button. `steps` lead from the page to the form:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/customers/7
+  - tap: Edit
+  - type: { into: Name, text: Matcha }
+  - assertCancels: { text: Cancel, steps: [{ tap: Edit }] }
+```
+
+```
+❌ assertCancels: "Cancel" does not give up the change:
+"Name" holds "Matcha" again when the form is opened again. Begin with the saved values each time, and change a copy of them
+```
+
+If the page asks first, name the button that gives up the change, as in `confirm: Discard`.
+
 ## When the session ends
 
 Somebody writes for an hour, taps Save, and lands on the sign-in with all of it gone. `assertExpires` ends the session right before the tap. If the page leads to a sign-in, `steps` signs in again:

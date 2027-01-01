@@ -201,6 +201,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether a live page comes back | `assertReconnects: /live` cuts the WebSocket of a chat or a dashboard for 3 seconds, and tells if the page stays without it, asks without a pause, or misses what came meanwhile |
 | Whether two people can edit one thing | `assertNoOverwrite: Save` lets somebody else save another field while the form is open, and tells if this save wipes that out without a word |
 | Whether deleting is safe, and works | `assertDeletes: { text: Delete, near: Green tea }` tells if one tap deletes at once without a question or an undo, and if the thing is there again when the page is opened anew |
+| Whether Cancel really cancels | `assertCancels: { text: Cancel, steps: [{ tap: Edit }] }` in place of the tap on the button tells if the form keeps the change, and if it is saved all the same when the page is opened anew |
 | Whether an upload field takes the wrong files | `assertUploads: { text: Choose photo, file: photo.png }` picks the photo, then a file of the wrong kind and an empty one, and tells if the page says nothing. With `remove: Remove` it picks the same photo again, which many pages ignore |
 | Whether the server checks forms too | `assertServerChecks: Place order` sends your server the filled form with one wrong value at a time, such as -1 pieces or no mail address, to find what only the page refuses |
 | Whether an impatient person orders twice | `assertSendsOnce` taps a button twice before the server answers, and tells if the order goes out twice |

@@ -3179,6 +3179,74 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertCancels": {
+      "description": "Tap Cancel in a form that was changed, and fail if the change is kept or still shows",
+      "markdownDescription": "Tap Cancel in a form that was changed, and fail if the change is kept or still shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "confirm": {
+         "$ref": "#/definitions/assertCancels.confirm"
+        },
+        "steps": {
+         "$ref": "#/definitions/steps"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertUploads": {
       "description": "Pick a good and some wrong files in a file field, and fail if the page says nothing",
       "markdownDescription": "Pick a good and some wrong files in a file field, and fail if the page says nothing.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -9336,6 +9404,10 @@
    "type": "string",
    "pattern": "\\S",
    "description": "A text of what is deleted. Not needed with near"
+  },
+  "assertCancels.confirm": {
+   "$ref": "#/definitions/mark",
+   "description": "The button that gives up the change, if the page asks"
   },
   "assertDeletes.confirm": {
    "$ref": "#/definitions/mark",

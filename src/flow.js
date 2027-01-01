@@ -99,6 +99,7 @@ export const ACTIONS = {
   assertNoOverwrite: 'text',
   assertExpires: 'text',
   assertDeletes: 'text',
+  assertCancels: 'text',
   assertUploads: 'text',
   assertRetries: 'text',
   assertReconnects: 'address',
@@ -253,6 +254,7 @@ export const FIELDS = {
   assertExpires: [...TARGET, 'timeout', 'steps', 'except'],
   assertNoOverwrite: [...TARGET, 'timeout', 'steps', 'with'],
   assertDeletes: [...TARGET, 'timeout', 'gone', 'confirm', 'steps', 'except'],
+  assertCancels: [...TARGET, 'timeout', 'confirm', 'steps', 'except'],
   assertRetries: [...TARGET, 'timeout', 'again', 'once', 'steps', 'except'],
   assertReconnects: ['address', 'timeout', 'meanwhile', 'once', 'steps', 'except'],
   assertUploads: [...TARGET, 'timeout', 'file', 'remove', 'send', 'max', 'steps', 'except'],
@@ -345,6 +347,7 @@ const BROWSER_ONLY = {
   assertNoOverwrite: [],
   assertExpires: [],
   assertDeletes: [],
+  assertCancels: [],
   assertUploads: [],
   assertRetries: [],
   assertReconnects: [],
@@ -699,11 +702,11 @@ export function normalizeStep(step, index = 0) {
   if (action === 'assertDeletes') {
     params.gone ??= isText(params.near) ? params.near : params.near?.text;
     if (!isText(params.gone) || !String(params.gone).trim()) fail('assertDeletes needs gone, a text of what is deleted, or near for a button beside it, such as assertDeletes: { text: Delete, near: Green tea }');
-    if (params.confirm !== undefined) {
-      if (!isText(params.confirm) && !isObject(params.confirm)) fail('confirm must be the text of the button that says yes, or {id: ...}');
-      const { action: _, ...button } = normalizeStep({ tap: params.confirm }, index);
-      params.confirm = button;
-    }
+  }
+  if (['assertDeletes', 'assertCancels'].includes(action) && params.confirm !== undefined) {
+    if (!isText(params.confirm) && !isObject(params.confirm)) fail('confirm must be the text of the button that says yes, or {id: ...}');
+    const { action: _, ...button } = normalizeStep({ tap: params.confirm }, index);
+    params.confirm = button;
   }
   if (action === 'assertRetries') {
     if (params.again !== undefined) {
@@ -745,7 +748,7 @@ export function normalizeStep(step, index = 0) {
     if (params.max !== undefined) params.max = bytesOf(params.max) ?? fail('max must be the largest size that the page takes, such as 500KB or 2MB');
     if (params.max > MAX_UPLOAD) fail('max can be 50MB at most');
   }
-  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertExpires', 'assertUploads', 'assertRetries', 'assertReconnects'].includes(action) && params.steps !== undefined) {
+  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertCancels', 'assertExpires', 'assertUploads', 'assertRetries', 'assertReconnects'].includes(action) && params.steps !== undefined) {
     const isSignIn = action === 'assertExpires';
     const allowed = ['assertRetries', 'assertReconnects'].includes(action) ? SWITCHING : isSignIn || action === 'assertUploads' ? [...REPEATABLE, 'type'] : REPEATABLE;
     if (!Array.isArray(params.steps) || !params.steps.length) fail(isSignIn ? 'steps must sign in again, such as [{ type: { into: Password, secret: test_password } }, { tap: Sign in }]' : 'steps must be the way back to the form, such as [{ tap: Edit }]');
