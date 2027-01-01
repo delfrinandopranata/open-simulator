@@ -8752,12 +8752,15 @@
       "assertAddsUp",
       "assertBack",
       "assertDialog",
+      "assertPicks",
+      "assertHover",
       "assertAsksOnce",
       "assertLoading",
       "assertCopes",
       "assertHandlesErrors",
       "assertSameDay",
       "assertTyping",
+      "assertPastes",
       "assertExplains"
      ]
     },
@@ -8772,12 +8775,15 @@
        "assertAddsUp",
        "assertBack",
        "assertDialog",
+       "assertPicks",
+       "assertHover",
        "assertAsksOnce",
        "assertLoading",
        "assertCopes",
        "assertHandlesErrors",
        "assertSameDay",
        "assertTyping",
+       "assertPastes",
        "assertExplains"
       ]
      },

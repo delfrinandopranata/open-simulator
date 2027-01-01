@@ -29,9 +29,12 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A total that is the sum of a column, or of the lines above it | `assertAddsUp` |
 | A link to another page of the site | `assertBack` |
 | Buttons that say that they open a dialog, the first three | `assertDialog` |
+| A field that is marked as one with suggestions, the first two | `assertPicks`, with the first letters of a suggestion |
+| A tooltip or a menu that comes up under the pointer, the first three, on a desktop | `assertHover` |
 | Data that a script asks the server for | `assertAsksOnce`, `assertLoading`, `assertCopes`, `assertHandlesErrors` |
 | Dates | `assertSameDay` |
 | Text fields | `assertTyping` |
+| A field for a mail address, a password, a phone number, a code, a card or an IBAN | `assertPastes` |
 | A form with fields that have to be filled in | `assertExplains`, while the form is empty |
 
 [Steps](../reference/steps.md) says what each of them looks for.

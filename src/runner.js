@@ -47,7 +47,7 @@ import { hasChanged, judgeShared } from './shareable.js';
 import { isRefusal, judgeTwice } from './retries.js';
 import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
 import { FOREIGN_HOST, foreignWays, isAsked, waysBack } from './signs-in.js';
-import { opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
+import { lettersToType, opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
 const DEFAULT_TIMEOUT = 15_000;
@@ -1671,18 +1671,56 @@ async function checkSearch(driver, { text, into, timeout, except }, { privacy, s
 const PAGE_CHANGE_TIME = 3_000;
 const MOST_LIST_PAGES = 10;
 
+const MOST_SUGGESTING = 2;
+/** Letters that stand in most lists, one after the other, and how long to wait for what they bring, in milliseconds. */
+const COMMON_LETTERS = ['a', 'an', 'e', 'in'];
+const SUGGESTING_TIME = 1_500;
+
+/** The letters that bring something in a field with suggestions, or nothing if it suggests nothing. */
+async function suggestedIn(driver, into, { signal }) {
+  const field = { action: 'tap', field: 'text', exact: true, ...(typeof into === 'string' ? { text: into } : into) };
+  const [found] = matchElements(await driver.elements(), field);
+  if (!found) return undefined;
+  const { x, y } = aimAt(found);
+  return driver.watchPicks([x, y], async (look) => {
+    await driver.tap(x, y);
+    for (const typed of COMMON_LETTERS) {
+      await driver.clear({ toType: true, text: typed });
+      await driver.type(typed);
+      for (const until = Date.now() + SUGGESTING_TIME; Date.now() < until; ) {
+        await sleep(200, signal);
+        const text = lettersToType(pickOf((await look()).options, { typed })?.text);
+        if (text) return text;
+      }
+    }
+    return undefined;
+  });
+}
+
 /** Tries the steps that fit what is on the page, and says which of them could be a test from now on. */
 async function suggest(driver, step, { signal }) {
   await driver.holdBack(!step.send);
+  const address = driver.page.url();
+  const open = (to) =>
+    driver.letThrough(async () => {
+      for (const one of opening(to)) await runStep(driver, normalizeStep(one), { signal });
+      await driver.linesAtRest();
+    });
   try {
     return await suggestSteps(step, {
-      address: driver.page.url(),
-      look: async () => ({ ...(await driver.whatIsHere()), sums: sumsIn((await driver.textsNow()) ?? { texts: [] }) }),
-      open: (address) =>
-        driver.letThrough(async () => {
-          for (const one of opening(address)) await runStep(driver, normalizeStep(one), { signal });
-          await driver.linesAtRest();
-        }),
+      address,
+      look: async () => {
+        const here = { ...(await driver.whatIsHere()), sums: sumsIn((await driver.textsNow()) ?? { texts: [] }) };
+        if (driver.profile.hasTouch) here.hovers = []; // no mouse
+        const picks = [];
+        for (const into of step.without?.includes('assertPicks') ? [] : here.suggesting.slice(0, MOST_SUGGESTING)) {
+          const text = await suggestedIn(driver, into, { signal });
+          if (text) picks.push({ into, text });
+          await open(address);
+        }
+        return { ...here, picks };
+      },
+      open,
       run: (one) => runStep(driver, normalizeStep(one), { signal }),
       heldBack: () => driver.heldBack().length,
       signal,

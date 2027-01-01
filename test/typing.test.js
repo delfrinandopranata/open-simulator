@@ -48,6 +48,9 @@ test('fields that swallow what is typed are found', async () => {
 
 test('boxes for one letter of a code each may pass the focus on', async () => {
   assert.equal(await check(`<div oninput="event.target.nextElementSibling?.focus()">${'<input aria-label="Letter">'.repeat(4)}</div>`), 'typed into 4 fields');
+  // The last one has nothing to pass it on to, and keeps the last letter.
+  const boxes = `<div oninput="const el = event.target; el.value = el.value.slice(-1); el.nextElementSibling?.focus()">${'<input aria-label="Digit" style="width: 40px">'.repeat(4)}</div>`;
+  assert.equal(await check(`${boxes}${field('')}`), 'typed into 1 field');
 });
 
 test('a field that takes digits only is typed into with digits', async () => {

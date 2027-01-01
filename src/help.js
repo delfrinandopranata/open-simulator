@@ -112,7 +112,7 @@ layout, texts, contrast, screen readers, links, keys, search engines, printing a
     usage: 'suggest <flow>...',
     what: 'Try what a page can do, and write a test with the steps that fit it',
     more: `<flow> is an address, or a flow that runs first, for example to sign in. On the page where the flow ends, it tries the search, the heads of
-tables, the list with more pages, dialogs, totals, dates, text fields and empty forms, says what does not work, and leaves suggested.yaml in the report folder.
+tables, the list with more pages, dialogs, tooltips, suggestions, totals, dates, text fields and empty forms, says what does not work, and leaves suggested.yaml in the report folder.
 What could change something on the server is held back.`,
     examples: ['suggest https://example.com', 'suggest localhost:3000 --device "iPhone 17"', 'suggest sign-in.yaml --json'],
     options: ['start', 'target', 'device', 'engine', 'out', 'json'],
