@@ -995,7 +995,7 @@ const pages = (port) => ({
         const gap = Math.round(performance.now() - last);
         if (gap > 40 && gap < 300) say('Twice');
         // A failed double tap then tells whether a click got lost or came at the wrong time.
-        else if (document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.textContent === 'Hold me')) say('Clicked ' + gap + ' ms after the last click. ' + seen.slice(-12).join(', '));
+        else if (document.elementsFromPoint(e.clientX, e.clientY).some((el) => el.textContent === 'Hold me')) say('Clicked ' + gap + ' ms after the last click. ' + seen.slice(-6).join(', '));
         last = performance.now();
         const hit = document.elementsFromPoint(e.clientX, e.clientY).find((el) => el.matches('[flt-tappable]'))?.textContent;
         if (hit === 'City' || e.target.ariaLabel === 'Color') { open = true; draw(); }
