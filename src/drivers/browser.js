@@ -48,6 +48,7 @@ import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { beforeHover, hoverNow } from './hovers.js';
 import { boxesNow } from './select-all.js';
+import { passwordFields, passwordNow, watchForms } from './password.js';
 import { stepperAt, stepperNow } from './stepper.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
@@ -394,6 +395,8 @@ const HOVER_STEP_TIME = 10;
 const ANSWER_TIME = 5_000;
 /** For `assertTyping`: how long a page has to handle a letter, in milliseconds. */
 const LETTER_TIME = 40;
+/** What `assertShowsPassword` types. */
+const PASSWORD_TEXT = 'Green-tea-42';
 /** For `assertStepper`: how long an amount has to stay the same, how quickly people tap after each other, and how long the server takes meanwhile, in milliseconds. */
 const AMOUNT_REST = 150;
 const QUICK_GAP = 120;
@@ -1668,6 +1671,58 @@ export class BrowserDriver {
       return { before, after, isTurned: isOther(after), looksOther: after.looks !== before.looks, isSent: sent.length > 0, isKept: after.kept !== before.kept };
     };
     return { now, turn, tap: () => turn(() => this.tap(x, y)), press: (key) => turn(() => page.keyboard.press(key)), end: () => state.dispose().catch(() => {}) };
+  }
+
+  /**
+   * Type into each password field that has a button to show it, and show and hide the text with a tap and with the keyboard. No form goes out
+   * meanwhile, and what stood in the fields is there again afterwards. Resolves to how each was after every step.
+   */
+  async tryShowingPasswords({ most, timeout }) {
+    const { page } = this;
+    const fields = await page.evaluateHandle(passwordFields);
+    const forms = await page.evaluateHandle(watchForms);
+    try {
+      const all = await fields.evaluate((list) => list.map(({ eye, text, before }) => ({ text, before, hasEye: Boolean(eye) })));
+      const tried = [];
+      for (const [i, { text, before, hasEye }] of all.entries()) {
+        if (!hasEye || tried.length === most) continue;
+        const now = (how) => page.evaluate(passwordNow, { fields, i, ...how });
+        const turn = async (work) => {
+          const first = await now();
+          await work();
+          let after = await now();
+          for (const until = Date.now() + timeout; !after.isGone && after.isOpen === first.isOpen && Date.now() < until; after = await now()) await sleep(50);
+          return { ...after, isTurned: after.isOpen !== first.isOpen };
+        };
+        const tap = () =>
+          turn(async () => {
+            const { at } = await now({ bring: true });
+            await this.tap(at.x, at.y);
+          });
+        await now({ focus: 'el' });
+        await page.keyboard.type(PASSWORD_TEXT);
+        const closed = await now();
+        const open = await tap();
+        const { sent, refused } = await forms.evaluate(({ seen }) => ({ ...seen }));
+        let byKey, shut;
+        if (open.isTurned) {
+          await now({ focus: 'eye' });
+          if ((await now()).eye.hasFocus) byKey = await turn(() => page.keyboard.press(open.eye.isLink ? 'Enter' : 'Space'));
+          shut = byKey?.isTurned ? byKey : await tap();
+        }
+        if (!open.isGone) {
+          await now({ focus: 'el' });
+          if (before) await page.keyboard.insertText(before);
+          else await page.keyboard.press('Delete');
+        }
+        await forms.evaluate(({ seen }) => Object.assign(seen, { sent: 0, refused: 0 }));
+        tried.push({ text, typed: PASSWORD_TEXT, closed, open, byKey, shut, sent, refused });
+      }
+      return { tried, count: all.length };
+    } finally {
+      await forms.evaluate(({ end }) => end()).catch(() => {}); // the page can be another one
+      for (const one of [fields, forms]) await one.dispose().catch(() => {});
+    }
   }
 
   /**

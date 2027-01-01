@@ -104,6 +104,7 @@ export const ABOUT = {
   assertSelectsAll: 'Tick the box for all entries of a list, and fail if it and the entries do not fit together, or if a count beside it is wrong',
   assertSwitch: 'Turn a switch on and off, and fail if the keyboard cannot, if screen readers do not hear it, or if it shows something else than what was saved',
   assertStepper: 'Tap the + beside an amount, and fail if quick taps get lost, if the amount goes below zero or if somebody who types 3 gets 13',
+  assertShowsPassword: 'Tap the eye in a password field, and fail if it sends the form, if the keyboard cannot use it or if iPhones change what is typed while it shows',
   assertAnnounces: 'Tap a button, and fail if screen readers do not say what the page says then, or if it is gone too soon',
   assertSlides: 'Turn a carousel, and fail if the keyboard or a finger cannot, if it never stops or if Tab leads to hidden slides',
   assertMenu: 'Open and close a menu, and fail if the keyboard cannot use it, if it goes off the screen or if it stays open',

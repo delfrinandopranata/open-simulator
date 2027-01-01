@@ -200,6 +200,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether people can type in peace | `assertTyping` types into every field and tells if the focus is gone after a letter, the cursor jumps to the end or letters get lost |
 | Whether the limit of a text is fair | `assertLimits` fills fields over their limit and tells if text is cut off without a word, if "12/200" is wrong, or if an emoji is cut in half |
 | Whether people can paste | `assertPastes` pastes into every field and tells if one refuses it, as some do with passwords, if only the first digit of a code arrives, or if a card number or an IBAN is cut off because of its spaces |
+| Whether the eye in a password field works | `assertShowsPassword` shows and hides the password with a finger and the keyboard, and tells if that sends the form or if screen readers do not hear it |
 | Whether a form takes what the browser fills in | `assertAutofills` fills in the address, the contact or the sign-in as Chrome does, types the same by hand, and tells where only the first loses a value, leaves the button off or ends in an error |
 | Whether suggestions can be chosen | `assertPicks: { text: Bog, into: City }` types that, and tells if the arrow keys and Enter do not choose a suggestion, if Enter sends the form instead, or if the choice is gone in the next field |
 | Whether tables sort correctly | `assertSorts` taps the head of a column and tells if 10 comes before 9, dates are sorted as text or small letters come after all capitals |

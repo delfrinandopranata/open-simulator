@@ -126,6 +126,7 @@ export function whatIsHere() {
     tabs: tabs.filter((el) => el.ariaSelected === 'false' && isOn(el)).map(nameOf).find((name) => name && name.length <= 60 && tabs.filter((other) => nameOf(other) === name).length === 1),
     expands: expands.map((el) => (el.matches('summary') ? words(el.innerText) : alone(el))).filter((name) => name && name.length <= 60),
     limits: fields.some((el) => el.matches('textarea') && el.maxLength >= 15) || (fields.some((el) => el.matches('textarea, input:is([type=text], :not([type]))')) && all.some((el) => !el.children.length && COUNTER.test(words(el.innerText)))),
+    shows: fields.some((el) => el.type === 'password' && [el.parentElement, el.parentElement?.parentElement].some((box) => box && !box.matches('form, body') && [...box.querySelectorAll('button, [role=button], [role=switch], [class*=eye i]')].some((one) => all.includes(one)))),
     pastes: fields.some(isPasted),
     fills: fields.some((el) => fields.filter((one) => one.form === el.form && isKept(one)).length > 1),
     next: (next && alone(next)) || (hasPages && alone(second)) || undefined,

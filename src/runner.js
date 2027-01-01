@@ -2753,6 +2753,36 @@ async function checkSwitch(driver, step, { privacy, signal }) {
   return { text: how };
 }
 
+/** Shows and hides what stands in the password fields, and fails if that sends the form, if not everybody can do it or if phones change what is typed meanwhile. */
+async function checkShownPassword(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a form can still be on its way
+  const { tried, count: fields } = await driver.tryShowingPasswords({ most: MOST_TYPED, timeout: SWITCH_WAIT });
+  if (!fields) throw new Error('there is no password field here. Open the form before this step');
+  if (!tried.length) throw new Error(`no button that shows the password was found at ${fields === 1 ? 'the password field' : 'the password fields'}. Such a button helps people on phones, where typing mistakes are common`);
+  const problems = tried.flatMap(({ text, typed, closed, open, byKey, shut, sent, refused }) => {
+    const { name } = closed.eye;
+    const button = name ? `"${name}"` : 'the button with the eye';
+    const why = [];
+    if (sent || refused) why.push(`a tap on ${button} sends the form${refused ? ', which the browser then refuses' : ''}. Give it type="button"`);
+    if (!name) why.push('the button with the eye has no name, so screen readers only say "button". Give it an aria-label such as "Show password"');
+    if (open.isGone) why.push(`the field is gone after a tap on ${button}`);
+    // It can show the text only while a finger is on it.
+    else if (!open.isTurned) why.push(...(open.wasOpen ? [] : [`a tap on ${button} does not show the password`]));
+    else {
+      if (open.value !== typed) why.push(`what was typed is ${open.value ? 'another text' : 'gone'} once the password shows`);
+      if (name && open.eye && open.eye.name === name && open.eye.state === closed.eye.state) why.push(`screen readers hear ${button} in both cases, and not whether the password shows. Change its name to "Hide password", or set aria-pressed`);
+      if (open.capitals) why.push('while it shows, iPhones write its first letter large. Give the field autocapitalize="off"');
+      if (!open.eye?.hasStop) why.push(`the Tab key does not reach ${button}`);
+      else if (!byKey?.isTurned) why.push(`the ${open.eye.isLink ? 'Enter key' : 'space bar'} does nothing at ${button}`);
+      if (!shut.isTurned) why.push(`a second tap on ${button} does not hide the password again`);
+    }
+    return why.map((one) => `field ${text && !privacy.screenHidden ? `"${cutText(privacy.clean(text))}"` : 'for a password'}: ${privacy.clean(one)}`);
+  });
+  const lines = problems.filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`showing the password does not work as it should:\n${lines.join('\n')}`);
+  return { text: `showed and hid ${count(tried.length, 'password')}` };
+}
+
 const QUICK_TAPS = 4;
 /** So many taps at most lead an amount down to its end. */
 const MOST_DOWN = 12;
@@ -4316,6 +4346,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkLinks(driver, step, { privacy });
     case 'assertNoTracking':
       return checkTracking(driver, step, { privacy, since });
+    case 'assertShowsPassword':
+      return checkShownPassword(driver, step, { privacy });
     case 'assertStepper':
       return checkStepper(driver, step, { privacy, signal });
     case 'assertSwitch':
