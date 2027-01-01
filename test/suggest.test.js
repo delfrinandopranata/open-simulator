@@ -103,6 +103,12 @@ before(async () => {
       };
       f.onblur = close;
     </script></html>`);
+    if (req.url === '/office') return res.end(`<!doctype html><html lang="en"><title>Office</title><meta name="viewport" content="width=device-width"><style>[role=switch] { background: gray } [role=switch][aria-checked=true] { background: green }</style><h1>Office</h1>
+      <label>Volume <input type="range" id="volume"></label> <button role="switch" aria-checked="false" onclick="this.ariaChecked = String(this.ariaChecked !== 'true')">Mails</button>
+      <table><thead><tr><th><input type="checkbox" id="all"></th><th>Name</th></tr></thead><tbody>${['Ada', 'Ben', 'Cem'].map((name) => `<tr><td><input type="checkbox" aria-label="${name}"></td><td>${name}</td></tr>`).join('')}</tbody></table>
+      <section id="ask" style="position:fixed;bottom:0;background:#fff"><p>We use cookies</p><button>Reject all</button> <button>Accept all</button></section>
+      <script>const boxes = [...document.querySelectorAll('tbody input')]; all.onchange = () => { for (const box of boxes) box.checked = all.checked; };
+      if (localStorage.cookies) ask.remove(); for (const one of ask.querySelectorAll('button')) one.onclick = () => { localStorage.cookies = 1; ask.remove(); };</script></html>`);
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
     res.statusCode = 404;
     return res.end();
@@ -286,4 +292,11 @@ test('suggest fills in a form with two fields that a browser knows', async () =>
   assert.equal(code, 0, out);
   assert.match(out, /- assertPastes\n\s*- assertAutofills\n/);
   assert.doesNotMatch(sent.join(), /joined/);
+});
+
+test('suggest tries what ticks all entries, a slider, a switch and the question about cookies', async () => {
+  const { code, out } = await cli('suggest', `${base}/office`, '--device', 'Pixel 9', '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /1 of 4 does not work:\n\s*1\. the box that ticks all entries: .*\n\s*it stays ticked when "Ada" is taken out/);
+  assert.match(out, /- assertConsent: \{"text":"Reject all","accept":"Accept all"\}\n\s*- assertRange: \{"text":"Volume","exact":true\}\n\s*- assertSwitch: \{"text":"Mails"\}/);
 });

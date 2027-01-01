@@ -9653,6 +9653,7 @@
    "anyOf": [
     {
      "enum": [
+      "assertConsent",
       "assertSearch",
       "assertSorts",
       "assertPages",
@@ -9666,6 +9667,9 @@
       "assertSlides",
       "assertTabs",
       "assertExpands",
+      "assertSelectsAll",
+      "assertRange",
+      "assertSwitch",
       "assertPicks",
       "assertHover",
       "assertAsksOnce",
@@ -9683,6 +9687,7 @@
      "type": "array",
      "items": {
       "enum": [
+       "assertConsent",
        "assertSearch",
        "assertSorts",
        "assertPages",
@@ -9696,6 +9701,9 @@
        "assertSlides",
        "assertTabs",
        "assertExpands",
+       "assertSelectsAll",
+       "assertRange",
+       "assertSwitch",
        "assertPicks",
        "assertHover",
        "assertAsksOnce",

@@ -6,6 +6,8 @@ const MOST_SUMS = 3;
 const MOST_HOVERS = 3;
 const MOST_EXPANDS = 3;
 const MOST_MENUS = 3;
+const MOST_RANGES = 2;
+const MOST_SWITCHES = 2;
 
 /** The first letters of what a field suggests, which bring the same suggestion again. */
 export const lettersToType = (suggestion = '') => suggestion.match(/[\p{L}\p{N}]{3}/u)?.[0];
@@ -37,10 +39,12 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, hasJumps, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, pastes, fills }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, hasJumps, lists, sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, pastes, fills, selectAll, switches = [], ranges = [], consent }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   return [
+    // The question about cookies lies over the rest.
+    consent && { step: { assertConsent: consent }, about: `the question about cookies that "${consent.text}" refuses` },
     word && { step: { assertSearch: { text: word, into: search.name ?? { id: search.id } } }, about: `the search field "${search.name ?? search.id}"` },
     ...heads.slice(0, MOST_HEADS).map((text) => ({ step: { assertSorts: { text, exact: true } }, about: `the column "${text}"`, ...(!sorted.includes(text) && { isGuess: true }) })),
     next && { step: { assertPages: { text: next, exact: true } }, about: `the list behind "${next}"` },
@@ -54,6 +58,10 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     slides && { step: { assertSlides: { text: slides, exact: true } }, about: `the carousel that "${slides}" turns` },
     tabs && { step: { assertTabs: { text: tabs, exact: true } }, about: `the tab "${tabs}"` },
     ...expands.slice(0, MOST_EXPANDS).map((text) => ({ step: { assertExpands: { text, exact: true } }, about: `what opens at "${text}"` })),
+    selectAll && { step: { assertSelectsAll: selectAll }, about: 'the box that ticks all entries' },
+    ...ranges.slice(0, MOST_RANGES).map((text) => ({ step: { assertRange: { text, exact: true } }, about: `the slider "${text}"` })),
+    // Not exact, since a label beside the switch has the same words.
+    ...switches.slice(0, MOST_SWITCHES).map((text) => ({ step: { assertSwitch: { text } }, about: `the switch "${text}"` })),
     ...picks.map(({ into, text }) => ({ step: { assertPicks: { text, into } }, about: `the suggestions in "${into.id ?? into}"` })),
     ...hovers.slice(0, MOST_HOVERS).map((text) => ({ step: { assertHover: { text, exact: true } }, about: `what comes up at "${text}"`, isGuess: true })),
     hasData && { step: 'assertAsksOnce', about: 'how often it asks for data' },
@@ -69,11 +77,11 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertJumps', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertPastes', 'assertAutofills', 'assertExplains'];
+export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertJumps', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertPastes', 'assertAutofills', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
-const NO_FIT = /not on screen|matches \d+ elements|no text field to (type|paste) into|no field here that a browser fills in|nothing comes up when the pointer|nothing opens after a tap|no other slide shows after a tap|so this is no carousel|no download started within|reads no other|no menu opens after a tap|opens a dialog and no menu|no menu opens on this one|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere/;
+const NO_FIT = /not on screen|matches \d+ elements|no text field to (type|paste) into|no field here that a browser fills in|nothing comes up when the pointer|nothing opens after a tap|no other slide shows after a tap|so this is no carousel|no download started within|reads no other|no menu opens after a tap|opens a dialog and no menu|no menu opens on this one|is no tab: nothing|the page shows the same after a tap on|the tap leads to another page|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere|is no box to tick|no entry with a box to tick|nothing changes at|so it is no switch/;
 /** A tap on the head of a column can also open a menu, so only a head with aria-sort says that it sorts. */
 const NO_ORDER = /nothing moves after a tap on it/;
 /** A button with a word of the entries can also do something else than filter by it. Then most entries do not hold it. */

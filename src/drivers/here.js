@@ -81,7 +81,37 @@ export function whatIsHere() {
     const button = [...form.elements].find((el) => el.type === 'submit' && buttons.includes(el));
     return needed.length && button && alone(button) ? [alone(button)] : [];
   });
+  // Libraries hide the real box or switch, and people see what its label draws.
+  const labelFor = (el) => el.labels?.[0] ?? el.closest('label');
+  const controls = (kind) => within(document).filter((el) => el.matches(kind) && !el.matches('[aria-hidden=true]') && isOn(el) && !el.closest('dialog') && [el, labelFor(el), el.parentElement].some((one) => all.includes(one)));
+  const controlName = (el) => words(fieldName(el) || labelFor(el)?.innerText || el.innerText);
+  /** The names of such controls, without those that two have. */
+  const loneNames = (kind) => {
+    const some = controls(kind).map(controlName);
+    return some.filter((name) => name && name.length <= 60 && some.filter((other) => other === name).length === 1);
+  };
+  // A box in the head of a table, or one called "Select all" above others. What people see is often drawn beside it.
+  const ALL = /^(select|check|choose|tick|mark) (all|every)|^(alle|alles) (aus)?wählen|^tout (sélectionner|cocher)|^(seleccionar|marcar) tod|^(selecionar|marcar) tod|^pilih semua|^seleziona tutt|^alles selecteren|^全选|^すべて選択|^모두 선택/i;
+  const ticks = controls('input[type=checkbox]:not([role=switch]), [role=checkbox]');
+  const isLone = (name) => name && ticks.filter((el) => controlName(el) === name).length === 1;
+  const top = ticks.length > 2 && ticks.find((el) => el.closest('thead, [role=columnheader], tr:not(:has(td))') || ALL.test(controlName(el)));
+  let beside = top && top.closest('th, [role=columnheader]')?.nextElementSibling;
+  while (beside && !words(beside.innerText)) beside = beside.nextElementSibling;
+  const selectAll = top && (isLone(controlName(top)) ? { text: controlName(top), exact: true } : top.id ? { id: top.id } : words(beside?.innerText) ? { leftOf: words(beside.innerText) } : undefined);
+  const REFUSE = /^(reject|refuse|decline|deny)( all| cookies| all cookies| optional| non-essential)*$|^(only|accept only|use only) (necessary|essential|required)|^necessary (cookies )?only$|^(alle )?ablehnen$|^nur (notwendige|erforderliche|essenzielle)|^(tout )?refuser|^rechazar|^(rejeitar|recusar)|^rifiuta|^(alles )?weigeren|^tolak/i;
+  const ACCEPT = /^(accept|allow|agree)( all| cookies| all cookies)*$|^i agree$|^alle(s)? (akzeptieren|zulassen|accepteren|toestaan)$|^akzeptieren$|^(tout )?accepter|^aceptar|^aceitar|^accetta|^terima|^setuju/i;
+  const aboutCookies = (el) => {
+    for (let box = el.parentElement; box && box !== document.body; box = box.parentElement) if (/cookie/i.test(box.innerText) && box.innerText.length < 2000) return true;
+    return false;
+  };
+  const answerTo = (kind) => buttons.filter((el) => kind.test(nameOf(el)) && aboutCookies(el)).map(alone).find(Boolean);
+  const refusal = answerTo(REFUSE);
+  const agreement = answerTo(ACCEPT);
   return {
+    selectAll,
+    switches: loneNames('[role=switch]'),
+    ranges: loneNames('input[type=range], [role=slider]'),
+    consent: refusal && { text: refusal, ...(agreement && { accept: agreement }) },
     search: search && (fieldName(search) || search.id) ? { name: fieldName(search) || undefined, id: search.id || undefined } : undefined,
     filters,
     typing: fields.length > 0,
