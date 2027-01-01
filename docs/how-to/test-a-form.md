@@ -48,6 +48,27 @@ steps:
   - assertServerChecks: { text: Place order, with: { Pieces: [-1, 1000], Voucher: used } }
 ```
 
+## When the answer gets lost
+
+A phone loses its connection right after somebody ordered. The server has the order, the page says "Try again", and then there are two. `assertRetries` plays that through:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/order
+  - type: { text: Ada Lee, into: Your name }
+  - type: { text: 2, into: Pieces }
+  - assertRetries: Place order
+```
+
+```
+❌ assertRetries: sending again after a lost answer goes wrong with "Place order", which sends POST http://localhost:3000/api/orders:
+the server did it twice: id is 1041 in its first answer and 1042 in the second
+Send an Idempotency-Key that stays the same when people try again, and let the server answer the second one with what it did for the first
+```
+
+If the answers hold no number, count a text on the page that lists the orders: `assertRetries: { text: Place order, once: Ada Lee, steps: [{ tap: Orders }] }`.
+
 ## A form that saves something
 
 Change a field and save with `assertSaves`. It opens the page again and compares:

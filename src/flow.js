@@ -100,6 +100,7 @@ export const ACTIONS = {
   assertExpires: 'text',
   assertDeletes: 'text',
   assertUploads: 'text',
+  assertRetries: 'text',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -246,6 +247,7 @@ export const FIELDS = {
   assertExpires: [...TARGET, 'timeout', 'steps', 'except'],
   assertNoOverwrite: [...TARGET, 'timeout', 'steps', 'with'],
   assertDeletes: [...TARGET, 'timeout', 'gone', 'confirm', 'steps', 'except'],
+  assertRetries: [...TARGET, 'timeout', 'again', 'once', 'steps', 'except'],
   assertUploads: [...TARGET, 'timeout', 'file', 'remove', 'send', 'max', 'steps', 'except'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
   assertPreview: ['except'],
@@ -332,6 +334,7 @@ const BROWSER_ONLY = {
   assertExpires: [],
   assertDeletes: [],
   assertUploads: [],
+  assertRetries: [],
   assertBack: [],
   assertUnsaved: [],
   assertFilters: [],
@@ -682,6 +685,20 @@ export function normalizeStep(step, index = 0) {
       params.confirm = button;
     }
   }
+  if (action === 'assertRetries') {
+    if (params.again !== undefined) {
+      const isList = Array.isArray(params.again);
+      if (isList ? !params.again.length : !isText(params.again) && !isObject(params.again)) fail('again must be the button that tries again, such as again: Try again, or the steps that do, such as again: [{ tap: OK }, { tap: Save }]');
+      params.again = (isList ? params.again : [{ tap: params.again }]).map((step, i) => {
+        if (isRun(step)) fail('assertRetries cannot take run. Write its steps in the list');
+        const inner = normalizeStep(step, i);
+        if (!REPEATABLE.includes(inner.action)) fail(`assertRetries cannot take ${inner.action}. It takes ${REPEATABLE.join(', ')}`);
+        return inner;
+      });
+    }
+    if (params.once !== undefined && !(isText(params.once) && String(params.once).trim())) fail('once must be a text that stands there one time more after that, such as once: Green tea');
+    if (params.steps && params.once === undefined) fail('steps lead to the text in once, so name that too, such as once: Green tea');
+  }
   if (action === 'assertUploads') {
     if (typeof params.file !== 'string' || !params.file.trim()) fail('assertUploads needs file, one that the page should take, such as assertUploads: { text: Choose photo, file: photo.png }');
     for (const [name, what] of [['remove', 'takes the file away again'], ['send', 'sends the form']]) {
@@ -692,9 +709,9 @@ export function normalizeStep(step, index = 0) {
     if (params.max !== undefined) params.max = bytesOf(params.max) ?? fail('max must be the largest size that the page takes, such as 500KB or 2MB');
     if (params.max > MAX_UPLOAD) fail('max can be 50MB at most');
   }
-  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertExpires', 'assertUploads'].includes(action) && params.steps !== undefined) {
+  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertExpires', 'assertUploads', 'assertRetries'].includes(action) && params.steps !== undefined) {
     const isSignIn = action === 'assertExpires';
-    const allowed = isSignIn || action === 'assertUploads' ? [...REPEATABLE, 'type'] : REPEATABLE;
+    const allowed = action === 'assertRetries' ? SWITCHING : isSignIn || action === 'assertUploads' ? [...REPEATABLE, 'type'] : REPEATABLE;
     if (!Array.isArray(params.steps) || !params.steps.length) fail(isSignIn ? 'steps must sign in again, such as [{ type: { into: Password, secret: test_password } }, { tap: Sign in }]' : 'steps must be the way back to the form, such as [{ tap: Edit }]');
     params.steps = params.steps.map((step, i) => {
       if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);
