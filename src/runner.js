@@ -1974,6 +1974,31 @@ async function checkHover(driver, step, { privacy, signal }) {
 }
 
 /** Switches between tabs, and fails if not everybody can, or if something is lost on the way. */
+async function checkMenu(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const seen = await driver.tryMenu(x, y, { timeout: step.timeout ?? EXPAND_TIME });
+  if (!seen) throw new Error(`no menu opens after a tap on ${describe(step)}. ${whyNothing(found)}`);
+  const { open, hasStop, closesOutside, opensByKey, byKey, reaches, leaves, closes, end } = seen;
+  if (open.isDialog) throw new Error(`${describe(step)} opens a dialog and no menu. Use assertDialog for it`);
+  const [beyond, covered] = [open.hidden.filter(({ by }) => by === 'edge'), open.hidden.filter(({ by }) => by !== 'edge')];
+  const hears = byKey && (byKey.says === true || (byKey.isList && byKey.place === 'menu'));
+  const lines = [
+    beyond.length && `${say(beyond[0].text)}${beyond.length > 1 ? ` and ${beyond.length - 1} more` : ''} ${beyond.length > 1 ? 'are' : 'is'} over the edge of the screen, and nothing scrolls there`,
+    covered.length && `${say(covered[0].by)} lies over ${say(covered[0].text)}${covered.length > 1 ? ` and ${covered.length - 1} more` : ''}. Give the menu a higher z-index, or put it at the end of the page`,
+    closesOutside === false && 'a tap beside it does not close it',
+    !hasStop ? `the Tab key does not reach ${describe(step)}, so nobody can open it without a mouse or a finger. Use a button` : opensByKey === false && 'neither Enter, the space bar nor the arrow key opens it',
+    opensByKey && !hears && `screen readers do not hear that it is open${byKey.says === false ? ': aria-expanded stays false' : '. Give the button aria-expanded'}`,
+    opensByKey && !reaches && (byKey.isList ? `the arrow keys do not go through its entries, as screen readers promise for role="${byKey.role}"` : `Tab does not go into it${leaves ? `, but to ${leaves === 'nothing' ? 'the end of the page' : say(leaves)}` : ''}. Put the menu right after the button in the page, or move the focus into it`),
+    opensByKey && !closes && 'Escape does not close it',
+    closes && end.place !== 'button' && !end.isGone && `once Escape has closed it, the focus is ${end.place === 'nowhere' ? 'lost' : `on ${say(end.on)}`} and not back on ${describe(step)}`,
+  ].filter(Boolean);
+  const problems = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`the menu that ${describe(step)} opens does not work for everybody:\n${problems.join('\n')}`);
+  return { text: `a menu of ${open.items.length} opened and closed` };
+}
+
 async function checkTabs(driver, step, { privacy, signal }) {
   const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
   const { x, y } = await approach(driver, step, found);
@@ -3681,6 +3706,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSum(driver, step, { privacy, signal });
     case 'assertAnnounces':
       return checkAnnounces(driver, step, { privacy, signal });
+    case 'assertMenu':
+      return checkMenu(driver, step, { privacy, signal });
     case 'assertTabs':
       return checkTabs(driver, step, { privacy, signal });
     case 'assertExpands':

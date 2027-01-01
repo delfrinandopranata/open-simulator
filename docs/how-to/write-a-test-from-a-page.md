@@ -29,6 +29,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A total that is the sum of a column, or of the lines above it | `assertAddsUp` |
 | A link to another page of the site | `assertBack` |
 | Buttons that say that they open a dialog, the first three | `assertDialog` |
+| Buttons that say with `aria-haspopup` that they open a menu or a list, the first three | `assertMenu` |
 | Tabs that say so with `role="tab"`, the first that is not open | `assertTabs` |
 | A question of an FAQ, an accordion or a "Show more" that says whether it is open, the first three | `assertExpands` |
 | A field that is marked as one with suggestions, the first two | `assertPicks`, with the first letters of a suggestion |

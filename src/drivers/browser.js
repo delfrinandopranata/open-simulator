@@ -40,6 +40,7 @@ import { ANSWERS, OTHERWISE } from '../answers.js';
 import { lookAround } from './controls.js';
 import { awkwardFields } from './fields.js';
 import { passBy, poorPictures } from './pictures.js';
+import { beforeMenu, menuNow } from './menus.js';
 import { tabsAt, tabsNow } from './tabs.js';
 import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
@@ -349,6 +350,8 @@ const PICTURE_SOFT = 1.2;
 const HOVER_REST = 500;
 /** How long what opens may take to slide, in milliseconds. */
 const OPEN_REST = 500;
+/** How long a menu may take to follow a key, in milliseconds. */
+const MENU_KEY_REST = 100;
 /** What is typed into a tab to see whether it stays. */
 const TAB_TEXT = 'tea';
 const HOVER_STEPS = 8;
@@ -1587,6 +1590,91 @@ export class BrowserDriver {
         }
       }
       return { open, closed, after, hasStop, closes: true, opensByKey };
+    } finally {
+      await state.dispose().catch(() => {}); // the page can be another one
+    }
+  }
+
+  /**
+   * Open the menu of the button at this place with a tap, tap beside it, and then use it with the keyboard alone. Nothing in it is chosen.
+   * Resolves to nothing if none opens.
+   */
+  async tryMenu(x, y, { timeout }) {
+    const { page } = this;
+    const state = await page.evaluateHandle(beforeMenu, [x, y]);
+    const now = (how) => state.evaluate(menuNow, how).catch((err) => { throw MOVING.test(err.message) ? new Error('the tap leads to another page, so no menu opens on this one') : err; });
+    /** What is there once that is as wanted and rests, or when the time is over. */
+    const wait = async (isDone, time = timeout) => {
+      for (const until = Date.now() + time; ; await sleep(50)) {
+        const one = await now();
+        if (!isDone(one) && Date.now() < until) continue;
+        await sleep(OPEN_REST);
+        return now();
+      }
+    };
+    const isOpen = ({ items }) => items.length > 0;
+    const isClosed = (one) => !isOpen(one);
+    const press = async (key) => {
+      await this.#input((tab) => tab.keyboard.press(key));
+      await sleep(MENU_KEY_REST);
+      return now();
+    };
+    try {
+      await this.tap(x, y);
+      if (isClosed(await wait(isOpen))) return undefined;
+      const open = await now({ edges: true });
+      if (open.isDialog) return { open };
+      const seen = { open, hasStop: await state.evaluate(({ hasStop }) => hasStop) };
+      let last = open;
+      if (open.outside) {
+        await this.tap(open.outside.x, open.outside.y);
+        last = await wait(isClosed);
+        seen.closesOutside = isClosed(last);
+      }
+      if (isOpen(last)) {
+        await this.tap(last.x, last.y);
+        last = await wait(isClosed);
+      }
+      if (isOpen(last)) {
+        await press('Escape');
+        last = await wait(isClosed);
+      }
+      if (!seen.hasStop || isOpen(last) || last.isGone) return seen;
+      for (const key of ['Enter', 'Space', 'ArrowDown']) {
+        await now({ focus: true });
+        await press(key);
+        last = await wait(isOpen);
+        seen.opensByKey = isOpen(last);
+        if (seen.opensByKey) break;
+      }
+      if (!seen.opensByKey) return seen;
+      seen.byKey = last;
+      if (last.isList) {
+        const goThrough = async (at) => {
+          const places = [at];
+          for (const key of ['ArrowDown', 'ArrowDown', 'ArrowUp']) places.push((await press(key)).at);
+          return places.some((place) => place >= 0) && (last.items.length < 2 || new Set(places).size > 1);
+        };
+        // In some, Tab leads from the button into the menu first.
+        seen.reaches = (await goThrough(last.at)) || (last.place === 'button' && (await goThrough((await press('Tab')).at)));
+      } else {
+        let { at } = last;
+        for (let i = 0; i < 3 && at < 0; i++) {
+          const one = await press('Tab');
+          at = one.at;
+          if (at < 0 && one.place !== 'menu') {
+            seen.leaves = one.on ?? 'nothing';
+            break;
+          }
+        }
+        seen.reaches = at >= 0;
+      }
+      // From the entry or the button, and not from where a lost Tab went.
+      if (seen.leaves) await now({ focus: true });
+      await press('Escape');
+      seen.end = await wait(isClosed);
+      seen.closes = isClosed(seen.end);
+      return seen;
     } finally {
       await state.dispose().catch(() => {}); // the page can be another one
     }
