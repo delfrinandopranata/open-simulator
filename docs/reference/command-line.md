@@ -48,7 +48,7 @@ Options:
   --allow-physical              run, explore: let --serial name a real phone. Flows can change what is on it
   --film                        run: also save film.png, an animated picture with the screen after each step.
                                 In the cloud, put film: true into the flow
-  --repeat <times>              run: run each flow this often, each time on a new simulator, and say whether it passes every time
+  --repeat <times>              run, cloud: run each flow this often, each time on a new simulator, and say whether it passes every time. In the cloud, all at once
   --retries <count>             run: run a flow that failed again, up to this often, each time on a new simulator. The report still says that it is not reliable
   --pages <count>               check: check this many pages of the site, following its links, such as 20
   --known <file>                check, explore: fail only for problems that are not in this list, a problems.txt from an earlier report
@@ -58,7 +58,7 @@ Options:
                                 With --parallel, start the longest first
   --tag <tags>                  run, cloud, validate: only the flows with one of these tags, such as smoke or "smoke, checkout". "not slow" leaves out those with a tag.
                                 A flow names its own at the top: tags: [smoke]
-  --failed                      run: run only the flows that did not pass last time, as their reports in the report folder say
+  --failed                      run, cloud: run only the flows that did not pass last time, as their reports in the report folder say
   --update-pictures             run, cloud: save the pictures of compare steps that are missing, and replace those that the screen differs from. Look at them before you commit them.
                                 result: save those of a cloud run that is over
   --max-failures <count>        run: start no more flows once this many failed, such as 1 to stop at the first

@@ -121,7 +121,7 @@ Run a flow on several devices, to find a layout that breaks on one of them:
 npx -y github:delfrinandopranata/open-simulator#v1 run flow.yaml --device "iPhone 17, Pixel 9, Desktop Chrome"
 ```
 
-It runs on one after the other, each with its own report, and `open-simulator-out/index.html` shows the final screens together. A flow can also name them itself, with `device: [iPhone 17, Pixel 9]`, and the [action](../reference/github-action.md) takes the same text as `device`. `setup` with the same device names installs every browser they need. The `cloud` command takes one device; start one run for each with `--no-wait`.
+It runs on one after the other, each with its own report, and `open-simulator-out/index.html` shows the final screens together. A flow can also name them itself, with `device: [iPhone 17, Pixel 9]`, and the [action](../reference/github-action.md) takes the same text as `device`. `setup` with the same device names installs every browser they need. The `cloud` command gives [each device a machine of its own](run-in-the-cloud.md#run-several-flows-at-the-same-time).
 
 ## Run on all your connected phones
 
@@ -158,7 +158,7 @@ Each run gets a new simulator and a report of its own. The end says how many pas
    1 time, step 5, assertVisible: "Thank you" not found after 5000 ms (flow-run-06)
 ```
 
-The command fails if one of the runs fails. A flow that fails once in ten runs still passes ten of them a third of the time, so take 30 to be more sure. It works with several flows and devices too, on this computer; the `cloud` command runs a flow once.
+The command fails if one of the runs fails. A flow that fails once in ten runs still passes ten of them a third of the time, so take 30 to be more sure. It works with several flows and devices too. On free machines of GitHub, all runs go [at the same time](run-in-the-cloud.md#see-whether-a-flow-passes-every-time).
 
 ## Run a failed flow again
 
