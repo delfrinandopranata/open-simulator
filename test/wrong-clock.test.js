@@ -8,7 +8,7 @@ import { timeInWords, lostTexts, wrongTimes } from '../src/wrong-clock.js';
 
 /** Writes how long ago something was, as `say` does for the minutes. The server sent it 5 minutes ago by its own clock. */
 const ago = (say, language = 'en') => () => `<html lang="${language}"><title>Mail</title><h1>Mail</h1><p>Ann: Hello</p><p id="t"></p><script>const sent = ${Date.now() - 300_000}, now = ${Date.now()}; const words = new Intl.RelativeTimeFormat('${language}'); const write = (m) => words.format(-Math.round(Math.abs(m) < 60 ? m : m / 60), Math.abs(m) < 60 ? 'minute' : 'hour'); const m = (Date.now() - sent) / 60000; t.textContent = ${say};</script></html>`;
-const PAGES = {
+const PAGES = new Map(Object.entries({
   '/ago': ago('write(m)'),
   '/german': ago('write(m)', 'de'),
   '/short': ago("Math.round(m) + 'm ago'"),
@@ -21,12 +21,13 @@ const PAGES = {
   '/gate': () => `<html lang="en"><title>Gate</title><h1>Gate</h1><script>if (Date.now() > ${Date.now() + 3_600_000}) location.href = '/out';</script></html>`,
   '/save': () => `<html lang="en"><title>Note</title><h1>Note</h1><button onclick="if (Math.abs(Date.now() - ${Date.now()}) < 600000) t.textContent = 'Saved'; else throw new Error('token used too early')">Save</button><p id="t"></p></html>`,
   '/morning': () => `<html lang="en"><title>Home</title><h1 id="h"></h1><p>Your tea</p><p>Your pots</p><p id="t"></p><script>h.textContent = ['Good night', 'Good morning', 'Good day', 'Good evening'][Math.floor(new Date().getHours() / 6)]; t.textContent = 'It is ' + new Date().toLocaleTimeString('en');</script></html>`,
-};
+}));
 let server, home, driver;
 before(async () => {
   server = createServer((req, res) => {
     res.setHeader('content-type', 'text/html; charset=utf-8');
-    res.end(`<!doctype html><meta charset="utf-8">${PAGES[req.url]?.() ?? '<title>Out</title><h1>Signed out</h1>'}`);
+    const write = PAGES.get(req.url);
+    res.end(`<!doctype html><meta charset="utf-8">${typeof write === 'function' ? write() : '<title>Out</title><h1>Signed out</h1>'}`);
   });
   await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
   home = `http://127.0.0.1:${server.address().port}`;
