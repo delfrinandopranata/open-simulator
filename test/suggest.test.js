@@ -7,7 +7,7 @@ import { join } from 'node:path';
 import { after, before, test } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { parseFlow } from '../src/flow.js';
-import { stepsFor, SUGGESTED, suggestSteps, wordToFind } from '../src/suggest.js';
+import { filterToTry, stepsFor, SUGGESTED, suggestSteps, wordToFind } from '../src/suggest.js';
 
 const BIN = fileURLToPath(new URL('../bin/open-simulator.js', import.meta.url));
 const TEAS = [['Jasmine', 12], ['Assam', 9], ['Darjeeling', 104], ['Oolong', 31], ['Rooibos', 7], ['Sencha', 58]];
@@ -61,6 +61,16 @@ before(async () => {
     if (req.url === '/data') return res.end(`<!doctype html><html lang="en"><title>Data</title><h1>Teas</h1><ul></ul><script>
       fetch('/api/teas').then((answer) => answer.ok ? answer.json() : Promise.reject(new Error('no'))).then((teas) => { document.querySelector('ul').innerHTML = teas.map(({ name }) => '<li>' + name + '</li>').join(''); }, () => { document.querySelector('ul').textContent = 'Something went wrong'; });
     </script></html>`);
+    if (req.url.startsWith('/filter')) {
+      const way = ['wrong', 'select', 'other'].find((one) => req.url.endsWith(one));
+      const keeps = { wrong: "kind === 'Green' || name === 'Assam'", other: "kind === 'Black'" }[way] ?? "kind === 'Green'";
+      return res.end(`<!doctype html><html lang="en"><title>Teas</title><h1>Teas</h1>${way === 'select' ? '<label>Kind <select onchange="choose()"><option value="">All<option value="g">Green</select></label>' : '<ul id="chips"><li><button onclick="choose()">Green</button></li></ul>'}<ul id="teas"></ul><script>
+        const teas = [['Sencha', 'Green'], ['Assam', 'Black'], ['Matcha', 'Green'], ['Keemun', 'Black'], ['Bancha', 'Green'], ['Lapsang', 'Black']];
+        const draw = (some) => { document.querySelector('#teas').innerHTML = some.map(([name, kind]) => '<li><b>' + name + '</b> <i>' + kind + '</i></li>').join(''); };
+        const choose = () => draw(teas.filter(([name, kind]) => ${keeps}));
+        draw(teas);
+      </script></html>`);
+    }
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
     res.statusCode = 404;
     return res.end();
@@ -125,6 +135,26 @@ test('a word to search for is one that only some entries have', () => {
   assert.equal(wordToFind(list('Green tea Sencha', 'Green tea Matcha', 'Green tea Gunpowder')), 'Sencha');
   assert.equal(wordToFind(list('Tea 1', 'Tea 2')), undefined);
   assert.equal(wordToFind([]), undefined);
+});
+
+test('a filter to try is one whose name some entries hold', () => {
+  const lists = [{ place: 'x', entries: ['Sencha Green', 'Matcha Green', 'Assam Black', 'Help'].map((text) => ({ text })) }];
+  const pick = (...names) => filterToTry(names.map((name) => ({ name })), lists)?.name;
+  assert.equal(pick('Cart', 'Assam', 'Help', 'Gree', 'Green'), 'Green');
+  assert.equal(pick('Red'), undefined);
+  assert.equal(filterToTry([{ name: 'Green' }], []), undefined);
+});
+
+test('suggest tries a filter, and leaves out a button that does something else', async () => {
+  for (const [path, code, words] of [['/filter', 0, /- assertFilters: \{"steps":\[\{"tap":\{"text":"Green","exact":true\}\}\],"shows":"Green"\}/], ['/filter?wrong', 1, /the filter "Green": the filter is not right:\s+"Assam Black" shows/], ['/filter?select', 0, /- assertFilters: \{"steps":\[\{"select":\{"text":"Kind","option":"Green"\}\}\]/]]) {
+    const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+    const said = await cli('suggest', base + path, '--out', out);
+    assert.equal(said.code, code, said.out);
+    assert.match(said.out, words);
+  }
+  const other = await cli('suggest', `${base}/filter?other`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(other.code, 0, other.out);
+  assert.doesNotMatch(other.out, /assertFilters/);
 });
 
 test('what sends something to the server is neither right nor wrong, and what does not fit is left out', async () => {

@@ -16,13 +16,28 @@ export function wordToFind(lists) {
   return undefined;
 }
 
+/** The first filter whose name stands in some entries of the longest list, and not in all of them. */
+export function filterToTry(filters = [], lists = []) {
+  const [longest] = [...lists].sort((a, b) => b.entries.length - a.entries.length);
+  const entries = longest?.entries.map(({ text }) => text.toLowerCase()) ?? [];
+  const wordsOf = (text) => ` ${text.toLowerCase().match(/[\p{L}\p{N}]+/gu)?.join(' ') ?? ''} `;
+  return filters.find(({ name }) => {
+    const word = wordsOf(name);
+    if (!word.trim() || entries.includes(name.toLowerCase())) return false; // that is the entry itself
+    const some = entries.filter((text) => wordsOf(text).includes(word)).length;
+    return some > 1 && some < entries.length;
+  });
+}
+
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists }) {
   const word = search && wordToFind(lists);
+  const filter = filterToTry(filters, lists);
   return [
     word && { step: { assertSearch: { text: word, into: search.name ?? { id: search.id } } }, about: `the search field "${search.name ?? search.id}"` },
     ...heads.slice(0, MOST_HEADS).map((text) => ({ step: { assertSorts: { text, exact: true } }, about: `the column "${text}"`, ...(!sorted.includes(text) && { isGuess: true }) })),
     next && { step: { assertPages: { text: next, exact: true } }, about: `the list behind "${next}"` },
+    filter && { step: { assertFilters: { steps: [filter.list ? { select: { text: filter.list, option: filter.name } } : { tap: { text: filter.name, exact: true } }], shows: filter.name } }, about: `the filter "${filter.name}"`, isGuess: true },
     links[0] && { step: { assertBack: [{ tap: { text: links[0], exact: true } }] }, about: `the way back from "${links[0]}"` },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
     hasData && { step: 'assertAsksOnce', about: 'how often it asks for data' },
@@ -35,13 +50,15 @@ export function stepsFor({ search, typing, next, heads, sorted = [], dialogs, fo
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertBack', 'assertDialog', 'assertAsksOnce', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertExplains'];
+export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertBack', 'assertDialog', 'assertAsksOnce', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
 const NO_FIT = /not on screen|matches \d+ elements|no text field to type into|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere/;
 /** A tap on the head of a column can also open a menu, so only a head with aria-sort says that it sorts. */
 const NO_ORDER = /nothing moves after a tap on it/;
+/** A button with a word of the entries can also do something else than filter by it. Then most entries do not hold it. */
+const NO_FILTER = /no list on the page changes|As most entries do not hold it/;
 /** What a step says that passed because there was nothing for it. */
 const NOTHING_TO_DO = /asks for no data|holds no list and no text/;
 const MAX_LINES = 6;
@@ -75,7 +92,7 @@ export async function suggestSteps({ without = [] }, { address, look, open, run,
     // Without the answer of the server, nobody knows what the page would have done.
     if (heldBack() > before) held.push(one);
     else if (error === undefined) NOTHING_TO_DO.test(text) || good.push(one);
-    else if (!NO_FIT.test(error.split('\n')[0]) && !(one.isGuess && NO_ORDER.test(error))) bad.push({ ...one, error });
+    else if (!NO_FIT.test(error.split('\n')[0]) && !(one.isGuess && (NO_ORDER.test(error) || NO_FILTER.test(error)))) bad.push({ ...one, error });
   }
   await open(address);
   if (!good.length && !bad.length) return { text: held.length ? sayHeld(held).join('\n') : 'nothing here that these steps could try. Open a page with a list, a form, a search or a dialog first' };

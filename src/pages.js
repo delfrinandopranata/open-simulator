@@ -76,6 +76,27 @@ export function judgePages(looks) {
 
 export const isSamePage = same;
 
+/** The list that lost most, and not a box around it, whose only entry that changed holds all of that list. */
+export function narrowedList(before, after) {
+  const wordsOf = (entries) => entries.flatMap(({ text }) => text.split(' '));
+  const lost = before.map(({ place, entries }) => {
+    const now = after.find((list) => list.place === place)?.entries ?? [];
+    const left = new Map();
+    for (const word of wordsOf(now)) left.set(word, (left.get(word) ?? 0) + 1);
+    const words = wordsOf(entries).filter((word) => {
+      const count = left.get(word) ?? 0;
+      left.set(word, count - 1);
+      return count <= 0;
+    });
+    const keys = new Set(now.map(keyOf));
+    return { place, isShorter: entries.length > 2 && now.length > 0 && now.length < entries.length, gone: entries.filter((entry) => !keys.has(keyOf(entry))).length, words: words.join('').length };
+  });
+  // The cells of a row that left or moved up are no list of their own.
+  const lists = lost.filter(({ place, words }) => words && !lost.some((outer) => outer.isShorter && place.startsWith(`${outer.place} `)));
+  const most = Math.max(0, ...lists.map(({ words }) => words));
+  return lists.filter(({ words }) => words >= most * 0.7).sort((a, b) => b.gone - a.gone || b.words - a.words)[0]?.place;
+}
+
 /** The entries of the same list later. A new part of the page above it, such as the filter that was chosen, moves it to another place. */
 export function sameList(before, lists, place) {
   const keys = new Set(before.map(keyOf));

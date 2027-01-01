@@ -44,7 +44,7 @@ import { beforeDialog, focusOf, openedDialog, pageScroll } from './dialog.js';
 import { columnNow, headAt } from './column.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
-import { changedList, isSamePage, sameList } from '../pages.js';
+import { changedList, isSamePage, narrowedList, sameList } from '../pages.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
 import { memoryOf } from './memory.js';
@@ -2676,7 +2676,7 @@ export class BrowserDriver {
     const after = await this.#nextPage({ timeout, least: 1, before: JSON.stringify(before?.lists) });
     if (!before || !after) return undefined;
     // A filter takes entries away, so the list is the one that lost most.
-    const place = changedList(after.lists, before.lists) ?? changedList(before.lists, after.lists);
+    const place = narrowedList(before.lists, after.lists) ?? changedList(before.lists, after.lists);
     const old = before.lists.find((list) => list.place === place)?.entries ?? [];
     return { before: old, after: sameList(old, after.lists, place), numbers: after.numbers, earlier: before.numbers };
   }
