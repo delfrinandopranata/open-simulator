@@ -119,6 +119,7 @@ before(async () => {
     if (req.url === '/room') return res.end('<!doctype html><html lang="en"><title>Room</title><meta name="viewport" content="width=device-width"><style>body { margin: 0; height: 100vh; display: grid; grid-template-rows: 1fr auto }</style><h1>Room</h1><button>Send</button></html>');
     if (req.url === '/chat') return res.end('<!doctype html><html lang="en"><title>Chat</title><h1>Chat</h1><ul id="all"></ul><textarea id="f" aria-label="Message"></textarea><script>f.onkeydown = (event) => { if (event.key !== "Enter") return; event.preventDefault(); all.append(f.value); f.value = ""; };</script></html>');
     if (req.url === '/arabic') return res.end('<!doctype html><html lang="en"><meta charset="utf-8"><title>Teas</title><h1>Teas</h1><button>العربية</button><b style="float: right">5.00</b></html>');
+    if (req.url === '/shelf') return res.end('<!doctype html><html lang="en"><title>Shelf</title><div id="app"></div><script>localStorage.setItem("seen", "1"); app.innerHTML = "<h1>Shelf</h1><p>Oolong</p>";</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
     if (req.url === '/people') return res.end('<!doctype html><html lang="en"><title>Join</title><h1>Join</h1><label>Full name <input autocomplete="name" pattern="[A-Za-z ]+"></label></html>');
     if (req.url === '/amount') return res.end('<!doctype html><html lang="en"><title>Offer</title><h1>Offer</h1><label>Price <input id="p" inputmode="decimal"></label><p id="out">0</p><script>p.oninput = () => { out.textContent = `You get ${2 * p.value}`; };</script></html>');
@@ -379,4 +380,10 @@ test('suggest looks at a page from right to left if it offers such a language', 
   const { code, out } = await cli('suggest', `${base}/arabic`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /the page from right to left: .*:\n\s+"5\.00" <b> stays at the right/, out);
+});
+
+test('suggest opens a page without the storage that it uses', async () => {
+  const { code, out } = await cli('suggest', `${base}/shelf`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the page without storage: the page does not work where the browser refuses/, out);
 });

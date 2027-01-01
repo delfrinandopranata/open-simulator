@@ -53,6 +53,7 @@ import { passwordFields, passwordNow, watchForms } from './password.js';
 import { stepperAt, stepperNow } from './stepper.js';
 import { startCountdown } from './countdown.js';
 import { barsNow, scrollPage } from './bars.js';
+import { askedStorage, failStorage } from './storage.js';
 import { directionNow, sidesNow, slipsNow, turnPage } from './right-to-left.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
@@ -1765,6 +1766,24 @@ export class BrowserDriver {
     const errors = this.takeErrors();
     this.#errors.push(...before);
     return { stopped: [...stopped], errors, error };
+  }
+
+  /** Does this while the browser keeps nothing for the page, and resolves to whether the page asked for it, the errors of its scripts and the error that ended the work. */
+  async withoutStorage(how, work) {
+    const before = this.takeErrors();
+    const script = await this.page.addInitScript(failStorage, how);
+    let error;
+    try {
+      await work();
+    } catch (err) {
+      error = err;
+    } finally {
+      await script.dispose().catch(() => {}); // the page can be closed
+    }
+    const isAsked = await this.page.evaluate(askedStorage).catch(() => false);
+    const errors = this.takeErrors();
+    this.#errors.push(...before);
+    return { isAsked, errors, error };
   }
 
   /** What lies under the edge of a phone's screen while its browser shows an address bar as high as this. Resolves to nothing on a desktop. */

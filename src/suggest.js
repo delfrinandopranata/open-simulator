@@ -39,7 +39,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasDates, hasData, hasJumps, hasRight, hasBars, hasTrackers, isPhone, lists, cards = [], sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasDates, hasData, hasJumps, hasRight, hasBars, hasTrackers, hasStorage, isPhone, lists, cards = [], sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   return [
@@ -58,6 +58,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     hasRight && { step: 'assertRightToLeft', about: 'the page from right to left' },
     hasBars && { step: 'assertBars', about: 'the bars that stay in their place' },
     isPhone && { step: 'assertFullHeight', about: 'the page under the address bar of a phone' },
+    hasStorage && { step: 'assertWorksWithoutStorage', about: 'the page without storage' },
     hasTrackers && { step: 'assertAdBlocker', about: 'the page without its trackers' },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
     ...menus.slice(0, MOST_MENUS).map((text) => ({ step: { assertMenu: { text, exact: true } }, about: `the menu behind "${text}"` })),
@@ -89,7 +90,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertRightToLeft', 'assertBars', 'assertFullHeight', 'assertAdBlocker', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
+export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertRightToLeft', 'assertBars', 'assertFullHeight', 'assertAdBlocker', 'assertWorksWithoutStorage', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
 /** Those that other browsers cannot do. */
 const CHROMIUM_ONLY = ['assertComposes', 'assertNewTab'];
 export const SUGGESTED_FILE = 'suggested.yaml';
@@ -103,7 +104,7 @@ const NO_FILTER = /no list on the page changes|As most entries do not hold it/;
 /** A title is not what was looked for, and a button that is a picture can go without a tooltip. */
 const NO_TIP = /stands only in a title attribute/;
 /** What a step says that passed because there was nothing for it. */
-const NOTHING_TO_DO = /asks for no data|nothing here goes by the height of a phone|asks for nothing that ad blockers stop|load no further part of the app|kept all further parts|no bar stays in its place|holds no (list and no )?text/;
+const NOTHING_TO_DO = /asks for no data|nothing here goes by the height of a phone|asks for nothing that ad blockers stop|asks for nothing that the browser keeps|load no further part of the app|kept all further parts|no bar stays in its place|holds no (list and no )?text/;
 const MAX_LINES = 6;
 
 const nameOf = (step) => (typeof step === 'string' ? step : Object.keys(step)[0]);
