@@ -88,3 +88,69 @@ export function namedIn(error, missing) {
   const named = missing.filter(({ name }) => name.split('.').at(-1) === last);
   return [...named.filter(({ name }) => said.endsWith(name)), ...named.filter(({ name }) => !said.endsWith(name))];
 }
+
+/**
+ * What styles can hold today, with the versions that brought it, in the order of old-browsers.json. From the same data. What only makes a page
+ * nicer, such as a color for check boxes, is not here.
+ */
+const STYLES = {
+  values: [
+    ['oklch()', '\\bokl(?:ch|ab)\\(', ['111', '113', '15.4', '15.4']],
+    ['lab() and lch()', '(?:^|[^\\w-])l(?:ab|ch)\\(', ['111', '113', '15', '15']],
+    ['color()', '(?:^|[^\\w-])color\\(', ['111', '113', '10.1', '10.3']],
+    ['color-mix()', '\\bcolor-mix\\(', ['111', '113', '16.2', '16.2']],
+    ['light-dark()', '\\blight-dark\\(', ['123', '120', '17.5', '17.5']],
+    ['a color made from another one', '\\b(?:rgb|hsl|hwb|lab|lch|oklab|oklch|color)a?\\(\\s*from\\b', ['119', '128', '16.4', '16.4']],
+    ['dvh, svh and lvh', '\\d[dsl]v(?:h|w|min|max|i|b)\\b', ['108', '101', '15.4', '15.4']],
+    ['round(), mod() and rem()', '(?:^|[^\\w-])(?:round|mod|rem)\\(', ['125', '118', '15.4', '15.4']],
+    ['anchor()', '(?:^|[^\\w-])anchor(?:-size)?\\(', ['125', '147', '26', '26']],
+    ['if()', '(?:^|[^\\w-])if\\(', ['137', '-', '-', '-']],
+    ['subgrid', '\\bsubgrid\\b', ['117', '71', '16', '16']],
+  ],
+  selectors: [
+    [':has()', ':has\\(', ['105', '121', '15.4', '15.4']],
+    [':focus-visible', ':focus-visible\\b', ['86', '85', '15.4', '15.4']],
+    [':user-valid and :user-invalid', ':user-(?:in)?valid\\b', ['119', '88', '16.5', '16.5']],
+    [':popover-open', ':popover-open\\b', ['114', '125', '17', '17']],
+    [':open', ':open\\b', ['133', '136', '26.5', '26.5']],
+    [':state()', ':state\\(', ['125', '126', '17.4', '17.4']],
+  ],
+  properties: [
+    ['aspect-ratio', ['aspect-ratio'], ['88', '89', '15', '15']],
+    ['inset', ['inset', 'inset-inline', 'inset-block', 'margin-inline', 'margin-block', 'padding-inline', 'padding-block'], ['87', '66', '14.1', '14.5']],
+    ['translate, scale and rotate', ['translate', 'scale', 'rotate'], ['104', '72', '14.1', '14.5']],
+    ['container-type', ['container-type', 'container'], ['105', '110', '16', '16']],
+    ['mask without -webkit-', ['mask', 'mask-image'], ['120', '53', '15.4', '15.4']],
+    ['field-sizing', ['field-sizing'], ['123', '152', '26.2', '26.2']],
+    ['content-visibility', ['content-visibility'], ['85', '125', '18', '18']],
+  ],
+  rules: [
+    ['@layer', 'layer', ['99', '97', '15.4', '15.4']],
+    ['@container', 'container', ['105', '110', '16', '16']],
+    ['@scope', 'scope', ['118', '146', '17.4', '17.4']],
+    ['@starting-style', 'starting-style', ['117', '129', '17.5', '17.5']],
+    ['@property', 'property', ['85', '128', '16.4', '16.4']],
+    ['rules inside of rules', 'nesting', ['112', '117', '16.5', '16.5']],
+    ['@media with < and >', 'range', ['104', '63', '16.4', '16.4']],
+  ],
+};
+
+/** What this browser does not know in styles, as `oldStyles` takes it, and since when it has each of them, by name. */
+export function newStyles(browser) {
+  const isNew = ([, , since]) => lacks(browser, since[browser.column - 1]);
+  const since = new Map();
+  const pick = (kind) => STYLES[kind].filter(isNew).map((one) => {
+    since.set(one[0], one[2][browser.column - 1]);
+    return one;
+  });
+  const finds = (kind) => pick(kind).map(([name, find]) => ({ name, find }));
+  return {
+    news: {
+      values: finds('values'),
+      selectors: finds('selectors'),
+      properties: Object.fromEntries(pick('properties').flatMap(([name, keys]) => keys.map((key) => [key, name]))),
+      rules: Object.fromEntries(pick('rules').map(([name, key]) => [key, name])),
+    },
+    since,
+  };
+}

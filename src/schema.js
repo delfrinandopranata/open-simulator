@@ -27,7 +27,7 @@ export const ABOUT = {
   allow: 'Allow what the page will ask for',
   appearance: 'Turn dark mode on or off',
   assertAddress: 'Wait until the address of the page holds this text',
-  assertOldBrowser: 'Open the page and do the steps without what scripts cannot use in an older browser, such as the last one of an iPhone X, and fail if something does not work then',
+  assertOldBrowser: 'Open the page and do the steps without what scripts and styles cannot use in an older browser, such as the last one of an iPhone X, and fail if something does not work or cannot be read then',
   assertWorksWithoutStorage: 'Open the page and do the steps while the browser refuses to keep anything for it or has no space, and fail if something does not work then',
   assertBrowserTranslates: 'Do the steps while the browser translates the page as Chrome does, and fail if the page breaks or shows old texts then',
   assertAdBlocker: 'Open the page and do the steps while an ad blocker stops trackers and ads, and fail if something does not work then',

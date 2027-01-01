@@ -4083,8 +4083,8 @@
       }
      },
      "assertOldBrowser": {
-      "description": "Open the page and do the steps without what scripts cannot use in an older browser, such as the last one of an iPhone X, and fail if something does not work then",
-      "markdownDescription": "Open the page and do the steps without what scripts cannot use in an older browser, such as the last one of an iPhone X, and fail if something does not work then.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Open the page and do the steps without what scripts and styles cannot use in an older browser, such as the last one of an iPhone X, and fail if something does not work or cannot be read then",
+      "markdownDescription": "Open the page and do the steps without what scripts and styles cannot use in an older browser, such as the last one of an iPhone X, and fail if something does not work or cannot be read then.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },

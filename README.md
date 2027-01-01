@@ -142,7 +142,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether signing out really does | `assertSignsOut` signs out with your steps, then finds private data that Back still shows, a session that the server still accepts, or a key that stays in the browser |
 | Whether a second open tab keeps up | `assertOtherTab` does your steps in one tab, such as signing out or filling the cart, and tells what a second tab still shows when somebody comes back to it |
 | Whether an open tab survives a release | `assertNewVersion: [{ tap: Reports }]` does your steps while the old files of the app are gone, and tells if people then see an empty page or nothing at all |
-| Whether it works on older phones | `assertOldBrowser` opens the page without what scripts cannot use on an iPhone that stays at iOS 16, or in Chrome 109 on Windows 7, and names the function that is missing |
+| Whether it works on older phones | `assertOldBrowser` opens the page without what scripts and styles cannot use on an iPhone that stays at iOS 16, or in Chrome 109 on Windows 7, and names the function that is missing or the color that turns white on white |
 | Whether a page works without storage | `assertWorksWithoutStorage: [{ tap: Add to cart }]` does your steps while `localStorage` is blocked and while it is full, and tells if the page stays white |
 | Whether a page survives translation by the browser | `assertBrowserTranslates: [{ tap: Add to cart }]` does your steps while the page is translated as Chrome does it, and tells if the app breaks or shows an old number |
 | Whether a page works with an ad blocker | `assertAdBlocker: [{ tap: Sign up }]` does your steps while trackers and ads are stopped, and tells if a button then does nothing because it waits for one |
