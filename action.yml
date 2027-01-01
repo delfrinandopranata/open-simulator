@@ -122,6 +122,23 @@ runs:
         path: ${{ runner.temp }}/open-simulator
         if-no-files-found: ignore
         retention-days: ${{ inputs.retention-days }}
+    - name: Name the result for later runs
+      id: result
+      if: always() && inputs.comment == 'true'
+      continue-on-error: true
+      shell: bash
+      env: { NAME: '${{ github.workflow }}/${{ github.job }}/${{ inputs.artifact }}' }
+      # A key may not hold a comma, which a name can.
+      run: echo "key=open-simulator-result-$(printf %s "$NAME" | git hash-object --stdin)" >> "$GITHUB_OUTPUT"
+    - name: Get the result of the branch that it goes into
+      # GitHub gives a pull request what its target branch kept, then what the default branch did.
+      if: always() && steps.result.outputs.key && github.event.pull_request
+      continue-on-error: true
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/open-simulator-before
+        key: ${{ steps.result.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
+        restore-keys: ${{ steps.result.outputs.key }}-
     - name: Comment on the pull request
       # In a pull request from a fork, GitHub lets no job write.
       if: always() && inputs.comment == 'true' && github.event.pull_request && github.event.pull_request.head.repo.full_name == github.repository
@@ -132,7 +149,25 @@ runs:
         OPEN_SIMULATOR_COMMENT: ${{ inputs.artifact }}
         OPEN_SIMULATOR_REPORT_URL: ${{ steps.report.outputs.artifact-url }}
         OPEN_SIMULATOR_ANNOTATE: '1'
-      run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" comment "$RUNNER_TEMP/open-simulator"
+      run: node "$GITHUB_ACTION_PATH/bin/open-simulator.js" comment "$RUNNER_TEMP/open-simulator" --before "$RUNNER_TEMP/open-simulator-before"
+    - name: Pack the result for pull requests
+      id: keep
+      if: "!cancelled() && steps.result.outputs.key && (github.event_name == 'push' || github.event_name == 'schedule')"
+      continue-on-error: true
+      shell: bash
+      run: |
+        [ -f "$RUNNER_TEMP/open-simulator/junit.xml" ] || exit 0
+        mkdir -p "$RUNNER_TEMP/open-simulator-before"
+        cp "$RUNNER_TEMP/open-simulator/junit.xml" "$RUNNER_TEMP/open-simulator-before/"
+        printf '%s\n%s\n' "$GITHUB_REF_NAME" "$GITHUB_SHA" > "$RUNNER_TEMP/open-simulator-before/from.txt"
+        echo "done=true" >> "$GITHUB_OUTPUT"
+    - name: Keep the result for pull requests
+      if: "!cancelled() && steps.keep.outputs.done"
+      continue-on-error: true
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25 # v5.1.0
+      with:
+        path: ${{ runner.temp }}/open-simulator-before
+        key: ${{ steps.result.outputs.key }}-${{ github.run_id }}-${{ github.run_attempt }}
     - name: Pack the iPhone for the next run
       id: pack
       if: always() && steps.iphone.outputs.name && steps.kept.outputs.cache-hit != 'true'

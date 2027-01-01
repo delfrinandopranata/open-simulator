@@ -57,6 +57,20 @@ test('a comment says what failed and why, and words of the app stay words', () =
   assert.match(commentOf(undefined, { marker: 'm', job: 'https://job' }), /no result[^]*The job says why/);
 });
 
+test('a comment tells what failed on the main branch already from what is new', () => {
+  const one = (name, state) => ({ name, device: 'Pixel 9', seconds: 1, state, ...(state === 'failed' && { message: `why ${name}` }) });
+  const tests = [one('old', 'failed'), one('new', 'failed'), one('added', 'failed'), one('repaired', 'passed'), one('fine', 'passed')];
+  const before = { branch: 'ma`in', sha: '1234567890', tests: [one('old', 'failed'), one('new', 'passed'), one('repaired', 'failed'), one('fine', 'passed')] };
+  const text = commentOf(tests, { marker: 'm', before });
+  assert.match(text, /\n\*\*1 passed on `main` and fails here\*\* · 1 failed on `main` too · 1 failed on `main` and passes here \(compared with commit 1234567\)\n/);
+  // The one that is not this pull request's comes last, and nothing is said about a flow that main does not have.
+  assert.match(text, /Passed on `main`:\n\n<pre>new [^]*<\/pre>\n\n<pre>added [^]*Failed on `main` too:\n\n<pre>old /);
+  assert.doesNotMatch(commentOf(tests, { marker: 'm' }), /too|compared/);
+  assert.doesNotMatch(commentOf([one('fine', 'passed')], { marker: 'm', before }), /compared/);
+  // The same flow on another device is another test.
+  assert.doesNotMatch(commentOf([{ ...one('old', 'failed'), device: 'iPhone 17' }], { marker: 'm', before }), /too/);
+});
+
 test('each run replaces the comment of its job, and no other', async (t) => {
   const hub = await fakeGitHub(t);
   const dir = newDir();
@@ -102,4 +116,35 @@ test('the action comments with the result that its run left', { skip: process.pl
   assert.match(stdout, /The pull request has the result: https:/);
   assert.ok(existsSync(join(hub, 'comments.json')));
   assert.match(JSON.parse(readFileSync(join(hub, 'comments.json'), 'utf8'))[0].body, /^<!-- open-simulator: CI\/web\/android -->[^]*\(https:\/\/report\)/);
+});
+
+test('the action keeps the result of a branch, and compares a pull request with it', { skip: process.platform === 'win32' }, async (t) => {
+  const hub = await fakeGitHub(t);
+  const dir = newDir();
+  const { steps } = parse(readFileSync(join(root, 'action.yml'), 'utf8')).runs;
+  const named = (name) => steps.find((s) => s.name === name);
+  const output = join(dir, 'output');
+  const env = { ...event(dir, { pull_request: { number: 5 } }), RUNNER_TEMP: dir, GITHUB_ACTION_PATH: root, GITHUB_OUTPUT: output, GITHUB_REF_NAME: 'main', GITHUB_SHA: 'fedcba9876' };
+  const bash = (name, more = {}) => {
+    writeFileSync(output, '');
+    const { status, stderr } = spawnSync('bash', ['-eo', 'pipefail', '-c', named(name).run], { env: { ...env, ...more }, encoding: 'utf8' });
+    assert.equal(status, 0, stderr);
+    return readFileSync(output, 'utf8');
+  };
+  // A key with a comma is refused, and a workflow may be called "Test, and deploy".
+  const key = bash('Name the result for later runs', { NAME: 'Test, and deploy/web/open-simulator' });
+  assert.match(key, /^key=open-simulator-result-[\da-f]{40}\n$/);
+  assert.notEqual(key, bash('Name the result for later runs', { NAME: 'Test, and deploy/ios/open-simulator' }));
+
+  assert.equal(bash('Pack the result for pull requests'), '', 'a run without a result keeps none');
+  await writeJunit(join(dir, 'open-simulator'), [{ name: 'pay', report: bad('covered') }]);
+  assert.equal(bash('Pack the result for pull requests'), 'done=true\n');
+  bash('Comment on the pull request');
+  assert.match(JSON.parse(readFileSync(join(hub, 'comments.json'), 'utf8'))[0].body, /\n1 failed on `main` too \(compared with commit fedcba9\)\n/);
+
+  const [get, keep] = [named('Get the result of the branch that it goes into'), named('Keep the result for pull requests')];
+  assert.equal(get.with.path, keep.with.path);
+  assert.equal(get.with.key, keep.with.key);
+  assert.ok(keep.with.key.startsWith(get.with['restore-keys']));
+  for (const step of [get, keep]) assert.equal(step['continue-on-error'], true);
 });
