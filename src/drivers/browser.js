@@ -30,7 +30,7 @@ import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
 import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
 import { chosenFiles, rulesOf } from './rules.js';
-import { savedFields, yesButton } from './saved-fields.js';
+import { asksPassword, savedFields, yesButton } from './saved-fields.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -109,6 +109,8 @@ const TWICE_GAP = 150;
 const SENDING_TIME = 3_000;
 /** For `assertServerChecks`: so many bytes of files at most go out once more with each wrong value. */
 const MOST_BYTES = 10_000_000;
+/** How servers refuse who is not signed in: also 419 as in Laravel, 440 as in IIS, and 400 or 422 for a token that does not fit. */
+const EXPIRED = [400, 401, 403, 404, 419, 422, 440];
 /** For `assertSaves`: how long to look for one more request after an answer, in milliseconds. */
 const SAVED_REST = 300;
 const TWICE_TIME = 700;
@@ -395,6 +397,8 @@ export class BrowserDriver {
   answerPatience = 60_000;
   #pages = [];
   #mayConflict = false;
+  /** Whether a step ended the session, so that the server has to refuse what comes. */
+  #isExpired = false;
   #questions = 0;
   #ownTabs = new WeakSet();
   /** Whether a step opens tabs of its own, for `#aside`. They are not for the flow, and what goes wrong now is no fault of its page. */
@@ -711,6 +715,7 @@ export class BrowserDriver {
     const request = response.request();
     if (response.status() < 400 || this.#mocked.has(request)) return;
     if (this.#mayConflict && [409, 412, 428].includes(response.status())) return; // the answer that the step hopes for
+    if (this.#isExpired && EXPIRED.includes(response.status())) return;
     const answer = `answered ${response.status()} ${response.statusText()}`.trim();
     if (opensPage(request)) this.#wrong(`the server ${answer}`);
     else this.#wrong(`${request.method()} ${readable(request.url())} ${answer}`, MAX_LOADING_NOTES);
@@ -1078,7 +1083,7 @@ export class BrowserDriver {
 
   /** What stands in the fields of this page, or of the form that the button at this place sends. */
   async fieldsNow(at, { show } = {}) {
-    return this.#answerOf((page) => page.evaluate(savedFields, { at, show }));
+    return this.#answerOfNext((page) => page.evaluate(savedFields, { at, show }));
   }
 
   /** Tap a button that saves something, and wait for the answers to what it sends. Resolves to what was `sent`, and what a server `refused`. */
@@ -1113,6 +1118,39 @@ export class BrowserDriver {
       this.#mayConflict = false;
       page.off('request', watch);
     }
+  }
+
+  /**
+   * Do something after the session ended, as it does by itself when a form was open for long: its cookies are gone, and requests go out without
+   * their keys. `bringBack` afterwards gives the old session back.
+   */
+  async withoutSession(work, { bringBack }) {
+    const { page } = this;
+    const cookies = await this.context.cookies();
+    // A token against forged requests lives longer than the session, and so does a note that somebody closed a banner.
+    const others = cookies.filter(({ name }) => !/csrf|xsrf/i.test(name));
+    const keys = others.filter(({ name, httpOnly }) => httpOnly || /sess|sid$|auth|token|jwt|login|remember/i.test(name));
+    const ended = keys.length ? keys : others;
+    const handler = async (route) => {
+      const headers = route.request().headers();
+      const open = withoutKeys(headers);
+      await route.fallback(Object.keys(open).length < Object.keys(headers).length ? { headers: open } : undefined).catch(() => {}); // the page can be closed
+    };
+    this.#isExpired = true;
+    await page.route('**/*', handler);
+    try {
+      for (const { name, domain, path } of ended) await this.context.clearCookies({ name, domain, path });
+      return await work();
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      if (bringBack()) await this.context.addCookies(ended).catch(() => {});
+      this.#isExpired = false;
+    }
+  }
+
+  /** Whether the page asks for a password. */
+  asksToSignIn() {
+    return this.#answerOfNext((page) => page.evaluate(asksPassword));
   }
 
   /**
@@ -2266,6 +2304,18 @@ export class BrowserDriver {
     result = await within(answer, STOP_TIMEOUT);
     if (result === late) throw new Error(`the page did not answer within ${this.answerPatience / 1000}s`);
     return result;
+  }
+
+  /** The same, asked again where the next page came in between. */
+  async #answerOfNext(ask, tries = 20) {
+    for (let i = 1; ; i++) {
+      try {
+        return await this.#answerOf(ask);
+      } catch (err) {
+        if (i === tries || !/context was destroyed|Cannot find context/i.test(err.message)) throw err;
+        await sleep(100);
+      }
+    }
   }
 
   /** `tapScale` draws one pixel per tap position, instead of the sharper picture of a phone's screen. */

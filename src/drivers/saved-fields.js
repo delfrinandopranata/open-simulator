@@ -121,3 +121,9 @@ export function yesButton({ name, at }) {
   const { x, y, width, height } = yes.getBoundingClientRect();
   return { asks: Boolean(dialog), place: [x + width / 2, y + height / 2] };
 }
+
+/** Runs in the page, for `assertExpires`: whether a field for a password shows. */
+export function asksPassword() {
+  const within = (root) => [...root.querySelectorAll('*')].flatMap((el) => [el, ...(el.shadowRoot ? within(el.shadowRoot) : [])]);
+  return within(document).some((el) => el.matches('input[type=password]') && el.getBoundingClientRect().width > 1 && el.checkVisibility({ opacityProperty: true, visibilityProperty: true }));
+}
