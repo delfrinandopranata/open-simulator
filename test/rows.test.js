@@ -37,13 +37,15 @@ test('tables are read as programs write them', () => {
 test('each entry makes a flow with its values, and a name that tells it apart', () => {
   const made = (flow) => oneForEach(JSON.stringify({ steps: [{ tap: '${what}' }, { assertVisible: 'Order ${order}' }], ...flow }));
   const [tea, coffee] = made({ name: 'Buy', device: '${on}', each: [{ what: 'Green tea!', on: 'Pixel 9' }, { what: 7, on: 'iPhone 17' }] });
-  assert.deepEqual([tea.row, coffee.row], ['1-Green-tea', '2-7']);
+  assert.deepEqual([tea.row, coffee.row], ['Green-tea', '7']);
   const flow = parseFlow(tea.source);
   // A name that is not in the table stays for remember.
-  assert.deepEqual([flow.name, flow.device, flow.steps[0].text, flow.steps[1].text], ['Buy 1 (Green tea!)', 'Pixel 9', 'Green tea!', 'Order ${order}']);
+  assert.deepEqual([flow.name, flow.device, flow.steps[0].text, flow.steps[1].text], ['Buy (Green tea!)', 'Pixel 9', 'Green tea!', 'Order ${order}']);
   assert.equal(parseFlow(made({ name: 'Buy ${what}', each: [{ what: 'tea' }] })[0].source).name, 'Buy tea');
   assert.deepEqual(made({ each: [{ password: 'hunter2', what: 'x' }] })[0].row, '1', 'no secret in a name');
-  assert.equal(made({ each: Array.from({ length: 12 }, () => ({ what: 'x' })) })[0].row, '01-x');
+  const names = (...list) => made({ name: 'Buy', steps: ['back'], each: list.map((what) => ({ what })) }).map(({ source, row }) => [row, parseFlow(source).name]);
+  assert.deepEqual(names('x', 'X', 'x 2', 'x', '', '!'), [['x', 'Buy (x)'], ['X-2', 'Buy (X-2)'], ['x-2-2', 'Buy (x-2-2)'], ['x-3', 'Buy (x-3)'], ['5', 'Buy (5)'], ['6', 'Buy (!)']]);
+  assert.equal(made({ each: Array.from({ length: 12 }, () => ({ token: 'x' })) })[0].row, '01');
   const plain = JSON.stringify([{ tap: 'x' }]);
   assert.deepEqual(oneForEach(plain), [{ source: plain, row: '' }]);
   for (const [each, why] of [[[], /each needs names and their values/], [[{ 'a b': 1 }], /"a b" in each must be a name/], [Array(201).fill({ a: 1 }), /at most 200/]]) assert.throws(() => made({ each }), why);
@@ -63,17 +65,18 @@ test('a row that fails does not hide the next, and --failed runs only that one',
     return { status, stderr, ...JSON.parse(stdout) };
   };
   const all = run('run', 'greet.yaml', '--parallel', '3');
-  assert.deepEqual([all.status, all.flows.map((f) => [f.flow, f.ok])], [1, [['greet-1-Ada', true], ['greet-2-Ben', false], ['greet-3-Cy', true]]], all.stderr);
+  assert.deepEqual([all.status, all.flows.map((f) => [f.flow, f.ok])], [1, [['greet-Ada', true], ['greet-Ben', false], ['greet-Cy', true]]], all.stderr);
   assert.match(all.stderr, /2 of 3 runs passed[^]*Report|The step that failed: greet\.yaml:4/);
   assert.match(readFileSync(join(dir, 'open-simulator-out/junit.xml'), 'utf8'), /tests="3" failures="1"/);
-  writeFileSync(join(dir, 'people.csv'), 'who,says\nAda,Hello Ada\nBen,Hello Ben\nCy,Hello Cy\n');
+  // Also when a line above it is new, which nothing knows yet.
+  writeFileSync(join(dir, 'people.csv'), 'who,says\nZoe,Hello Zoe\nAda,Hello Ada\nBen,Hello Ben\nCy,Hello Cy\n');
   const again = run('run', 'greet.yaml', '--failed');
-  assert.deepEqual([again.status, again.flows.map((f) => f.flow)], [0, ['greet-2-Ben']], again.stderr);
+  assert.deepEqual([again.status, again.flows.map((f) => f.flow)], [0, ['greet-Zoe', 'greet-Ben']], again.stderr);
   const two = run('validate', 'greet.yaml', '--device', 'Pixel 7, iPhone 15');
-  assert.deepEqual(two.flows.slice(0, 2).map((f) => f.flow), ['greet-1-Ada-Pixel-7', 'greet-1-Ada-iPhone-15']);
+  assert.deepEqual(two.flows.slice(2, 4).map((f) => f.flow), ['greet-Ada-Pixel-7', 'greet-Ada-iPhone-15']);
   // A mistake in one row stops everything before it starts, and says which.
   writeFileSync(join(dir, 'people.csv'), 'who,says\nAda,Hello Ada\nBen,\n');
   const wrong = run('run', 'greet.yaml');
   assert.equal(wrong.status, 2);
-  assert.match(wrong.error.message, /^row 2-Ben: step 2: /);
+  assert.match(wrong.error.message, /^row 2, Ben: step 2: /);
 });

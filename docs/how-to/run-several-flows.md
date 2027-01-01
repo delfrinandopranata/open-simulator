@@ -107,11 +107,11 @@ ada@example,The end of the address is missing
 ```
 
 ```text
-❌ 2 of 3 runs passed. Not passed: join-3-ada-example. Report: open-simulator-out/index.html
+❌ 2 of 3 runs passed. Not passed: join-ada-example. Report: open-simulator-out/index.html
 ```
 
 - The first line of the file names the columns. Excel's files with semicolons work too. A `.yaml` or `.json` file holds a list instead, and the list can also stand in the flow: `each: [{ email: ada, message: This is no email address }]`.
-- The first column names the tests in the reports, so take one that says what the test is about. Typed text is hidden in reports, but a name is not. A column called `password`, `secret`, `token`, `code` or `pin` never becomes a name.
+- The first column names the tests in the reports, so take one that says what the test is about and that differs in each line. Then the names stay when you add a line, and `--failed`, `--times` and the [comparison with the main branch](test-in-github-actions.md#see-what-the-pull-request-broke) still know the tests. Without it, a test is called by the number of its line. Typed text is hidden in reports, but a name is not. A column called `password`, `secret`, `token`, `code` or `pin` never becomes a name.
 - A value can also choose the device or the address, such as `device: ${device}`.
 - `--parallel`, `--retries`, `--failed`, `--shard` and the [cloud](run-in-the-cloud.md) treat each entry as a flow. Up to 200 are possible.
 
