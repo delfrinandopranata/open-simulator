@@ -43,8 +43,8 @@ test('a file that breaks what it holds is found', async () => {
   assert.equal(await check(csv(RAW, { mark: '' })), `${WRONG}Excel shows "ZoÃ«" for "Zoë". Begin the file with a byte order mark (U+FEFF)`);
   assert.equal(await check(csv(RAW, { mark: '' }), { except: 'Excel' }), '"orders.csv" holds 3 rows, with all 3 of the page');
   assert.equal(await check(Buffer.from(csv(RAW, { mark: '' }), 'latin1')), `${WRONG}it is not written in UTF-8, so "Zoë" breaks in many programs`);
-  assert.equal(await check(csv(RAW.map(([a, ...rest]) => [a.replace('ë', 'Ã«').replace('ü', 'Ã¼'), ...rest]))), `${WRONG}it says "ZoÃ« KÃ¼hn" for "Zoë Kühn", which was written in UTF-8 twice`);
-  assert.equal(await check(csv(RAW.map(([a, b, ...rest]) => [a, b.replace('&', '&amp;'), ...rest]))), `${WRONG}it says "Mugs &amp; more" for "Mugs & more". Write the text as it is, without the signs of HTML`);
+  assert.equal(await check(csv(RAW.map(([a, ...rest]) => [a.replaceAll('ë', 'Ã«').replaceAll('ü', 'Ã¼'), ...rest]))), `${WRONG}it says "ZoÃ« KÃ¼hn" for "Zoë Kühn", which was written in UTF-8 twice`);
+  assert.equal(await check(csv(RAW.map(([a, b, ...rest]) => [a, b.replaceAll('&', '&amp;'), ...rest]))), `${WRONG}it says "Mugs &amp; more" for "Mugs & more". Write the text as it is, without the signs of HTML`);
   assert.equal(await check(csv(RAW).replace('Pots', '"Pots')), `${WRONG}the quote in line 4 never ends, so everything after it is one cell. Write a quote inside a cell twice`);
   assert.equal(await check(csv([...RAW, ['=HYPERLINK("http://x.example")', '-5', '+62 812', '', '']])), `${WRONG}a spreadsheet runs "=HYPERLINK("http://x.example")" in line 5 as a formula, which people can put there to attack others. Put a ' in front of it`);
   assert.equal(await check('<!doctype html><title>Sign in</title>'), `${WRONG}it holds a web page and no table, such as a sign-in or an error. Answer with the file, or with an error status`);
