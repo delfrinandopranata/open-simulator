@@ -398,6 +398,40 @@ test('cloud runs a folder of flows at the same time, and result without an id ge
   assert.match(run('result').error.message, /is not what the command cloud writes/);
 });
 
+test('cloud --repeat runs a flow on several machines at once and says how often it passes, and --failed takes what is left', async (t) => {
+  const report = (error) => zipOf(goodReport({ ok: false, failedStep: 1, steps: [{ action: 'home', ok: false, ms: 1, error }] }));
+  const hub = await fakeGitHub(t, { title: 'open-simulator ios' });
+  writeFileSync(join(hub, 'artifact-10.zip'), report('no home after 500 ms')); // of the second run
+  writeFileSync(join(hub, 'artifact-11.zip'), report('no home after 700 ms'));
+  writeFileSync(join(hub, 'artifact-12.zip'), 'no zip');
+  const dir = newDir();
+  for (const name of 'ab') writeFileSync(join(dir, `${name}.yaml`), 'target: ios\nsteps: [home]');
+  const run = (...args) => {
+    const { status, stdout, stderr } = cli([...args, '--repo', 'me/app', '--json'], { cwd: dir });
+    return { status, stderr, ...JSON.parse(stdout) };
+  };
+  assert.equal(run('cloud', 'a.yaml', '--repeat', '4', '--no-wait').status, 0);
+  const done = run('result');
+  assert.deepEqual(done.flows.map((f) => [f.flow, f.ok]), [['a-run-1', true], ['a-run-2', false], ['a-run-3', false], ['a-run-4', false]], done.stderr);
+  // The run without a report says nothing about the flow, and two times that differ are one reason.
+  assert.match(done.stderr, /❌ 1 of 4 runs passed.*\n❌ a is not reliable: it passed 1 of 3 runs\n {3}2 times, step 1, home: no home.*\(a-run-2, a-run-3\)\n❌ No report came from a-run-4, so this run does not count/);
+  assert.deepEqual(done.repeats.map(({ flow, runs, passed }) => [flow, runs, passed]), [['a', 3, 1]]);
+  const page = readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8');
+  assert.match(page, /<h1>1 of 4 runs passed<\/h1>/);
+  assert.match(page, /a is not reliable: it passed 1 of 3 runs/);
+  assert.match(run('cloud', 'a.yaml', 'b.yaml', '--repeat', '26').error.message, /these are 52 runs.*lower number for --repeat/);
+
+  const other = await fakeGitHub(t, { title: 'open-simulator ios' });
+  writeFileSync(join(other, 'artifact-10.zip'), report('no home'));
+  assert.equal(run('cloud', 'a.yaml', 'b.yaml', '--out', 'two').status, 1);
+  await fakeGitHub(t, { title: 'open-simulator ios' });
+  const again = run('cloud', 'a.yaml', 'b.yaml', '--out', 'two', '--failed');
+  assert.deepEqual([again.status, again.flows.map((f) => f.flow)], [0, ['b']], again.stderr);
+  const none = run('cloud', 'a.yaml', 'b.yaml', '--out', 'two', '--failed');
+  assert.deepEqual([none.status, none.planned], [0, 0]);
+  assert.match(none.stderr, /Nothing to run: every flow passed last time/);
+});
+
 test('a cloud run that does not start counts as failed, and the others go on; without the first there is none', async (t) => {
   const dir = newDir();
   for (const name of ['a', 'b']) writeFileSync(join(dir, `${name}.yaml`), `target: ios\nname: flow ${name}\nsteps: [home]`);
@@ -493,7 +527,7 @@ test('--repeat says whether a flow passes every time, and why not', () => {
   assert.match(result.stderr, /2 of 4 runs passed.*\n✅ good passed each of 2 runs\n❌ bad failed each of 2 runs, so this is not bad luck\n {3}2 times, step 2, assertVisible: .*\(bad-run-1, bad-run-2\)/);
   assert.match(readFileSync(join(dir, 'open-simulator-out/index.html'), 'utf8'), /<strong>bad failed each of 2 runs, so this is not bad luck<\/strong><\/p><ul><li>2 times, step 2/);
   assert.equal(run('run', 'good.yaml', '--repeat', '3').status, 0);
-  for (const [args, reason] of [[['run', 'good.yaml', '--repeat', '0'], /from 1 to 100/], [['run', 'good.yaml', '--repeat', 'often'], /from 1 to 100/], [['cloud', 'good.yaml', '--repeat', '3'], /with the command run only/]]) {
+  for (const [args, reason] of [[['run', 'good.yaml', '--repeat', '0'], /from 1 to 100/], [['run', 'good.yaml', '--repeat', 'often'], /from 1 to 100/], [['validate', 'good.yaml', '--repeat', '3'], /with the commands run and cloud only/]]) {
     const wrong = run(...args);
     assert.equal(wrong.status, 2);
     assert.match(JSON.parse(wrong.stdout).error.message, reason);

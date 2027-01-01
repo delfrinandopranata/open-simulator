@@ -264,7 +264,8 @@ async function command(argv) {
   // A folder keeps the same layout of reports when only one file is in it.
   const manyFlows = flowArgs.length > 1 || isFolder(arg);
   const isRun = ['demo', 'run', 'explore', 'check', 'suggest'].includes(name);
-  for (const only of ['repeat', 'retries', 'parallel', 'shard', 'times', 'failed', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
+  for (const both of ['repeat', 'failed']) if (opt[both] !== undefined && !['run', 'cloud'].includes(name)) throw new UsageError(`--${both} works with the commands run and cloud only`);
+  for (const only of ['retries', 'parallel', 'shard', 'times', 'max-failures', 'watch']) if (opt[only] !== undefined && name !== 'run') throw new UsageError(`--${only} works with the command run only`);
   if (opt['update-pictures'] && !['run', 'cloud', 'result'].includes(name)) throw new UsageError('--update-pictures works with the commands run, cloud and result only');
   if (opt.tag !== undefined && !['run', 'cloud', 'validate'].includes(name)) throw new UsageError('--tag works with the commands run, cloud and validate only');
   if (opt['base-url'] !== undefined && !['run', 'explore', 'check'].includes(name)) throw new UsageError('--base-url works with the commands run, explore and check only');
@@ -479,6 +480,7 @@ async function command(argv) {
     for (const flow of flows) log([`${flow.runs && flow.passed === flow.runs ? '✅' : '❌'} ${flow.verdict}`, ...flow.failures.map((failure) => `   ${reasonOf(failure)}`)].join('\n'));
     return flows;
   };
+  const nothingFailed = 'every flow passed last time. To run them all again, leave out --failed';
   const showUnsteady = (flows) => flows.forEach(({ verdict: line, reasons }) => log([`🔁 ${line}`, ...reasons.map((reason) => `   ${reason}`)].join('\n')));
   const inWords = (flow) => ({ verdict: flow.verdict, reasons: flow.failures.map(reasonOf) });
 
@@ -521,11 +523,17 @@ async function command(argv) {
       print({ ok: null, state: 'pending', version: VERSION, planned: results.length, flows });
       return EXIT.pending;
     }
-    const result = `${passed === results.length ? '✅' : '❌'} ${passed} of ${results.length} flows passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}`;
+    const isRepeated = cloud.runs.some((run) => run.of);
+    const noun = isRepeated ? 'runs' : 'flows';
+    const result = `${passed === results.length ? '✅' : '❌'} ${passed} of ${results.length} ${noun} passed${failed.length ? `. Not passed: ${failed.join(', ')}` : ''}`;
     log(`\n${result}. Report: ${join(outDir, 'index.html')}`);
     await writeJunit(outDir, results.map((each) => ({ name: each.name, folder: each.name, device: each.report.device, report: each.report })));
-    await writeOverview(outDir, { flows: results, planned: results.length });
-    print({ ok: passed === results.length, version: VERSION, planned: results.length, flows });
+    // Where GitHub brought no report, nobody knows how the flow would have ended.
+    const lost = results.filter(({ code }) => code === EXIT.cloud).map((each) => each.name);
+    const repeats = isRepeated ? judge(results.flatMap((each, i) => (each.code === EXIT.cloud ? [] : [{ ...each, of: cloud.runs[i].of ?? each.name }]))) : undefined;
+    if (repeats && lost.length) log(`❌ No report came from ${lost.join(', ')}, so ${lost.length === 1 ? 'this run does' : 'these runs do'} not count for or against the flow`);
+    await writeOverview(outDir, { flows: results, planned: results.length, noun, repeats: (repeats ?? []).map(inWords) });
+    print({ ok: passed === results.length, version: VERSION, planned: results.length, ...(repeats && { repeats }), flows });
     const codes = new Set(results.filter(({ report }) => !report.ok).map(({ code }) => code));
     return codes.size > 1 ? EXIT.failed : ([...codes][0] ?? EXIT.ok);
   };
@@ -533,11 +541,11 @@ async function command(argv) {
   /** Each flow on a machine of its own, all at the same time. */
   const runAllInCloud = async ({ checked, needs }) => {
     if (opt.push) throw new UsageError('--push starts one run, with one commit. Pass one flow and one device, or leave it out');
-    if (checked.length > MOST_CLOUD_RUNS) throw new UsageError(`these are ${checked.length} runs, and the cloud command starts up to ${MOST_CLOUD_RUNS} at once. Choose some with --tag, or let several jobs share them with shard in the GitHub action`);
+    if (checked.length > MOST_CLOUD_RUNS) throw new UsageError(`these are ${checked.length} runs, and the cloud command starts up to ${MOST_CLOUD_RUNS} at once. Choose some with --tag${times > 1 ? ', take a lower number for --repeat' : ''}, or let several jobs share them with shard in the GitHub action`);
     const bound = checked[needs.findIndex((others) => others.length)];
     if (bound) throw new UsageError(`${bound.name} starts with a session that another flow keeps, and in the cloud each flow has a machine of its own. Let it sign in itself, or use the GitHub action, which runs a folder on one machine`);
     const options = { app: opt.app, runner: opt.runner, repo: opt.repo, ref: opt.ref, allowPaid: opt['allow-paid'] };
-    const asked = checked.map(({ name: flow, source, chosen, flow: { steps } }) => ({ name: flow, flow: source, target: chosen.target, device: chosen.device, engine: chosen.engine, ...options, updatePictures: opt['update-pictures'] && steps.some((step) => step.action === 'compare') }));
+    const asked = checked.map(({ name: flow, of, source, chosen, flow: { steps } }) => ({ name: flow, of, flow: source, target: chosen.target, device: chosen.device, engine: chosen.engine, ...options, updatePictures: opt['update-pictures'] && steps.some((step) => step.action === 'compare') }));
     if (opt['update-pictures'] && !asked.some((each) => each.updatePictures)) throw new UsageError('--update-pictures saves what compare steps look at, and these flows have none');
     // A mistake in the last one has to show before the first machine starts.
     for (const each of asked) {
@@ -621,7 +629,7 @@ async function command(argv) {
       const { checked, needs, several, names, noun, part } = await requests();
       if (!checked.length) {
         if (part) await reporting(() => writePart(outDir, part));
-        log(`✅ Nothing to run: ${opt.failed ? 'every flow passed last time. To run them all again, leave out --failed' : 'there are more parts than flows'}`);
+        log(`✅ Nothing to run: ${opt.failed ? nothingFailed : 'there are more parts than flows'}`);
         print({ ok: true, version: VERSION, planned: 0, flows: [] });
         return EXIT.ok;
       }
@@ -774,6 +782,11 @@ async function command(argv) {
     }
     case 'cloud': {
       const all = await requests();
+      if (!all.checked.length) {
+        log(`✅ Nothing to run: ${nothingFailed}`);
+        print({ ok: true, version: VERSION, planned: 0, flows: [] });
+        return EXIT.ok;
+      }
       if (all.several) return runAllInCloud(all);
       const [{ source, chosen }] = all.checked;
       return (opt['no-wait'] ? cancellable : reporting)(async (signal) => {

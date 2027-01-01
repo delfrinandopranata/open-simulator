@@ -30,7 +30,7 @@ export async function readCloudRuns(dir) {
 }
 
 /**
- * Start a run for each of `requests`, which have a `name` and what `startCloudRun` takes. Notes them in `dir`, so that they can be
+ * Start a run for each of `requests`, which have a `name`, for one of several runs of a flow the name `of` that flow, and what `startCloudRun` takes. Notes them in `dir`, so that they can be
  * collected later. When the first one does not start, neither would the others. Returns `{repo, runs}`.
  */
 export async function startCloudRuns(requests, { dir, signal, onStatus }) {
@@ -40,7 +40,7 @@ export async function startCloudRuns(requests, { dir, signal, onStatus }) {
   await mkdir(dir, { recursive: true });
   for (const { name } of requests) await clearReport(join(dir, name));
   try {
-    for (const { name, ...request } of requests) {
+    for (const { name, of, ...request } of requests) {
       if (runs.length) await sleep(Number(process.env.OPEN_SIMULATOR_POLL_MS ?? START_GAP), signal);
       try {
         const { id, target, repo: where } = await startCloudRun({
@@ -54,11 +54,11 @@ export async function startCloudRuns(requests, { dir, signal, onStatus }) {
           },
         });
         repo = where;
-        runs.push({ name, id, target });
+        runs.push({ name, ...(of && { of }), id, target });
       } catch (err) {
         if (signal?.aborted || !runs.length) throw err;
         onStatus(`${name}: ${err.message}`);
-        runs.push({ name, error: err.message });
+        runs.push({ name, ...(of && { of }), error: err.message });
       }
       await writeFile(join(dir, FILE), `${JSON.stringify({ repo, runs }, null, 2)}\n`);
     }

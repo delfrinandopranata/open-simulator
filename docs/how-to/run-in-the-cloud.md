@@ -32,6 +32,23 @@ The report folder has one page for all of them, and a folder for each. `--tag sm
 
 GitHub gives a free account 20 machines at a time, 5 of them Macs, and the other runs wait for one. The command starts up to 50. A flow that takes the [session of another one](sign-in-once.md) does not work here, because they run on different machines. `--push` starts one run only. For more flows, or for every pull request, use the [GitHub action](test-in-github-actions.md).
 
+After a repair, `cloud flows --failed` runs only the flows that did not pass last time, by the reports in the same folder.
+
+## See whether a flow passes every time
+
+A flow on a phone can pass once by luck. Let ten machines run it at the same time, which takes about as long as one run:
+
+```bash
+npx -y github:delfrinandopranata/open-simulator#v1 cloud flow.yaml --target android --repeat 10
+```
+
+```text
+❌ flow is not reliable: it passed 9 of 10 runs
+   1 time, step 4, tap: "Pay" not found after 5000 ms (flow-run-07)
+```
+
+All runs together may be up to 50, so five flows can run ten times each. A run that brings no report, such as when GitHub has a problem, is named, and does not count for or against the flow. [Find out whether a flow passes every time](run-several-flows.md#find-out-whether-a-flow-passes-every-time) says how many runs are enough.
+
 ## Runs that take longer than your agent can wait
 
 Many agents stop a command or a tool call after a minute or a few, and a cloud run can take 15. The run goes on without them, and its id collects the result, also from another session:
