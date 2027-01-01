@@ -120,6 +120,7 @@ before(async () => {
     if (req.url === '/chat') return res.end('<!doctype html><html lang="en"><title>Chat</title><h1>Chat</h1><ul id="all"></ul><textarea id="f" aria-label="Message"></textarea><script>f.onkeydown = (event) => { if (event.key !== "Enter") return; event.preventDefault(); all.append(f.value); f.value = ""; };</script></html>');
     if (req.url === '/arabic') return res.end('<!doctype html><html lang="en"><meta charset="utf-8"><title>Teas</title><h1>Teas</h1><button>العربية</button><b style="float: right">5.00</b></html>');
     if (req.url === '/shelf') return res.end('<!doctype html><html lang="en"><title>Shelf</title><div id="app"></div><script>localStorage.setItem("seen", "1"); app.innerHTML = "<h1>Shelf</h1><p>Oolong</p>";</script></html>');
+    if (req.url === '/count') return res.end('<!doctype html><html lang="en"><title>Count</title><h1>Count</h1><p id="all"></p><button id="more" aria-expanded="false" aria-controls="box">Details</button><div id="box" hidden>Grown in Japan</div><script>const number = document.createTextNode("0"); all.append(number, document.createTextNode(" open")); more.onclick = () => { box.hidden = !box.hidden; more.ariaExpanded = String(!box.hidden); number.data = box.hidden ? "0" : "1"; };</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
     if (req.url === '/people') return res.end('<!doctype html><html lang="en"><title>Join</title><h1>Join</h1><label>Full name <input autocomplete="name" pattern="[A-Za-z ]+"></label></html>');
     if (req.url === '/amount') return res.end('<!doctype html><html lang="en"><title>Offer</title><h1>Offer</h1><label>Price <input id="p" inputmode="decimal"></label><p id="out">0</p><script>p.oninput = () => { out.textContent = `You get ${2 * p.value}`; };</script></html>');
@@ -212,12 +213,13 @@ test('suggest tries a filter, and leaves out a button that does something else',
 
 test('what sends something to the server is neither right nor wrong, and what does not fit is left out', async () => {
   const here = { typing: true, heads: ['Name'], dialogs: ['Help'], forms: ['Send'], links: [], lists: [] };
-  assert.deepEqual(stepsFor(here).map(({ step }) => (typeof step === 'string' ? step : Object.keys(step)[0])), ['assertSorts', 'assertDialog', 'assertTyping', 'assertExplains']);
+  assert.deepEqual(stepsFor(here).map(({ step }) => (typeof step === 'string' ? step : Object.keys(step)[0])), ['assertSorts', 'assertBrowserTranslates', 'assertDialog', 'assertTyping', 'assertExplains']);
   let held = 0;
   const run = async (step) => {
     if (step.assertExplains) held += 1;
     if (step.assertSorts) throw new Error('the column "Name" shows fewer than three different values');
     if (step.assertDialog) throw new Error('no dialog opened');
+    if (step.assertBrowserTranslates) throw new Error('no text on the page changes with these steps, so a translation has nothing to break');
   };
   const tools = { address: 'https://shop.example/', look: async () => here, open: async () => {}, run, heldBack: () => held };
   await assert.rejects(suggestSteps({}, tools), (err) => {
@@ -264,12 +266,12 @@ test('suggest goes down to what is further on, and so does the test that it writ
 test('what a page sends as it opens goes through, and what a tap sends does not', async () => {
   const out = await mkdtemp(join(tmpdir(), 'suggest-'));
   const { out: said } = await cli('suggest', `${base}/kept`, '--out', out);
-  assert.match(said, /not tried to the end.*\n- assertDialog/, said);
+  assert.match(said, /not tried to the end.*\n- assertBrowserTranslates: .*\n- assertDialog/, said);
   assert.ok(sent.length > 1 && sent.every((path) => path === '/session'), sent.join());
   sent.length = 0;
   const flow = join(out, 'flow.yaml');
   await writeFile(flow, `- open: ${base}/kept\n- suggest: { send: true }\n`);
-  assert.match((await cli('run', flow, '--out', out)).out, /these work:\n- assertDialog/);
+  assert.match((await cli('run', flow, '--out', out)).out, /these work:\n- assertBrowserTranslates: .*\n- assertDialog/);
   assert.ok(sent.includes('/opened'));
 });
 
@@ -284,10 +286,10 @@ test('suggest tries a field with suggestions, what comes up under the pointer, a
   const [{ code, out: said }, mouse, phone] = await Promise.all([['/trip', 'Desktop Chrome'], ['/trip?mouse', 'Desktop Chrome'], ['/trip?mouse', 'Pixel 9']].map(([path, device], i) => cli('suggest', base + path, '--device', device, '--out', i ? join(out, String(i)) : out)));
   assert.equal(code, 0, said);
   // The button that is a picture has no tooltip, which is no mistake.
-  assert.match(said, /these work:\n\s*- assertMenu: \{"text":"More","exact":true\}\n\s*- assertTabs: \{"text":"Bus","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}\n\s*- assertPicks: \{"text":"Ban","into":"City"\}\n\s*- assertHover: \{"text":"Prices","exact":true\}\n\s*- assertTyping\n\s*- assertPastes\n/);
+  assert.match(said, /these work:\n\s*- assertBrowserTranslates: \[\{"tap":\{"text":"Luggage","exact":true\}\}\]\n\s*- assertMenu: \{"text":"More","exact":true\}\n\s*- assertTabs: \{"text":"Bus","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}\n\s*- assertPicks: \{"text":"Ban","into":"City"\}\n\s*- assertHover: \{"text":"Prices","exact":true\}\n\s*- assertTyping\n\s*- assertPastes\n/);
   const again = await cli('run', join(out, 'suggested.yaml'), '--device', 'Desktop Chrome', '--out', join(out, 'again'));
   assert.equal(again.code, 0, again.out);
-  assert.match(mouse.out, /1 of 7 does not work:\n\s*1\. what comes up at "Prices": .*\n\s*"Taxes are in it" never comes for people without a mouse/);
+  assert.match(mouse.out, /1 of 8 does not work:\n\s*1\. what comes up at "Prices": .*\n\s*"Taxes are in it" never comes for people without a mouse/);
   assert.equal(phone.code, 0, phone.out);
   assert.doesNotMatch(phone.out, /assertHover/);
 });
@@ -323,8 +325,8 @@ test('suggest fills in a form with two fields that a browser knows', async () =>
 test('suggest tries what ticks all entries, a slider, a switch and the question about cookies', async () => {
   const { code, out } = await cli('suggest', `${base}/office`, '--device', 'Pixel 9', '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
-  assert.match(out, /1 of 5 does not work:\n\s*1\. the box that ticks all entries: .*\n\s*it stays ticked when "Ada" is taken out/);
-  assert.match(out, /- assertConsent: \{"text":"Reject all","accept":"Accept all"\}\n\s*- assertRange: \{"text":"Volume","exact":true\}\n\s*- assertStepper: \{"text":"\+","exact":true,"least":1\}\n\s*- assertSwitch: \{"text":"Mails","exact":true\}/);
+  assert.match(out, /1 of 6 does not work:\n\s*1\. the box that ticks all entries: .*\n\s*it stays ticked when "Ada" is taken out/);
+  assert.match(out, /- assertConsent: \{"text":"Reject all","accept":"Accept all"\}\n\s*- assertBrowserTranslates: \[\{"tap":\{"text":"\+","exact":true\}\}\]\n\s*- assertRange: \{"text":"Volume","exact":true\}\n\s*- assertStepper: \{"text":"\+","exact":true,"least":1\}\n\s*- assertSwitch: \{"text":"Mails","exact":true\}/);
 });
 
 test('suggest tries a countdown, and passes over a time that stands still', async () => {
@@ -386,4 +388,10 @@ test('suggest opens a page without the storage that it uses', async () => {
   const { code, out } = await cli('suggest', `${base}/shelf`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /the page without storage: the page does not work where the browser refuses/, out);
+});
+
+test('suggest translates a page on which something changes', async () => {
+  const { code, out } = await cli('suggest', `${base}/count`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /"Details" while the browser translates the page: .*:\n\s+it still shows "0 open"\n\s+"1 open" does not come/, out);
 });

@@ -53,6 +53,7 @@ import { passwordFields, passwordNow, watchForms } from './password.js';
 import { stepperAt, stepperNow } from './stepper.js';
 import { startCountdown } from './countdown.js';
 import { barsNow, scrollPage } from './bars.js';
+import { translatePage } from './translating.js';
 import { askedStorage, failStorage } from './storage.js';
 import { directionNow, sidesNow, slipsNow, turnPage } from './right-to-left.js';
 import { switchAt, switchNow } from './switch.js';
@@ -408,6 +409,8 @@ const ANSWER_TIME = 5_000;
 const LETTER_TIME = 40;
 /** What `assertShowsPassword` types. */
 const PASSWORD_TEXT = 'Green-tea-42';
+/** For `assertBrowserTranslates`: how long after a change new texts are translated, in milliseconds. */
+const TRANSLATE_DELAY = 50;
 /** For `assertBars`: how long a bar gets to slide away or to come back after the page scrolled, in milliseconds. */
 /** How wide the window of a desktop is beside another one, and alone. */
 const NARROW_WINDOW = 500;
@@ -1784,6 +1787,32 @@ export class BrowserDriver {
     const errors = this.takeErrors();
     this.#errors.push(...before);
     return { isAsked, errors, error };
+  }
+
+  /**
+   * Does `open`, translates the page as Chrome does, and then does `work`. Resolves to how many texts were translated, or `no`, the errors of the
+   * scripts of the page since then and the error that ended the work.
+   */
+  async whileTranslated(open, work) {
+    await open();
+    const before = this.takeErrors();
+    const count = await this.page.evaluate(translatePage, { delay: TRANSLATE_DELAY });
+    if (count === 'no') {
+      this.#errors.push(...before);
+      return { count, errors: [] };
+    }
+    const script = await this.page.addInitScript(translatePage, { isLater: true, delay: TRANSLATE_DELAY });
+    let error;
+    try {
+      await work();
+    } catch (err) {
+      error = err;
+    } finally {
+      await script.dispose().catch(() => {}); // the page can be closed
+    }
+    const errors = this.takeErrors();
+    this.#errors.push(...before);
+    return { count, errors, error };
   }
 
   /** What lies under the edge of a phone's screen while its browser shows an address bar as high as this. Resolves to nothing on a desktop. */
