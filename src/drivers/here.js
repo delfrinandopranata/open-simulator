@@ -43,6 +43,34 @@ export function whatIsHere() {
     ...chips.filter((el) => !inEntry(el)).map((el) => (el.matches('label') ? words(el.innerText) : alone(el))).filter((name) => name && name.length <= 30).map((name) => ({ name })),
     ...all.filter((el) => el.matches('select') && isOn(el) && !inEntry(el) && fieldName(el)).flatMap((el) => [...el.options].filter((option) => !option.selected && !option.disabled && option.value).slice(0, 20).map((option) => ({ name: words(option.text), list: fieldName(el) }))),
   ];
+  // The browser itself draws the list of a field with `list`, and lets the keyboard choose from it.
+  const suggesting = fields.filter((el) => (el.role === 'combobox' || /^(list|both)$/.test(el.getAttribute('aria-autocomplete')) || el.getAttribute('aria-haspopup') === 'listbox') && !el.list && !el.value && (fieldName(el) || el.id));
+  // What people mostly copy from a message, a card or a password manager.
+  const PASTED = /^(email|tel|password)$/;
+  const isPasted = (el) => PASTED.test(el.type) || el.maxLength === 1 || /\b(one-time-code|cc-number|tel|email)\b/.test(el.autocomplete) || /\b(iban|otp|code|card number)\b/i.test(`${fieldName(el)} ${el.name} ${el.id}`);
+  /** What the styles of the page show on hover only: the part of each such rule that the pointer has to be on. */
+  const hoverRules = [...document.styleSheets].flatMap((sheet) => {
+    const rulesOf = (list) => [...list].flatMap((rule) => (rule.selectorText ? [rule] : rule.cssRules ? rulesOf(rule.cssRules) : []));
+    try {
+      return rulesOf(sheet.cssRules);
+    } catch {
+      return []; // from another site
+    }
+  }).filter(({ selectorText, style }) => selectorText.includes(':hover') && ['display', 'visibility', 'opacity'].some((name) => style.getPropertyValue(name) && !/^(none|hidden|0)$/.test(style.getPropertyValue(name))))
+    .flatMap(({ selectorText }) => selectorText.split(',')).map((one) => one.trim().split(':hover')).filter(([owner, part]) => owner && /^[\s>+~]/.test(part ?? '') && part.trim());
+  const isHidden = (el) => !el.checkVisibility({ opacityProperty: true, visibilityProperty: true });
+  const bringsUp = (el) => hoverRules.some(([owner, part]) => {
+    try {
+      const at = el.closest(owner);
+      return at && [...at.parentElement.querySelectorAll(`:scope > ${owner}${part}`)].some((one) => isHidden(one) && words(one.textContent) && (at.contains(one) || /^\s*[+~]/.test(part)));
+    } catch {
+      return false; // a selector with a comma in brackets is cut in two
+    }
+  });
+  // A button that is only a picture mostly has a tooltip that a script shows.
+  const isPicture = (el) => !words(el.innerText) && el.querySelector('svg, img, i') !== null;
+  const opensMenu = (el) => /^(true|menu)$/.test(el.getAttribute('aria-haspopup'));
+  const hovers = [bringsUp, (el) => isPicture(el) || opensMenu(el)].flatMap((fits) => buttons.filter((el) => fits(el) && el.tabIndex >= 0));
   // Only what has to be filled in makes a page refuse a form that is empty.
   const forms = all.filter((el) => el.matches('form') && !el.contains(search ?? null)).flatMap((form) => {
     const needed = [...form.elements].filter((el) => el.matches('[required], [aria-required=true]') && 'value' in el && !el.value && all.includes(el));
@@ -53,6 +81,9 @@ export function whatIsHere() {
     search: search && (fieldName(search) || search.id) ? { name: fieldName(search) || undefined, id: search.id || undefined } : undefined,
     filters,
     typing: fields.length > 0,
+    suggesting: suggesting.map((el) => (fieldName(el) ? fieldName(el) : { id: el.id })),
+    hovers: [...new Set(hovers.map(alone).filter(Boolean))],
+    pastes: fields.some(isPasted),
     next: (next && alone(next)) || (hasPages && alone(second)) || undefined,
     sorted: heads.filter((el) => el.hasAttribute('aria-sort')).map((el) => words(el.innerText)),
     heads: [...new Set(heads.map((el) => words(el.innerText)).filter((name) => name && name.length <= 40))],

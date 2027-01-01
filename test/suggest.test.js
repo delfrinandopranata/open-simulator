@@ -72,6 +72,24 @@ before(async () => {
       </script></html>`);
     }
     if (req.url === '/sum') return res.end('<!doctype html><html lang="en"><title>Cart</title><h1>Cart</h1><table><tr><th>Tea</th><th>Price</th></tr><tr><td>Sencha</td><td>$4.50</td></tr><tr><td>Assam</td><td>$3.25</td></tr><tr><td>Total</td><td>$7.75</td></tr></table></html>');
+    if (req.url.startsWith('/trip')) return res.end(`<!doctype html><html lang="en"><title>Trip</title><style>body { margin: 60px } .box { position: relative; display: inline-block } .tip { position: absolute; top: 100%; left: 0; width: 200px; background: white; display: none } .box:hover .tip${req.url.endsWith('mouse') ? '' : ', .box:focus-within .tip'} { display: block }</style>
+      <div class="box"><button>Prices</button><div class="tip">Taxes are in it</div></div><p>&nbsp;</p><button aria-label="Star"><svg width="20" height="20"></svg></button>
+      <label>City <input id="f" autocomplete="off" role="combobox" aria-expanded="false"></label><ul id="list" role="listbox" hidden></ul><label>Code <input autocomplete="one-time-code"></label><script>
+      let at = -1;
+      const close = () => { list.hidden = true; at = -1; f.removeAttribute('aria-activedescendant'); };
+      const take = (town) => { f.value = town; close(); };
+      f.oninput = () => {
+        const fits = f.value ? ['Bogor', 'Bandung', 'Medan'].filter((town) => town.toLowerCase().includes(f.value.toLowerCase())) : [];
+        list.replaceChildren(...fits.map((town, i) => { const li = document.createElement('li'); li.id = 'o' + i; li.role = 'option'; li.textContent = town; li.onmousedown = (e) => { e.preventDefault(); take(town); }; return li; }));
+        list.hidden = !fits.length;
+      };
+      f.onkeydown = (e) => {
+        if (e.key === 'Escape') close();
+        if (e.key === 'ArrowDown') { at = Math.min(at + 1, list.children.length - 1); f.setAttribute('aria-activedescendant', 'o' + at); }
+        if (e.key === 'Enter' && at >= 0) take(list.children[at].textContent);
+      };
+      f.onblur = close;
+    </script></html>`);
     if (req.url === '/text') return res.end('<!doctype html><html lang="en"><title>Text</title><h1>Only words</h1></html>');
     res.statusCode = 404;
     return res.end();
@@ -203,6 +221,19 @@ test('without takes only steps that suggest tries', () => {
   const flow = (without) => parseFlow(JSON.stringify([{ open: 'https://shop.example' }, { suggest: { without } }]));
   assert.deepEqual(flow('assertTyping').steps[1].without, ['assertTyping']);
   assert.throws(() => flow(['assertLabels']), new RegExp(`They are ${SUGGESTED.join(', ')}`));
+});
+
+test('suggest tries a field with suggestions, what comes up under the pointer, and a code', async () => {
+  const out = await mkdtemp(join(tmpdir(), 'suggest-'));
+  const [{ code, out: said }, mouse, phone] = await Promise.all([['/trip', 'Desktop Chrome'], ['/trip?mouse', 'Desktop Chrome'], ['/trip?mouse', 'Pixel 9']].map(([path, device], i) => cli('suggest', base + path, '--device', device, '--out', i ? join(out, String(i)) : out)));
+  assert.equal(code, 0, said);
+  // The button that is a picture has no tooltip, which is no mistake.
+  assert.match(said, /these work:\n\s*- assertPicks: \{"text":"Ban","into":"City"\}\n\s*- assertHover: \{"text":"Prices","exact":true\}\n\s*- assertTyping\n\s*- assertPastes\n/);
+  const again = await cli('run', join(out, 'suggested.yaml'), '--device', 'Desktop Chrome', '--out', join(out, 'again'));
+  assert.equal(again.code, 0, again.out);
+  assert.match(mouse.out, /1 of 4 does not work:\n\s*1\. what comes up at "Prices": .*\n\s*"Taxes are in it" never comes for people without a mouse/);
+  assert.equal(phone.code, 0, phone.out);
+  assert.doesNotMatch(phone.out, /assertHover/);
 });
 
 test('suggest writes a test for a total that is right', async () => {

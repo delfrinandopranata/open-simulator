@@ -3,6 +3,10 @@
 const MOST_HEADS = 4;
 const MOST_DIALOGS = 3;
 const MOST_SUMS = 3;
+const MOST_HOVERS = 3;
+
+/** The first letters of what a field suggests, which bring the same suggestion again. */
+export const lettersToType = (suggestion = '') => suggestion.match(/[\p{L}\p{N}]{3}/u)?.[0];
 
 /** A word of one entry that few others hold, so that a search for it has something to leave out. */
 export function wordToFind(lists) {
@@ -31,7 +35,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists, sums = [] }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, hasDates, hasData, lists, sums = [], picks = [], hovers = [], pastes }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   return [
@@ -42,26 +46,31 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     ...sums.slice(0, MOST_SUMS).map((sum) => ({ step: { assertAddsUp: sum }, about: `the sum "${sum.text}"`, isGuess: true })),
     links[0] && { step: { assertBack: [{ tap: { text: links[0], exact: true } }] }, about: `the way back from "${links[0]}"` },
     ...dialogs.slice(0, MOST_DIALOGS).map((text) => ({ step: { assertDialog: { text, exact: true } }, about: `the dialog behind "${text}"` })),
+    ...picks.map(({ into, text }) => ({ step: { assertPicks: { text, into } }, about: `the suggestions in "${into.id ?? into}"` })),
+    ...hovers.slice(0, MOST_HOVERS).map((text) => ({ step: { assertHover: { text, exact: true } }, about: `what comes up at "${text}"`, isGuess: true })),
     hasData && { step: 'assertAsksOnce', about: 'how often it asks for data' },
     hasData && { step: 'assertLoading', about: 'what it says while data is on the way' },
     hasData && { step: 'assertCopes', about: 'other data than today' },
     hasData && { step: 'assertHandlesErrors', about: 'a server that fails' },
     hasDates && { step: 'assertSameDay', about: 'the dates' },
     typing && { step: 'assertTyping', about: 'the text fields' },
+    pastes && { step: 'assertPastes', about: 'the fields that people paste into' },
     ...[...new Set(forms)].map((text) => ({ step: { assertExplains: { text, exact: true } }, about: `the form that "${text}" sends, while it is empty` })),
   ].filter(Boolean);
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertAddsUp', 'assertBack', 'assertDialog', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertExplains'];
+export const SUGGESTED = ['assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertAddsUp', 'assertBack', 'assertDialog', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertSameDay', 'assertTyping', 'assertPastes', 'assertExplains'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */
-const NO_FIT = /not on screen|matches \d+ elements|no text field to type into|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere/;
+const NO_FIT = /not on screen|matches \d+ elements|no text field to (type|paste) into|nothing comes up when the pointer|nothing is suggested when|the suggestions for "|is not the head of a column|fewer than three different values|no list changes after|was not found again|the search does not find|no field belongs to|the page took the form|covered by|steps lead nowhere/;
 /** A tap on the head of a column can also open a menu, so only a head with aria-sort says that it sorts. */
 const NO_ORDER = /nothing moves after a tap on it/;
 /** A button with a word of the entries can also do something else than filter by it. Then most entries do not hold it. */
 const NO_FILTER = /no list on the page changes|As most entries do not hold it/;
+/** A title is not what was looked for, and a button that is a picture can go without a tooltip. */
+const NO_TIP = /stands only in a title attribute/;
 /** What a step says that passed because there was nothing for it. */
 const NOTHING_TO_DO = /asks for no data|holds no (list and no )?text/;
 const MAX_LINES = 6;
@@ -95,7 +104,7 @@ export async function suggestSteps({ without = [] }, { address, look, open, run,
     // Without the answer of the server, nobody knows what the page would have done.
     if (heldBack() > before) held.push(one);
     else if (error === undefined) NOTHING_TO_DO.test(text) || good.push(one);
-    else if (!NO_FIT.test(error.split('\n')[0]) && !(one.isGuess && (NO_ORDER.test(error) || NO_FILTER.test(error)))) bad.push({ ...one, error });
+    else if (!NO_FIT.test(error.split('\n')[0]) && !(one.isGuess && (NO_ORDER.test(error) || NO_FILTER.test(error) || NO_TIP.test(error)))) bad.push({ ...one, error });
   }
   await open(address);
   if (!good.length && !bad.length) return { text: held.length ? sayHeld(held).join('\n') : 'nothing here that these steps could try. Open a page with a list, a form, a search or a dialog first' };

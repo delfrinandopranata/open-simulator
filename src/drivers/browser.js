@@ -2922,9 +2922,11 @@ export class BrowserDriver {
     try {
       const all = await fields.evaluate((list) => list.map(({ el: _, ...one }) => one));
       let tried = 0;
+      // A box for one letter of a code says so by its size only, and keeps the last letter that it gets.
+      const inCode = new Set(codeBoxes(all).boxes.flat());
       for (const [i, field] of all.entries()) {
         // What somebody formatted in an editor would be plain afterwards.
-        if (tried === most || (field.isEditor && field.before)) continue;
+        if (tried === most || inCode.has(field) || (field.isEditor && field.before)) continue;
         const at = (behind) => page.evaluate(focusField, { fields, i, behind });
         const look = () => page.evaluate(fieldNow, { fields, i });
         const type = async (text) => {
