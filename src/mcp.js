@@ -11,6 +11,7 @@ import { ACTIONS, checkRequest, parseFlow } from './flow.js';
 import { checkSecrets } from './redact.js';
 import { timeSpent } from './report.js';
 import { runFlow } from './runner.js';
+import { adviceFor, passedSteps, saveFlow } from './save-steps.js';
 import { ENGINES } from './targets.js';
 import { VERSION } from './version.js';
 
@@ -244,6 +245,8 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
   let idle;
   let stoppedIdle = false;
   let lastStart = { target: 'browser', options: {} };
+  // What passed on this simulator since it started, for simulator_save.
+  let passed = [];
   // Runs this server asked for, so that an id is enough to find one again.
   const cloudRuns = new Map();
   let lastRun;
@@ -310,6 +313,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
       return exclusive(extra, async (signal) => {
         await stopDriver();
         stoppedIdle = false;
+        passed = [];
         driver = await createDriver(target, options, { signal });
         deviceName = options.device;
         lastStart = { target, options };
@@ -332,6 +336,7 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         // A page needs no choice of a device first. After a rest, the same browser comes back.
         if (!driver && flow.steps[0].action === 'open' && lastStart.target === 'browser') {
           stoppedIdle = false;
+          passed = [];
           driver = await createDriver('browser', lastStart.options, { signal });
           deviceName = lastStart.options.device;
         }
@@ -341,9 +346,48 @@ export function createServer({ idleMs = Number(process.env.OPEN_SIMULATOR_IDLE_M
         checkRequest({ target: driver.target, steps: flow.steps });
         const outDir = await newDir();
         const onStep = (entry, i) => progress(`step ${i + 1} of ${flow.steps.length}: ${entry.action} ${entry.ok ? 'ok' : 'failed'}`);
-        return reply(await runFlow(driver, flow, { outDir, signal, deviceName, onStep, tapScale: true }), outDir);
+        const report = await runFlow(driver, flow, { outDir, signal, deviceName, onStep, tapScale: true });
+        passed.push(...passedSteps(steps, report));
+        return reply(report, outDir);
       });
     },
+  );
+
+  server.registerTool(
+    'simulator_save',
+    {
+      description:
+        'Save what you did with simulator_do since the simulator started as a flow file, a test that anybody can run again. Steps that failed are left out. For a browser it then runs the file once in a new one and says whether it passes. End with a step that checks the result, such as assertVisible, before you save.',
+      inputSchema: {
+        file: z.string().describe('Where to write it, in the folder of the project, such as tests/checkout.yaml'),
+        replace: z.boolean().optional().describe('Write over a file that exists'),
+      },
+    },
+    async ({ file, replace }, extra) =>
+      exclusive(extra, async (signal) => {
+        if (!passed.length) throw new Error('no step passed since the simulator started, so there is nothing to save; call simulator_do first');
+        const { target, options } = lastStart;
+        const { device, engine } = options;
+        const flow = { target, ...(device && { device }), ...(engine && { engine }), steps: passed };
+        const text = await saveFlow(file, flow, { replace });
+        const notes = adviceFor(passed).map((line) => `Note: ${line}`);
+        const saved = [`Saved ${passed.length} ${passed.length === 1 ? 'step' : 'steps'} as ${file}:`, '', text.trimEnd(), '', ...notes].join('\n');
+        const command = `npx -y github:delfrinandopranata/open-simulator#v1 ${target === 'browser' ? 'run' : 'run or cloud'} ${file}`;
+        if (target !== 'browser') return say(`${saved}\nNot tried from the start yet. Do that once, with: ${command}`);
+        // The one that the agent uses stays as it is.
+        const fresh = await createDriver('browser', options, { signal });
+        try {
+          const outDir = await newDir();
+          const report = await runFlow(fresh, parseFlow(text), { outDir, signal, deviceName: device, onStep: () => {} });
+          const result = report.ok
+            ? `It passes from the start in a new browser. Run it with: ${command}`
+            : 'In a new browser it does not pass, see below. Mostly the steps need something that an earlier one left behind, such as an account that exists now. Change the file, and run it again.';
+          const { content, isError } = await reply(report, outDir);
+          return { content: [{ type: 'text', text: `${saved}\n${result}` }, ...(report.ok ? [] : content)], isError };
+        } finally {
+          await fresh.stop();
+        }
+      }),
   );
 
   server.registerTool('simulator_stop', { description: 'Stop the simulator.', inputSchema: {} }, (_, extra) =>
