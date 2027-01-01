@@ -140,6 +140,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether people see only what is theirs | `assertPrivate: Order 1042` asks your server for that text as another person of the flow and as somebody who is not signed in, to find orders that open for everybody who knows the address |
 | Whether signing in leads on | `assertSignsIn` opens a page without a session, signs in with your steps, and tells if people land elsewhere, or if the sign-in page sends them to a foreign site that somebody put into its address |
 | Whether signing out really does | `assertSignsOut` signs out with your steps, then finds private data that Back still shows, a session that the server still accepts, or a key that stays in the browser |
+| Whether a second open tab keeps up | `assertOtherTab` does your steps in one tab, such as signing out or filling the cart, and tells what a second tab still shows when somebody comes back to it |
 | Whether the page asks too often | `assertAsksOnce` finds data that is asked for twice, and lists that send a request for each of their entries |
 | Whether the page copes with other data | `assertCopes` opens it again with empty lists and very long names, to find pages that break, run over their edge or do not say that there is nothing |
 | What people see while it loads | `assertLoading` holds the data back for 4 seconds, to find pages that say "No orders yet" although the answer is still on the way, or that show no sign that something is coming |

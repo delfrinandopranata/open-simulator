@@ -121,6 +121,7 @@ export const ACTIONS = {
   assertUnsaved: 'steps',
   assertFilters: 'steps',
   assertShareable: 'steps',
+  assertOtherTab: 'steps',
   assertCalm: null,
   assertContrast: null,
   assertLinksShow: null,
@@ -292,6 +293,7 @@ export const FIELDS = {
   assertUnsaved: ['steps', 'again', 'except'],
   assertFilters: ['steps', 'shows', 'timeout', 'except'],
   assertShareable: ['steps', 'timeout', 'except'],
+  assertOtherTab: ['steps', 'timeout', 'except'],
   assertCalm: ['except'],
   assertContrast: ['except'],
   assertLinksShow: ['except'],
@@ -387,6 +389,7 @@ const BROWSER_ONLY = {
   assertUnsaved: [],
   assertFilters: [],
   assertShareable: [],
+  assertOtherTab: [],
   assertCalm: [],
   assertPreview: [],
   assertPrints: [],
@@ -986,6 +989,14 @@ export function normalizeStep(step, index = 0) {
       });
     }
     if (params.again && !params.steps) fail('again needs steps that leave the form first, such as steps: [{ tap: Close }]');
+  } else if (action === 'assertOtherTab') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertOtherTab needs the steps that change something, such as [{ tap: Sign out }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertOtherTab cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPLACING.includes(inner.action)) fail(`assertOtherTab cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      return inner;
+    });
   } else if (action === 'assertShareable') {
     if (!Array.isArray(params.steps) || !params.steps.length) fail('assertShareable needs the steps that choose something, such as [{ tap: Green }]');
     params.steps = params.steps.map((step, i) => {
