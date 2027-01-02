@@ -78,6 +78,28 @@ Check on the server whose it is each time somebody asks
 
 It also asks as somebody who is not signed in. Take a text that your server sends as it is, such as a name.
 
+## Check that people change only what is theirs
+
+The server also has to refuse those who send the request without the button. Put the steps that only Ada may do into `assertForbids`:
+
+```yaml
+steps:
+  - person: Ben
+  - run: shared/login-ben.yaml
+  - person: Ada
+  - run: shared/login-ada.yaml
+  - open: http://localhost:3000/orders
+  - assertForbids: [{ tap: Delete order 1042 }, { tap: "Yes" }]
+```
+
+```
+❌ assertForbids: the server lets others do this:
+DELETE http://localhost:3000/api/orders/1042 from Ben: "Order 1042" is gone
+Hiding a button is not enough. Check on the server who asks, and whose it is, each time before it changes something
+```
+
+Your server gets the request of Ada last, so the flow goes on as if only she had done it. If Ben may do it too, it is really done, so use a test system.
+
 ## Check that a chat comes back after a break
 
 Phones lose their network, and servers start again with each new version. `assertReconnects` opens the page in a second tab, cuts its WebSocket for 3 seconds, and lets somebody write meanwhile:

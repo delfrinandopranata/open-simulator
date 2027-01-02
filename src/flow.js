@@ -207,6 +207,7 @@ export const ACTIONS = {
   assertSignsIn: 'steps',
   assertHidesAccounts: null,
   assertSignsOut: 'steps',
+  assertForbids: 'steps',
   assertPrivate: 'text',
   assertKeyboard: null,
   assertShortcuts: null,
@@ -423,6 +424,7 @@ export const FIELDS = {
   assertSignsIn: ['steps', 'timeout'],
   assertHidesAccounts: ['account', 'into', 'first', 'steps', 'timeout', 'except'],
   assertSignsOut: ['steps', 'except'],
+  assertForbids: ['steps', 'from', 'to', 'except'],
   assertPrivate: ['text', 'from', 'except'],
   assertKeyboard: ['except'],
   assertShortcuts: ['keys', 'except'],
@@ -525,6 +527,7 @@ const BROWSER_ONLY = {
   assertSignsIn: [],
   assertHidesAccounts: [],
   assertSignsOut: [],
+  assertForbids: [],
   assertPrivate: [],
   assertLatestWins: [],
   assertRoom: [],
@@ -1165,6 +1168,19 @@ export function normalizeStep(step, index = 0) {
       if (!REPLACING.includes(inner.action)) fail(`${action} cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
       return inner;
     });
+  } else if (action === 'assertForbids') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertForbids needs the steps that only this person may do, such as [{ tap: Delete }]');
+    params.steps = params.steps.map((step, i) => {
+      if (isRun(step)) fail('assertForbids cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!REPLACING.includes(inner.action)) fail(`assertForbids cannot take ${inner.action}. It takes ${REPLACING.join(', ')}`);
+      return inner;
+    });
+    if (params.from !== undefined) {
+      params.from = [params.from].flat();
+      if (!params.from.length || !params.from.every(isText)) fail('from must be the name of a person of this flow, such as Ben, or a list of them');
+    }
+    if (params.to !== undefined && !(isText(params.to) && String(params.to).trim())) fail('to must be a part of the address of your server, such as to: api.example.com');
   } else if (action === 'assertAdBlocker') {
     if (params.steps !== undefined && (!Array.isArray(params.steps) || !params.steps.length)) fail('assertAdBlocker takes steps to do with an ad blocker, such as [{ tap: Sign up }], or nothing');
     if (params.block !== undefined) {

@@ -33,6 +33,7 @@ import { echoes } from './echo.js';
 import { isSending, sameness } from '../twice.js';
 import { isRefusal } from '../retries.js';
 import { stoppedBy } from '../blocked.js';
+import { asAnotherSite, asSomebodyElse, changed, isToken, judgeOther, MOST_HELD, TOKEN_NAMES, tokensOn } from '../forbids.js';
 import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } from '../server-checks.js';
 import { chosenFiles, rulesOf } from './rules.js';
 import { asksPassword, openDialogs, savedFields, yesButton } from './saved-fields.js';
@@ -5983,6 +5984,138 @@ export class BrowserDriver {
       await leave();
     }
     return { found, asked: asked.length };
+  }
+
+  /**
+   * Do something that changes something, and hold each request for it back until its server got the same from somebody who is not signed in
+   * and from these people. `except` names requests that go out as they are, and `to` a server of another site. Resolves to what the server did.
+   */
+  async asOthers(work, people, { to, except = [], timeout }) {
+    const { page } = this;
+    const address = page.url();
+    const load = await this.#loader(address);
+    const finish = async (tab) => ({ fields: (await tab.evaluate(savedFields, { search: true })).fields });
+    const lookIn = async (inTab) => {
+      const { lines, fields } = await load(inTab, undefined, undefined, { finish });
+      return [...lines, ...fields.filter(({ value }) => value).map(({ label, value }) => `${label}: ${value}`)];
+    };
+    const look = () => this.#aside(lookIn);
+    const others = [{ keysFor: async () => ({}), tokens: {} }, ...(this.engine === 'chromium' ? [{ isForged: true }] : [])];
+    const meet = async (person) => {
+      const sessions = [];
+      const tokens = {};
+      for (const at of new Set([address, person.page.url()])) {
+        if (!/^https?:/.test(at)) continue;
+        const session = new Session();
+        const open = await person.#loader(at);
+        Object.assign(tokens, await person.#aside((inTab) => open(inTab, undefined, undefined, { prepare: (tab) => session.listen(tab), finish: async (tab) => ({ tokens: await tab.evaluate(tokensOn, TOKEN_NAMES) }) })).then((seen) => seen.tokens, () => ({})));
+        sessions.push(session);
+      }
+      const keysFor = async (url) => Object.assign({}, ...(await Promise.all(sessions.map((one) => one.keysFor(url, person.#cookiesFor)))));
+      return { who: person.person, keysFor, tokens };
+    };
+    const files = await page.evaluate(chosenFiles, MOST_BYTES).catch(() => []);
+    const [looks, ...known] = await Promise.all([this.#aside((inTab) => Promise.all([lookIn(inTab), lookIn(inTab)])), ...people.map(meet)]);
+    others.push(...known);
+    const { send, leave } = await this.#stranger();
+    // Playwright calls a cookie "Lax" that says nothing about other sites. Chrome takes it so, and Firefox and Safari send it along.
+    const rules = new Map();
+    if (this.engine === 'chromium') {
+      const session = await this.context.newCDPSession(page);
+      for (const { name, domain, sameSite } of (await session.send('Network.getAllCookies')).cookies) rules.set(`${name} ${domain}`, sameSite);
+      await session.detach();
+    }
+    const cookiesOf = async (url) => (await this.context.cookies(url)).map(({ name, value, domain }) => ({ name, value, sameSite: rules.get(`${name} ${domain}`) }));
+    const found = { tried: [], strangers: [], more: 0 };
+    let before;
+    const tryAll = async (asked, name) => {
+      const { 'content-length': _, ...all } = await asked.allHeaders();
+      const headers = Object.fromEntries(Object.entries(all).filter(([name]) => !name.startsWith(':')));
+      headers.cookie ??= await this.#cookiesFor(asked.url());
+      const raw = asked.postDataBuffer() ?? undefined;
+      const body = raw && readBody(raw, headers['content-type']);
+      if (body?.fill?.(files) === false) return found.tried.push({ name, isUnread: true });
+      const open = withoutKeys(headers);
+      const hasKeys = Object.entries(headers).some(([name, value]) => name !== 'cookie' && open[name] === undefined && value) || headers.cookie.split('; ').some((one) => one && !isToken(one.split('=')[0]));
+      // What the request before this one did is no work of other people.
+      if (before) looks.splice(0, 2, looks[1], await look());
+      const cookies = await cookiesOf(asked.url());
+      for (const { who, keysFor, tokens, isForged } of others) {
+        const keys = isForged ? {} : await keysFor(asked.url());
+        if (who && hasKeys && !Object.keys(keys).length) {
+          found.tried.push({ name, who, isKeyless: true });
+          continue;
+        }
+        const asSent = { method: asked.method(), parts: body?.parts ?? [], hasBody: Boolean(raw) };
+        const one = isForged ? asAnotherSite({ ...asSent, headers }, cookies) : asSomebodyElse({ ...asSent, headers: { ...open, cookie: headers.cookie } }, { keys, tokens });
+        if (!one) continue;
+        if (one.headers['idempotency-key']) one.headers['idempotency-key'] = randomUUID(); // or the server only repeats its last answer
+        const answer = await send(asked.url(), { method: asked.method(), headers: one.headers, body: body ? body.write(one.others) : raw });
+        const verdict = judgeOther(answer);
+        const seen = { name, who, isForged, verdict, status: answer.status, isBorrowed: one.isBorrowed };
+        found.tried.push(seen);
+        if (verdict !== 'maybe') continue;
+        const now = changed(...looks, await look());
+        const again = now.went.length + now.came.length ? changed(...looks, await look()) : now;
+        seen.went = now.went.filter((line) => again.went.includes(line));
+        seen.came = now.came.filter((line) => again.came.includes(line));
+        if (seen.went.length + seen.came.length) {
+          seen.verdict = 'taken';
+          return undefined; // it is done, so nobody can do it again
+        }
+      }
+      return undefined;
+    };
+    let turn = Promise.resolve();
+    const held = new Set();
+    const watch = async (route) => {
+      const asked = route.request();
+      const url = asked.url();
+      if (!/^https?:/.test(url) || trackerOf(url) || asked.resourceType() === 'ping' || !changesServer(asked)) return route.fallback();
+      const name = `${asked.method()} ${readable(url)}`;
+      if (except.some((part) => name.includes(part))) return route.fallback();
+      if (!isSameSite(url, address) && !(to && url.includes(to))) {
+        found.strangers.push(new URL(url).host);
+        return route.fallback();
+      }
+      if (held.size === MOST_HELD) {
+        found.more++;
+        return route.fallback();
+      }
+      held.add(asked);
+      const mine = turn.then(() => tryAll(asked, name)).catch((err) => { found.failed ??= err; });
+      const answered = mine.then(async () => {
+        before = asked;
+        const response = await Promise.race([asked.response(), sleep(STRANGER_TIME)]).catch(() => undefined);
+        found.right ??= response && response.status() >= 400 ? { name, status: response.status() } : undefined;
+      });
+      turn = answered;
+      await mine; // whatever goes wrong here, the request of the flow still has to go out
+      return route.fallback();
+    };
+    const handler = (route) => watch(route).catch(() => {}); // a page can give up a request that waits
+    await page.route('**/*', handler);
+    try {
+      await work();
+      for (const started = Date.now(); !held.size && !found.strangers.length && Date.now() - started < SENDING_TIME; ) await sleep(50);
+      for (let last; last !== turn; ) {
+        last = turn;
+        await last;
+        await this.#react();
+      }
+      if (found.failed) throw found.failed;
+      if (found.tried.some(({ verdict }) => verdict === 'maybe') && !found.right) {
+        for (const until = Date.now() + timeout; !found.isSeen; ) {
+          const now = changed(...looks, await look());
+          found.isSeen = now.went.length + now.came.length > 0;
+          if (Date.now() > until) break;
+        }
+      }
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await leave();
+    }
+    return found;
   }
 
   /** What is left of that after the flow signed out. It looks as somebody does who sits down at this computer next. */
