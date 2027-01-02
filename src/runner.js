@@ -50,6 +50,7 @@ import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { findMail } from './mail.js';
 import { judgeRenewal } from './renews.js';
 import { judgeNo, namesOf } from './takes-no.js';
+import { findCodes, hardToScan } from './qr.js';
 import { holdsPlace, photoPlace, withPlace } from './photo-place.js';
 import { AT_THE_SAME_TIME, judgeOnce } from './only-once.js';
 import { judgeMail } from './mail-reads.js';
@@ -917,6 +918,36 @@ async function checkUploads(driver, step, { privacy, signal }) {
   const left = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
   if (left.length) throw new Error(`the page does not cope with what people pick for ${field}:\n${left.join('\n')}`);
   return { text: done.join(', ') };
+}
+
+/** Reads the QR codes on the screen, and fails if none holds the text, or if the one that does is hard to scan. */
+async function checkQr(driver, step, { privacy, signal }) {
+  const say = (text) => (privacy.screenHidden ? `a text, which is ${SCREEN_HIDDEN}` : `"${cutText(privacy.clean(text))}"`);
+  const until = Date.now() + (step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT);
+  let picture;
+  let codes;
+  let code;
+  for (;;) {
+    picture = readPicture(await driver.screenshot(), 'the screenshot');
+    codes = findCodes(picture);
+    // The key of an authenticator app is as good as a password.
+    for (const { text } of codes) if (/^otpauth:/i.test(text ?? '')) privacy.add(text);
+    code = codes.find(({ text }) => text !== undefined && (step.text === undefined || text.includes(step.text)));
+    if (code || Date.now() > until) break;
+    await sleep(300, signal);
+  }
+  const scale = picture.width / (await driver.screenSize()).width;
+  const at = ({ x, y }) => `${Math.round(x / scale)},${Math.round(y / scale)}`;
+  const read = codes.filter(({ text }) => text !== undefined);
+  if (!code) {
+    if (read.length) throw new Error(`the QR code at ${at(read[0])} holds ${say(read[0].text)}${read.length > 1 ? `, and ${count(read.length - 1, 'other')} something else too` : ''}, and not ${say(step.text)}`);
+    if (codes.length) throw new Error(`the QR code at ${at(codes[0])} cannot be read. Something lies over too much of it, or it is drawn too fine or damaged`);
+    throw new Error('no QR code shows on the screen. If it is further down, go there with scrollTo first. One that is dark on a dark page or without its three large corners is none for a phone either');
+  }
+  const lines = hardToScan(code, scale);
+  if (lines.length) throw new Error(`the QR code at ${at(code)} holds ${say(code.text)}, but it is hard to scan with a phone:\n${lines.join('\n')}`);
+  if (step.as) memoryOf(driver).set(step.as, code.text);
+  return { text: `the QR code holds ${say(code.text)}${step.as ? `; remembered as ${step.as}` : ''}` };
 }
 
 /** How long a server may take to show a photo that it got, in milliseconds. */
@@ -5935,6 +5966,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return {};
     case 'assertSent':
       return waitForSent(driver, step, signal);
+    case 'assertQr':
+      return checkQr(driver, step, { privacy, signal });
     case 'assertCopied':
       await waitForHanded(driver, 'copied', step, signal);
       return {};

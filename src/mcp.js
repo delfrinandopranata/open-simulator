@@ -65,6 +65,7 @@ export const STEP_LINES = linesOf(String.raw`Steps, in order. Each is an action 
 {"assertMailLink":"Sign in"} (browser, after openMail: opens this link of the mail as the scanners of companies do, before people see the mail, and then taps it; fails if the link is used up by then, or if it unsubscribes whoever only opens it; use it in place of the tap; "shows" is a text on the page that it leads to, "scripts":false is a scanner that runs no scripts), \
 "assertMailReads" (browser, after openMail: fails if the mail says "Hello undefined", if a link or a picture has no whole address or its server does not answer, if Gmail or Outlook leaves out its pictures, styles or end, or if it is wider than a phone; also takes "except"), \
 {"openMail":"Confirm"} (the same, and shows that mail in a tab, to tap its link or remember its code; back leaves it), \
+{"assertQr":"https://example.com/tickets/"} (reads the QR code on the screen, and fails if it does not hold this or is hard to scan: light on dark, without a free edge, pale or too fine; "as":"ticket" keeps what it holds, for {"open":"\${ticket}"}; bare "assertQr" tells what it holds), \
 {"assertCopied":"SAVE20"} (the copied text holds this, to check a "Copy" button), \
 {"clipboard":"SAVE20"} (puts this text on the clipboard, to test a "Paste" button; also takes "secret"), \
 {"assertShared":"https://shop.example/tea"} (browser on a phone: a "Share" button gave the phone this title, text, address or file name), \

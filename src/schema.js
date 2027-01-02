@@ -94,6 +94,7 @@ export const ABOUT = {
   assertNoTracking: 'Fail if the page tells services that follow visitors about them',
   assertNoSecrets: 'Fail if the page or the app holds a key that only a server may know',
   assertNotVisible: 'Wait until this does not show',
+  assertQr: 'Read the QR code on the screen, and fail if it holds something else or is hard to scan',
   assertNotified: 'Wait until the app shows a notification with this text',
   assertPreview: 'Fail if a shared link to the page shows no title, description or picture',
   assertPrints: 'Fail if the page loses something on paper or as a PDF',
@@ -455,7 +456,7 @@ const KINDS = {
 /** Steps that always need fields, because their usual value alone says too little. */
 const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertDrops: ['file'], assertHidesAccounts: ['account', 'into', 'steps'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
-const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLetsGo', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertShortcuts', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'assertWrongClock', 'background', 'logs', 'screenshot'];
+const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLetsGo', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertQr', 'assertReacts', 'assertReconnects', 'assertShortcuts', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'assertWrongClock', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
 const HAS_CHOICE = ['assertMailed', 'clipboard', 'clock', 'openMail', 'type'];
 

@@ -2544,6 +2544,38 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertQr": {
+      "description": "Read the QR code on the screen, and fail if it holds something else or is hard to scan",
+      "markdownDescription": "Read the QR code on the screen, and fail if it holds something else or is hard to scan.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "as": {
+         "$ref": "#/definitions/as"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "anyOf": [
+        {
+         "$ref": "#/definitions/text"
+        },
+        {
+         "type": "null"
+        }
+       ]
+      }
+     },
      "assertNotified": {
       "description": "Wait until the app shows a notification with this text",
       "markdownDescription": "Wait until the app shows a notification with this text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -7763,6 +7795,7 @@
      "reload",
      "background",
      "home",
+     "assertQr",
      "assertMailReads",
      "assertNoErrors",
      "assertNoSecrets",

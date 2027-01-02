@@ -172,6 +172,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether videos play for everybody | `assertPlays` starts each video and sound of the page for a moment, and tells if its file is gone, if nothing starts it, or if it has sound and no captions |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
 | Mails that the app sends | [`mail`](docs/how-to/test-mails.md) takes them without a mail service, `openMail` shows one, and the flow taps "Confirm" or reads the code |
+| Whether phones can scan a QR code | [`assertQr: https://example.com/tickets/`](docs/how-to/test-a-qr-code.md) reads the code on the screen, and tells if it holds something else, lies light on dark, has no free edge or is too fine |
 | Whether mails arrive as they should | `assertMailReads` finds "Hello undefined", links without a site, pictures and styles that Gmail or Outlook leaves out, and mails that are wider than a phone |
 | Whether sign-in links survive a mail scanner | `assertMailLink: Sign in` opens a link of the mail as the security programs of companies do, then taps it, and tells if it was used up by then |
 | Your app on this computer | [`--start "npm run dev"`](docs/how-to/start-your-server.md) starts your server, waits until it answers, and stops it after the run |
