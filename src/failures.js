@@ -9,7 +9,7 @@ export const MOST_TRIED = 12;
 export const AT_ONCE = 3;
 /** How long a page has to come to rest, and how much longer if it says that it still loads: many apps ask three times before they give up. In milliseconds. */
 const REST_TIME = 5_000;
-const RETRY_TIME = 15_000;
+export const RETRY_TIME = 15_000;
 const QUIET_TIME = 700;
 export const LOADING = /^(still )?(loading|please wait|just a moment|fetching|memuat|mohon tunggu|harap tunggu|laden|lädt|wird geladen|bitte warten|chargement|cargando|carregando|caricamento|загрузка|読み込み中|加载中|로딩)\b.{0,30}$|^(loading|memuat|読み込み中|加载中|로딩)/i;
 

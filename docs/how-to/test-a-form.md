@@ -238,6 +238,23 @@ steps:
         - type: { into: Name, text: Ada }
 ```
 
+## When somebody says no
+
+A button such as "Use my location" works for whoever allows it. Many people do not, and the browser does not ask them again. `assertTakesNo` taps the button and refuses:
+
+```yaml
+steps:
+  - open: http://localhost:3000/shops
+  - assertTakesNo: Use my location
+```
+
+```text
+❌ assertTakesNo: when somebody taps "Use my location" and says no to the location:
+the page goes on loading for more than 15 seconds
+```
+
+It knows the questions for the location, the camera, the microphone, the screen, passkeys and notifications.
+
 ## See also
 
 - [Steps of a flow](../reference/steps.md) says what each step looks for, and [its limits](../reference/limits.md#browsers) what it cannot see.

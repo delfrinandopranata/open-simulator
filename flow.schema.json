@@ -3047,6 +3047,65 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertTakesNo": {
+      "description": "Refuse the location or camera that a tap asks for, and fail if the page says nothing or hangs",
+      "markdownDescription": "Refuse the location or camera that a tap asks for, and fail if the page says nothing or hangs.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertEnter": {
       "description": "Press Enter in each field of a form, and fail if that does not do the same as its button",
       "markdownDescription": "Press Enter in each field of a form, and fail if that does not do the same as its button.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -3237,8 +3296,8 @@
       }
      },
      "assertSaves": {
-      "description": "Tap the button that saves a form, open the page again, and fail if something that was filled in is gone",
-      "markdownDescription": "Tap the button that saves a form, open the page again, and fail if something that was filled in is gone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Tap the button that saves, open the page again, and fail if something that was filled in is gone",
+      "markdownDescription": "Tap the button that saves, open the page again, and fail if something that was filled in is gone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -3302,8 +3361,8 @@
       }
      },
      "assertNoOverwrite": {
-      "description": "Tap the button that saves a form after somebody else changed the same thing, and fail if their change is gone",
-      "markdownDescription": "Tap the button that saves a form after somebody else changed the same thing, and fail if their change is gone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Tap the button that saves after somebody else changed the same thing, and fail if their change is gone",
+      "markdownDescription": "Tap the button that saves after somebody else changed the same thing, and fail if their change is gone.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -6256,8 +6315,8 @@
       "minProperties": 1
      },
      "assertExports": {
-      "description": "Tap a button for a CSV or Excel file, and fail if the file does not hold what the table on the page shows",
-      "markdownDescription": "Tap a button for a CSV or Excel file, and fail if the file does not hold what the table on the page shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Tap a button for a CSV or Excel file, and fail if it does not hold what the table on the page shows",
+      "markdownDescription": "Tap a button for a CSV or Excel file, and fail if it does not hold what the table on the page shows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },

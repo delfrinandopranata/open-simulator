@@ -9,7 +9,7 @@ import { explore } from './explore.js';
 import { count, some } from './findings.js';
 import { exploreApp } from './explore-app.js';
 import { USUAL_KINDS } from './copes.js';
-import { mostSaid, wayOf } from './failures.js';
+import { mostSaid, RETRY_TIME, wayOf } from './failures.js';
 import { filmOf, pngOf } from './film.js';
 import { missingIn, namedIn, newStyles, oldBrowser, unreadableIn, USUAL_OLD } from './old-browsers.js';
 import { orderOf } from './order.js';
@@ -48,6 +48,7 @@ import { leaksIn } from './drivers/memory.js';
 import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { findMail } from './mail.js';
 import { judgeRenewal } from './renews.js';
+import { judgeNo, namesOf } from './takes-no.js';
 import { judgeMail } from './mail-reads.js';
 import { saysUnsubscribed, saysUsedUp } from './mail-link.js';
 import { summarize, writeReport } from './report.js';
@@ -286,6 +287,23 @@ async function checkNotBlocked(driver, step, { privacy, signal }) {
     throw new Error(`the page ${late.map(({ what }) => GATED[what].does).join(' and ')} ${why}, and browsers allow that only right after a tap. Safari blocks it often, and every browser does when the answer takes longer than about 5 seconds. Then nothing happens, or people see "Pop-up blocked"\n${late.map(({ what }) => GATED[what].advice).join('\n')}`);
   }
   return { text: `the page ${[...inTime].map((what) => GATED[what].does).join(' and ')} right after the tap${asked.length ? `, and does not wait for ${privacy.clean(asked[0])}` : ''}` };
+}
+
+/** How long somebody looks at a question of the browser for `assertTakesNo`, and how long a page may load after the answer, in milliseconds. */
+const READS_QUESTION = 500;
+
+/** Taps what asks for the location, the camera or the like, says no, and fails if people are left with nothing. */
+async function checkTakesNo(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const seen = await driver.tapAndRefuse(x, y, { waits: READS_QUESTION });
+  const button = describe(step);
+  if (!seen.asked.length) throw new Error(`after a tap on ${button}, the page does not ask for the location, the camera, the microphone, the screen, a passkey or notifications, so there is nothing to say no to. ${whyNothing(found)}`);
+  const what = namesOf(seen.asked);
+  const problems = judgeNo({ ...seen, errors: seen.errors.map((line) => privacy.clean(line)) }, RETRY_TIME);
+  if (problems.length) throw new Error(`when somebody taps ${button} and says no to ${what}:\n${problems.join('\n')}`);
+  const says = seen.said.length && !privacy.screenHidden ? `, and the page says "${cutText(privacy.clean(mostSaid(seen.said)))}"` : '';
+  return { text: `people can say no to ${what}${seen.moved ? `, and land on ${privacy.clean(seen.moved)}` : says}` };
 }
 
 /** How long an old message may stay after a second try worked, in milliseconds. Many go by themselves after 5 seconds. */
@@ -5984,6 +6002,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSaves(driver, step, { privacy, signal });
     case 'assertNoOverwrite':
       return checkOverwrites(driver, step, { privacy, signal });
+    case 'assertTakesNo':
+      return checkTakesNo(driver, step, { privacy, signal });
     case 'assertRenews':
       return checkRenews(driver, step, { privacy });
     case 'assertExpires':
