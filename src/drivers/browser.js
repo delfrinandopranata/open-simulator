@@ -54,6 +54,7 @@ import { slidesAt, slidesNow } from './slides.js';
 import { tabsAt, tabsNow } from './tabs.js';
 import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
+import { fingerOn } from './touches.js';
 import { gesturesNow, leaveGestures, watchGestures } from './gestures.js';
 import { beforeHover, hoverNow } from './hovers.js';
 import { boxesNow } from './select-all.js';
@@ -1878,7 +1879,8 @@ export class BrowserDriver {
       if (!this.#hasFingers) return page.mouse.dblclick(x, y, { delay: 50 }); // Flutter takes two clicks less than 40 ms apart for one
       const { left, top } = await this.#glass(page);
       const session = await this.context.newCDPSession(page);
-      const touch = (type, ...touchPoints) => session.send('Input.dispatchTouchEvent', { type, touchPoints });
+      const finger = fingerOn(page, session);
+      const touch = (type, ...touchPoints) => finger.send({ type, touchPoints });
       // A page that is busy with the first tap answers late, and a finger does not wait for that.
       const tap = () => Promise.all([touch('touchStart', { x: x - left, y: y - top }), touch('touchEnd')]);
       const first = tap();
@@ -1886,7 +1888,7 @@ export class BrowserDriver {
       await session.send('Browser.getVersion');
       const second = sleep(DOUBLE_TAP_GAP).then(tap);
       await Promise.all([first, second]);
-      await session.detach();
+      await finger.leave();
       this.#zoomed = true; // which is what a page made for desktops does then
     });
   }
@@ -3263,14 +3265,14 @@ export class BrowserDriver {
     await this.#input(async (page) => {
       if (this.#hasFingers) {
         const { left, top } = await this.#glass(page);
-        const session = await this.context.newCDPSession(page);
-        await session.send('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: x - left, y: y - top }] });
+        const finger = fingerOn(page, await this.context.newCDPSession(page));
+        await finger.send({ type: 'touchStart', touchPoints: [{ x: x - left, y: y - top }] });
         await sleep(HOLD_TIME);
         // As in Chrome on Android. The emulated one does not say it.
         await openMenuAt(page.mainFrame(), { x, y });
         await keepFromTappingAt(page.mainFrame(), { x, y });
-        await session.send('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-        return session.detach();
+        await finger.send({ type: 'touchEnd', touchPoints: [] });
+        return finger.leave();
       }
       // Playwright holds no finger down in the other engines. Pages that listen to pointers hear the mouse too.
       await page.mouse.move(x, y);
@@ -4377,8 +4379,8 @@ export class BrowserDriver {
       let { left, top, width, height, scale } = await this.#glass(page);
       const area = on && { x: (on.x - left) * scale, y: (on.y - top) * scale, width: on.width * scale, height: on.height * scale };
       const [from, to] = pinchPoints({ width: width * scale, height: height * scale }, direction, area);
-      const session = await this.context.newCDPSession(page);
-      const touch = (type, points) => session.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }, id) => ({ x: x / scale, y: y / scale, id })) });
+      const finger = fingerOn(page, await this.context.newCDPSession(page));
+      const touch = (type, points) => finger.send({ type, touchPoints: points.map(({ x, y }, id) => ({ x: x / scale, y: y / scale, id })) });
       await touch('touchStart', from);
       for (let i = 1; i <= DRAG_MOVES; i++) {
         const along = (a, b) => a + ((b - a) * i) / DRAG_MOVES;
@@ -4387,7 +4389,7 @@ export class BrowserDriver {
         await sleep(DRAG_PAUSE);
       }
       await touch('touchEnd', []);
-      await session.detach();
+      await finger.leave();
     });
   }
 
@@ -4498,12 +4500,12 @@ export class BrowserDriver {
   /** Move a finger, or the mouse where Playwright has no finger that moves. It rests at both ends for `rest` milliseconds. */
   async #slide(from, to, rest = 0, byMouse = false) {
     await this.#input(async (page) => {
-      const finger = this.#hasFingers && !byMouse && (await this.context.newCDPSession(page));
+      const finger = this.#hasFingers && !byMouse && fingerOn(page, await this.context.newCDPSession(page));
       const { left, top } = await this.#glass(page);
       // On a busy machine some moves arrive late and others right behind them. Without times of their own that counts as
       // a very fast finger, after which Chromium ignores taps for longer than the pause below.
       let time = Date.now();
-      const touch = (type, ...points) => finger.send('Input.dispatchTouchEvent', { type, touchPoints: points.map(({ x, y }) => ({ x: x - left, y: y - top })), timestamp: time / 1000 });
+      const touch = (type, ...points) => finger.send({ type, touchPoints: points.map(({ x, y }) => ({ x: x - left, y: y - top })), timestamp: time / 1000 });
       if (finger) await touch('touchStart', from);
       else {
         await page.mouse.move(from.x, from.y);
@@ -4516,6 +4518,7 @@ export class BrowserDriver {
       const past = (a, b) => b + (b < a ? -WOBBLE : WOBBLE);
       if (rest) stops.splice(-1, 0, { x: past(from.x, to.x), y: past(from.y, to.y) });
       for (const at of stops) {
+        if (finger.isLost) break;
         time = Math.max(time + DRAG_PAUSE, Date.now());
         await (finger ? touch('touchMove', at) : page.mouse.move(at.x, at.y));
         await sleep(DRAG_PAUSE);
@@ -4523,7 +4526,7 @@ export class BrowserDriver {
       await sleep(rest / 2);
       time = Math.max(time, Date.now());
       await (finger ? touch('touchEnd') : page.mouse.up());
-      if (finger) await finger.detach();
+      if (finger) await finger.leave();
       if (finger && !rest) await sleep(GLIDE_TIME);
     });
   }
@@ -6225,6 +6228,11 @@ export class BrowserDriver {
       return [...lines, ...fields.filter(({ value }) => value).map(({ label, value }) => `${label}: ${value}`)];
     };
     const look = () => this.#aside(lookIn);
+    const sinceThen = async () => {
+      const now = await look();
+      const found = changed(...looks, now);
+      return found.went.length + found.came.length ? changed(...looks, now, await look()) : found;
+    };
     const others = [{ keysFor: async () => ({}), tokens: {} }, ...(this.engine === 'chromium' ? [{ isForged: true }] : [])];
     const meet = async (person) => {
       const sessions = [];
@@ -6280,10 +6288,7 @@ export class BrowserDriver {
         const seen = { name, who, isForged, verdict, status: answer.status, isBorrowed: one.isBorrowed };
         found.tried.push(seen);
         if (verdict !== 'maybe') continue;
-        const now = changed(...looks, await look());
-        const again = now.went.length + now.came.length ? changed(...looks, await look()) : now;
-        seen.went = now.went.filter((line) => again.went.includes(line));
-        seen.came = now.came.filter((line) => again.came.includes(line));
+        Object.assign(seen, await sinceThen());
         if (seen.went.length + seen.came.length) {
           seen.verdict = 'taken';
           return undefined; // it is done, so nobody can do it again
@@ -6331,7 +6336,7 @@ export class BrowserDriver {
       if (found.failed) throw found.failed;
       if (found.tried.some(({ verdict }) => verdict === 'maybe') && !found.right) {
         for (const until = Date.now() + timeout; !found.isSeen; ) {
-          const now = changed(...looks, await look());
+          const now = await sinceThen();
           found.isSeen = now.went.length + now.came.length > 0;
           if (Date.now() > until) break;
         }

@@ -145,4 +145,6 @@ test('tokens, answers and changes', () => {
   const verdicts = [{ error: 'x' }, { status: 429 }, { status: 404 }, { status: 200, text: '{"errors":[{"message":"no"}]}' }, { status: 302, location: '/users/sign_in?next=/a' }, { status: 302, location: '/orders' }, { status: 204 }];
   assert.deepEqual(verdicts.map(judgeOther), ['unclear', 'busy', 'refused', 'refused', 'refused', 'maybe', 'maybe']);
   assert.deepEqual(changed(['a', 'a', 'at 1'], ['a', 'a', 'at 2'], ['a', 'b', 'at 3']), { went: ['a'], came: ['b'] });
+  assert.deepEqual(changed(['a', 'at 1'], ['a', 'at 1'], ['at 3'], ['at 4']), { went: ['a'], came: [] }, 'two looks can show the same time by chance');
+  assert.deepEqual(changed(['1 left'], ['1 left'], ['0 left'], ['0 left']), { went: ['1 left'], came: ['0 left'] });
 });
