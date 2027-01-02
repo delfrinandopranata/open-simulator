@@ -60,6 +60,21 @@ steps:
 
 It also finds a sign-in page that sends people to any site that stands in its address, as in `/login?next=https://...`. To see whether the sign-out works, use `assertSignsOut`. To see whether a second open tab notices it, use `assertOtherTab`.
 
+## Check that people stay signed in
+
+The key of a session is often over after some minutes, and the page then gets a new one by itself. When a page loads three things at once, all three are refused together. A page that renews the session three times gets people signed out by many servers, and one that repeats only the first of them stays half empty. `assertRenews` opens the page with such a key:
+
+```yaml
+steps:
+  - open: http://localhost:3000/orders
+  - assertRenews
+```
+
+```text
+❌ assertRenews: when the key of the session is over, people notice it:
+"3 orders", "2 messages" are missing afterwards. Ask again for what was refused, once the new key is there
+```
+
 ## Where a session is kept
 
 A kept session opens the account without a password. open-simulator writes it into your home folder, in `~/.local/state/open-simulator/sessions`, readable only by you. It is not in your project, so it cannot be committed, and not in the report. What looks like a key in it shows as `•••` in reports, though a screenshot still shows whatever your app displays.

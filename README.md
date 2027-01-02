@@ -141,6 +141,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether people change only what is theirs | `assertForbids: [{ tap: Delete }]` sends your server the same as another person of the flow, as somebody who is not signed in and as another site could, before the right person does it, to find what only a hidden button protects |
 | Whether signing in leads on | `assertSignsIn` opens a page without a session, signs in with your steps, and tells if people land elsewhere, or if the sign-in page sends them to a foreign site that somebody put into its address |
 | Whether signing out really does | `assertSignsOut` signs out with your steps, then finds private data that Back still shows, a session that the server still accepts, or a key that stays in the browser |
+| Whether people stay signed in | `assertRenews` opens the page with a key that is over, and tells if the page gets no new one, asks for several at once, or loses what it was loading |
 | Whether a second open tab keeps up | `assertOtherTab` does your steps in one tab, such as signing out or filling the cart, and tells what a second tab still shows when somebody comes back to it |
 | Whether a list is up to date after a change | `assertFresh` does your steps, such as deleting an order and going back to the list, and tells what the page still shows although a reload would not |
 | Whether an open tab survives a release | `assertNewVersion: [{ tap: Reports }]` does your steps while the old files of the app are gone, and tells if people then see an empty page or nothing at all |
