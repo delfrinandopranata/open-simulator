@@ -202,6 +202,8 @@ const DRAG_PAUSE = 16;
 /** How far past its goal a drag goes before it settles there, as a hand does. */
 const WOBBLE = 3;
 const WHEEL_NOTCH = 100;
+/** How often `assertBusy` gets an answer from the page before it says that a tap asks for nothing. */
+const LEAST_LOOKS = 15;
 const PAN_REST = 100;
 // Chromium keeps moving after a finger that left at speed, and takes a tap in that time only as the sign to stop.
 const GLIDE_TIME = 600;
@@ -1261,15 +1263,22 @@ export class BrowserDriver {
       await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
       const tapped = Date.now();
       let shows, after;
+      let looks = 0;
+      // A page that stands still, or a busy machine, answers late, and then the time alone does not say that it asks for nothing.
+      const isSilent = () => !asked.length && Date.now() - tapped > begins && looks >= LEAST_LOOKS;
       for (;;) {
         // A question of the browser's own keeps the page from doing anything else.
         shows = await look();
+        looks++;
         after = Date.now() - tapped;
-        if (isPlain || shows || after > (asked.length ? asked[0].at - tapped + wait : begins)) break;
+        if (isPlain || shows || (asked.length ? after > asked[0].at - tapped + wait : isSilent())) break;
         await sleep(50);
       }
       // What shows before the page asks can be the answer already, such as a dialog.
-      while (!isPlain && !asked.length && Date.now() - tapped < begins) await sleep(50);
+      for (; !isPlain && !asked.length && !isSilent(); looks++) {
+        await look();
+        await sleep(50);
+      }
       release();
       if (isPlain || !asked.length) return { asked: asked.map(({ name }) => name), isPlain };
       await this.linesAtRest({ least: SAVED_REST });
