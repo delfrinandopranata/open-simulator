@@ -152,6 +152,7 @@ export const ACTIONS = {
   suggest: null,
   assertTapSize: 'min',
   assertTranslated: 'steps',
+  assertKeepsLanguage: 'steps',
   assertLatestWins: 'steps',
   assertRoom: null,
   assertDialog: 'text',
@@ -362,6 +363,7 @@ export const FIELDS = {
   explore: ['screens', 'time', 'send', 'except', 'known'],
   assertTapSize: ['min', 'except'],
   assertTranslated: ['steps', 'except'],
+  assertKeepsLanguage: ['steps', 'except'],
   assertLatestWins: ['steps', 'except'],
   assertRoom: ['longer', 'except'],
   assertDialog: [...TARGET, 'timeout', 'except'],
@@ -471,6 +473,7 @@ const BROWSER_ONLY = {
   assertUnsaved: [],
   assertFilters: [],
   assertShareable: [],
+  assertKeepsLanguage: [],
   assertOtherTab: [],
   assertNewVersion: [],
   assertAdBlocker: [],
@@ -607,7 +610,7 @@ export const REPEATABLE = ['tap', 'doubleTap', 'longPress', 'hover', 'rightClick
 export const LONGER = { usual: 35, most: 200 };
 /** What `assertLatestWins` can do twice, so that the second makes the first one old. */
 export const REPLACING = [...REPEATABLE, 'type'];
-/** What `assertTranslated` can do to switch the language. */
+/** What `assertTranslated` and `assertKeepsLanguage` can do to switch the language. */
 export const SWITCHING = [...REPEATABLE, 'open', 'reload', 'language', 'launch', 'home'];
 /** What `assertReconnects` can do while the page has no connection. */
 export const MEANWHILE = ['request', 'wait'];
@@ -1283,13 +1286,13 @@ export function normalizeStep(step, index = 0) {
       if (inner.secret || inner.codeFrom) fail('assertLatestWins cannot type a secret');
       return inner;
     });
-  } else if (action === 'assertTranslated') {
-    if (!Array.isArray(params.steps) || !params.steps.length) fail('assertTranslated needs the steps that switch the language, such as [{ tap: Deutsch }]');
+  } else if (action === 'assertTranslated' || action === 'assertKeepsLanguage') {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail(`${action} needs the steps that switch the language, such as [{ tap: Deutsch }]`);
     params.steps = params.steps.map((step, i) => {
-      if (isRun(step)) fail('assertTranslated cannot take run. Write its steps in the list');
+      if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);
       const inner = normalizeStep(step, i);
-      if (!SWITCHING.includes(inner.action)) fail(`assertTranslated cannot take ${inner.action}. It takes ${SWITCHING.join(', ')}`);
-      if (inner.secret) fail('assertTranslated cannot sign in. Put the open step with its secret before it');
+      if (!SWITCHING.includes(inner.action)) fail(`${action} cannot take ${inner.action}. It takes ${SWITCHING.join(', ')}`);
+      if (inner.secret) fail(`${action} cannot sign in. Put the open step with its secret before it`);
       return inner;
     });
   } else if (action === 'assertLight') {

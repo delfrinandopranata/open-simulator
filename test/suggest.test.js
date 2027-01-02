@@ -49,6 +49,9 @@ before(async () => {
   server = createServer((req, res) => {
     if (req.method === 'POST') sent.push(req.url);
     res.setHeader('content-type', 'text/html');
+    if (req.url === '/deutsch') return res.end(`<!doctype html><html lang="en"><title>Teas</title><p>Fresh teas</p><button>Deutsch</button><script>
+      document.querySelector('button').onclick = () => { document.querySelector('p').textContent = 'Frische Tees'; };
+    </script></html>`);
     if (req.url === '/right') return res.end(shop('a[1] - b[1]'));
     if (req.url === '/wrong') return res.end(shop('String(a[1]) < String(b[1]) ? -1 : 1'));
     if (req.url === '/kept') return res.end(`<!doctype html><html lang="en"><title>Kept</title><h1>Kept</h1><button aria-haspopup="dialog">Help</button><dialog aria-label="Help"><button>Close</button></dialog><script>
@@ -446,4 +449,10 @@ test('suggest says the words on a button that has another name', async () => {
   const { code, out } = await cli('suggest', `${base}/spoken`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /the buttons for people who steer with their voice: .*\n\s+"Send" at \d+,\d+ is called "Submit form"/, out);
+});
+
+test('suggest switches the language', async () => {
+  const { code, out } = await cli('suggest', `${base}/deutsch`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the choice of "Deutsch": .*:\n\s+after a reload the page is back in the old language/, out);
 });

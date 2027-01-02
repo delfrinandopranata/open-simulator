@@ -54,6 +54,7 @@ import { lostTexts, timeInWords, wrongTimes } from './wrong-clock.js';
 import { onlyByTouch, signsOfTouch } from './lets-go.js';
 import { onlyIn, signsOf, strangerLike, tellingTimes, withoutName } from './hides-accounts.js';
 import { lost } from './keeps.js';
+import { linksToFollow, lostPlace, speakerOf } from './keeps-language.js';
 import { isSame, textsOn, untranslated } from './translated.js';
 import { sayWrong } from './server-checks.js';
 import { fieldLike, isKept, judgeSaved, pickOther } from './saves.js';
@@ -2228,6 +2229,46 @@ async function checkTranslation(driver, { steps, except }, { privacy, signal }) 
     );
   }
   return { text: `${changed} ${changed === 1 ? 'text' : 'texts'} changed${names ? `. ${names}` : ''}` };
+}
+
+/** How many links `assertKeepsLanguage` follows, and how long a page has to say nothing new after the switch, in milliseconds. */
+const MOST_FOLLOWED = 5;
+const SPEAKS_WITHIN = 1_000;
+
+/** Switches the language, and fails if people lose their place or get the old language again. */
+async function checkKeptLanguage(driver, { steps, except }, { privacy, signal }) {
+  const say = (text) => (privacy.screenHidden ? 'a link' : `"${cutText(privacy.clean(text))}"`);
+  const first = await driver.linesAtRest({ least: 300 });
+  const start = driver.page.url();
+  await doInner(driver, steps, 'switching the language', { privacy, signal });
+  const second = await driver.linesAtRest({ least: SPEAKS_WITHIN });
+  const end = driver.page.url();
+  const { changed, isOld } = speakerOf(first, second);
+  if (!changed) throw new Error('these steps did not change the language: every text is still the same. Use the steps that switch it, such as a tap on its name');
+  const { home, lost: gone = [] } = lostPlace(start, end);
+  const links = linksToFollow(await driver.linksHere(), end, MOST_FOLLOWED);
+  await driver.reload();
+  const isBack = isOld(await driver.linesAtRest({ least: SPEAKS_WITHIN }));
+  const old = [];
+  // Once a reload forgets the choice, so does every link.
+  if (!isBack && links.length) {
+    await driver.beside(async () => {
+      for (const link of links) {
+        if (signal?.aborted) throw new CancelledError('cancelled');
+        const isThere = await driver.open(link.href).then(() => true, () => false);
+        if (isThere && isOld(await driver.linesAtRest({ least: 300 }))) old.push(link);
+      }
+    });
+  }
+  const where = (address) => privacy.clean(new URL(address).pathname);
+  const lines = [
+    home && `people were on ${where(start)} and land on the home page, ${where(end)}. Lead to the same page in the other language`,
+    gone.length > 0 && `${gone.map((key) => `"${privacy.clean(key)}"`).join(' and ')} is gone from the address, so people lose what they looked at. Keep it when the language changes`,
+    isBack && 'after a reload the page is back in the old language. Keep the choice in the address or in a cookie',
+    ...old.map(({ name, href }) => `${say(name)} leads to ${where(href)} in the old language`),
+  ].filter((line) => line && !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`the choice of the language is not kept:\n${lines.join('\n')}`);
+  return { text: `the language stays as chosen after a reload${links.length ? ` and behind ${links.length === 1 ? 'one link' : `${links.length} links`}` : ''}` };
 }
 
 /** How long an app may take to bring back what it showed, in milliseconds. */
@@ -5770,6 +5811,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkLatest(driver, step, { privacy, signal });
     case 'assertKeeps':
       return checkKeeps(driver, step, { privacy, signal });
+    case 'assertKeepsLanguage':
+      return checkKeptLanguage(driver, step, { privacy, signal });
     case 'assertTranslated':
       return checkTranslation(driver, step, { privacy, signal });
     case 'assertAutofills':

@@ -71,6 +71,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | Two or more fields that a browser fills in, such as a mail address and a password | `assertAutofills` |
 | A form with a button that sends it | `assertEnter` |
 | A form with fields that have to be filled in | `assertExplains`, while the form is empty |
+| A link or a button with the name of another language, such as "Deutsch" | `assertKeepsLanguage` |
 
 [Steps](../reference/steps.md) says what each of them looks for.
 
