@@ -107,6 +107,7 @@ export const ACTIONS = {
   assertUploads: 'text',
   assertRetries: 'text',
   assertReconnects: 'address',
+  assertStaysPut: 'meanwhile',
   assertPreview: null,
   assertPrints: null,
   assertReacts: 'within',
@@ -311,6 +312,7 @@ export const FIELDS = {
   assertCancels: [...TARGET, 'timeout', 'confirm', 'steps', 'except'],
   assertRetries: [...TARGET, 'timeout', 'again', 'once', 'steps', 'except'],
   assertReconnects: ['address', 'timeout', 'meanwhile', 'once', 'steps', 'except'],
+  assertStaysPut: ['meanwhile', 'once', 'timeout', 'except'],
   assertUploads: [...TARGET, 'timeout', 'file', 'remove', 'send', 'max', 'steps', 'except'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
   assertPreview: ['except'],
@@ -455,6 +457,7 @@ const BROWSER_ONLY = {
   assertUploads: [],
   assertRetries: [],
   assertReconnects: [],
+  assertStaysPut: [],
   assertBack: [],
   assertUnsaved: [],
   assertFilters: [],
@@ -914,6 +917,17 @@ export function normalizeStep(step, index = 0) {
       if (params.meanwhile.every(({ action }) => action === 'wait')) fail('meanwhile needs a request that brings the text in once');
     }
   }
+  if (action === 'assertStaysPut') {
+    if (!Array.isArray(params.meanwhile) || !params.meanwhile.length) fail('assertStaysPut needs meanwhile, what brings something new to the page, such as meanwhile: [{ request: { url: http://localhost:3000/messages, body: { text: Hello } } }]');
+    params.meanwhile = params.meanwhile.map((step, i) => {
+      if (isRun(step)) fail('assertStaysPut cannot take run. Write its steps in the list');
+      const inner = normalizeStep(step, i);
+      if (!MEANWHILE.includes(inner.action)) fail(`meanwhile cannot take ${inner.action}. It takes ${MEANWHILE.join(' and ')}`);
+      return inner;
+    });
+    if (params.once !== undefined && !(isText(params.once) && String(params.once).trim())) fail('once must be the text that comes, such as once: Hello');
+    if (params.once !== undefined) params.once = String(params.once);
+  }
   if (action === 'assertUploads') {
     if (typeof params.file !== 'string' || !params.file.trim()) fail('assertUploads needs file, one that the page should take, such as assertUploads: { text: Choose photo, file: photo.png }');
     for (const [name, what] of [['remove', 'takes the file away again'], ['send', 'sends the form']]) {
@@ -1276,7 +1290,7 @@ export function normalizeStep(step, index = 0) {
   } else if (action === 'assertTapSize') {
     const { min } = params;
     if (min !== undefined && !(Number.isFinite(min) && min >= 1 && min <= MAX_TAP_SIZE)) fail(`min must be a number of pixels from 1 to ${MAX_TAP_SIZE}, such as 44`);
-  } else if (main && !(['assertPages', 'assertLetsGo'].includes(action) && wholeScreen) && action !== 'assertReconnects' && action !== 'assertWrongClock' && action !== 'background') {
+  } else if (main && !(['assertPages', 'assertLetsGo'].includes(action) && wholeScreen) && !['assertReconnects', 'assertStaysPut'].includes(action) && action !== 'assertWrongClock' && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
       if (!['screenshot', 'logs', 'assertMailed', 'openMail', 'assertCountdown'].includes(action)) fail(`${action} needs ${main}`);
