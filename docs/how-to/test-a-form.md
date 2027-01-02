@@ -256,6 +256,27 @@ steps:
         - type: { into: Name, text: Ada }
 ```
 
+## Photos that tell where somebody lives
+
+Phones write into each photo where it was taken. If the server keeps the file as it came, everybody who saves a profile picture can read the address. `assertHidesPlace` uploads such a photo, with a place in Greenwich, and looks at the picture that the page shows afterwards:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/profile/edit
+  - assertHidesPlace:
+      text: Choose photo
+      steps: [{ tap: Save }]
+      page: /profile
+```
+
+```
+❌ assertHidesPlace: the photo still tells where it was taken. Phones write the place into it, and everybody who gets this picture can read it, here 51.47543, 0.00809:
+http://localhost:3000/media/people/photo.jpg
+```
+
+Make the picture anew when it comes in. In Node.js, `sharp(photo).rotate().jpeg()` turns it the right way up and leaves the rest out. A plain `ImageField` of Django keeps all of it.
+
 ## When somebody says no
 
 A button such as "Use my location" works for whoever allows it. Many people do not, and the browser does not ask them again. `assertTakesNo` taps the button and refuses:

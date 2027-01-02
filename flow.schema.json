@@ -3921,6 +3921,74 @@
       ],
       "minProperties": 1
      },
+     "assertHidesPlace": {
+      "description": "Upload a photo that holds a place, and fail if what the page then shows still holds it",
+      "markdownDescription": "Upload a photo that holds a place, and fail if what the page then shows still holds it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "file": {
+         "$ref": "#/definitions/file"
+        },
+        "steps": {
+         "$ref": "#/definitions/assertHidesPlace.steps"
+        },
+        "page": {
+         "$ref": "#/definitions/assertHidesPlace.page"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertDrops": {
       "description": "Drag a file onto an area, and fail if the page does not take it or leaves it to the browser when it falls beside",
       "markdownDescription": "Drag a file onto an area, and fail if the page does not take it or leaves it to the browser when it falls beside.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -12360,6 +12428,18 @@
    "items": {
     "$ref": "#/definitions/replacing"
    }
+  },
+  "assertHidesPlace.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
+  },
+  "assertHidesPlace.page": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "The address of the page that shows the photo, if it is another one, such as /profile"
   },
   "assertUploads.max": {
    "type": "string",

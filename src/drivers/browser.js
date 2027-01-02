@@ -1,4 +1,4 @@
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
 import { connect } from 'node:net';
@@ -18,6 +18,7 @@ import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { textsIn } from '../mail-link.js';
 import { bestOf } from '../only-once.js';
+import { holdsPlace, placesIn, withOriginal } from '../photo-place.js';
 import { isRenewal } from '../renews.js';
 import { localServers, PHONE_WIDTH, readParts } from '../mail-reads.js';
 import { answerLate } from '../latest.js';
@@ -43,6 +44,7 @@ import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } fro
 import { chosenFiles, rulesOf } from './rules.js';
 import { asksPassword, openDialogs, savedFields, yesButton } from './saved-fields.js';
 import { uploadSigns } from './upload-signs.js';
+import { pictureAddresses, takePhoto } from './photos.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -158,6 +160,9 @@ const FILE_TYPES = {
   mp4: 'video/mp4', mov: 'video/quicktime', mp3: 'audio/mpeg', wav: 'audio/wav',
   docx: 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', xlsx: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
 };
+/** How many pictures `assertHidesPlace` gets at most, and how long it waits for more once there is one, in milliseconds. */
+const MOST_PHOTOS = 80;
+const PHOTO_REST = 1500;
 /** How long `assertUploads` waits for the page to say something about a file, and how long it has to rest then, in milliseconds. */
 const UPLOAD_TIME = 4_000;
 const UPLOAD_REST = 1_000;
@@ -3619,6 +3624,68 @@ export class BrowserDriver {
     } finally {
       page.off('dialog', onDialog);
       page.off('request', onRequest);
+    }
+  }
+
+  /** A photo that no server has seen before, as a JPEG. */
+  async takePhoto() {
+    return Buffer.from(await this.#answerOfNext((tab) => tab.evaluate(takePhoto)), 'base64');
+  }
+
+  /**
+   * Do something that uploads a photo, and get the pictures that the page, or `page` in a tab of its own, shows then. Resolves to the addresses of those `shown` that
+   * were not there before, the addresses of those `holding` the place of these `seconds`, and whether the page `hasSent` something.
+   */
+  async seePhotos(work, { seconds, page: other, timeout, signal }) {
+    const { page } = this;
+    const at = other && new URL(other, page.url()).href;
+    const named = new Set();
+    let hasSent = false;
+    /** What a picture is now. A server can put the new one at the address of the old one. */
+    const get = async (address) => {
+      try {
+        const answer = await this.context.request.get(address, { timeout: PAGE_TIME });
+        // A drawing is no photo.
+        return answer.ok() && !/^(text\/|image\/svg|application\/(json|javascript))/i.test(answer.headers()['content-type'] ?? '') ? await answer.body() : undefined;
+      } catch {
+        return undefined; // it can be gone, or not for everybody
+      }
+    };
+    const look = async () => {
+      const shown = (await this.#answerOfNext((tab) => tab.evaluate(pictureAddresses))) ?? [];
+      const all = [...new Set([...named, ...shown].flatMap(withOriginal))].filter((address) => !trackerOf(address)).slice(0, MOST_PHOTOS);
+      return new Map((await Promise.all(all.map(async (address) => [address, await get(address)]))).filter(([, bytes]) => bytes));
+    };
+    const lookThere = () => (at ? this.beside(async () => {
+      await this.open(at);
+      await this.page.waitForLoadState('networkidle', { timeout: PAGE_TIME }).catch(() => {}); // one that asks all the time is never idle
+      return look();
+    }) : look());
+    const before = new Map([...(await lookThere())].map(([address, bytes]) => [address, createHash('sha256').update(bytes).digest('hex')]));
+    const onRequest = (request) => { hasSent ||= changesServer(request) && !trackerOf(request.url()); };
+    const onResponse = async (response) => {
+      if (!changesServer(response.request()) || !/json/i.test(response.headers()['content-type'] ?? '')) return;
+      const text = await response.text().catch(() => ''); // the page can have moved on
+      for (const address of placesIn(text, response.url())) named.add(address);
+    };
+    page.on('request', onRequest);
+    page.on('response', onResponse);
+    try {
+      await work();
+      let news = [];
+      let isSure = false;
+      for (const until = Date.now() + timeout; ; await sleep(400, signal)) {
+        const now = await lookThere();
+        news = [...now].filter(([address, bytes]) => before.get(address) !== createHash('sha256').update(bytes).digest('hex'));
+        const holding = news.filter(([, bytes]) => holdsPlace(bytes, seconds)).map(([address]) => address);
+        // A small picture often comes before the large one, so one more look follows.
+        if (holding.length || (news.length && isSure) || (!news.length && Date.now() > until)) return { shown: news.map(([address]) => address), holding, hasSent };
+        isSure = news.length > 0;
+        if (isSure) await sleep(PHOTO_REST, signal);
+      }
+    } finally {
+      page.off('request', onRequest);
+      page.off('response', onResponse);
     }
   }
 
