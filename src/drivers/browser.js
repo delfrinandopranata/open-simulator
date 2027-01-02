@@ -63,6 +63,7 @@ import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
 import { cursorIn, inFocus, keyHit, watchChanges } from './shortcuts.js';
 import { textsWithFonts } from './fonts.js';
+import { beforeWaiting, waitingNow } from './busy.js';
 import { besideScrollbars } from './scrollbars.js';
 import { keepTimers } from './rests.js';
 import { misnamed } from './spoken.js';
@@ -1189,6 +1190,55 @@ export class BrowserDriver {
       page.off('dialog', onDialog);
       await this.#react();
       await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
+  }
+
+  /**
+   * Tap something while the server is slow: what the page asks it for goes out only after this time. Resolves to what it `asked` for, how long it took
+   * until something `shows` that the page is at work, and whether something still moves once the answer is there. `isPlain` is a page that the browser loads.
+   */
+  async tapWhileSlow(x, y, { wait, begins, settles }) {
+    const { page } = this;
+    const asked = [];
+    let isPlain = false;
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    const handler = async (route) => {
+      const request = route.request();
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) isPlain = true;
+      else if (/^(fetch|xhr)$/.test(request.resourceType()) && request.method() !== 'OPTIONS') {
+        asked.push({ name: `${request.method()} ${readable(request.url().split(/[?#]/)[0])}`, at: Date.now() });
+        await gate;
+      }
+      return route.fallback().catch(() => {}); // the page can have given it up
+    };
+    const state = await page.evaluateHandle(beforeWaiting, [x, y]);
+    const look = () => state.evaluate(waitingNow).catch(() => undefined); // another page can be on its way
+    await page.route('**/*', handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      const tapped = Date.now();
+      let shows, after;
+      for (;;) {
+        // A question of the browser's own keeps the page from doing anything else.
+        shows = await look();
+        after = Date.now() - tapped;
+        if (isPlain || shows || after > (asked.length ? asked[0].at - tapped + wait : begins)) break;
+        await sleep(50);
+      }
+      // What shows before the page asks can be the answer already, such as a dialog.
+      while (!isPlain && !asked.length && Date.now() - tapped < begins) await sleep(50);
+      release();
+      if (isPlain || !asked.length) return { asked: asked.map(({ name }) => name), isPlain };
+      await this.linesAtRest({ least: SAVED_REST });
+      let still;
+      if (shows?.what === 'moves') for (const until = Date.now() + settles; (still = await look())?.what === 'moves' && Date.now() < until; ) await sleep(200);
+      return { asked: asked.map(({ name }) => name), isPlain, shows, after, still: still?.what === 'moves' ? still : undefined };
+    } finally {
+      release();
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await state.dispose().catch(() => {});
+      await this.#react();
     }
   }
 
