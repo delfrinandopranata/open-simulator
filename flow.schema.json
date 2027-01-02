@@ -2742,6 +2742,25 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertMailReads": {
+      "description": "Fail if Gmail, Outlook or a phone shows the open mail broken",
+      "markdownDescription": "Fail if Gmail, Outlook or a phone shows the open mail broken.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertShared": {
       "description": "Wait until a \"Share\" button shared this text",
       "markdownDescription": "Wait until a \"Share\" button shared this text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -7125,8 +7144,8 @@
       }
      },
      "assertForbids": {
-      "description": "Do something as other people of the flow and without a session too, and fail if the server lets them",
-      "markdownDescription": "Do something as other people of the flow and without a session too, and fail if the server lets them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Do something as other people and without a session too, and fail if the server lets them",
+      "markdownDescription": "Do something as other people and without a session too, and fail if the server lets them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -7468,6 +7487,7 @@
      "reload",
      "background",
      "home",
+     "assertMailReads",
      "assertNoErrors",
      "assertNoSecrets",
      "assertSecure",

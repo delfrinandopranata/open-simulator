@@ -53,7 +53,8 @@ Content-Disposition: attachment; filename*=UTF-8''r%C3%A9sum%C3%A9.pdf
 `,
     { from: 'bounce@shop.example', to: ['ada@example.com', 'hidden@example.com'] },
   );
-  const { page, ...rest } = mail;
+  const { page, html, ...rest } = mail;
+  assert.match(html, /^<!doctype html><style>.*src="cid:logo@shop">$/s);
   assert.deepEqual(rest, { from: 'Tea étoile <hi@shop.example>', to: ['ada@example.com', 'hidden@example.com'], subject: 'Your café code', text: 'Café code: 123456 &lt;', files: ['résumé.pdf'] });
   assert.match(page, /^<!doctype html><meta charset="utf-8">.*script-src 'none'.*<title>Your café code<\/title><style>.*src="data:image\/png;base64,iVBORw0K"/s);
 });

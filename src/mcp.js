@@ -63,6 +63,7 @@ export const STEP_LINES = linesOf(String.raw`Steps, in order. Each is an action 
 {"mail":1025} (browser: takes the mails that the app under test sends to localhost:1025 by SMTP without encryption, and passes none on; put it before the step that makes the app send one), \
 {"assertMailed":{"text":"Confirm","to":"ada@example.com"}} (waits for a mail with this text; either field is enough), \
 {"assertMailLink":"Sign in"} (browser, after openMail: opens this link of the mail as the scanners of companies do, before people see the mail, and then taps it; fails if the link is used up by then, or if it unsubscribes whoever only opens it; use it in place of the tap; "shows" is a text on the page that it leads to, "scripts":false is a scanner that runs no scripts), \
+"assertMailReads" (browser, after openMail: fails if the mail says "Hello undefined", if a link or a picture has no whole address or its server does not answer, if Gmail or Outlook leaves out its pictures, styles or end, or if it is wider than a phone; also takes "except"), \
 {"openMail":"Confirm"} (the same, and shows that mail in a tab, to tap its link or remember its code; back leaves it), \
 {"assertCopied":"SAVE20"} (the copied text holds this, to check a "Copy" button), \
 {"clipboard":"SAVE20"} (puts this text on the clipboard, to test a "Paste" button; also takes "secret"), \
