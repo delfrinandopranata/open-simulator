@@ -82,6 +82,17 @@ test('the empty group that comes with the keyboard costs a few questions only', 
   assert.ok(findElement(await read(screen(bar, node('Group', null, frame(0, 0, 402, 874))), page), { text: 'Pay' }));
 });
 
+test('the empty backgrounds in the rows of a list are not asked about, while a page in a tall card is', async () => {
+  // As in Apple's Settings: a row with a name holds groups that hold nothing.
+  const row = (y) => node('Button', 'About', frame(20, y, 362, 53), { children: [node('Group', null, frame(20, y, 362, 53), { children: [node('Group', null, frame(20, y, 362, 53))] })] });
+  const list = simulator([]);
+  await withOutside(screen(row(391), row(444), row(532), row(832)), list);
+  assert.equal(list.count, 0);
+  const card = node('Button', 'Card', frame(20, 200, 362, 400), { children: [node('Group', null, frame(20, 200, 362, 400))] });
+  const page = simulator([part(node('Button', 'Pay', frame(57, 300, 288, 48), { pid: OTHER }))]);
+  assert.ok(findElement(await read(screen(card), page), { text: 'Pay' }));
+});
+
 test('nothing is asked where the app lists something in front, nor soon again on the same screen', async () => {
   const own = node('Group', null, frame(0, 0, 402, 874));
   const rows = [250, 420].map((y) => node('Button', 'Row', frame(16, y, 370, 52)));

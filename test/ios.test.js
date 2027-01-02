@@ -9,11 +9,11 @@ import { runStep } from '../src/runner.js';
 import { fakeDriver } from './helpers/fake-driver.js';
 
 /** A driver with a stand-in `axe`. `outcomes` says what each swipe does: whether it reports a stop, and whether the screen moves. */
-async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle, placeholder, knob, track, wheels } = {}) {
+async function withAxe(t, outcomes, { opening = 0, field, lostKeys = 0, button = false, refusals = 0, tap, toggle, placeholder, knob, track, wheels, home } = {}) {
   const dir = await mkdtemp(join(tmpdir(), 'os-axe-'));
   const state = join(dir, 'state.json');
   await mkdir(join(dir, 'axe-hid-501'));
-  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, placeholder, knob, track, wheels, calls: [] }));
+  await writeFile(state, JSON.stringify({ page: 'About', outcomes, opening, field, lostKeys, button, refusals, tap, toggle, placeholder, knob, track, wheels, home, calls: [] }));
   await writeFile(
     join(dir, 'axe'),
     `#!${process.execPath}
@@ -41,6 +41,11 @@ else {
     failure = error;
   }
   if (args[0] === 'tap' && state.button) state.page = 'General';
+  if (args[0] === 'button' && state.home) {
+    const { error, isLeft } = state.home.shift();
+    if (isLeft) state.page = ' '; // the home screen has no name
+    failure = error;
+  }
   if (args[0] === 'tap' && state.tap) state.page = state.tap.page ?? state.page, (failure = state.tap.error);
   if (/^(tap|drag)$/.test(args[0]) && state.wheels) {
     // A tap turns a wheel by a few rows, and a pull goes a bit too far. Some rows are not allowed.
@@ -220,6 +225,21 @@ test('a tap that axe cut short counts when the screen changed, and is never repe
   assert.equal((await nothing.calls()).length, 1);
   const unseen = await withAxe(t, [], { tap: { error: stopped, page: 'General' } });
   await assert.rejects(unseen.driver.tap(5, 5), /Input stopped/, 'without a look before, nobody can tell');
+});
+
+test('the home button that axe cut short counts when the home screen shows, and is pressed once more otherwise', async (t) => {
+  const arrived = await withAxe(t, [], { home: [{ error: stopped, isLeft: true }] });
+  await arrived.driver.home();
+  assert.deepEqual(await arrived.calls(), ['button home']);
+  const again = await withAxe(t, [], { home: [{ error: stopped }, { isLeft: true }] });
+  again.driver.patienceToMove = 300;
+  await again.driver.home();
+  assert.deepEqual(await again.calls(), ['button home', 'button home']);
+  const never = await withAxe(t, [], { home: [{ error: stopped }, { error: stopped }] });
+  never.driver.patienceToMove = 300;
+  await assert.rejects(never.driver.home(), /Input stopped/);
+  const other = await withAxe(t, [], { home: [{ error: 'No such simulator' }] });
+  await assert.rejects(other.driver.home(), /No such simulator/);
 });
 
 test('input that axe refused before sending any is sent again, but not for ever', async (t) => {
