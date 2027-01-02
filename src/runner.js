@@ -795,6 +795,35 @@ async function checkUploads(driver, step, { privacy, signal }) {
   return { text: done.join(', ') };
 }
 
+/** How long a page may take to show that a dragged file is over it, in milliseconds. */
+const DRAG_TIME = 400;
+
+/** Drags a file over the page and drops it on an area, and fails if the page does not take it or leaves it to the browser beside the area. */
+async function checkDrops(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const area = describe(step);
+  const name = basename(step.file);
+  const drag = await driver.dragFile(x, y, step.file, { settles: DRAG_TIME });
+  const lines = [];
+  try {
+    if (!drag.takes) throw new Error(`${area} takes no dropped files. A page takes them where its dragover and drop events are prevented`);
+    if (!drag.shows) lines.push(`nothing shows that ${area} takes the file while it is over it. Change its color or its edge meanwhile`);
+    else if (drag.looksHeld) lines.push(`the page goes on looking as if a file were over it once the file is gone. Take that back on dragleave, also where it leaves an element inside`);
+    if (drag.leave.length) lines.push(`a file that falls beside ${area}, such as at ${drag.leave[0].x},${drag.leave[0].y}, is not taken: the browser opens it, in a new tab or even in place of the page. Prevent dragover and drop on the whole window too`);
+    if (!drag.hasPicker && !(await driver.opensPicker(x, y))) lines.push('files can only be dragged here, which not everybody can do. Add a button that opens a picker, an <input type="file">');
+    const seen = await driver.seeUpload(() => drag.drop(), { timeout: step.timeout, signal });
+    const refusal = refusalIn(seen);
+    if (refusal) throw new Error(`the page seems to refuse ${name}: ${privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(refusal.trim()))}"`}. Name a file that it should take`);
+    if (!isShown(seen)) lines.push(`nothing on the page changes when ${name} is dropped, so nobody knows whether it worked. Show its name or a small picture`);
+  } finally {
+    await drag.end();
+  }
+  const left = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
+  if (left.length) throw new Error(`the page does not cope with files that people drag onto it:\n${left.join('\n')}`);
+  return { text: `${area} takes ${name}, and the browser opens none that falls beside it` };
+}
+
 /** How long `assertUploads` gives the page to take a file away, in milliseconds. */
 const REMOVED_TIME = 500;
 
@@ -5218,6 +5247,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
         await sleep(200, signal);
       }
     }
+    case 'assertDrops':
+      return checkDrops(driver, step, { privacy, signal });
     case 'assertUploads':
       return checkUploads(driver, step, { privacy, signal });
     case 'upload': {

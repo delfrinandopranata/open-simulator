@@ -103,6 +103,7 @@ export const ABOUT = {
   assertReconnects: 'Cut the live connection of the page, and fail if it does not connect again or misses something',
   assertStaysPut: 'Let something new come to the page, and fail if it moves what somebody reads or takes away what they typed',
   assertUploads: 'Pick a good and some wrong files in a file field, and fail if the page says nothing',
+  assertDrops: 'Drag a file onto an area, and fail if the page does not take it or leaves it to the browser when it falls beside',
   assertWizard: 'Go on in a form of several steps, back and on again, and fail if an answer is lost',
   assertCancels: 'Tap Cancel in a form that was changed, and fail if the change is kept or still shows',
   assertUndoes: 'Tap a button and then Undo, and fail if not everything is as before, also once the page is opened anew',
@@ -423,7 +424,7 @@ const KINDS = {
 };
 
 /** Steps that always need fields, because their usual value alone says too little. */
-const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertHidesAccounts: ['account', 'into', 'steps'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
+const NEEDS_FIELDS = { assertAddsUp: ['text', 'of'], assertDrops: ['file'], assertHidesAccounts: ['account', 'into', 'steps'], assertReorders: ['to'], assertPicks: ['text', 'into'], assertSearch: ['text', 'into'], cookie: ['name'], drag: ['to'], localStorage: ['name'], location: [], mock: ['address'], remember: ['as'], select: ['option'], assertUploads: ['file'], upload: ['file'] };
 /** Steps that also work without a value, although they can have one. */
 const NEEDS_NOTHING = ['assertAdBlocker', 'assertCopes', 'assertCountdown', 'assertFast', 'assertKeeps', 'assertLetsGo', 'assertLight', 'assertOldBrowser', 'assertPages', 'assertReacts', 'assertReconnects', 'assertShortcuts', 'assertTapSize', 'assertUnsaved', 'assertWorksWithoutStorage', 'assertWrongClock', 'background', 'logs', 'screenshot'];
 /** Steps where another field can stand in the place of the usual one. */
