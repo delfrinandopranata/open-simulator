@@ -39,6 +39,18 @@ steps:
   - type: { text: '${code}', into: Code }
 ```
 
+## See whether a link survives a mail scanner
+
+Microsoft Defender and others open each link of a mail before people see it. A link that signs in once is then used up, and people read "This link has expired". `assertMailLink` opens the link as such a program does, and then taps it:
+
+```yaml
+steps:
+  - openMail: Sign in to Tea Shop
+  - assertMailLink: { text: Sign in, shows: 'Welcome, Ada' }
+```
+
+If it fails, let the page behind the link show a button, and use the link up only when somebody presses it. Or send a code to type.
+
 ## Check a mail without opening it
 
 ```yaml

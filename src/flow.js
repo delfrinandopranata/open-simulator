@@ -89,6 +89,7 @@ export const ACTIONS = {
   mail: 'port',
   assertMailed: 'text',
   openMail: 'text',
+  assertMailLink: 'text',
   assertShared: 'text',
   assertNoErrors: null,
   assertNoSecrets: null,
@@ -308,6 +309,7 @@ export const FIELDS = {
   mail: ['port'],
   assertMailed: ['text', 'to', 'timeout'],
   openMail: ['text', 'to', 'timeout'],
+  assertMailLink: [...TARGET, 'shows', 'scripts', 'timeout'],
   assertShared: ['text', 'timeout'],
   assertNoErrors: ['except'],
   assertNoSecrets: ['except'],
@@ -455,6 +457,7 @@ const BROWSER_ONLY = {
   mail: [],
   assertMailed: [],
   openMail: [],
+  assertMailLink: [],
   socket: [],
   clock: [],
   cookie: [],
@@ -805,7 +808,7 @@ export function normalizeStep(step, index = 0) {
   checkFields(where, params, FIELDS[action], action);
   for (const [name, v] of Object.entries(params)) if (v == null) delete params[name];
 
-  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send', 'ended', 'update']) {
+  for (const name of ['exact', 'reveal', 'grant', 'fresh', 'restart', 'off', 'optional', 'send', 'ended', 'update', 'scripts']) {
     if (params[name] !== undefined && !(['socket', 'assertUploads'].includes(action) && name === 'send') && typeof params[name] !== 'boolean') fail(`${name} must be true or false`);
   }
   if (action === 'background') params.time ??= 3_000;
@@ -1459,6 +1462,7 @@ export function normalizeStep(step, index = 0) {
     params.port = Number(isText(params.port) ? params.port : NaN);
     if (!(Number.isInteger(params.port) && params.port >= 1 && params.port <= 65_535)) fail('mail needs the port to which your app sends, such as 1025');
   }
+  if (action === 'assertMailLink' && params.shows !== undefined && !(isText(params.shows) && String(params.shows).trim())) fail('shows must be a text on the page that the link leads to, such as shows: Welcome');
   if (action === 'assertMailed' || action === 'openMail') {
     if (params.text === undefined && params.to === undefined) fail(`${action} needs a text of the mail, or to with an address`);
     for (const name of ['text', 'to']) {

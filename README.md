@@ -170,6 +170,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether videos play for everybody | `assertPlays` starts each video and sound of the page for a moment, and tells if its file is gone, if nothing starts it, or if it has sound and no captions |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |
 | Mails that the app sends | [`mail`](docs/how-to/test-mails.md) takes them without a mail service, `openMail` shows one, and the flow taps "Confirm" or reads the code |
+| Whether sign-in links survive a mail scanner | `assertMailLink: Sign in` opens a link of the mail as the security programs of companies do, then taps it, and tells if it was used up by then |
 | Your app on this computer | [`--start "npm run dev"`](docs/how-to/start-your-server.md) starts your server, waits until it answers, and stops it after the run |
 | A preview or staging site | [`--base-url https://preview.example.com`](docs/how-to/test-a-preview.md) runs the same flows there |
 | How it looks | [`compare`](docs/how-to/compare-with-saved-pictures.md) finds what a change did to the layout and marks it in the picture. `--update-pictures` saves the new look |

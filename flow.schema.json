@@ -2677,6 +2677,71 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertMailLink": {
+      "description": "Let a mail scanner open a link of the open mail before people do, and fail if the link is then used up",
+      "markdownDescription": "Let a mail scanner open a link of the open mail before people do, and fail if the link is then used up.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "shows": {
+         "$ref": "#/definitions/assertMailLink.shows"
+        },
+        "scripts": {
+         "$ref": "#/definitions/assertMailLink.scripts"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertShared": {
       "description": "Wait until a \"Share\" button shared this text",
       "markdownDescription": "Wait until a \"Share\" button shared this text.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -12358,6 +12423,15 @@
   "assertReorders.to": {
    "$ref": "#/definitions/elementOrPoint",
    "description": "The entry of the same list whose place it takes"
+  },
+  "assertMailLink.shows": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "A text on the page that the link leads to"
+  },
+  "assertMailLink.scripts": {
+   "type": "boolean",
+   "description": "Whether the scanner runs the scripts of the page too, as some do"
   },
   "assertMailed.to": {
    "type": "string",
