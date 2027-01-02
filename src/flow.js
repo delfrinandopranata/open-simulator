@@ -113,6 +113,7 @@ export const ACTIONS = {
   assertCancels: 'text',
   assertWizard: 'text',
   assertUploads: 'text',
+  assertHidesPlace: 'text',
   assertDrops: 'text',
   assertRetries: 'text',
   assertReconnects: 'address',
@@ -338,6 +339,7 @@ export const FIELDS = {
   assertRetries: [...TARGET, 'timeout', 'again', 'once', 'steps', 'except'],
   assertReconnects: ['address', 'timeout', 'meanwhile', 'once', 'steps', 'except'],
   assertStaysPut: ['meanwhile', 'once', 'timeout', 'except'],
+  assertHidesPlace: [...TARGET, 'timeout', 'file', 'steps', 'page'],
   assertDrops: [...TARGET, 'timeout', 'file', 'except'],
   assertUploads: [...TARGET, 'timeout', 'file', 'remove', 'send', 'max', 'steps', 'except'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
@@ -497,6 +499,7 @@ const BROWSER_ONLY = {
   assertCancels: [],
   assertWizard: [],
   assertUploads: [],
+  assertHidesPlace: [],
   assertDrops: [],
   assertRetries: [],
   assertReconnects: [],
@@ -980,6 +983,10 @@ export function normalizeStep(step, index = 0) {
     if (params.once !== undefined) params.once = String(params.once);
   }
   if (action === 'assertDrops' && (typeof params.file !== 'string' || !params.file.trim())) fail('assertDrops needs file, one that the page should take, such as assertDrops: { text: Drop photos here, file: photo.png }');
+  if (action === 'assertHidesPlace') {
+    if (params.file !== undefined && (typeof params.file !== 'string' || !/\.jpe?g$/i.test(params.file.trim()))) fail('file must be a JPEG, such as file: me.jpg. Without it, the step makes a photo');
+    if (params.page !== undefined && !(typeof params.page === 'string' && params.page.trim())) fail('page must be the address of the page that shows the photo, such as page: /profile');
+  }
   if (action === 'assertUploads') {
     if (typeof params.file !== 'string' || !params.file.trim()) fail('assertUploads needs file, one that the page should take, such as assertUploads: { text: Choose photo, file: photo.png }');
     for (const [name, what] of [['remove', 'takes the file away again'], ['send', 'sends the form']]) {
@@ -990,10 +997,10 @@ export function normalizeStep(step, index = 0) {
     if (params.max !== undefined) params.max = bytesOf(params.max) ?? fail('max must be the largest size that the page takes, such as 500KB or 2MB');
     if (params.max > MAX_UPLOAD) fail('max can be 50MB at most');
   }
-  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertUndoes', 'assertCancels', 'assertExpires', 'assertUploads', 'assertRetries', 'assertReconnects'].includes(action) && params.steps !== undefined) {
+  if (['assertSaves', 'assertNoOverwrite', 'assertDeletes', 'assertUndoes', 'assertCancels', 'assertExpires', 'assertUploads', 'assertHidesPlace', 'assertRetries', 'assertReconnects'].includes(action) && params.steps !== undefined) {
     const isSignIn = action === 'assertExpires';
-    const allowed = ['assertRetries', 'assertReconnects'].includes(action) ? SWITCHING : isSignIn || action === 'assertUploads' ? [...REPEATABLE, 'type'] : REPEATABLE;
-    if (!Array.isArray(params.steps) || !params.steps.length) fail(isSignIn ? 'steps must sign in again, such as [{ type: { into: Password, secret: test_password } }, { tap: Sign in }]' : 'steps must be the way back to the form, such as [{ tap: Edit }]');
+    const allowed = ['assertRetries', 'assertReconnects'].includes(action) ? SWITCHING : isSignIn || ['assertUploads', 'assertHidesPlace'].includes(action) ? [...REPEATABLE, 'type'] : REPEATABLE;
+    if (!Array.isArray(params.steps) || !params.steps.length) fail(isSignIn ? 'steps must sign in again, such as [{ type: { into: Password, secret: test_password } }, { tap: Sign in }]' : action === 'assertHidesPlace' ? 'steps must send the photo, such as [{ tap: Save }]' : 'steps must be the way back to the form, such as [{ tap: Edit }]');
     params.steps = params.steps.map((step, i) => {
       if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);
       const inner = normalizeStep(step, i);

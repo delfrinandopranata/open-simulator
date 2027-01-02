@@ -1,6 +1,7 @@
 import { existsSync } from 'node:fs';
 import { stringify } from 'yaml';
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { basename, dirname, join, relative, resolve, sep } from 'node:path';
 import { aimAt, bare, center, cutsNumber, distinctMatches, edgeOf, formatElements, forTaps, isNamed, matchElements, PLACES, plain, recall, seen, statesOf, wholeText } from './elements.js';
 import { CancelledError, UsageError } from './errors.js';
@@ -49,6 +50,7 @@ import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { findMail } from './mail.js';
 import { judgeRenewal } from './renews.js';
 import { judgeNo, namesOf } from './takes-no.js';
+import { photoPlace, withPlace } from './photo-place.js';
 import { AT_THE_SAME_TIME, judgeOnce } from './only-once.js';
 import { judgeMail } from './mail-reads.js';
 import { saysUnsubscribed, saysUsedUp } from './mail-link.js';
@@ -915,6 +917,39 @@ async function checkUploads(driver, step, { privacy, signal }) {
   const left = lines.filter((line) => !step.except?.some((part) => line.includes(part)));
   if (left.length) throw new Error(`the page does not cope with what people pick for ${field}:\n${left.join('\n')}`);
   return { text: done.join(', ') };
+}
+
+/** How long a server may take to show a photo that it got, in milliseconds. */
+const PHOTO_TIME = 15_000;
+
+/** Uploads a photo that holds the place where it was taken, and fails if the picture that others get still holds it. */
+async function checkHidesPlace(driver, step, { privacy, signal }) {
+  const find = () => waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
+  // The page before can still be on its way out, and its pictures do not count.
+  await find();
+  const own = step.file ? await readFile(step.file) : undefined;
+  const made = withPlace(own ?? (await driver.takePhoto()));
+  if (!made) throw new Error(`${basename(step.file)} is no JPEG. Name one, or leave file out and the step makes a photo`);
+  const dir = await mkdtemp(join(tmpdir(), 'osp-photo-'));
+  const path = join(dir, step.file ? basename(step.file) : 'photo.jpg');
+  try {
+    await writeFile(path, made.photo);
+    const { shown, holding, hasSent } = await driver.seePhotos(async () => {
+      const { found } = await find();
+      const { x, y } = await approach(driver, step, found);
+      await driver.upload(x, y, path);
+      if (step.steps) await doInner(driver, step.steps, 'sending the photo', { privacy, signal });
+    }, { seconds: made.seconds, page: step.page, timeout: step.timeout ?? PHOTO_TIME, signal });
+    if (holding.length) {
+      const where = holding.slice(0, 3).map((address) => privacy.clean(address)).join('\n');
+      throw new Error(`the photo still tells where it was taken. Phones write the place into it, and everybody who gets ${holding.length === 1 ? 'this picture' : 'these pictures'} can read it, here ${photoPlace(made.seconds)}:\n${where}\nTake such data out when the photo comes in, by making the picture anew. Turn it the way its Orientation says first`);
+    }
+    if (shown.length) return { text: `the photo does not tell any more where it was taken: ${privacy.clean(shown[0])}${shown.length > 1 ? ` and ${shown.length - 1} more` : ''}` };
+    if (!hasSent) throw new Error(`the page sends nothing after the photo is picked. If a button sends it, add it, such as steps: [{ tap: Save }]`);
+    throw new Error(`the photo was sent, but ${step.page ? privacy.clean(step.page) : 'the page'} shows no new picture from a server, so it cannot be told what others get. ${step.page ? 'Name the page that shows it' : 'Name the page that shows it, such as page: /profile'}`);
+  } finally {
+    await rm(dir, { recursive: true, force: true });
+  }
 }
 
 /** How long a page may take to show that a dragged file is over it, in milliseconds. */
@@ -5630,6 +5665,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
         await sleep(200, signal);
       }
     }
+    case 'assertHidesPlace':
+      return checkHidesPlace(driver, step, { privacy, signal });
     case 'assertDrops':
       return checkDrops(driver, step, { privacy, signal });
     case 'assertUploads':
