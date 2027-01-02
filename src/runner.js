@@ -4318,6 +4318,26 @@ async function checkStartOfPage(driver, { except }, { privacy }) {
   return { text: parts.join('; ') };
 }
 
+/** Fails if something on the page catches the finger or the wheel, so that people do not get past it. */
+async function checkScrolls(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // a map can come late
+  const { isLonger, isLocked, traps, tried, more, isPhone } = await driver.trapsHere();
+  const lines = [
+    isLocked && 'the page is longer than the screen and does not scroll, because overflow: hidden stands on html or body, as a menu or a dialog can leave it behind',
+    ...traps.map(({ name, label, isMap }) => {
+      const what = `${privacy.clean(name)}${label && !privacy.screenHidden ? ` "${cutText(privacy.clean(label))}"` : ''}`;
+      const advice = isPhone
+        ? isMap ? 'Let one finger scroll the page and two move the map, such as with cooperativeGestures or gestureHandling: "cooperative"' : 'Give it touch-action: pan-y and no overscroll-behavior: contain, or leave room beside it'
+        : isMap ? 'Let it zoom only with Ctrl held, or after a click' : 'Let its script leave the wheel alone, and give it no overscroll-behavior: contain';
+      return `${what} catches ${isPhone ? 'the finger and fills the width of the screen' : 'the wheel'}, so the page stands still over it. ${advice}`;
+    }),
+  ].filter(Boolean).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`people get stuck while they scroll:\n${lines.join('\n')}`);
+  if (!isLonger) return { text: 'the page fits on the screen, so there is nothing to scroll' };
+  if (!tried && !traps.length) return { text: 'nothing large on this page could catch the finger or the wheel' };
+  return { text: `the page goes on over ${count(tried, 'map, frame or box', 'maps, frames and boxes')}${more ? `; ${more} more were not tried` : ''}` };
+}
+
 /** How many texts `assertSelectable` tries to copy. */
 const MOST_COPIED = 40;
 
@@ -5715,6 +5735,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkScrollbars(driver, step, { privacy });
     case 'assertHydrates':
       return checkStartOfPage(driver, step, { privacy });
+    case 'assertScrolls':
+      return checkScrolls(driver, step, { privacy });
     case 'assertSelectable':
       return checkSelectable(driver, step, { privacy });
     case 'assertContacts':

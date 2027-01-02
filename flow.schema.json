@@ -6850,6 +6850,25 @@
        "type": "null"
       }
      },
+     "assertScrolls": {
+      "description": "Fail if a map, a frame or a box catches the finger or the wheel, so that the page stands still over it",
+      "markdownDescription": "Fail if a map, a frame or a box catches the finger or the wheel, so that the page stands still over it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertHydrates": {
       "description": "Fail if the scripts of a page do not fit what its server sent, or lose what people type before the scripts are there",
       "markdownDescription": "Fail if the scripts of a page do not fit what its server sent, or lose what people type before the scripts are there.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -7326,6 +7345,7 @@
      "assertFonts",
      "assertContacts",
      "assertSelectable",
+     "assertScrolls",
      "assertHydrates",
      "assertHidesAccounts",
      "assertKeyboard",
@@ -10992,6 +11012,7 @@
       "assertFonts",
       "assertContacts",
       "assertSelectable",
+      "assertScrolls",
       "assertHydrates",
       "assertOldBrowser",
       "assertWorksWithoutStorage",
@@ -11055,6 +11076,7 @@
        "assertFonts",
        "assertContacts",
        "assertSelectable",
+       "assertScrolls",
        "assertHydrates",
        "assertOldBrowser",
        "assertWorksWithoutStorage",

@@ -96,6 +96,7 @@ import { linkAt } from './new-tab.js';
 import { makeOld } from './old-browser.js';
 import { lostStyles, makeOldStyles, oldStyles } from './old-styles.js';
 import { contactsNow } from './contacts.js';
+import { bringTrap, findTraps, leaveTraps, standsNow } from './scroll-traps.js';
 import { selectHere } from './selectable.js';
 import { fullHeightNow } from './full-height.js';
 import { SIDEWAYS, underNotch, UPRIGHT, wholeScreen } from './notch.js';
@@ -2070,6 +2071,39 @@ export class BrowserDriver {
   /** What lies under the edge of a phone's screen while its browser shows an address bar as high as this. Resolves to nothing on a desktop. */
   async fullHeightHere(bar) {
     return this.#hasFingers ? this.page.evaluate(fullHeightNow, bar) : undefined;
+  }
+
+  /** What keeps the page from scrolling when the finger or the wheel is over it. */
+  async trapsHere() {
+    if (this.engine !== 'chromium') throw new UsageError(`assertScrolls works in Chromium only, and this is ${this.engine}`);
+    const { page } = this;
+    const isPhone = this.profile.hasTouch;
+    // Beside a narrower one there is room for a thumb, and for a mouse even more.
+    const seen = await page.evaluate(findTraps, { wide: isPhone ? 0.85 : 0.5, high: 0.4, most: 6 });
+    const traps = [];
+    let tried = 0;
+    try {
+      for (const [i, one] of (seen.isLocked ? [] : seen.names).entries()) {
+        let moved;
+        // Once more where nothing moved: the first stroke can come while a map still loads.
+        for (let time = 0; time < 2 && !moved; time++) {
+          const at = await page.evaluate(bringTrap, i);
+          if (!at?.isFree) break;
+          await sleep(REACTION_TIME);
+          const way = at.isDown ? -1 : 1;
+          if (isPhone) await this.#slide({ x: at.x, y: at.y - way * at.reach }, { x: at.x, y: at.y + way * at.reach });
+          else await this.#wheel(at, { x: 0, y: at.isDown ? 200 : -200 });
+          await sleep(300);
+          moved = Math.abs((await page.evaluate(standsNow)) - at.before) > 15;
+        }
+        if (moved === undefined) continue;
+        tried++;
+        if (!moved) traps.push(one);
+      }
+    } finally {
+      await page.evaluate(leaveTraps).catch(() => {}); // it can have gone on to another page
+    }
+    return { ...seen, traps, tried, isPhone };
   }
 
   /** What people get who copy numbers, codes and texts of the page, up to `most` of them. */

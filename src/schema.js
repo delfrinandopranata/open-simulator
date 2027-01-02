@@ -57,6 +57,7 @@ export const ABOUT = {
   assertScrollbars: 'Fail if the page moves sideways or shows empty bars where scrollbars take room, as on Windows',
   assertFonts: 'Fail if texts do not show while the fonts are on their way, or if icons turn into words or boxes without them',
   assertHydrates: 'Fail if the scripts of a page do not fit what its server sent, or lose what people type before the scripts are there',
+  assertScrolls: 'Fail if a map, a frame or a box catches the finger or the wheel, so that the page stands still over it',
   assertSelectable: 'Fail if people cannot copy numbers, codes and texts from the page, or get something else along with them',
   assertContacts: 'Fail if a tap on a phone number or a mail address leads to another one than it shows, or nowhere',
   assertAsksOnce: 'Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself',
