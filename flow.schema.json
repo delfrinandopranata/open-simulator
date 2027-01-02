@@ -11882,7 +11882,8 @@
       "empty",
       "long",
       "one",
-      "missing"
+      "missing",
+      "many"
      ]
     },
     {
@@ -11892,13 +11893,14 @@
        "empty",
        "long",
        "one",
-       "missing"
+       "missing",
+       "many"
       ]
      },
      "minItems": 1
     }
    ],
-   "description": "What the data is: empty lists, long texts, lists with one entry, or a value that is missing. Without this, the first three"
+   "description": "What the data is: empty lists, long texts, lists with one entry, a value that is missing, or lists with 2000 entries. Without this, the first three"
   },
   "assertHandlesErrors.answer": {
    "anyOf": [

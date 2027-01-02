@@ -16,7 +16,7 @@ import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { answerLate } from '../latest.js';
-import { Answers, judgeChange, MOST_CHANGED, sayChange } from '../copes.js';
+import { Answers, judgeChange, MOST_CHANGED, sayChange, watchPauses } from '../copes.js';
 import { isInDevelopment, judgeAsked, listenTo } from '../asks-once.js';
 import { holds, leftovers, privateLines, Session, textIn, withoutKeys } from '../signs-out.js';
 import { AT_ONCE, MOST_TRIED, fail, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
@@ -5546,22 +5546,29 @@ export class BrowserDriver {
   async copes(kinds) {
     const load = await this.#loader();
     const isPhone = Boolean(this.profile.hasTouch);
-    const finish = async (tab) => ({ misfits: await tab.mainFrame().evaluate(misfits, { screenWidth: tab.viewportSize().width, isPhone }) });
+    const isLong = kinds.includes('many');
+    const finish = async (tab) => ({
+      ...(isLong && (await tab.evaluate(() => globalThis.__stoodStill?.()))), // before the next line, which takes its time
+      misfits: await tab.mainFrame().evaluate(misfits, { screenWidth: tab.viewportSize().width, isPhone }),
+    });
     return this.#aside(async (inTab) => {
       const answers = new Answers();
-      const usual = await load(inTab, undefined, undefined, { prepare: (tab) => answers.listen(tab), finish });
+      const usual = await load(inTab, undefined, undefined, { prepare: async (tab) => { answers.listen(tab); if (isLong) await tab.addInitScript(watchPauses); }, finish });
       await answers.read();
       const changes = answers.changes(kinds, usual.lines);
       const found = [];
-      const waiting = changes.slice(0, MOST_CHANGED).map((change, i) => ({ change, i }));
-      await Promise.all(Array.from({ length: AT_ONCE }, async () => {
+      const all = changes.slice(0, MOST_CHANGED).map((change, i) => ({ change, i }));
+      const tryAll = async (waiting, atOnce) => Promise.all(Array.from({ length: atOnce }, async () => {
         for (let next; (next = waiting.shift()); ) {
           const { change, i } = next;
-          const now = await load(inTab, undefined, undefined, { prepare: (tab) => answers.replace(tab, change), finish });
+          const now = await load(inTab, undefined, undefined, { prepare: async (tab) => { await answers.replace(tab, change); if (isLong) await tab.addInitScript(watchPauses); }, finish });
           found[i] = judgeChange(usual, now, change).map((problem) => ({ ...problem, how: sayChange(change), request: readable(change.name) }));
         }
       }));
-      return { problems: found.flat(), tried: found.length, more: changes.slice(MOST_CHANGED).filter(({ weight }) => weight !== 0).length, asked: usual.asked.length };
+      await tryAll(all.filter(({ change }) => change.kind !== 'many'), AT_ONCE);
+      // Other pages at work would make a long list look slower.
+      await tryAll(all.filter(({ change }) => change.kind === 'many'), 1);
+      return { problems: found.flat(), tried: found.length, more: changes.slice(MOST_CHANGED).filter(({ weight }) => weight !== 0).length, asked: usual.asked.length, hasParts: answers.hasParts };
     });
   }
 

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import { after, before, test } from 'node:test';
-import { changeData, changesFor, judgeChange, LONG_NAME, withTotal } from '../src/copes.js';
+import { changeData, changesFor, isInParts, judgeChange, LONG_NAME, MANY, withTotal } from '../src/copes.js';
 import { createDriver } from '../src/drivers/index.js';
 import { normalizeStep } from '../src/flow.js';
 import { runStep } from '../src/runner.js';
@@ -61,6 +61,9 @@ const PAGES = {
   '/breaks': page("app.innerHTML = '<p>Try ' + teas[0].name + '</p>' + teas.map((tea) => '<p>' + tea.name + '</p>').join('');"),
   '/wide': page(`${LIST} || 'No teas yet'`, 'p { white-space: nowrap; font-size: 40px }'),
   '/slip': page("app.innerHTML = teas.map((tea) => '<p>' + tea.name + '</p><p>' + tea.price + ' euros</p>').join('') || 'No teas yet'"),
+  '/slow': page(`${LIST}; for (const at of app.children) { const until = performance.now() + 1.5; while (performance.now() < until); }`),
+  '/first': page(`data.teas = teas.slice(0, 50); ${LIST.replace('teas.map', 'data.teas.map')}`),
+  '/parts': page(LIST).replace('/api/teas?at=', '/api/teas?limit=3&at='),
   '/plain': '<!doctype html><title>Tea</title><p>Tea',
 };
 let server;
@@ -107,7 +110,33 @@ test('a page that breaks, says nothing or gets too wide is told with the data th
   assert.equal(await check('/silent', { assertCopes: { except: 'nothing says' } }), 'tried 4 changes of its data');
 });
 
+test('a list of thousands of entries gets ids of its own, and only where the server sends it whole', () => {
+  const [change] = changesFor(TEAS, ['many'], ['Assam', 'Sencha', 'Rooibos', 'black']);
+  assert.deepEqual(change, { kind: 'many', path: 'teas', count: 3, weight: 4 });
+  const { total, teas } = changeData(TEAS, change);
+  assert.equal(total, MANY);
+  assert.equal(teas.length, MANY);
+  assert.equal(new Set(teas.map(({ id }) => id)).size, MANY);
+  assert.deepEqual(teas.slice(0, 3), TEAS.teas);
+  assert.equal(teas[4].name, 'Sencha');
+  const url = 'https://tea.example/api/teas';
+  assert.equal(isInParts({ url }, TEAS), false);
+  assert.equal(isInParts({ url, body: '{"query":"{ teas { name } }","variables":{"shop":1}}' }, TEAS), false);
+  assert.equal(isInParts({ url: `${url}?per_page=20` }, TEAS), true);
+  assert.equal(isInParts({ url, body: '{"query":"query","variables":{"first":20}}' }, TEAS), true);
+  assert.equal(isInParts({ url }, { ...TEAS, nextCursor: 'x' }), true);
+  assert.equal(isInParts({ url }, { ...TEAS, total: 80 }), true);
+});
+
+test('a page that stands still with thousands of entries is found', async () => {
+  const many = { assertCopes: 'many' };
+  assert.match(await check('/slow', many), /:\nGET \/api\/teas with 2000 entries in teas: the page stands still for \d\.\d seconds and makes \d+ elements\. Show some at a time/);
+  assert.equal(await check('/right', many), 'tried 1 change of its data');
+  assert.equal(await check('/first', many), 'tried 1 change of its data');
+  assert.equal(await check('/parts', many), 'the server sends its lists in parts, so none gets long');
+});
+
 test('with takes only the kinds that there are', () => {
   assert.deepEqual(normalizeStep({ assertCopes: 'long' }).with, ['long']);
-  assert.throws(() => normalizeStep({ assertCopes: 'short' }), /with must be empty, long, one, missing, or a list of them/);
+  assert.throws(() => normalizeStep({ assertCopes: 'short' }), /with must be empty, long, one, missing, many, or a list of them/);
 });
