@@ -84,6 +84,7 @@ export const ACTIONS = {
   assertAddress: 'address',
   assertSent: 'address',
   assertCopied: 'text',
+  assertQr: 'text',
   assertNotified: 'text',
   openNotification: 'text',
   mail: 'port',
@@ -310,6 +311,7 @@ export const FIELDS = {
   assertAddress: ['address', 'timeout'],
   assertSent: ['address', 'method', 'contains', 'count', 'timeout'],
   assertCopied: ['text', 'timeout'],
+  assertQr: ['text', 'as', 'timeout'],
   assertNotified: ['text', 'app', 'timeout'],
   openNotification: ['text', 'app', 'timeout'],
   mail: ['port'],
@@ -876,8 +878,8 @@ export function normalizeStep(step, index = 0) {
     if (!Number.isInteger(params.count) || params.count < 0) fail('count must be a whole number, such as 3');
     if (['nth', 'near', 'state'].some((name) => params[name] !== undefined)) fail('count is about all that fit, so leave out nth, near and state');
   }
-  if ((action === 'remember' || (action === 'clipboard' && params.as !== undefined)) && !(typeof params.as === 'string' && /^[a-z]\w{0,63}$/i.test(params.as))) {
-    fail(action === 'clipboard' ? 'as must be a name made of letters, digits and _, such as code' : 'remember needs as, a name made of letters, digits and _, and the text, matches or id of what to read');
+  if ((action === 'remember' || (['clipboard', 'assertQr'].includes(action) && params.as !== undefined)) && !(typeof params.as === 'string' && /^[a-z]\w{0,63}$/i.test(params.as))) {
+    fail(action !== 'remember' ? 'as must be a name made of letters, digits and _, such as code' : 'remember needs as, a name made of letters, digits and _, and the text, matches or id of what to read');
   }
   if (action === 'select') {
     if (!isText(params.option) || !String(params.option).trim()) fail('select needs option, and the text or id of the list');
@@ -1368,7 +1370,7 @@ export function normalizeStep(step, index = 0) {
   } else if (main && !(['assertPages', 'assertLetsGo'].includes(action) && wholeScreen) && !['assertReconnects', 'assertStaysPut'].includes(action) && action !== 'assertWrongClock' && action !== 'background') {
     const v = params[main];
     if (v === undefined || v === '') {
-      if (!['screenshot', 'logs', 'assertMailed', 'openMail', 'assertCountdown'].includes(action)) fail(`${action} needs ${main}`);
+      if (!['screenshot', 'logs', 'assertMailed', 'openMail', 'assertCountdown', 'assertQr'].includes(action)) fail(`${action} needs ${main}`);
     } else if (!isText(v)) fail(`${main} must be text`);
     else params[main] = String(v);
   }
@@ -1471,6 +1473,10 @@ export function normalizeStep(step, index = 0) {
       if (!PERMISSION_ANSWERS.includes(answer)) fail(`${name} in permissions must be ${PERMISSION_ANSWERS.join(', ')}`);
     }
     if (params.restart === false) fail('an app starts again when its permissions change; leave out restart');
+  }
+  if (action === 'assertQr' && params.text !== undefined) {
+    if (!isText(params.text) || !String(params.text).trim()) fail('assertQr takes what the code holds, or a part of it, such as assertQr: https://example.com/tickets/');
+    params.text = String(params.text);
   }
   if (action === 'assertCopied' || action === 'assertShared') {
     if (!isText(params.text) || !String(params.text).trim()) fail(`${action} needs a text that was ${action === 'assertCopied' ? 'copied' : 'shared'}, or a part of it`);
