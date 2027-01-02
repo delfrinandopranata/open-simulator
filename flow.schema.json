@@ -2904,6 +2904,65 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertNotBlocked": {
+      "description": "Tap while the server is slow, and fail if browsers block what the page then opens, copies or shares",
+      "markdownDescription": "Tap while the server is slow, and fail if browsers block what the page then opens, copies or shares.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertEnter": {
       "description": "Press Enter in each field of a form, and fail if that does not do the same as its button",
       "markdownDescription": "Press Enter in each field of a form, and fail if that does not do the same as its button.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6944,8 +7003,8 @@
       }
      },
      "assertHidesAccounts": {
-      "description": "Send a form with the name of an account and with names that nobody has, and fail if the page, the server or the time that it takes tells them apart",
-      "markdownDescription": "Send a form with the name of an account and with names that nobody has, and fail if the page, the server or the time that it takes tells them apart.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Send a form with the name of an account and with names that nobody has, and fail if the answers tell them apart",
+      "markdownDescription": "Send a form with the name of an account and with names that nobody has, and fail if the answers tell them apart.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "type": "object",
       "properties": {
        "account": {

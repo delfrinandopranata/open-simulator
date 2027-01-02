@@ -156,6 +156,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether people can copy an order number or a code | `assertSelectable` copies the numbers, codes and texts of the page, and tells which cannot be selected, and which bring line numbers, unseen signs or an advertisement along |
 | Whether phone numbers and mail addresses work | `assertContacts` finds links that call another number than they show, numbers that nobody can reach, and those left over from a template |
 | Whether people see that something happens | `assertBusy` taps a button while the server takes 3 seconds, and tells if nothing on the page shows that it is at work |
+| Whether Safari blocks a pop-up | `assertNotBlocked: Pay with PayPal` taps while the server answers late, and tells if the page opens its window, copies or shares only then, which browsers allow only right after a tap |
 | Whether the Enter key sends a form | `assertEnter` presses it in every field, and tells if nothing happens, if it presses another button such as "Show password", or sends twice |
 | Whether people get to the end of a page | `assertReaches` goes there again and again, and tells if a list that loads more by itself pushes the footer away, or if a bar lies over it |
 | Whether people can drag files onto a page | `assertDrops` drags one over the area, and tells if nothing shows it, if the browser opens a file that falls beside it, or if there is no other way |

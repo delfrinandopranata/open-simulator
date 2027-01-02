@@ -91,8 +91,8 @@ test('people find a step with a word', () => {
 test('the list that an agent reads first stays short, and each line of it says something', () => {
   const list = shortHelp(STEP_LINES);
   assert.ok(list.length < 18_500, `${list.length} letters`);
-  assert.match(list, /^assertSwitch: Turn a switch on and off, and fail if the keyboard cannot, if screen readers do not hear it$/m, 'a long line ends where a part of it ends');
-  assert.match(list, /^assertHidesAccounts: Send a form [^\n]+ nobody has$/m, 'and not within a list');
+  assert.match(list, /^assertSwitch: Turn a switch on and off: fails if the keyboard cannot$/m, 'a long line ends where a part of it ends');
+  assert.match(list, /^assertHidesAccounts: Send a form [^\n]+ tell them apart$/m, 'and is whole where it has no such part');
   for (const line of list.split('\n')) assert.doesNotMatch(line, /,$/, line);
   assert.match(steps('assertSwitch'), /something else than what was saved/, 'the whole line is there for whoever asks');
 });
