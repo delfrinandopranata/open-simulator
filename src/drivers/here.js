@@ -160,6 +160,8 @@ export function whatIsHere() {
     hasDrawn: all.some((el) => el.matches('[role=switch], [role=tab], [role=checkbox], [role=radio], [role=progressbar], [aria-pressed]') || getComputedStyle(el).maskImage.includes('url(')),
     hasScroll: !matchMedia('(pointer: coarse)').matches && (document.documentElement.scrollHeight > innerHeight || all.some((el) => getComputedStyle(el).overflowY === 'scroll')),
     hasFonts: [...document.fonts].some((face) => face.status !== 'unloaded'),
+    // Codes, IBANs and the numbers of orders and parcels.
+    hasCopied: all.some((el) => el.matches('pre') && el.checkVisibility()) || /\b[A-Z]{2}\d{2}( ?[A-Z0-9]{4}){3,7}\b|\b[A-Z]{1,5}-?\d{5,20}\b|\b(order|invoice|parcel|tracking|booking|customer|bestellung|rechnung|pesanan|resi)\b.{0,20}\d{4}/i.test(document.body.innerText),
     hasContacts: Boolean(document.querySelector('a[href^="tel:" i], a[href^="mailto:" i], a[href*="//wa.me/"]')),
     // Made by a server and taken over by scripts, as frameworks for it leave their marks.
     hasServed: Object.keys(window).some((key) => /^(__next_f|__NEXT_DATA__|__NUXT__|__sveltekit_\w+|__reactRouterContext|__remixContext|___gatsby|\$_TSR)$/.test(key)) || Boolean(document.querySelector('astro-island, [ng-server-context], [data-server-rendered], [data-reactroot]')),

@@ -41,6 +41,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A script that is a module, as today's build tools write them | `assertOldBrowser` |
 | Fonts that the page brings along | `assertFonts` |
 | A page that a server draws with Next.js, Nuxt, SvelteKit, Astro, Angular or React Router | `assertHydrates` |
+| A code, an IBAN, or the number of an order or a parcel | `assertSelectable` |
 | A link that calls, writes a mail or opens WhatsApp | `assertContacts` |
 | A page that is longer than the window, on a desktop device | `assertScrollbars` |
 | Something that the page keeps in `localStorage` or `sessionStorage` | `assertWorksWithoutStorage` |
