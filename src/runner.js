@@ -165,6 +165,28 @@ async function checkSendsOnce(driver, step, { privacy, signal }) {
   return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
 }
 
+/** How slow the server is for `assertBusy`, when people begin to doubt their tap, how long a page may take to ask, and a spinner to stop, in milliseconds. */
+const SLOW_SERVER = 3_000;
+const DOUBT_TIME = 1_000;
+const ASKS_WITHIN = 2_000;
+const SPINS_ON = 4_000;
+
+/** Taps a button while the server is slow, and fails if people cannot see that something happens. */
+async function checkBusy(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { asked, isPlain, shows, after, still } = await driver.tapWhileSlow(x, y, { wait: SLOW_SERVER, begins: ASKS_WITHIN, settles: SPINS_ON });
+  if (isPlain) return { text: `${describe(step)} loads a page, and the browser itself shows that it is on its way` };
+  if (!asked.length) throw new Error(`a tap on ${describe(step)} asks the server for nothing, so there is nothing to wait for. ${whyNothing(found)}`);
+  const what = privacy.clean(asked[0]);
+  const way = 'Show a spinner or "Saving...", and switch the button off meanwhile';
+  if (!shows || after > SLOW_SERVER - 200) throw new Error(`after a tap on ${describe(step)}, nothing shows that the page is at work while ${what} takes ${SLOW_SERVER / 1000} seconds, so people tap again or leave. ${way}`);
+  if (after > DOUBT_TIME + 200) throw new Error(`after a tap on ${describe(step)}, it takes ${(after / 1000).toFixed(1)} seconds until something shows that the page is at work on ${what}, and people doubt their tap after one. ${way} at once`);
+  if (still) throw new Error(`${privacy.clean(still.name)} goes on moving ${SPINS_ON / 1000} seconds after the answer to ${what} is there, as if the page were still at work`);
+  const how = { moves: 'something turns', text: 'a text changes', new: 'something new shows', gone: 'the button goes away', value: 'a value changes', pale: 'the button turns pale', off: 'the button is off' }[shows.what];
+  return { text: `while ${what} is on its way, ${how}` };
+}
+
 /** How long an old message may stay after a second try worked, in milliseconds. Many go by themselves after 5 seconds. */
 const OLD_MESSAGE_TIME = 8_000;
 
@@ -5468,6 +5490,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkEscapes(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
+    case 'assertBusy':
+      return checkBusy(driver, step, { privacy, signal });
     case 'assertSendsOnce':
       return checkSendsOnce(driver, step, { privacy, signal });
     case 'assertRetries':

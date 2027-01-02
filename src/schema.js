@@ -93,6 +93,7 @@ export const ABOUT = {
   assertSecure: 'Fail if the page or the app makes it easy to take over an account or to read along',
   assertEscapes: 'Type a tag and quotes into a field, and fail if the page takes them for HTML or shows them as codes',
   assertSendsOnce: 'Tap a button twice, and fail if what it sends goes out twice',
+  assertBusy: 'Tap a button while the server is slow, and fail if nothing shows that the page is at work',
   assertSaves: 'Tap the button that saves a form, open the page again, and fail if something that was filled in is gone',
   assertNoOverwrite: 'Tap the button that saves a form after somebody else changed the same thing, and fail if their change is gone',
   assertExpires: 'End the session, tap a button that saves, and fail if the page says nothing or what was filled in is lost',
