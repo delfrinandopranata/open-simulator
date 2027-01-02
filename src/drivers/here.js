@@ -162,6 +162,7 @@ export function whatIsHere() {
     hasFonts: [...document.fonts].some((face) => face.status !== 'unloaded'),
     hasModules: [...document.scripts].some((one) => one.type === 'module' && one.src),
     hasStorage: (() => { try { return localStorage.length + sessionStorage.length > 0; } catch { return false; } })(),
+    hasNotch: /viewport-fit\s*=\s*cover/i.test([...document.querySelectorAll('meta[name=viewport]')].at(-1)?.content ?? ''),
     hasBars: all.some((el) => /^(fixed|sticky)$/.test(getComputedStyle(el).position) && el.getBoundingClientRect().width > innerWidth / 2 && !el.closest('dialog, [role=dialog]')),
     language: buttons.filter((el) => LANGUAGES.some(([code, own]) => own === nameOf(el).toLowerCase() && !new RegExp(`^${code}\\b`, 'i').test(document.documentElement.lang))).map(alone).find(Boolean),
     hasJumps: all.filter((el) => el.matches('a[href*="#"]:not([role], [aria-expanded], [aria-controls])') && el.hash.length > 1 && el.href.split('#')[0] === location.href.split('#')[0] && document.getElementById(el.hash.slice(1)) && !document.getElementById(el.hash.slice(1)).contains(el)).length > 1,

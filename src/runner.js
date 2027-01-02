@@ -4303,6 +4303,27 @@ async function checkFullHeight(driver, { except }, { privacy }) {
   return { text: `the address bar of a phone hides nothing${unread}` };
 }
 
+/** How many texts at one edge `assertNotch` names. */
+const MOST_AT_EDGE = 3;
+
+/** Fails if the camera in the screen of a phone or its home bar lies over buttons or texts. */
+async function checkNotch(driver, { except }, { privacy }) {
+  const result = await driver.notchHere();
+  if (!result) return { text: 'a computer has no camera in its screen. Set device: Pixel 9 for this step' };
+  if (!result.isWhole) return { text: 'the phone keeps this page away from its camera and its home bar, as it has no viewport-fit=cover' };
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const EDGE = { top: ['upper', 'camera and the clock'], bottom: ['lower', 'home bar'], left: ['left', 'camera'], right: ['right', 'camera'] };
+  const lines = result.seen.flatMap(({ how, found, insets }) => Object.keys(EDGE).flatMap((side) => {
+    const all = found.filter((one) => one.side === side).sort((a, b) => Number(b.isControl) - Number(a.isControl));
+    const [edge, what] = EDGE[side];
+    const tell = ({ text, by }) => `${how}, ${say(text)} reaches ${by} px into the ${insets[side]} px at the ${edge} edge that the ${what} needs`;
+    const left = all.filter((one) => !except?.some((part) => tell(one).includes(part)));
+    return [...left.slice(0, MOST_AT_EDGE).map(tell), ...(left.length > MOST_AT_EDGE ? [`${how}, ${left.length - MOST_AT_EDGE} more at the ${edge} edge`] : [])];
+  }));
+  if (lines.length) throw new Error(`the page takes the whole screen of a phone, and something lies under its camera or its home bar:\n${lines.join('\n')}\nAdd the room to the padding there, such as padding-bottom: env(safe-area-inset-bottom), or take viewport-fit=cover out`);
+  return { text: 'nothing lies under the camera or the home bar of a phone, upright and sideways' };
+}
+
 /** Does the steps twice, the second time without the files that they load, as in a tab from before a release, and fails if people are stuck there. */
 async function checkNewVersion(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
   const rest = { timeout: Math.min(timeout, SAVED_TIME) };
@@ -5740,6 +5761,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkRightToLeft(driver, step, { privacy });
     case 'assertBars':
       return checkBars(driver, step, { privacy });
+    case 'assertNotch':
+      return checkNotch(driver, step, { privacy });
     case 'assertFullHeight':
       return checkFullHeight(driver, step, { privacy });
     case 'assertJumps':

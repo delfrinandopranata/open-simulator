@@ -95,6 +95,7 @@ import { linkAt } from './new-tab.js';
 import { makeOld } from './old-browser.js';
 import { lostStyles, makeOldStyles, oldStyles } from './old-styles.js';
 import { fullHeightNow } from './full-height.js';
+import { SIDEWAYS, underNotch, UPRIGHT, wholeScreen } from './notch.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
 import { changedList, isSamePage, narrowedList, sameList } from '../pages.js';
@@ -2066,6 +2067,52 @@ export class BrowserDriver {
   /** What lies under the edge of a phone's screen while its browser shows an address bar as high as this. Resolves to nothing on a desktop. */
   async fullHeightHere(bar) {
     return this.#hasFingers ? this.page.evaluate(fullHeightNow, bar) : undefined;
+  }
+
+  /** What lies under the camera and the home bar of a phone, upright and sideways. Nothing for a computer. */
+  async notchHere() {
+    const { page } = this;
+    if (!this.#hasFingers) return undefined;
+    if (this.engine !== 'chromium') throw new UsageError(`${this.engine} cannot pretend to have a camera in its screen. Use device: Pixel 9 for assertNotch`);
+    const { isWhole, isTranslucent } = await page.evaluate(wholeScreen);
+    if (!isWhole) return { isWhole, seen: [] };
+    const session = await this.context.newCDPSession(page);
+    const scroll = async (how) => {
+      const state = await page.evaluate(scrollPage, how);
+      await sleep(BAR_REST);
+      return state;
+    };
+    const look = async (how, room) => {
+      const insets = { top: 0, bottom: 0, left: 0, right: 0, ...room };
+      await session.send('Emulation.setSafeAreaInsetsOverride', { insets });
+      const { places } = await scroll({ to: 'start' });
+      const start = await page.evaluate(underNotch, { insets, sides: ['top', 'left', 'right'] });
+      for (let tries = 0, length = -1; tries < 4; tries++) {
+        const now = await scroll({ to: 'end' });
+        if (now.length === length) break;
+        length = now.length;
+      }
+      const end = await page.evaluate(underNotch, { insets, sides: ['bottom'] });
+      await scroll({ to: 'was', was: places });
+      return { how, found: [...start, ...end], insets };
+    };
+    const screen = this.#screen;
+    const { width, height } = screen ?? this.profile.viewport;
+    const [long, short] = [Math.max(width, height), Math.min(width, height)];
+    const seen = [];
+    try {
+      for (const [how, size, room] of [['upright', { width: short, height: long }, { ...UPRIGHT, top: isTranslucent ? UPRIGHT.top : 0 }], ['sideways', { width: long, height: short }, SIDEWAYS]]) {
+        this.#screen = size;
+        await this.#resize();
+        seen.push(await look(how, room));
+      }
+    } finally {
+      await session.send('Emulation.setSafeAreaInsetsOverride', { insets: {} }).catch(() => {});
+      await session.detach().catch(() => {});
+      this.#screen = screen;
+      await this.#resize();
+    }
+    return { isWhole, seen };
   }
 
   /** What bars that stay in their place hide at the start and the end of the page, and how much they leave free, as it is, with the phone held sideways and with the largest text. */

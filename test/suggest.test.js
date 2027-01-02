@@ -456,3 +456,9 @@ test('suggest switches the language', async () => {
   assert.equal(code, 1, out);
   assert.match(out, /the choice of "Deutsch": .*:\n\s+after a reload the page is back in the old language/, out);
 });
+
+test('suggest looks for the camera of a phone only on a page that takes its whole screen', () => {
+  const steps = (more) => stepsFor({ heads: [], dialogs: [], forms: [], links: [], lists: [], ...more }).map(({ step }) => step);
+  assert.deepEqual(steps({ isPhone: true, hasNotch: true }), ['assertFullHeight', 'assertNotch']);
+  assert.deepEqual(steps({ hasNotch: true }), []);
+});
