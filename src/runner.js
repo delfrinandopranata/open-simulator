@@ -1462,6 +1462,24 @@ async function checkRests(driver, { except }, { privacy }) {
   return { text: asked.length ? `it asks ${asked.length === 1 ? 'once' : `${asked.length} times`} in ${HIDDEN_MINUTES} minutes in the background` : `it asks for nothing in the background` };
 }
 
+/** Fails if scrollbars that take room, as on Windows, make the page wider than its window or stand empty beside a box. */
+async function checkScrollbars(driver, { except }, { privacy }) {
+  const { bar, aside, outside, boxes } = await driver.besideBars();
+  const say = (name) => (privacy.screenHidden ? name.replace(/ ".*/, '') : privacy.clean(name));
+  const passes = (text) => except?.some((part) => text.includes(part));
+  const sticking = outside.filter((name) => !passes(name));
+  const lines = [
+    ...(aside && (sticking.length || !outside.length) ? [`the page moves ${aside} px sideways${sticking.length ? `, because this sticks out: ${sticking.map(say).join(', ')}` : ''}`] : []),
+    ...boxes.filter(({ name }) => !passes(name)).map(({ name, what, way, by }) => (what === 'empty' ? `${say(name)} shows an empty scrollbar at its ${way === 'overflow-y' ? 'side' : 'bottom'}` : `${say(name)} gets a second scrollbar at its bottom, for ${by} px`)),
+  ];
+  if (!lines.length) return { text: `the page fits beside scrollbars that are ${bar} px wide` };
+  const ways = [
+    ...(aside ? ['Write width: 100% in place of 100vw, which counts the scrollbar too'] : []),
+    ...(boxes.some(({ what }) => what === 'empty') ? ['Write overflow: auto in place of scroll'] : []),
+  ];
+  throw new Error(`the page does not fit beside scrollbars as on Windows, where they are ${bar} px wide:\n${lines.slice(0, MAX_SHOWN_LINES).join('\n')}${lines.length > MAX_SHOWN_LINES ? `\n... and ${lines.length - MAX_SHOWN_LINES} more` : ''}\n${ways.join('. ') || 'Leave room for the bar in the width of what the box holds'}`);
+}
+
 /** Fails if texts or icons are lost where fonts come late or never. */
 async function checkFonts(driver, { except }, { privacy }) {
   const seen = await driver.withoutFonts();
@@ -5384,6 +5402,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkCopes(driver, step, { privacy });
     case 'assertRests':
       return checkRests(driver, step, { privacy });
+    case 'assertScrollbars':
+      return checkScrollbars(driver, step, { privacy });
     case 'assertFonts':
       return checkFonts(driver, step, { privacy });
     case 'assertAsksOnce':

@@ -39,7 +39,7 @@ export function filterToTry(filters = [], lists = []) {
 }
 
 /** What to try with what is here, each with a few words on what it is about. What sends something comes last. */
-export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasAgo, hasSpoken, hasDates, hasData, hasJumps, hasRight, hasBars, hasTrackers, hasStorage, hasFonts, hasModules, hasDrawn, isPhone, lists, cards = [], sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, hasListeners, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
+export function stepsFor({ search, typing, next, filters, heads, sorted = [], dialogs, forms, links, area, hasAgo, hasSpoken, hasDates, hasData, hasJumps, hasRight, hasBars, hasTrackers, hasStorage, hasScroll, hasFonts, hasModules, hasDrawn, isPhone, lists, cards = [], sums = [], picks = [], hovers = [], expands = [], menus = [], exports: file, slides, tabs, limits, hasPeople, hasListeners, decimals, writes, shows, pastes, fills, selectAll, switches = [], stepper, counts, ranges = [], consent }) {
   const word = search && wordToFind(lists);
   const filter = filterToTry(filters, lists);
   /** What changes a text on the page when it is tapped. */
@@ -62,6 +62,7 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
     hasBars && { step: 'assertBars', about: 'the bars that stay in their place' },
     hasDrawn && { step: 'assertHighContrast', about: 'the page in a contrast theme of Windows' },
     isPhone && { step: 'assertFullHeight', about: 'the page under the address bar of a phone' },
+    hasScroll && { step: 'assertScrollbars', about: 'the page beside scrollbars as on Windows' },
     hasFonts && { step: 'assertFonts', about: 'the page without its fonts' },
     hasModules && { step: 'assertOldBrowser', about: 'the page in older browsers' },
     hasStorage && { step: 'assertWorksWithoutStorage', about: 'the page without storage' },
@@ -99,9 +100,9 @@ export function stepsFor({ search, typing, next, filters, heads, sorted = [], di
 }
 
 /** The steps that `suggest` tries, for its `without`. */
-export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertVoiceControl', 'assertRightToLeft', 'assertBars', 'assertHighContrast', 'assertFullHeight', 'assertAdBlocker', 'assertFonts', 'assertOldBrowser', 'assertWorksWithoutStorage', 'assertBrowserTranslates', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertWrongClock', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNoSnooping', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
+export const SUGGESTED = ['assertConsent', 'assertSearch', 'assertSorts', 'assertPages', 'assertFilters', 'assertExports', 'assertAddsUp', 'assertBack', 'assertNewTab', 'assertNewVersion', 'assertJumps', 'assertVoiceControl', 'assertRightToLeft', 'assertBars', 'assertHighContrast', 'assertFullHeight', 'assertAdBlocker', 'assertScrollbars', 'assertFonts', 'assertOldBrowser', 'assertWorksWithoutStorage', 'assertBrowserTranslates', 'assertDialog', 'assertMenu', 'assertSlides', 'assertTabs', 'assertExpands', 'assertSelectsAll', 'assertRange', 'assertStepper', 'assertCountdown', 'assertSwitch', 'assertPicks', 'assertHover', 'assertAsksOnce', 'assertLoading', 'assertCopes', 'assertHandlesErrors', 'assertWrongClock', 'assertSameDay', 'assertTyping', 'assertLimits', 'assertNoSnooping', 'assertNames', 'assertDecimals', 'assertComposes', 'assertShowsPassword', 'assertPastes', 'assertAutofills', 'assertExplains'];
 /** Those that other browsers cannot do. */
-const CHROMIUM_ONLY = ['assertComposes', 'assertHighContrast', 'assertNewTab'];
+const CHROMIUM_ONLY = ['assertComposes', 'assertHighContrast', 'assertNewTab', 'assertScrollbars'];
 export const SUGGESTED_FILE = 'suggested.yaml';
 
 /** What says that a step does not fit this page after all, and not that something is broken. */

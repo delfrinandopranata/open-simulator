@@ -123,6 +123,7 @@ before(async () => {
     if (req.url === '/posted') return res.end(`<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><p id="t"></p><script>const m = Math.round((Date.now() - ${Date.now() - 300_000}) / 60000); t.textContent = new Intl.RelativeTimeFormat('en').format(-m, 'minute');</script></html>`);
     if (req.url === '/face.woff2') return void readFile(new URL('../site/font.woff2', import.meta.url)).then((font) => res.end(font));
     if (req.url === '/faces') return res.end('<!doctype html><html lang="en"><title>Tea</title><style>@font-face { font-family: Own; src: url(/face.woff2); } h1 { font-family: Own; }</style><h1>Oolong</h1></html>');
+    if (req.url === '/full') return res.end('<!doctype html><html lang="en"><title>Tea</title><style>body { margin: 0; } .hero { width: 100vw; height: 2000px; }</style><div class="hero"><h1>Oolong</h1></div></html>');
     if (req.url === '/spoken') return res.end('<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><button aria-label="Submit form">Send</button></html>');
     if (req.url === '/count') return res.end('<!doctype html><html lang="en"><title>Count</title><h1>Count</h1><p id="all"></p><button id="more" aria-expanded="false" aria-controls="box">Details</button><div id="box" hidden>Grown in Japan</div><script>const number = document.createTextNode("0"); all.append(number, document.createTextNode(" open")); more.onclick = () => { box.hidden = !box.hidden; more.ariaExpanded = String(!box.hidden); number.data = box.hidden ? "0" : "1"; };</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
@@ -264,7 +265,7 @@ test('suggest goes down to what is further on, and so does the test that it writ
   const { code, out: said } = await cli('suggest', `${base}/far`, '--out', out);
   assert.equal(code, 0, said);
   // Two sets of tabs have a "Bus", and only one has a "Boat".
-  assert.match(said, /these work:\n\s*- assertHighContrast\n\s*- assertTabs: \{"text":"Boat","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}/);
+  assert.match(said, /these work:\n\s*- assertHighContrast\n\s*- assertScrollbars\n\s*- assertTabs: \{"text":"Boat","exact":true\}\n\s*- assertExpands: \{"text":"Luggage","exact":true\}/);
   assert.match(await readFile(join(out, 'suggested.yaml'), 'utf8'), /scrollTo:[^-]*Luggage/);
   const again = await cli('run', join(out, 'suggested.yaml'), '--out', join(out, 'again'));
   assert.equal(again.code, 0, again.out);
@@ -419,6 +420,12 @@ test('suggest opens a page that says how long ago something was with a wrong clo
   const { code, out } = await cli('suggest', `${base}/posted`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /how long ago something was, on a device with a wrong clock: .*:\n\s+with a clock that is 3 hours behind:\n\s+"in 175 minutes" shows/, out);
+});
+
+test('suggest opens a long page beside scrollbars that take room', async () => {
+  const { code, out } = await cli('suggest', `${base}/full`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the page beside scrollbars as on Windows: .*:\n\s+the page moves 15 px sideways, because this sticks out: <div\.hero> "Oolong"/, out);
 });
 
 test('suggest opens a page without its fonts', async () => {

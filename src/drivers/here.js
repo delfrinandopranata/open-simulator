@@ -156,6 +156,7 @@ export function whatIsHere() {
     hasRight: getComputedStyle(document.body).direction === 'rtl' || /^(ar|he|iw|fa|ur)\b/i.test(document.documentElement.lang) || /العربية|עברית|فارسی|اردو/.test(document.body.innerText) || Boolean(document.querySelector('link[hreflang^=ar], link[hreflang^=he], link[hreflang^=fa], link[hreflang^=ur]')),
     // What is often drawn with colors alone.
     hasDrawn: all.some((el) => el.matches('[role=switch], [role=tab], [role=checkbox], [role=radio], [role=progressbar], [aria-pressed]') || getComputedStyle(el).maskImage.includes('url(')),
+    hasScroll: !matchMedia('(pointer: coarse)').matches && (document.documentElement.scrollHeight > innerHeight || all.some((el) => getComputedStyle(el).overflowY === 'scroll')),
     hasFonts: [...document.fonts].some((face) => face.status !== 'unloaded'),
     hasModules: [...document.scripts].some((one) => one.type === 'module' && one.src),
     hasStorage: (() => { try { return localStorage.length + sessionStorage.length > 0; } catch { return false; } })(),
