@@ -96,6 +96,8 @@ const LOG_LINES = 100;
 const ANIMATIONS = ['window_animation_scale', 'transition_animation_scale', 'animator_duration_scale'];
 // Android asks for permissions in an app of its own, on top of the one that was launched.
 const PERMISSION_APP = /\.(permissioncontroller|packageinstaller)$/;
+/** What Android lays over an app to let people choose: a photo, a file, an app to share with. */
+const CHOOSER = /\.(providers\.media(\.module)?|photopicker|documentsui|intentresolver)$/;
 /** How long a question may take until touches reach it, in milliseconds. */
 const QUESTION_TIME = 3_000;
 
@@ -1440,16 +1442,17 @@ export class AndroidDriver {
   }
 
   /**
-   * Where to tap in a question about a permission. Android lists it a moment before it takes touches, so that a tap went to the app behind it,
+   * Where to tap in a question about a permission, or where Android lets people choose a photo, a file or an app. Android lists it a moment before it takes touches, so that a tap went to the app behind it,
    * and at times first near the bottom of the screen and then in its place, so that a tap went past it.
    */
   async #placeInQuestion(place) {
     const first = readNodes(this.#screen ?? '');
-    if (!PERMISSION_APP.test(first[0]?.attr('package') ?? '')) return place;
+    const asks = first[0]?.attr('package') ?? '';
+    if (!PERMISSION_APP.test(asks) && !CHOOSER.test(asks)) return place;
     const until = Date.now() + QUESTION_TIME;
     for (; Date.now() < until; await sleep(100)) {
       const front = touchedWindow((await this.shell('dumpsys input', { check: false })).stdout);
-      if (!front || PERMISSION_APP.test(front.split('/')[0])) break;
+      if (!front || [PERMISSION_APP, CHOOSER].some((one) => one.test(front.split('/')[0]))) break;
     }
     const meant = first.findLast((node) => node.box && isAt(middle(node.box), place));
     const isSame = (node) => node.box && ['class', 'resource-id', 'text', 'content-desc'].every((name) => node.attr(name) === meant.attr(name));
