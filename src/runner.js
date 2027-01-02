@@ -47,6 +47,7 @@ import { freshCode, readKey } from './one-time-code.js';
 import { leaksIn } from './drivers/memory.js';
 import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { findMail } from './mail.js';
+import { saysUnsubscribed, saysUsedUp } from './mail-link.js';
 import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
@@ -5103,6 +5104,35 @@ async function waitForNotification(driver, { text, app, timeout = driver.patienc
   }
 }
 
+/** Opens a link of the open mail as a mail scanner does, then taps it, and fails if the scanner has used it up. */
+async function checkMailLink(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const name = describe(step);
+  const { link, asked, visited } = await driver.scanLink(x, y, { scripts: step.scripts !== false });
+  if (!link.isReal) throw new Error(link.href === undefined ? `${name} is no link` : `${name} leads to ${link.href ? `"${cutText(privacy.clean(link.href))}"` : 'nowhere'}, and a mail needs the whole address, beginning with https://`);
+  const quiet = (text) => text && (privacy.screenHidden ? 'shows that it does not work' : cutText(privacy.clean(text)));
+  const left = [asked, visited].map((one) => one && saysUnsubscribed(one.lines)).find(Boolean);
+  if (left) throw new Error(`${name} unsubscribes whoever only opens it${privacy.screenHidden ? '' : `: the page says "${cutText(privacy.clean(left))}"`}. Companies have each link of a mail opened by a program before people see it, so they stop getting mails that they want. Let the page ask first, with a button that sends a form (POST)`);
+  const landed = await driver.tapAndLand(x, y, { timeout });
+  let wrong = quiet(saysUsedUp(landed));
+  if (step.shows !== undefined) {
+    try {
+      await waitForElement(driver, { text: step.shows }, { timeout, signal });
+      wrong = undefined;
+    } catch (err) {
+      if (signal?.aborted) throw err;
+      wrong ??= `does not show ${privacy.screenHidden ? 'what it should' : `"${cutText(privacy.clean(String(step.shows)))}"`}`;
+    }
+  }
+  if (!wrong) return { text: `the link still works after a mail scanner has opened it${visited ? ', also with scripts' : ''}` };
+  const first = quiet(saysUsedUp(asked));
+  if (first) throw new Error(`the link ${name} leads to a page that ${wrong}, and it was so from its first visit on. If the link works without this step, whoever opens it first uses it up, also without a session. If not, it never worked`);
+  const isLater = visited && !saysUsedUp(visited);
+  throw new Error(`the link ${name} works only once, and a mail scanner was first: now the page ${wrong}. ${isLater ? 'The scripts of the page use it up as soon as it opens, and some scanners run them' : 'Whoever opens it uses it up'}. Companies have each link of a mail opened by a program before people see it, so nobody there gets in. Let the page show a button, and use the link up only when that sends a form (POST), or send a code to type`);
+}
+
 /** The newest mail that fits. An app often sends it a moment after it says so. */
 async function waitForMail(driver, { text, to, timeout = driver.patience ?? MAIL_TIMEOUT }, signal) {
   const privacy = privacyOf(driver);
@@ -5781,6 +5811,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
     case 'openNotification':
       await driver.openNotification(await waitForNotification(driver, step, signal), { signal });
       return {};
+    case 'assertMailLink':
+      return checkMailLink(driver, step, { privacy, signal });
     case 'mail':
       await driver.takeMail(step.port);
       return { text: `mails to localhost:${step.port} arrive here, and nowhere else` };

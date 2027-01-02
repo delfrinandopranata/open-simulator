@@ -15,6 +15,7 @@ import { isLocal, toAddress } from './address.js';
 import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
+import { textsIn } from '../mail-link.js';
 import { answerLate } from '../latest.js';
 import { Answers, judgeChange, MOST_CHANGED, sayChange, watchPauses } from '../copes.js';
 import { isInDevelopment, judgeAsked, listenTo } from '../asks-once.js';
@@ -534,6 +535,19 @@ const PREFERS = {
   nothing: { reducedMotion: 'no-preference', contrast: 'no-preference', forcedColors: 'none' },
 };
 
+/** How long a link of a mail gets to answer a program, and how long its page has to be quiet to be done, in milliseconds. */
+const SCAN_TIME = 10_000;
+const SCAN_REST = 700;
+
+/** The status of the newest page that this tab opened. */
+function landedStatus(tab) {
+  let status;
+  tab.on('response', (response) => {
+    if (response.request().isNavigationRequest() && response.frame() === tab.mainFrame()) status = response.status();
+  });
+  return () => status;
+}
+
 export class BrowserDriver {
   target = 'browser';
   /** The name of the person who uses this browser, and the driver of the one who was there first, if that is somebody else. */
@@ -963,6 +977,79 @@ export class BrowserDriver {
     const box = new MailServer();
     await box.start(port);
     this.#mailbox = box;
+  }
+
+  /**
+   * Open the link at this place as the programs do that look for dangerous ones in a mail: they ask for it without a session, and some open it
+   * in a browser too. They press nothing. `{link, asked, visited}`, with what each of them got.
+   */
+  async scanLink(x, y, { scripts }) {
+    const link = await this.page.evaluate(linkAt, { x, y });
+    if (!link.isReal) return { link };
+    const to = new URL(link.href, this.page.url()).href;
+    const context = await this.browser.newContext({ ...this.#settings, ...this.#media, serviceWorkers: 'block', viewport: this.page.viewportSize() });
+    try {
+      const look = async () => {
+        try {
+          const answer = await context.request.get(to, { timeout: SCAN_TIME });
+          const isPage = /html/i.test(answer.headers()['content-type'] ?? '');
+          return { status: answer.status(), address: answer.url(), lines: isPage ? await this.page.evaluate(textsIn, await answer.text()) : [] };
+        } catch (err) {
+          return { error: err.message.split('\n')[0].replace(/^apiRequestContext\.get: /, ''), lines: [] };
+        }
+      };
+      const asked = await look();
+      // Some ask only whether there is something. Many frameworks run the same code for that.
+      await context.request.head(to, { timeout: SCAN_TIME }).catch(() => {});
+      await context.clearCookies();
+      return { link, asked, visited: scripts ? await this.#visitAside(context, to) : undefined };
+    } finally {
+      await context.close();
+    }
+  }
+
+  /** What a page shows once it rests, in a browser that has just this address. */
+  async #visitAside(context, to) {
+    const tab = await context.newPage();
+    const open = new Set();
+    let last = Date.now();
+    tab.on('request', (request) => request.resourceType() !== 'eventsource' && open.add(request));
+    for (const name of ['requestfinished', 'requestfailed']) {
+      tab.on(name, (request) => {
+        open.delete(request);
+        last = Date.now();
+      });
+    }
+    const status = landedStatus(tab);
+    try {
+      await tab.goto(to, { waitUntil: 'load', timeout: SCAN_TIME });
+    } catch (err) {
+      // A slow picture is no reason to stop, and neither is a file that comes in place of a page.
+      if (tab.url() === 'about:blank') return { error: err.message.split('\n')[0].replace(/^page\.goto: /, ''), lines: [] };
+    }
+    for (const until = Date.now() + SCAN_TIME; Date.now() < until && (open.size || Date.now() - last < SCAN_REST); ) await sleep(50);
+    const { lines } = await tab.evaluate(readLines).catch(() => ({ lines: [] }));
+    return { status: status(), address: tab.url(), lines };
+  }
+
+  /** Tap a link that leads to another page, in this tab or a new one, and say what came once it rests. */
+  async tapAndLand(x, y, { timeout }) {
+    const from = this.page.url();
+    const seen = [];
+    const note = (response) => response.request().isNavigationRequest() && seen.push(response);
+    this.context.on('response', note);
+    try {
+      await this.tap(x, y);
+      for (const until = Date.now() + timeout; this.page.url() === from || this.page.url() === 'about:blank'; await sleep(50)) {
+        if (Date.now() > until) return { error: 'nothing opens after the tap', lines: [] };
+      }
+      const { lines } = await this.atRest({ timeout });
+      // A new tab is not known yet when its first answer comes, so whose it was is asked only now.
+      const own = seen.findLast((response) => response.frame() === this.page.mainFrame());
+      return { status: own?.status(), address: this.page.url(), lines };
+    } finally {
+      this.context.off('response', note);
+    }
   }
 
   /** Show a mail in a tab of its own, as people read it beside the app. */
