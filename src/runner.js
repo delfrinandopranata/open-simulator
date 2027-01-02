@@ -191,6 +191,15 @@ async function checkBusy(driver, step, { privacy, signal }) {
 /** How long an old message may stay after a second try worked, in milliseconds. Many go by themselves after 5 seconds. */
 const OLD_MESSAGE_TIME = 8_000;
 
+/** How long a page may glide after something new came, in milliseconds. */
+const STAYS_TIME = 800;
+
+/** How often the page shows a text right now. */
+async function timesNow(driver, wanted) {
+  const words = (text) => String(text).replace(/\s+/g, ' ').trim().toLowerCase();
+  return words((await driver.fieldsNow()).text).split(words(wanted)).length - 1;
+}
+
 /** How often the page shows a text, once it rests. */
 async function timesShown(driver, wanted, { signal }) {
   const words = (text) => String(text).replace(/\s+/g, ' ').trim().toLowerCase();
@@ -201,6 +210,44 @@ async function timesShown(driver, wanted, { signal }) {
     same = text === last && !driver.loading() ? same + 1 : 0;
     if (same >= 4 || Date.now() > until) return words(text).split(words(wanted)).length - 1;
     last = text;
+  }
+}
+
+/** How far from its start and its end a list counts as read in the middle, in pixels. */
+const MIDDLE = { start: 40, end: 120 };
+
+/** Lets something new come to the page, and fails if it disturbs who reads or types there. */
+async function checkStaysPut(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(String(text).trim()))}"`);
+  await driver.linesAtRest();
+  const address = driver.page.url();
+  const shown = step.once === undefined ? undefined : await timesShown(driver, step.once, { signal });
+  const place = await driver.watchPlace();
+  try {
+    await doInner(driver, step.meanwhile, 'while somebody reads the page', { privacy, signal });
+    const isHere = async () => (shown === undefined ? place.hasNews() : (await timesNow(driver, step.once)) > shown);
+    for (const until = Date.now() + timeout; !(await isHere()); await sleep(100, signal)) {
+      if (Date.now() > until) throw new Error(`${shown === undefined ? 'nothing new came' : `${say(step.once)} did not come`} to the page within ${timeout / 1000} seconds, so nothing is known about what it does there`);
+    }
+    await driver.linesAtRest({ least: STAYS_TIME });
+    if (driver.page.url() !== address) throw new Error('the page went on to another address when something new came');
+    const { moved, lost, reads, ends, holds } = await place.after({ once: step.once, ...MIDDLE });
+    if (!reads && !ends && !holds) throw new Error('nobody reads or types here yet, so nothing could be disturbed. Scroll into the middle of the list or type half a message before this step');
+    const lines = [
+      ...moved.map(({ kind, isPage, by, text }) => {
+        const what = isPage ? 'page' : 'list';
+        if (kind === 'behind') return `the ${what} stood at its end, and ${say(step.once)} comes below what shows. Scroll on to it while somebody is at the end`;
+        if (kind === 'gone') return `most of what was on the screen is gone from it, as the ${what} jumped. Scroll only if somebody is at the end already`;
+        return `what was on the screen moves ${Math.abs(by)} px ${by > 0 ? 'down' : 'up'}, such as ${say(text)}. Keep the place of the ${what}: add what comes above to scrollTop, or show a button such as "1 new" in its place`;
+      }),
+      ...lost.map(({ kind, name }) => ({ focus: `the cursor is gone from ${say(name)}`, typed: `what was typed into ${say(name)} is gone or changed`, closed: `${say(name)} was open, and is closed` })[kind]),
+    ].filter((line) => !step.except?.some((part) => line.includes(part)));
+    if (lines.length) throw new Error(`something new came and disturbs who reads or types:\n${lines.join('\n')}${lost.length ? '\nDraw only what is new, and give each entry of a list a key of its own' : ''}`);
+    const kept = [reads && 'what was on the screen stays where it was', ends && !reads && 'the end of the list stays in view', holds && 'what was typed or open is still there'].filter(Boolean);
+    return { text: `something new came, and ${kept.join(', and ')}` };
+  } finally {
+    await place.end();
   }
 }
 
@@ -5515,6 +5562,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSendsOnce(driver, step, { privacy, signal });
     case 'assertRetries':
       return checkRetries(driver, step, { privacy, signal });
+    case 'assertStaysPut':
+      return checkStaysPut(driver, step, { privacy, signal });
     case 'assertReconnects':
       return checkReconnects(driver, step, { privacy, signal });
     case 'assertSaves':

@@ -64,6 +64,7 @@ import { autofilled, fillable, fillIn } from './autofill.js';
 import { cursorIn, inFocus, keyHit, watchChanges } from './shortcuts.js';
 import { textsWithFonts } from './fonts.js';
 import { beforeWaiting, waitingNow } from './busy.js';
+import { beforeNews, hasNews, whatMoved } from './stays-put.js';
 import { besideScrollbars } from './scrollbars.js';
 import { keepTimers } from './rests.js';
 import { misnamed } from './spoken.js';
@@ -5843,6 +5844,16 @@ export class BrowserDriver {
     } });
     const runs = await this.#aside((inTab) => Promise.all([breaks(inTab), opensMeanwhile(inTab)]));
     return runs.map((run) => run.whileDown);
+  }
+
+  /** Notes what somebody reads, types and has open on the page. Resolves to `hasNews()`, which tells if the page says something else now, `after`, which tells what became of it, and `end`. */
+  async watchPlace() {
+    const state = await this.page.evaluateHandle(beforeNews);
+    return {
+      hasNews: () => state.evaluate(hasNews),
+      after: (how) => state.evaluate(whatMoved, how),
+      end: () => state.dispose().catch(() => {}), // another page can be open
+    };
   }
 
   /** How the page stands beside scrollbars that take room, as on Windows, which only a browser of its own shows. It gets what this one keeps, such as a sign-in. */
