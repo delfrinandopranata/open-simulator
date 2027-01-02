@@ -1294,6 +1294,9 @@ test('a tap on a question about a permission waits until touches reach it, and g
   };
   const question = 'com.google.android.permissioncontroller';
   assert.deepEqual(await phoneWith(question, [dump('tea/tea.Main'), dump(`${question}/com.android.Grant`)]), ['look', 'look', 'tap 540 1552']);
+  for (const chooser of ['com.google.android.providers.media.module', 'com.android.documentsui', 'com.android.intentresolver']) {
+    assert.deepEqual(await phoneWith(chooser, [dump('tea/tea.Main'), dump(`${chooser}/.Main`)]), ['look', 'look', 'tap 540 1552'], chooser);
+  }
   assert.deepEqual(await phoneWith(question, ['']), ['look', 'tap 540 1552'], 'an Android version that does not say');
   assert.deepEqual(await phoneWith('tea', [dump('other/.Main')]), ['tap 540 1552'], 'an app of its own');
   assert.deepEqual(await phoneWith(question, [dump(`${question}/com.android.Grant`)], [1994, 1500]), ['look', 'tap 540 1552'], 'listed near the bottom before it stands in its place');
