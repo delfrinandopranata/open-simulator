@@ -74,6 +74,7 @@ export const ABOUT = {
   assertLinks: 'Fail if a link of the page leads nowhere',
   assertPictures: 'Fail if a picture does not load, is squeezed or stretched, or looks blurry',
   assertFullHeight: 'Fail if the address bar of a phone hides buttons or texts of the page, because something is as high as 100vh',
+  assertNotch: 'Fail if the camera or the home bar of a phone lies over buttons or texts of the page',
   assertHighContrast: 'Fail if an icon, a switch, a field or the focus goes missing in the contrast themes of Windows',
   assertRightToLeft: 'Fail if the page does not change sides for people who read from right to left, as in Arabic or Hebrew',
   assertBars: 'Fail if a bar that stays in its place hides the start or the end of the page, or takes more than half of a phone held sideways',

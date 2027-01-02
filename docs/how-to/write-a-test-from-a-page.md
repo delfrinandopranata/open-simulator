@@ -36,6 +36,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A bar that stays in its place while the page scrolls | `assertBars` |
 | A switch, tabs, a progress bar or an icon that is a mask, in Chromium | `assertHighContrast` |
 | Something whose height goes by `vh`, on a phone | `assertFullHeight` |
+| `viewport-fit=cover` in the viewport line, on a phone | `assertNotch` |
 | A script of a tracker or an ad, which many browsers stop | `assertAdBlocker` |
 | A script that is a module, as today's build tools write them | `assertOldBrowser` |
 | Fonts that the page brings along | `assertFonts` |
