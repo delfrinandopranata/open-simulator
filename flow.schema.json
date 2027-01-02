@@ -6334,8 +6334,8 @@
       }
      },
      "assertCopes": {
-      "description": "Fail if the page breaks when the server sends empty lists or long texts",
-      "markdownDescription": "Fail if the page breaks when the server sends empty lists or long texts.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if the page breaks when the server sends empty lists, long texts or a single entry",
+      "markdownDescription": "Fail if the page breaks when the server sends empty lists, long texts or a single entry.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -11693,6 +11693,7 @@
      "enum": [
       "empty",
       "long",
+      "one",
       "missing"
      ]
     },
@@ -11702,13 +11703,14 @@
       "enum": [
        "empty",
        "long",
+       "one",
        "missing"
       ]
      },
      "minItems": 1
     }
    ],
-   "description": "What the data is: empty lists, long texts, or a value that is missing. Without this, the first two"
+   "description": "What the data is: empty lists, long texts, lists with one entry, or a value that is missing. Without this, the first three"
   },
   "assertHandlesErrors.answer": {
    "anyOf": [
