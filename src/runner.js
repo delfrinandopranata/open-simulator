@@ -62,6 +62,7 @@ import { isRefusal, judgeTwice } from './retries.js';
 import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
 import { FOREIGN_HOST, foreignWays, isAsked, waysBack } from './signs-in.js';
 import { judgeUndo, takenAway } from './undoes.js';
+import { judgeArrival } from './arrives.js';
 import { judgeFonts } from './fonts.js';
 import { lettersToType, opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
@@ -2946,6 +2947,30 @@ async function checkAnnounces(driver, step, { privacy, signal }) {
   return { text: `the page says ${say(first.text)}` };
 }
 
+/** Taps a link, and fails if people do not notice the new page or do not start at its top. */
+async function checkArrival(driver, step, { privacy, signal }) {
+  const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
+  const { found } = await waitForElement(driver, step, { timeout, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { before, after } = await driver.tapToArrive(x, y);
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const problems = judgeArrival(before, after);
+  if (!problems) throw new Error(`a tap on ${describe(step)} leads to no other page, since neither the address nor the heading changes`);
+  const lines = problems
+    .map((problem) =>
+      ({
+        address: () => 'the address stays the same, so nobody can open this page again, send it on or go back from it. Change it with history.pushState() or a router',
+        title: () => `the title stays ${problem.title ? say(problem.title) : 'empty'}, which tabs, bookmarks and the history show. Set document.title for each page`,
+        down: () => `it starts ${problem.by} px further down, where the old page was, so its heading is out of sight. Scroll to the top when the page changes`,
+        unheard: () => `screen readers do not say that the page changed, and the focus ${problem.isLost ? 'is lost' : 'stays on the link'}. Move the focus to its heading, or put its title into an element with role="status" that is on the page before`,
+      })[problem.kind](),
+    )
+    .filter((line) => !step.except?.some((part) => line.includes(part)));
+  const where = after.heading ? say(after.heading) : 'the new page';
+  if (lines.length) throw new Error(`after a tap on ${describe(step)}, people do not arrive well at ${where}:\n${lines.join('\n')}`);
+  return { text: after.isSame ? `people arrive at the top of ${where} and hear of it` : `${where} is a page of its own, which browsers read from its start` };
+}
+
 /** Opens a dialog, and fails if people without a mouse cannot use it, or if a part of it is out of reach. */
 async function checkDialog(driver, step, { privacy, signal }) {
   const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
@@ -5534,6 +5559,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkExport(driver, step, { privacy, signal });
     case 'assertAddsUp':
       return checkSum(driver, step, { privacy, signal });
+    case 'assertArrives':
+      return checkArrival(driver, step, { privacy, signal });
     case 'assertAnnounces':
       return checkAnnounces(driver, step, { privacy, signal });
     case 'assertSlides':

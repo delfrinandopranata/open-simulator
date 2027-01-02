@@ -133,6 +133,7 @@ export const ABOUT = {
   assertTabs: 'Switch between tabs, and fail if the keyboard cannot, if screen readers do not hear which is open or if what was typed is lost',
   assertExpands: 'Open and close a part of the page, and fail if the keyboard cannot, if screen readers do not hear it or if text in it is cut off',
   assertHover: 'Point at something, and fail if what comes up goes away too soon, or never comes for people without a mouse',
+  assertArrives: 'Tap a link, and fail if the new page starts in its middle, keeps the title of the old one or is not heard by screen readers',
   assertExplains: 'Send a form that is filled in wrongly, and fail if people do not learn what is wrong',
   assertRoom: 'Fail if texts are cut off once they are longer, as in a translation, or spaced wider',
   assertLatestWins: 'Let the answer to the first of these steps arrive last, and fail if the page then shows it',
