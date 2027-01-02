@@ -61,6 +61,7 @@ import { directionNow, sidesNow, slipsNow, turnPage } from './right-to-left.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
+import { cursorIn, inFocus, keyHit, watchChanges } from './shortcuts.js';
 import { keepTimers } from './rests.js';
 import { misnamed } from './spoken.js';
 import { shiftClock } from './wrong-clock.js';
@@ -391,6 +392,11 @@ const PICTURE_SOFT = 1.2;
 /** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
 const HOVER_REST = 500;
 /** How long what opens may take to slide, in milliseconds. */
+/** How long the page is watched before the first key, and after each, in milliseconds. */
+const BEFORE_KEYS = 1_200;
+const AFTER_KEY = 120;
+/** How long `assertShortcuts` waits at most for a page with a clock to stand still, since it looks many times. */
+const KEYS_REST = 3_000;
 /** What goes by at once in the background, and how long an answer may take there, in milliseconds. */
 const HIDDEN_STEP = 5_000;
 const HIDDEN_ANSWER = 200;
@@ -3694,6 +3700,57 @@ export class BrowserDriver {
       await this.#checkDate({ stays: true }); // Elastic UI reads the date then, and keeps the focus
     }
     else if (/Tab$/.test(names)) await this.#checkDate();
+  }
+
+  /**
+   * Presses these keys one after the other while no field has the cursor, for `assertShortcuts`, until something happens. Resolves to the key that did it, or nothing.
+   * What would change something on the server is held back.
+   */
+  async firstKeyThatActs(keys) {
+    const { page } = this;
+    const address = page.url();
+    await page.evaluate(cursorIn);
+    await page.evaluate(watchChanges);
+    await sleep(BEFORE_KEYS);
+    await page.evaluate(() => globalThis.__keys.settle());
+    await this.holdBack(true);
+    try {
+      for (const key of keys) {
+        const held = this.#held.length;
+        await page.keyboard.press(key);
+        await sleep(AFTER_KEY);
+        // Without an answer, another page is on its way.
+        if (page.url() !== address || this.#held.length > held || (await page.evaluate(keyHit).catch(() => true))) return key;
+      }
+      return undefined;
+    } finally {
+      await this.holdBack(false).catch(() => {});
+    }
+  }
+
+  /** The kinds of fields on the page that take letters. */
+  kindsOfFields() {
+    return this.page.evaluate(cursorIn);
+  }
+
+  /** What the page was before and is after this key, pressed with the cursor in a field of this kind, or in none. Without a key it only waits as long. */
+  async afterKey(key, { into } = {}) {
+    const { page } = this;
+    const address = page.url();
+    await page.evaluate(cursorIn, into);
+    const before = await this.linesAtRest({ most: KEYS_REST });
+    const focus = await page.evaluate(inFocus);
+    const tabs = this.context.pages().length;
+    await this.holdBack(true);
+    try {
+      const held = this.#held.length;
+      if (key) await page.keyboard.press(key);
+      const after = await this.linesAtRest({ least: SAVED_REST, most: KEYS_REST });
+      const now = await page.evaluate(inFocus).catch(() => focus);
+      return { before, after, address, landed: page.url(), sent: this.#held.slice(held), tabs: this.context.pages().length - tabs, state: now && now !== focus ? { what: 'focus', from: '', to: now } : undefined };
+    } finally {
+      await this.holdBack(false).catch(() => {});
+    }
   }
 
   /** Press a key that reloads the page, unless the page keeps it for itself. */
