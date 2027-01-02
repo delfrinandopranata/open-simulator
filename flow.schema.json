@@ -6812,6 +6812,25 @@
        "type": "null"
       }
      },
+     "assertContacts": {
+      "description": "Fail if a tap on a phone number or a mail address leads to another one than it shows, or nowhere",
+      "markdownDescription": "Fail if a tap on a phone number or a mail address leads to another one than it shows, or nowhere.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertSignsIn": {
       "description": "Open the page without a session, sign in with the steps, and fail if people do not land on it",
       "markdownDescription": "Open the page without a session, sign in with the steps, and fail if people do not land on it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -7267,6 +7286,7 @@
      "assertBacksOff",
      "assertScrollbars",
      "assertFonts",
+     "assertContacts",
      "assertHidesAccounts",
      "assertKeyboard",
      "assertShortcuts",
@@ -10930,6 +10950,7 @@
       "assertAdBlocker",
       "assertScrollbars",
       "assertFonts",
+      "assertContacts",
       "assertOldBrowser",
       "assertWorksWithoutStorage",
       "assertBrowserTranslates",
@@ -10990,6 +11011,7 @@
        "assertAdBlocker",
        "assertScrollbars",
        "assertFonts",
+       "assertContacts",
        "assertOldBrowser",
        "assertWorksWithoutStorage",
        "assertBrowserTranslates",

@@ -16,6 +16,7 @@ import { orderOf } from './order.js';
 import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
+import { judgeContacts } from './contacts.js';
 import { AMOUNTS, GROUPED, isGrouped, judgeAmounts } from './decimals.js';
 import { groupBy } from './groups.js';
 import { namesWrong } from './names.js';
@@ -4303,6 +4304,17 @@ async function checkFullHeight(driver, { except }, { privacy }) {
   return { text: `the address bar of a phone hides nothing${unread}` };
 }
 
+/** Fails if a link calls or writes to somebody else than it shows, or to nobody. */
+async function checkContacts(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // contact details can come from a server
+  const { wrong, numbers, mails } = judgeContacts(await driver.contactsHere());
+  const lines = wrong.map(({ name, what }) => (privacy.screenHidden ? 'a phone number or a mail address is wrong' : privacy.clean(`"${cutText(name)}" ${what}`))).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`people do not reach whom they want to:\n${lines.join('\n')}`);
+  if (!numbers && !mails) return { text: 'no link here calls or writes to somebody' };
+  const parts = [numbers && count(numbers, 'link to a phone number', 'links to phone numbers'), mails && count(mails, 'link to a mail address', 'links to mail addresses')].filter(Boolean);
+  return { text: `${parts.join(' and ')} ${numbers + mails === 1 ? 'fits' : 'fit'} what shows` };
+}
+
 /** How many texts at one edge `assertNotch` names. */
 const MOST_AT_EDGE = 3;
 
@@ -5670,6 +5682,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkRests(driver, step, { privacy });
     case 'assertScrollbars':
       return checkScrollbars(driver, step, { privacy });
+    case 'assertContacts':
+      return checkContacts(driver, step, { privacy });
     case 'assertFonts':
       return checkFonts(driver, step, { privacy });
     case 'assertAsksOnce':

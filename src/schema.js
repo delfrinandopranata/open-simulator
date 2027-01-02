@@ -56,6 +56,7 @@ export const ABOUT = {
   assertBacksOff: 'Fail if the page floods a server that is down with requests, in place of waiting longer each time',
   assertScrollbars: 'Fail if the page moves sideways or shows empty bars where scrollbars take room, as on Windows',
   assertFonts: 'Fail if texts do not show while the fonts are on their way, or if icons turn into words or boxes without them',
+  assertContacts: 'Fail if a tap on a phone number or a mail address leads to another one than it shows, or nowhere',
   assertAsksOnce: 'Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself',
   assertPlays: 'Fail if a video or a sound of the page does not play, cannot be started or has no captions',
   assertLoading: 'Fail if the page says nothing, or something untrue, while its data is still on the way',

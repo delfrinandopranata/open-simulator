@@ -48,6 +48,15 @@ function namesIn(line) {
 /** Whether a line shows one step, as the most do, and is not a sentence. */
 const isEntry = (line) => /^[{"]/.test(line) && !/[.:]$/.test(line);
 
+/** How long a line about a step is before it is cut where a part of it ends. The list grows with each step, and an agent reads all of it. */
+const MOST_WORDS = 100;
+function brief(about) {
+  if (about.length <= MOST_WORDS) return about;
+  // Not within a list such as "the page, the server or the time".
+  const end = [...about.matchAll(/, (?:and|or|if|such|also|because) /g)].map(({ index }) => index).filter((index) => index <= MOST_WORDS).at(-1);
+  return end > MOST_WORDS / 3 ? about.slice(0, end) : about;
+}
+
 /** What an agent reads before its first step. */
 export function shortHelp(lines) {
   const common = lines.filter((line) => (isEntry(line) ? namesIn(line) : namesIn(line).slice(0, 1)).some((name) => COMMON.includes(name)));
@@ -56,7 +65,7 @@ export function shortHelp(lines) {
     lines[0],
     ...common,
 'The other steps, by name. Before you use one for the first time, call simulator_steps with its name, which says how it is written:',
-    ...others.map((name) => `${name}: ${ABOUT[name]}`),
+    ...others.map((name) => `${name}: ${brief(ABOUT[name])}`),
   ].join('\n');
 }
 
