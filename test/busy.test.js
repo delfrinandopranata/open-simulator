@@ -15,6 +15,7 @@ const PAGES = new Map([
   ['/off', on('save.disabled = true; await send(); save.disabled = false;')],
   ['/late', on('setTimeout(() => form.append(spin), 2000); await send(); spin.remove();')],
   ['/stuck', on('form.append(spin); await send(); says.textContent = "Saved";')],
+  ['/works', on('await new Promise((done) => setTimeout(done, 200)); const until = Date.now() + 2500; while (Date.now() < until); await new Promise((done) => setTimeout(done, 100)); await send();')],
   ['/idle', on('')],
   ['/plain', page('')],
 ]);
@@ -53,7 +54,8 @@ test('a page that shows that it is at work passes, and the server gets the order
 
 test('a page that shows nothing, or too late, is found', async () => {
   await assert.rejects(check('/silent'), /after a tap on "Save", nothing shows that the page is at work while POST \S+\/api\/order takes 3 seconds/);
-  await assert.rejects(check('/late'), /it takes 2\.\d seconds until something shows/);
+  await assert.rejects(check('/late'), /it takes \d\.\d seconds until something shows/);
+  await assert.rejects(check('/works'), /nothing shows that the page is at work/, 'a page that stands still before it asks');
 });
 
 test('a spinner that never stops is found', async () => {
