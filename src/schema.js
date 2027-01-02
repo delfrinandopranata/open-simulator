@@ -96,6 +96,7 @@ export const ABOUT = {
   assertSendsOnce: 'Tap a button twice, and fail if what it sends goes out twice',
   assertBusy: 'Tap a button while the server is slow, and fail if nothing shows that the page is at work',
   assertEnter: 'Press Enter in each field of a form, and fail if that does not do the same as its button',
+  assertReaches: 'Scroll to the end of the page as people do, and fail if something there cannot be reached',
   assertSaves: 'Tap the button that saves a form, open the page again, and fail if something that was filled in is gone',
   assertNoOverwrite: 'Tap the button that saves a form after somebody else changed the same thing, and fail if their change is gone',
   assertExpires: 'End the session, tap a button that saves, and fail if the page says nothing or what was filled in is lost',

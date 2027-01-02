@@ -151,6 +151,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether it can do without its fonts | `assertFonts` opens the page while its fonts are on their way and again without them, and names the texts that do not show and the icons that turn into words or boxes |
 | Whether people see that something happens | `assertBusy` taps a button while the server takes 3 seconds, and tells if nothing on the page shows that it is at work |
 | Whether the Enter key sends a form | `assertEnter` presses it in every field, and tells if nothing happens, if it presses another button such as "Show password", or sends twice |
+| Whether people get to the end of a page | `assertReaches` goes there again and again, and tells if a list that loads more by itself pushes the footer away, or if a bar lies over it |
 | Whether people can drag files onto a page | `assertDrops` drags one over the area, and tells if nothing shows it, if the browser opens a file that falls beside it, or if there is no other way |
 | Whether a page bears thousands of entries | `assertCopes: many` lets its lists grow to 2000 entries, and tells if the page breaks or stands still |
 | Whether people arrive on the next page | `assertArrives` taps a link of an app and tells if the new page starts in its middle, keeps the old title or is not heard by screen readers |
