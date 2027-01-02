@@ -60,16 +60,20 @@ await driver.stop();`;
   return times.map((t) => t.sort((a, b) => a - b)[Math.floor(t.length / 2)]);
 }
 
+/** The test suite takes longer than one time limit should allow, so it runs in parts, each with a limit of its own. */
+export const PARTS = 4;
+export const PART_MINUTES = 25;
+
 /** Every check, as `{name, repeat, work}`. `work` throws on a problem and may return a line for the summary. */
 export function checks({ date, weekly, latestTag }) {
   const area = areaOf(date);
   const env = { OPEN_SIMULATOR_SEED: date, OPEN_SIMULATOR_ROUNDS: weekly ? '5000' : '1000' };
   const list = [
-    {
-      name: 'unit, contract, MCP and browser tests',
-      repeat: 'npm test',
-      work: async () => void (await nodeTest(ROOT, await testFiles(ROOT), { minutes: 35 })),
-    },
+    ...Array.from({ length: PARTS }, (_, i) => ({
+      name: `unit, contract, MCP and browser tests, part ${i + 1} of ${PARTS}`,
+      repeat: `node --test --test-shard=${i + 1}/${PARTS} test/*.test.js`,
+      work: async () => void (await nodeTest(ROOT, await testFiles(ROOT), { args: [`--test-shard=${i + 1}/${PARTS}`], minutes: PART_MINUTES })),
+    })),
     {
       name: `closer look: ${area.name}`,
       repeat: `OPEN_SIMULATOR_SEED=${date} OPEN_SIMULATOR_ROUNDS=${env.OPEN_SIMULATOR_ROUNDS} node --test ${area.tests.map((t) => `test/${t}.test.js`).join(' ')}`,
