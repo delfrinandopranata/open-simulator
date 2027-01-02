@@ -4516,15 +4516,20 @@ async function checkAsked(driver, { except }, { privacy }) {
 /** How long `assertPrivate` waits for its text to appear, in milliseconds. */
 const SHOW_TIME = 5_000;
 
-/** Fails if other people of the flow, or somebody who is not signed in, get a text that only the person who acts may see. */
-async function checkPrivate(driver, { text: given, from, except }, { privacy, signal }) {
-  const text = String(given).replace(/\s+/g, ' ').trim();
+/** The other people of the flow: those with these names, or all. */
+function peopleOf(driver, from) {
   const others = driver.company;
-  const people = from ? from.map((name) => {
+  return from ? from.map((name) => {
     const one = others.find(({ person }) => person.toLowerCase() === String(name).toLowerCase());
     if (!one) throw new UsageError(`${name} has not opened a page in this flow yet. Sign them in first, with the step person: ${name}`);
     return one;
   }) : others;
+}
+
+/** Fails if other people of the flow, or somebody who is not signed in, get a text that only the person who acts may see. */
+async function checkPrivate(driver, { text: given, from, except }, { privacy, signal }) {
+  const text = String(given).replace(/\s+/g, ' ').trim();
+  const people = peopleOf(driver, from);
   // A page can still wait for its data.
   const until = Date.now() + SHOW_TIME;
   const shows = async () => (await driver.elements()).some((e) => e.text?.replace(/\s+/g, ' ').includes(text));
@@ -4538,6 +4543,48 @@ async function checkPrivate(driver, { text: given, from, except }, { privacy, si
   if (!asked && !people.length) throw new Error('no answer of the server has this text word for word, so nothing could be tried. Name a text that the server sends as it is, such as a name, or let a second person sign in before');
   const names = ['somebody who is not signed in', ...people.map(({ person }) => person)];
   return { text: `${asked ? `tried ${asked} ${asked === 1 ? 'request' : 'requests'} as ${privacy.clean(names).join(' and as ')}` : `no answer of the server has it word for word, so only the page was opened as ${privacy.clean(names.slice(1)).join(' and as ')}`}` };
+}
+
+/** How long what the person did gets to show on the page, in milliseconds. */
+const DONE_TIME = 3_000;
+
+/** Does something as other people too, and fails if the server lets them. */
+async function checkForbids(driver, { steps, from, to, except }, { privacy, signal }) {
+  const people = peopleOf(driver, from);
+  const { tried, strangers, more, right, isSeen } = await driver.asOthers(() => doInner(driver, steps, 'as other people too', { privacy, signal }), people, { to, except, timeout: DONE_TIME });
+  const nameOf = ({ who, isForged }) => (isForged ? 'a page of another site, through the browser of this person' : who ? privacy.clean(who) : 'somebody who is not signed in');
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  if (!tried.length) {
+    if (strangers.length) throw new Error(`these steps change something on ${strangers[0]}, a server of another site, which gets nothing from this step. If it is yours, add to: ${strangers[0]}`);
+    throw new Error('these steps sent nothing that changes something, so there is nothing that others could do');
+  }
+  const unread = tried.find((one) => one.isUnread);
+  if (unread) throw new Error(`${privacy.clean(unread.name)} holds a file that cannot be sent once more: it is larger than 10 MB, or a script made it. Choose a small file before this step`);
+  const taken = tried.filter(({ verdict }) => verdict === 'taken');
+  if (taken.length) {
+    // Typed texts are hidden, and a line that holds nothing else says nothing.
+    const first = (lines) => say(lines.find((line) => /\p{L}/u.test(privacy.clean(line))) ?? 'what was typed').replace('"what was typed"', 'what was typed');
+    const lines = taken.map(({ name, went, came, ...one }) => `${privacy.clean(name)} from ${nameOf(one)}: ${[went.length && `${first(went)} is gone`, came.length && `${first(came)} is there`].filter(Boolean).join(', and ')}`);
+    const advice = taken[0].isForged
+      ? 'Any site that somebody opens while they are signed in can have this sent. Give the cookie of the session SameSite=Lax, and check a token or the header Origin'
+      : 'Hiding a button is not enough. Check on the server who asks, and whose it is, each time before it changes something';
+    throw new Error(`the server lets others do this:\n${lines.join('\n')}\n${advice}`);
+  }
+  const keyless = tried.find((one) => one.isKeyless);
+  if (keyless) throw new Error(`the open page of ${nameOf(keyless)} sends no session to the server of ${privacy.clean(keyless.name)}, so it cannot be tried as them. Sign them in, and leave a page open that gets something from that server`);
+  if (right) throw new Error(`the server also refuses ${privacy.clean(right.name)} from the person who may do it, with ${right.status}, so its other answers say nothing`);
+  const maybe = tried.filter(({ verdict }) => verdict === 'maybe');
+  if (maybe.length && !isSeen) throw new Error(`the server answers ${nameOf(maybe[0])} with ${maybe[0].status}, and the page shows no change, not even after the right person did it. So it cannot be told whether others can do this. Start on a page that shows what these steps change, and change something that is not so already`);
+  const lost = tried.filter(({ verdict }) => verdict === 'unclear' || verdict === 'busy');
+  if (lost.length === tried.length) throw new Error(`the server gave no answer that tells something${lost[0].status ? `: ${lost[0].status}` : ''}`);
+  const borrowed = [...new Set(tried.filter(({ isBorrowed, verdict, status }) => isBorrowed && verdict === 'refused' && status >= 400).map(nameOf))];
+  const names = [...new Set(tried.map(({ name }) => name))];
+  const answers = (name) => tried.filter((one) => one.name === name).map(({ status, verdict, ...one }) => `${nameOf(one)} (${verdict === 'maybe' ? `${status}, but nothing changes` : status ?? 'no answer'})`).join(' and ');
+  const rest = [
+    borrowed.length && `The only reason for the answer to ${borrowed.join(' and ')} can be a missing token against forged requests`,
+    more && `${more} more were not tried`,
+  ].filter(Boolean).join('. ');
+  return { text: `${names.map((name) => `${privacy.clean(name)} does nothing for ${answers(name)}`).join('; ')}${rest ? `. ${rest}` : ''}` };
 }
 
 /** Taps a button whose request fails, and fails if people do not learn that, lose what they typed or cannot try again. */
@@ -5745,6 +5792,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkFonts(driver, step, { privacy });
     case 'assertAsksOnce':
       return checkAsked(driver, step, { privacy });
+    case 'assertForbids':
+      return checkForbids(driver, step, { privacy, signal });
     case 'assertPrivate':
       return checkPrivate(driver, step, { privacy, signal });
     case 'assertWrongClock':

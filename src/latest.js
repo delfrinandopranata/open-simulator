@@ -1,4 +1,5 @@
 /** Whether a page shows the answer that came last instead of the one to what people did last, for the step `assertLatestWins`. */
+import { holdBack } from './drivers/hold-back.js';
 import { isData, readLines } from './failures.js';
 
 /** How long a page may take for the data that it asks for as it opens, which belongs to no step, in milliseconds. */
@@ -66,7 +67,7 @@ export async function answerLate(page, first, later) {
   page.on('requestfailed', onEnd);
   try {
     await page.waitForLoadState('networkidle', { timeout: OPEN_TIME }).catch(() => {}); // a page can ask without end
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     await first();
     for (const until = Date.now() + ASKS_WITHIN; !held.size && Date.now() < until; ) await sleep(50);
     if (!held.size) return { held: [] };

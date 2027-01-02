@@ -6971,6 +6971,38 @@
        "$ref": "#/definitions/assertSignsOut.steps"
       }
      },
+     "assertForbids": {
+      "description": "Do something as other people of the flow and without a session too, and fail if the server lets them",
+      "markdownDescription": "Do something as other people of the flow and without a session too, and fail if the server lets them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertForbids.steps"
+        },
+        "from": {
+         "$ref": "#/definitions/assertForbids.from"
+        },
+        "to": {
+         "$ref": "#/definitions/assertForbids.to"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "steps"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/assertForbids.steps"
+      }
+     },
      "assertPrivate": {
       "description": "Fail if other people of the flow, or somebody who is not signed in, get this text from the server",
       "markdownDescription": "Fail if other people of the flow, or somebody who is not signed in, get this text from the server.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -12071,6 +12103,35 @@
    "description": "More wrong values, each under the label of its field, such as Quantity: -1"
   },
   "assertServerChecks.to": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "A part of the address of your server, if it belongs to another site"
+  },
+  "assertForbids.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
+  },
+  "assertForbids.from": {
+   "anyOf": [
+    {
+     "type": "string",
+     "pattern": "\\S"
+    },
+    {
+     "type": "array",
+     "items": {
+      "type": "string",
+      "pattern": "\\S"
+     },
+     "minItems": 1
+    }
+   ],
+   "description": "Other people of this flow, by their names. Without this, all of them"
+  },
+  "assertForbids.to": {
    "type": "string",
    "pattern": "\\S",
    "description": "A part of the address of your server, if it belongs to another site"
