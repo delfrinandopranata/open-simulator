@@ -142,6 +142,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether signing in leads on | `assertSignsIn` opens a page without a session, signs in with your steps, and tells if people land elsewhere, or if the sign-in page sends them to a foreign site that somebody put into its address |
 | Whether signing out really does | `assertSignsOut` signs out with your steps, then finds private data that Back still shows, a session that the server still accepts, or a key that stays in the browser |
 | Whether a second open tab keeps up | `assertOtherTab` does your steps in one tab, such as signing out or filling the cart, and tells what a second tab still shows when somebody comes back to it |
+| Whether a list is up to date after a change | `assertFresh` does your steps, such as deleting an order and going back to the list, and tells what the page still shows although a reload would not |
 | Whether an open tab survives a release | `assertNewVersion: [{ tap: Reports }]` does your steps while the old files of the app are gone, and tells if people then see an empty page or nothing at all |
 | Whether it works on older phones | `assertOldBrowser` opens the page without what scripts and styles cannot use on an iPhone that stays at iOS 16, or in Chrome 109 on Windows 7, and names the function that is missing or the color that turns white on white |
 | Whether a page works without storage | `assertWorksWithoutStorage: [{ tap: Add to cart }]` does your steps while `localStorage` is blocked and while it is full, and tells if the page stays white |

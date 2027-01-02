@@ -3893,6 +3893,8 @@ const CONSENT_REST = 500;
 const SHORT_WAIT = 2_000;
 /** How many lines of each kind are named. */
 const MAX_SHOWN_LINES = 5;
+/** How long a page gets to bring what is new after the steps of `assertFresh`, in milliseconds. */
+const FRESH_TIME = 3_000;
 /** How long a second tab gets to show what was done in the first, once somebody comes back to it, in milliseconds. */
 const OTHER_TAB_TIME = 3_000;
 
@@ -3938,6 +3940,45 @@ async function checkOtherTab(driver, { steps, except, timeout = DEFAULT_TIMEOUT 
   } finally {
     await other.end();
   }
+}
+
+/** Does steps that change something, and fails if the page where they end shows something else than the same address opened anew. */
+async function checkFresh(driver, { steps, except, timeout = DEFAULT_TIMEOUT }, { privacy, signal }) {
+  const rest = { timeout: Math.min(timeout, SAVED_TIME) };
+  const anew = async (address) => {
+    const tab = await driver.secondTab(address, rest);
+    try {
+      return await tab.atRest();
+    } finally {
+      await tab.end();
+    }
+  };
+  const start = driver.page.url();
+  const { lines: before } = await driver.atRest(rest);
+  const usual = await anew(start);
+  await doInner(driver, steps, 'changing something', { privacy, signal });
+  await driver.atRest(rest);
+  for (const until = Date.now() + STORE_TIME; driver.loading() && Date.now() < until; ) await sleep(100, signal);
+  const address = driver.page.url();
+  const isBack = address.split('#')[0] === start.split('#')[0];
+  // What two new tabs show differently, such as an offer of the day, says nothing.
+  const [first, second] = [await anew(address), await anew(address)].map((lines) => new Set(lines));
+  const stays = [...first].filter((line) => second.has(line));
+  const old = [...new Set([...before, ...(isBack ? usual : [])])];
+  const changes = changesOf(old, stays);
+  changes.went = changes.went.filter((line) => before.includes(line) && !first.has(line) && !second.has(line) && (!isBack || usual.includes(line)));
+  if (isBack && !changes.came.length && !changes.went.length) throw new Error('a tab that is opened after these steps shows the same as before them, so nothing could be old. Change something that this page shows');
+  let missed;
+  for (const until = Date.now() + Math.min(timeout, FRESH_TIME); ; await sleep(150, signal)) {
+    missed = unnoticed(changes, before, (await driver.atRest({ timeout: 0 })).lines);
+    if ((!missed.lacks.length && !missed.still.length) || Date.now() > until) break;
+  }
+  const say = (text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`);
+  const some = (all, line) => [...all.slice(0, MAX_SHOWN_LINES).map((text) => line(say(text))), ...(all.length > MAX_SHOWN_LINES ? [`... and ${all.length - MAX_SHOWN_LINES} more`] : [])];
+  const isMeant = (text) => !except?.some((part) => text.includes(part));
+  const problems = [...some(missed.still.filter(isMeant), (text) => `it still shows ${text}`), ...some(missed.lacks.filter(isMeant), (text) => `it does not show ${text}`)];
+  if (problems.length) throw new Error(`${privacy.clean(address)} shows something old after these steps, until somebody loads it again:\n${problems.join('\n')}\nAfter a change, throw away what the app keeps of it, such as with invalidateQueries, mutate, revalidatePath or router.refresh`);
+  return { text: 'the page shows the same as when it is opened anew' };
 }
 
 /** Opens the page and does the steps as usual and with an ad blocker, and fails if something is missing with it. */
@@ -5764,6 +5805,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkTranslating(driver, step, { privacy, signal });
     case 'assertNewVersion':
       return checkNewVersion(driver, step, { privacy, signal });
+    case 'assertFresh':
+      return checkFresh(driver, step, { privacy, signal });
     case 'assertOtherTab':
       return checkOtherTab(driver, step, { privacy, signal });
     case 'assertShareable':

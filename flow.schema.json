@@ -4264,6 +4264,35 @@
        "$ref": "#/definitions/assertOtherTab.steps"
       }
      },
+     "assertFresh": {
+      "description": "Do steps that change something and come back, and fail if the page still shows what was before, which a reload would not",
+      "markdownDescription": "Do steps that change something and come back, and fail if the page still shows what was before, which a reload would not.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertFresh.steps"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "steps"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/assertFresh.steps"
+      }
+     },
      "assertNewVersion": {
       "description": "Do the steps in a tab that was open while a new version went online, and fail if the page breaks because the server no longer has its old files",
       "markdownDescription": "Do the steps in a tab that was open while a new version went online, and fail if the page breaks because the server no longer has its old files.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -11854,6 +11883,13 @@
    "description": "Parts of addresses that the blocker stops as well"
   },
   "assertNewVersion.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/replacing"
+   }
+  },
+  "assertFresh.steps": {
    "type": "array",
    "minItems": 1,
    "items": {
