@@ -6831,6 +6831,25 @@
        "type": "null"
       }
      },
+     "assertHydrates": {
+      "description": "Fail if the scripts of a page do not fit what its server sent, or lose what people type before the scripts are there",
+      "markdownDescription": "Fail if the scripts of a page do not fit what its server sent, or lose what people type before the scripts are there.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertSignsIn": {
       "description": "Open the page without a session, sign in with the steps, and fail if people do not land on it",
       "markdownDescription": "Open the page without a session, sign in with the steps, and fail if people do not land on it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -7287,6 +7306,7 @@
      "assertScrollbars",
      "assertFonts",
      "assertContacts",
+     "assertHydrates",
      "assertHidesAccounts",
      "assertKeyboard",
      "assertShortcuts",
@@ -10951,6 +10971,7 @@
       "assertScrollbars",
       "assertFonts",
       "assertContacts",
+      "assertHydrates",
       "assertOldBrowser",
       "assertWorksWithoutStorage",
       "assertBrowserTranslates",
@@ -11012,6 +11033,7 @@
        "assertScrollbars",
        "assertFonts",
        "assertContacts",
+       "assertHydrates",
        "assertOldBrowser",
        "assertWorksWithoutStorage",
        "assertBrowserTranslates",

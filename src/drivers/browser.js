@@ -19,6 +19,7 @@ import { answerLate } from '../latest.js';
 import { Answers, judgeChange, MOST_CHANGED, sayChange, watchPauses } from '../copes.js';
 import { isInDevelopment, judgeAsked, listenTo } from '../asks-once.js';
 import { holds, leftovers, privateLines, Session, textIn, withoutKeys } from '../signs-out.js';
+import { changedLines, hearStart, startLate, whoDiffers } from '../hydrates.js';
 import { AT_ONCE, MOST_TRIED, fail, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { readIn, shiftedDays, textsOf, ZONES } from '../same-day.js';
@@ -5792,6 +5793,50 @@ export class BrowserDriver {
   /** Starts each video and sound of the page for a moment. */
   async plays() {
     return this.#answerOf((page) => page.evaluate(mediaProblems, HOW));
+  }
+
+  /** How the page of the server and its scripts fit together: when the scripts are late, as usual, and for a person with another device. */
+  async comesAlive() {
+    const address = this.page.url();
+    if (!/^https?:/.test(address)) throw new Error('only a page that a server sends can be taken over by scripts. Start your app, and open its address');
+    const load = await this.#loader();
+    const early = await this.#aside((inTab) => load(inTab, { watch: (tab, at) => startLate(tab, at, { writes: changesServer }) }));
+    if (!early.late) return { ...early, differs: [], tried: [] };
+    const judge = ({ said, lines }, when) => {
+      const who = said.map(whoDiffers).find(Boolean);
+      return who ? [{ who, when, pairs: changedLines(early.sent, lines) }] : [];
+    };
+    const look = async (inTab, tab) => {
+      const said = [];
+      const { lines } = await (tab ? watchLoad(tab, address, undefined, undefined, { prepare: (one) => hearStart(one, said) }) : load(inTab, undefined, undefined, { prepare: (one) => hearStart(one, said) }));
+      return { said, lines };
+    };
+    const usual = judge(await this.#aside((inTab) => look(inTab)));
+    // What differs for everybody differs for the others too.
+    if (usual.length || !early.sent.length) return { ...early, differs: usual, tried: [] };
+    const now = await this.#answerOf((page) => page.evaluate(() => ({ zone: new Date(2027, 0, 1).getTimezoneOffset(), language: navigator.language, isDark: matchMedia('(prefers-color-scheme: dark)').matches })));
+    // Hardly any server stands on the Chatham Islands, so its time is another one wherever it is.
+    const others = [
+      { when: 'in another time zone', settings: { timezoneId: now.zone === -825 ? 'America/New_York' : 'Pacific/Chatham' } },
+      { when: 'with another language', settings: { locale: /^de\b/i.test(now.language) ? 'en-US' : 'de-DE' } },
+      { when: now.isDark ? 'who like it bright' : 'who like it dark', settings: { colorScheme: now.isDark ? 'light' : 'dark' } },
+    ];
+    const kept = await this.#keptInTab();
+    const storageState = await this.context.storageState({ indexedDB: true }).catch(() => this.context.storageState());
+    const visit = async (when, settings) => {
+      const context = await this.browser.newContext({ ...this.#settings, ...this.#media, ...settings, serviceWorkers: 'block', viewport: this.page.viewportSize(), storageState });
+      try {
+        const tab = await context.newPage();
+        await this.#giveToTab(tab, kept);
+        return judge(await look(undefined, tab), when);
+      } finally {
+        await context.close();
+      }
+    };
+    // All at once first. Only when something is wrong does it matter which one it was.
+    const all = await visit(undefined, Object.assign({}, ...others.map(({ settings }) => settings)));
+    const each = all.length ? (await Promise.all(others.map(({ when, settings }) => visit(when, settings)))).flat() : [];
+    return { ...early, differs: each.length ? each : all.map((one) => ({ ...one, when: 'with another time zone, language and theme' })), tried: others.map(({ when }) => when) };
   }
 
   /** What the page shows while its data is still on the way: `{problems, held}`. */

@@ -17,6 +17,7 @@ import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
 import { judgeContacts } from './contacts.js';
+import { judgeStart } from './hydrates.js';
 import { AMOUNTS, GROUPED, isGrouped, judgeAmounts } from './decimals.js';
 import { groupBy } from './groups.js';
 import { namesWrong } from './names.js';
@@ -4304,6 +4305,18 @@ async function checkFullHeight(driver, { except }, { privacy }) {
   return { text: `the address bar of a phone hides nothing${unread}` };
 }
 
+/** Fails if the scripts of a page do not fit what its server sent, or lose what people do before they are there. */
+async function checkStartOfPage(driver, { except }, { privacy }) {
+  const seen = await driver.comesAlive();
+  const say = (text) => (privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(text))}"`);
+  const lines = judgeStart(seen, say).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`the page of the server and its scripts do not fit together:\n${lines.join('\n')}`);
+  if (!seen.late) return { text: 'this page loads no script, so nothing takes it over' };
+  if (!seen.sent.length) return { text: 'the server sends an empty page that scripts fill, so there is nothing that could differ' };
+  const parts = [seen.tried.length && `no script objects to what the server sent, also for people ${seen.tried.join(', ')}`, seen.typed && `${count(seen.typed, 'field keeps', 'fields keep')} what people type before the scripts are there`].filter(Boolean);
+  return { text: parts.join('; ') };
+}
+
 /** Fails if a link calls or writes to somebody else than it shows, or to nobody. */
 async function checkContacts(driver, { except }, { privacy }) {
   await driver.linesAtRest(); // contact details can come from a server
@@ -5682,6 +5695,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkRests(driver, step, { privacy });
     case 'assertScrollbars':
       return checkScrollbars(driver, step, { privacy });
+    case 'assertHydrates':
+      return checkStartOfPage(driver, step, { privacy });
     case 'assertContacts':
       return checkContacts(driver, step, { privacy });
     case 'assertFonts':

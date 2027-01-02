@@ -161,6 +161,8 @@ export function whatIsHere() {
     hasScroll: !matchMedia('(pointer: coarse)').matches && (document.documentElement.scrollHeight > innerHeight || all.some((el) => getComputedStyle(el).overflowY === 'scroll')),
     hasFonts: [...document.fonts].some((face) => face.status !== 'unloaded'),
     hasContacts: Boolean(document.querySelector('a[href^="tel:" i], a[href^="mailto:" i], a[href*="//wa.me/"]')),
+    // Made by a server and taken over by scripts, as frameworks for it leave their marks.
+    hasServed: Object.keys(window).some((key) => /^(__next_f|__NEXT_DATA__|__NUXT__|__sveltekit_\w+|__reactRouterContext|__remixContext|___gatsby|\$_TSR)$/.test(key)) || Boolean(document.querySelector('astro-island, [ng-server-context], [data-server-rendered], [data-reactroot]')),
     hasModules: [...document.scripts].some((one) => one.type === 'module' && one.src),
     hasStorage: (() => { try { return localStorage.length + sessionStorage.length > 0; } catch { return false; } })(),
     hasNotch: /viewport-fit\s*=\s*cover/i.test([...document.querySelectorAll('meta[name=viewport]')].at(-1)?.content ?? ''),

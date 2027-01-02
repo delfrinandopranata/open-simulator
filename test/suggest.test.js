@@ -128,6 +128,8 @@ before(async () => {
     if (req.url === '/faces') return res.end('<!doctype html><html lang="en"><title>Tea</title><style>@font-face { font-family: Own; src: url(/face.woff2); } h1 { font-family: Own; }</style><h1>Oolong</h1></html>');
     if (req.url === '/full') return res.end('<!doctype html><html lang="en"><title>Tea</title><style>body { margin: 0; } .hero { width: 100vw; height: 2000px; }</style><div class="hero"><h1>Oolong</h1></div></html>');
     if (req.url === '/swaps') return res.end('<!doctype html><html lang="en"><title>Tea</title><nav><a href="/swapped" id="go">Orders</a></nav><main id="main"><h1>Tea</h1></main><script>go.onclick = (e) => { e.preventDefault(); history.pushState({}, "", "/swapped"); main.innerHTML = "<h1>Your orders</h1>"; };</script></html>');
+    if (req.url === '/served') return res.end('<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><div data-reactroot><form><label>Password <input type="password" name="word"></label><button>Open</button></form></div><script defer src="/served.js"></script></html>');
+    if (req.url === '/served.js') return res.setHeader('content-type', 'text/javascript').end('');
     if (req.url === '/spoken') return res.end('<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><button aria-label="Submit form">Send</button></html>');
     if (req.url === '/count') return res.end('<!doctype html><html lang="en"><title>Count</title><h1>Count</h1><p id="all"></p><button id="more" aria-expanded="false" aria-controls="box">Details</button><div id="box" hidden>Grown in Japan</div><script>const number = document.createTextNode("0"); all.append(number, document.createTextNode(" open")); more.onclick = () => { box.hidden = !box.hidden; more.ariaExpanded = String(!box.hidden); number.data = box.hidden ? "0" : "1"; };</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
@@ -461,4 +463,10 @@ test('suggest looks for the camera of a phone only on a page that takes its whol
   const steps = (more) => stepsFor({ heads: [], dialogs: [], forms: [], links: [], lists: [], ...more }).map(({ step }) => step);
   assert.deepEqual(steps({ isPhone: true, hasNotch: true }), ['assertFullHeight', 'assertNotch']);
   assert.deepEqual(steps({ hasNotch: true }), []);
+});
+
+test('suggest types into a page whose scripts are late', async () => {
+  const { code, out } = await cli('suggest', `${base}/served`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the page while its scripts are late: .*:\n\s+who sends the form with "Password" before the scripts are there puts "Password" into the address/, out);
 });
