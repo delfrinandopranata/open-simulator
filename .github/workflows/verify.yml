@@ -13,15 +13,15 @@ permissions:
   contents: read
 
 jobs:
-  # The test files take half an hour in one go, so three machines share them.
+  # The test files take 45 minutes in one go, so four machines share them.
   tests:
-    name: tests (Node ${{ matrix.node }}, part ${{ matrix.part }} of 3)
+    name: tests (Node ${{ matrix.node }}, part ${{ matrix.part }} of 4)
     if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private
     strategy:
       fail-fast: false
       matrix:
         node: ['20', lts/*]
-        part: [1, 2, 3]
+        part: [1, 2, 3, 4]
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -35,9 +35,9 @@ jobs:
         run: npm run release -- bump --version "$VERSION"
       - run: npm ci
       - run: node bin/open-simulator.js setup chromium
-      - name: Run every third test file
+      - name: Run every fourth test file
         env: { PART: '${{ matrix.part }}' }
-        run: node --test --test-shard="$PART/3" test/*.test.js
+        run: node --test --test-shard="$PART/4" test/*.test.js
 
   # A pull request may merge once the checks of these names pass. A skipped one would count as passed, so this always runs.
   unit:
