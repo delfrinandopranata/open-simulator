@@ -124,6 +124,7 @@ before(async () => {
     if (req.url === '/face.woff2') return void readFile(new URL('../site/font.woff2', import.meta.url)).then((font) => res.end(font));
     if (req.url === '/faces') return res.end('<!doctype html><html lang="en"><title>Tea</title><style>@font-face { font-family: Own; src: url(/face.woff2); } h1 { font-family: Own; }</style><h1>Oolong</h1></html>');
     if (req.url === '/full') return res.end('<!doctype html><html lang="en"><title>Tea</title><style>body { margin: 0; } .hero { width: 100vw; height: 2000px; }</style><div class="hero"><h1>Oolong</h1></div></html>');
+    if (req.url === '/swaps') return res.end('<!doctype html><html lang="en"><title>Tea</title><nav><a href="/swapped" id="go">Orders</a></nav><main id="main"><h1>Tea</h1></main><script>go.onclick = (e) => { e.preventDefault(); history.pushState({}, "", "/swapped"); main.innerHTML = "<h1>Your orders</h1>"; };</script></html>');
     if (req.url === '/spoken') return res.end('<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><button aria-label="Submit form">Send</button></html>');
     if (req.url === '/count') return res.end('<!doctype html><html lang="en"><title>Count</title><h1>Count</h1><p id="all"></p><button id="more" aria-expanded="false" aria-controls="box">Details</button><div id="box" hidden>Grown in Japan</div><script>const number = document.createTextNode("0"); all.append(number, document.createTextNode(" open")); more.onclick = () => { box.hidden = !box.hidden; more.ariaExpanded = String(!box.hidden); number.data = box.hidden ? "0" : "1"; };</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
@@ -426,6 +427,12 @@ test('suggest opens a long page beside scrollbars that take room', async () => {
   const { code, out } = await cli('suggest', `${base}/full`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /the page beside scrollbars as on Windows: .*:\n\s+the page moves 15 px sideways, because this sticks out: <div\.hero> "Oolong"/, out);
+});
+
+test('suggest goes to another page of an app', async () => {
+  const { code, out } = await cli('suggest', `${base}/swaps`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the page that "Orders" leads to: .*:\n\s+the title stays "Tea"/, out);
 });
 
 test('suggest opens a page without its fonts', async () => {

@@ -29,6 +29,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A button whose name holds CSV or Excel, beside a table | `assertExports` |
 | A total that is the sum of a column, or of the lines above it | `assertAddsUp` |
 | A link to another page of the site | `assertBack` |
+| A link to another part of an app | `assertArrives` |
 | A link to another part of an app, which loads a script of its own for it | `assertNewVersion` |
 | Two or more links to parts of the page, such as a table of contents | `assertJumps` |
 | A text or a link in Arabic, Hebrew, Persian or Urdu, or such a page | `assertRightToLeft` |

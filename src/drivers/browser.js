@@ -94,6 +94,7 @@ import { fullHeightNow } from './full-height.js';
 import { whatIsHere } from './here.js';
 import { linesNow, listsNow, pagerAt, toTheEnd } from './list.js';
 import { changedList, isSamePage, narrowedList, sameList } from '../pages.js';
+import { arrivalNow, beforeArrival, readOn } from './arrives.js';
 import { beforeMessage, messagesNow } from './announces.js';
 import { formNow, hearRefusals, refusedByBrowser } from './explains.js';
 import { misfits } from './fits.js';
@@ -394,6 +395,8 @@ const PICTURE_SOFT = 1.2;
 /** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
 const HOVER_REST = 500;
 /** How long what opens may take to slide, in milliseconds. */
+/** How long a page may take to rest once it was scrolled, in milliseconds. */
+const TAP_ANSWER = 2_000;
 /** How long the texts of a page stand still before `assertFonts` takes them, in milliseconds. */
 const FONTS_REST = 1_000;
 /** How long the page is watched before the first key, and after each, in milliseconds. */
@@ -5054,6 +5057,18 @@ export class BrowserDriver {
       }
       await sleep(80);
     }
+  }
+
+  /** How the page is before and after a tap on a link, for somebody who read on as far as the link stays in reach: what `judgeArrival` takes. */
+  async tapToArrive(x, y) {
+    const at = await this.page.evaluate(readOn, { x, y });
+    await this.linesAtRest({ most: TAP_ANSWER });
+    const look = async () => ({ ...(await this.page.evaluate(arrivalNow)), address: this.page.url() });
+    const before = await look();
+    await this.page.evaluate(beforeArrival);
+    await this.tap(at.x, at.y);
+    await this.linesAtRest({ least: SAVED_REST });
+    return { before, after: await look() };
   }
 
   /** Whether the wheel moves the page behind a dialog, or nothing if that cannot be tried. */
