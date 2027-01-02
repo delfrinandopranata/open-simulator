@@ -19,6 +19,7 @@ import { judgeExport } from './exports.js';
 import { AMOUNTS, GROUPED, isGrouped, judgeAmounts } from './decimals.js';
 import { groupBy } from './groups.js';
 import { namesWrong } from './names.js';
+import { impatient } from './backs-off.js';
 import { judgeField } from './autofill.js';
 import { judgeOldTab } from './new-version.js';
 import { changesOf, unnoticed } from './other-tab.js';
@@ -1468,6 +1469,22 @@ async function checkShortcuts(driver, { keys: wanted, except }, { privacy, signa
     throw new Error(`single keys do something that people may not want:\n${lines.slice(0, MAX_MISFITS).join('\n')}${lines.length > MAX_MISFITS ? `\n... and ${lines.length - MAX_MISFITS} more` : ''}\nPeople who dictate, or whose hands shake, press such keys without meaning it: let them switch these off, or ask for ctrl or alt with them. Those that are there on purpose go into keys, as in assertShortcuts: { keys: [j, k] }. Do nothing while a field has the cursor (look at event.composedPath()[0], also for isContentEditable), or while ctrlKey, metaKey or altKey is true`);
   }
   return { text: acting.length ? `${acting.map(({ key }) => key).join(', ')} ${acting.length === 1 ? 'does' : 'do'} nothing while somebody types or copies` : 'no single key does anything' };
+}
+
+/** How long the server is down for `assertBacksOff`. The minutes pass in seconds. */
+const DOWN_MINUTES = 5;
+
+/** Fails if the page floods a server that is down, so that it cannot come up again. */
+async function checkBacksOff(driver, { except }, { privacy }) {
+  const runs = await driver.whileDown(DOWN_MINUTES);
+  const lines = impatient(runs)
+    .map(({ name, count }) => `${privacy.clean(name)}: ${count} times`)
+    .filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) {
+    throw new Error(`while the server was down (503) for up to ${DOWN_MINUTES} minutes, the page asked again and again. All open pages together keep a server down that way:\n${lines.slice(0, MAX_SHOWN_LINES).join('\n')}${lines.length > MAX_SHOWN_LINES ? `\n... and ${lines.length - MAX_SHOWN_LINES} more` : ''}\nWait twice as long after each failure, up to a minute, add some chance so that not all ask at once, and keep to the Retry-After of the answer`);
+  }
+  const asked = Math.max(...runs.map((run) => run.length));
+  return { text: `it asks a server that is down for nothing too often: ${asked === 1 ? 'one request' : `${asked} requests`} in ${DOWN_MINUTES} minutes` };
 }
 
 /** How long `assertRests` leaves the page in the background. They pass in seconds. */
@@ -5447,6 +5464,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkLoading(driver, step, { privacy });
     case 'assertCopes':
       return checkCopes(driver, step, { privacy });
+    case 'assertBacksOff':
+      return checkBacksOff(driver, step, { privacy });
     case 'assertRests':
       return checkRests(driver, step, { privacy });
     case 'assertScrollbars':

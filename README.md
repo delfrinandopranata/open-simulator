@@ -147,6 +147,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether a page survives translation by the browser | `assertBrowserTranslates: [{ tap: Add to cart }]` does your steps while the page is translated as Chrome does it, and tells if the app breaks or shows an old number |
 | Whether a page works with an ad blocker | `assertAdBlocker: [{ tap: Sign up }]` does your steps while trackers and ads are stopped, and tells if a button then does nothing because it waits for one |
 | Whether the page rests when nobody looks | `assertRests` puts the page in the background for 10 minutes, which pass in seconds, and tells what it goes on asking your server for |
+| Whether the page lets a broken server recover | `assertBacksOff` takes the server away for 5 minutes, which pass in seconds, and tells if the page floods it with requests |
 | Whether it can do without its fonts | `assertFonts` opens the page while its fonts are on their way and again without them, and names the texts that do not show and the icons that turn into words or boxes |
 | Whether people see that something happens | `assertBusy` taps a button while the server takes 3 seconds, and tells if nothing on the page shows that it is at work |
 | Whether people arrive on the next page | `assertArrives` taps a link of an app and tells if the new page starts in its middle, keeps the old title or is not heard by screen readers |

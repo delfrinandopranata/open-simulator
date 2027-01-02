@@ -33,10 +33,10 @@ const isRefused = (answer) => answer === 401 || answer === 403;
 export const wayOf = (answer) => (answer === undefined || answer === BROKEN ? '' : answer === NO_ANSWER ? ' without an answer' : ` with ${answer}`);
 
 /** Answer a request as a server does that broke. */
-async function fail(route, answer = BROKEN) {
+export async function fail(route, answer = BROKEN, more = {}) {
   if (answer === NO_ANSWER) return route.abort('internetdisconnected');
   const origin = (await route.request().headerValue('origin')) ?? '*';
-  const headers = { 'access-control-allow-origin': origin, ...(origin !== '*' && { 'access-control-allow-credentials': 'true' }) };
+  const headers = { 'access-control-allow-origin': origin, ...(origin !== '*' && { 'access-control-allow-credentials': 'true' }), ...more };
   await route.fulfill({ status: answer, contentType: 'application/json', headers, body: JSON.stringify({ error: STATUS_CODES[answer] ?? 'Error' }) });
 }
 

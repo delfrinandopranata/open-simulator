@@ -19,7 +19,7 @@ import { answerLate } from '../latest.js';
 import { Answers, judgeChange, MOST_CHANGED, sayChange } from '../copes.js';
 import { isInDevelopment, judgeAsked, listenTo } from '../asks-once.js';
 import { holds, leftovers, privateLines, Session, textIn, withoutKeys } from '../signs-out.js';
-import { AT_ONCE, MOST_TRIED, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
+import { AT_ONCE, MOST_TRIED, fail, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { readIn, shiftedDays, textsOf, ZONES } from '../same-day.js';
 import { madeUpFor, typedIn } from '../snooping.js';
@@ -408,6 +408,9 @@ const KEYS_REST = 3_000;
 /** What goes by at once in the background, and how long an answer may take there, in milliseconds. */
 const HIDDEN_STEP = 5_000;
 const HIDDEN_ANSWER = 200;
+/** One step of the time that passes while the server is down, in milliseconds, and after how many requests it is clear that the page does not wait. */
+const DOWN_STEP = 1_000;
+const FLOOD = 400;
 /** How far a finger slides away from a button, in pixels: farther than any button that is only large. */
 const SLIP_LENGTH = 150;
 const OPEN_REST = 500;
@@ -5795,6 +5798,51 @@ export class BrowserDriver {
       },
     }));
     return asked.map(({ method, url }) => ({ method, url: readable(url) }));
+  }
+
+  /**
+   * What the page asks for while its server is down for so many minutes, which pass in seconds: once where it breaks while the page is open, and once
+   * where the page is opened meanwhile, each in a tab of its own. Resolves to both lists of `{ method, url, body }`.
+   */
+  async whileDown(minutes) {
+    const load = await this.#loader();
+    const isData = (request) => /^(fetch|xhr)$/.test(request.resourceType());
+    const watchTab = async (tab) => {
+      const asked = [];
+      let open = 0;
+      tab.on('request', (request) => {
+        const isAgain = request.isNavigationRequest() && request.frame() === tab.mainFrame();
+        if (!isAgain && !isData(request)) return;
+        asked.push({ method: request.method(), url: readable(request.url()), body: request.postData() ?? undefined });
+      });
+      await tab.route('**/*', async (route) => {
+        if (!isData(route.request())) return route.fallback().catch(() => {});
+        open++;
+        await fail(route, 503, { 'retry-after': '60', 'access-control-expose-headers': 'retry-after' }).catch(() => {}); // the page can be gone
+        open--;
+      });
+      return { asked, pass: async () => {
+        for (let i = 0; i < (minutes * 60_000) / DOWN_STEP && asked.length < FLOOD; i++) {
+          // A page that loads itself again is a new one, whose clock has to be taken over anew.
+          await tab.evaluate((ms) => { globalThis.__rests.stay(); globalThis.__rests.pass(ms); }, DOWN_STEP).catch(() => tab.waitForLoadState('domcontentloaded', { timeout: PAGE_TIME }).catch(() => {}));
+          await sleep(5);
+          for (let waited = 0; open && waited < HIDDEN_ANSWER; waited += 5) await sleep(5);
+        }
+        return asked;
+      } };
+    };
+    const breaks = (inTab) => load(inTab, undefined, undefined, {
+      prepare: (tab) => tab.addInitScript(keepTimers),
+      finish: async (tab) => ({ whileDown: await (await watchTab(tab)).pass() }),
+    });
+    const opensMeanwhile = (inTab) => load(inTab, { watch: async (tab, address) => {
+      await tab.addInitScript(keepTimers);
+      const { pass } = await watchTab(tab);
+      await tab.goto(address, { waitUntil: 'load', timeout: PAGE_TIME * 3 });
+      return { whileDown: (await pass()).slice(1) }; // the first one opens the page
+    } });
+    const runs = await this.#aside((inTab) => Promise.all([breaks(inTab), opensMeanwhile(inTab)]));
+    return runs.map((run) => run.whileDown);
   }
 
   /** How the page stands beside scrollbars that take room, as on Windows, which only a browser of its own shows. It gets what this one keeps, such as a sign-in. */
