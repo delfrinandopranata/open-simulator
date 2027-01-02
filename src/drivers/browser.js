@@ -4648,6 +4648,13 @@ export class BrowserDriver {
     }
   }
 
+  /** The links that show, each with its name and address. Those that say which language they lead to are left out. */
+  async linksHere() {
+    return this.page.evaluate(() => [...document.querySelectorAll('a[href]:not([hreflang], [download], [target])')]
+      .filter((el) => /^https?:$/.test(el.protocol) && el.innerText.trim() && el.checkVisibility())
+      .map((el) => ({ name: el.innerText.replace(/\s+/g, ' ').trim(), href: el.href })));
+  }
+
   /** What the page shows, one text for each line, once it is at rest. After `least` milliseconds, a search that waits for the end of the typing has begun. */
   async linesAtRest({ least = 0, most = PAGE_TIME } = {}) {
     const started = Date.now();

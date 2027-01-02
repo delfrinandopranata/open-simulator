@@ -18,6 +18,8 @@ export function whatIsHere() {
   const isOn = (el) => !el.matches(':disabled, [aria-disabled=true]') && !el.closest('[aria-disabled=true], .disabled, [inert]');
   const buttons = all.filter((el) => el.matches('button, a[href], [role=button], input[type=submit], input[type=button]') && isOn(el));
   const names = buttons.map(nameOf);
+  /** What languages call themselves. */
+  const LANGUAGES = [...'ar bg bn cs da de el en es et fa fi fr he hi hr hu id it ja ko lt lv ms nb nl pl pt ro ru sk sl sr sv ta th tl tr uk ur vi zh'.split(' ').map((code) => [code, new Intl.DisplayNames([code], { type: 'language' }).of(code).toLowerCase()]), ['id', 'bahasa indonesia'], ['ms', 'bahasa melayu'], ['no', 'norsk'], ['zh', '简体中文'], ['zh', '繁體中文']];
   /** A name that only one button has, since a step would take the first of several. */
   const alone = (el) => {
     const name = nameOf(el);
@@ -161,6 +163,7 @@ export function whatIsHere() {
     hasModules: [...document.scripts].some((one) => one.type === 'module' && one.src),
     hasStorage: (() => { try { return localStorage.length + sessionStorage.length > 0; } catch { return false; } })(),
     hasBars: all.some((el) => /^(fixed|sticky)$/.test(getComputedStyle(el).position) && el.getBoundingClientRect().width > innerWidth / 2 && !el.closest('dialog, [role=dialog]')),
+    language: buttons.filter((el) => LANGUAGES.some(([code, own]) => own === nameOf(el).toLowerCase() && !new RegExp(`^${code}\\b`, 'i').test(document.documentElement.lang))).map(alone).find(Boolean),
     hasJumps: all.filter((el) => el.matches('a[href*="#"]:not([role], [aria-expanded], [aria-controls])') && el.hash.length > 1 && el.href.split('#')[0] === location.href.split('#')[0] && document.getElementById(el.hash.slice(1)) && !document.getElementById(el.hash.slice(1)).contains(el)).length > 1,
     hasData: performance.getEntriesByType('resource').some(({ initiatorType }) => /^(fetch|xmlhttprequest)$/.test(initiatorType)),
     hasSpoken: buttons.some((el) => (el.ariaLabel || el.hasAttribute('aria-labelledby')) && /\p{L}{2}/u.test(el.innerText ?? '')),

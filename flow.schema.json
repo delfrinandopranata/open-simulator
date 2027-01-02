@@ -4807,6 +4807,32 @@
        "$ref": "#/definitions/assertTranslated.steps"
       }
      },
+     "assertKeepsLanguage": {
+      "description": "Switch the language, and fail if people lose their page or are back in the old language after a reload or a link",
+      "markdownDescription": "Switch the language, and fail if people lose their page or are back in the old language after a reload or a link.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "steps": {
+         "$ref": "#/definitions/assertKeepsLanguage.steps"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false,
+       "required": [
+        "steps"
+       ],
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/assertKeepsLanguage.steps"
+      }
+     },
      "assertLatestWins": {
       "description": "Let the answer to the first of these steps arrive last, and fail if the page then shows it",
       "markdownDescription": "Let the answer to the first of these steps arrive last, and fail if the page then shows it.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -10914,7 +10940,8 @@
       "assertPastes",
       "assertAutofills",
       "assertEnter",
-      "assertExplains"
+      "assertExplains",
+      "assertKeepsLanguage"
      ]
     },
     {
@@ -10972,7 +10999,8 @@
        "assertPastes",
        "assertAutofills",
        "assertEnter",
-       "assertExplains"
+       "assertExplains",
+       "assertKeepsLanguage"
       ]
      },
      "minItems": 1
@@ -11763,6 +11791,13 @@
    }
   },
   "assertTranslated.steps": {
+   "type": "array",
+   "minItems": 1,
+   "items": {
+    "$ref": "#/definitions/switching"
+   }
+  },
+  "assertKeepsLanguage.steps": {
    "type": "array",
    "minItems": 1,
    "items": {
