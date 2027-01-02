@@ -49,6 +49,7 @@ import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { findMail } from './mail.js';
 import { judgeRenewal } from './renews.js';
 import { judgeNo, namesOf } from './takes-no.js';
+import { AT_THE_SAME_TIME, judgeOnce } from './only-once.js';
 import { judgeMail } from './mail-reads.js';
 import { saysUnsubscribed, saysUsedUp } from './mail-link.js';
 import { summarize, writeReport } from './report.js';
@@ -287,6 +288,32 @@ async function checkNotBlocked(driver, step, { privacy, signal }) {
     throw new Error(`the page ${late.map(({ what }) => GATED[what].does).join(' and ')} ${why}, and browsers allow that only right after a tap. Safari blocks it often, and every browser does when the answer takes longer than about 5 seconds. Then nothing happens, or people see "Pop-up blocked"\n${late.map(({ what }) => GATED[what].advice).join('\n')}`);
   }
   return { text: `the page ${[...inTime].map((what) => GATED[what].does).join(' and ')} right after the tap${asked.length ? `, and does not wait for ${privacy.clean(asked[0])}` : ''}` };
+}
+
+/** Has the server get the same several times at once, and fails if it does more than one of them. */
+async function checkOnlyOnce(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { strangers, sent, isMocked, isUnread, answers, late } = await driver.tapAtOnce(x, y, { times: AT_THE_SAME_TIME, to: step.to });
+  const button = describe(step);
+  if (!sent) {
+    if (strangers.length) throw new Error(`a tap on ${button} sends something to ${strangers[0]}, a server of another site, which gets nothing from this step. If it is yours, add to: ${strangers[0]}`);
+    throw new Error(`after a tap on ${button}, the page sends nothing that changes something, so nothing can be done twice. ${whyNothing(found)}`);
+  }
+  const name = privacy.clean(sent);
+  if (isMocked) throw new Error(`a mock step answers ${name}, so your server never gets it. Leave it out for this step`);
+  if (isUnread) throw new Error(`${name} holds a file, and this step cannot send one. Use it for something without a file`);
+  const { verdict, taken, broke } = judgeOnce(answers, late);
+  const all = `${AT_THE_SAME_TIME} requests for ${name} came at the same moment`;
+  const more = broke ? `. ${broke} of them broke with an error of the server` : '';
+  const said = ({ status, error }) => status ?? error;
+  const advice = 'Two people, or one with two tabs, can get the same seat or use a coupon twice. Check and write in one go: a unique index, or an update that holds the condition, such as "where left > 0"';
+  if (verdict === 'twice') throw new Error(`when ${all}, the server did ${taken} of them, although it refuses one that comes later (${said(late)})${more}. ${advice}`);
+  if (verdict === 'always') throw new Error(`when ${all}, the server did each of them, and one more that came later. If people may do this more than once, leave this step out. Otherwise let the server look whether it was done before`);
+  if (verdict === 'same') throw new Error(`when ${all}, each got the same answer (${said(late)}), and one that came later too, so it cannot be told how often the server did it. Let it refuse the second one, or name what was made with an id`);
+  if (verdict === 'refused') throw new Error(`the server refuses ${name}, with ${said(answers.find(({ error }) => !error))}, so it cannot be told whether it would do it twice. Start with something that is still to be had`);
+  if (verdict === 'lost') throw new Error(`the server gave no answer to ${name} that tells something: ${said(late)}`);
+  return { text: `${all}, and the server did it once${more}` };
 }
 
 /** How long somebody looks at a question of the browser for `assertTakesNo`, and how long a page may load after the answer, in milliseconds. */
@@ -6002,6 +6029,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSaves(driver, step, { privacy, signal });
     case 'assertNoOverwrite':
       return checkOverwrites(driver, step, { privacy, signal });
+    case 'assertOnlyOnce':
+      return checkOnlyOnce(driver, step, { privacy, signal });
     case 'assertTakesNo':
       return checkTakesNo(driver, step, { privacy, signal });
     case 'assertRenews':

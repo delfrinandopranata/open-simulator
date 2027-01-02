@@ -130,6 +130,24 @@ steps:
 
 Send only the fields that changed, or the version that the person saw, and let the server answer 409 if there is a newer one.
 
+## The last seat
+
+Two people book the last seat at the same moment. A server that first looks whether one is left, and then writes, gives it to both. The same happens with a coupon that somebody uses in two tabs. `assertOnlyOnce` sends the booking 8 times at once:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/shows/7
+  - assertOnlyOnce: Book the last seat
+  - assertVisible: It is yours
+```
+
+```
+❌ assertOnlyOnce: when 8 requests for POST http://localhost:3000/api/bookings came at the same moment, the server did 7 of them, although it refuses one that comes later (409).
+```
+
+Check and write in one go: with a unique index, or with an update that holds the condition, such as `where left > 0`.
+
 ## When somebody leaves too early
 
 A wrong tap on the logo, and a long text is gone. `assertUnsaved` leaves the form before it is saved. Without steps it reloads the page:
