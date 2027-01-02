@@ -82,6 +82,7 @@ export function fakeRepo(t, { files = {} } = {}) {
         return { content: Buffer.from(git(origin, 'show', `main:${file}`)).toString('base64') };
       }
       if ((m = path.match(/^\/releases\/tags\/(.+)$/))) return structuredClone(state.releases.find((r) => r.tag_name === m[1] && !r.draft) ?? missing(path));
+      if ((m = path.match(/^\/releases\/(\d+)$/))) return structuredClone(state.releases.find((r) => r.id === Number(m[1])) ?? missing(path));
       if ((m = path.match(/^\/pulls\/(\d+)$/))) {
         const pr = state.pulls.find((p) => p.number === Number(m[1])) ?? missing(path);
         return structuredClone({ ...pr, head: { ...pr.head, sha: pr.head.sha ?? remote(`refs/heads/${pr.head.ref}`) } });

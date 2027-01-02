@@ -192,6 +192,30 @@ async function completeAssets(api, release, assets) {
   }
 }
 
+/** How often a release is made public, and how long to wait before the next try, in milliseconds. */
+const PUBLIC_TRIES = 4;
+const PUBLIC_REST = 5_000;
+const BROKE_OFF = /unexpected end of JSON input|unexpected EOF|HTTP 5\d\d|timed out|connection reset|ECONNRESET/i;
+
+/**
+ * Make a draft public. GitHub sometimes breaks off its answer to this, and has then done it or not. Asking for the same once more
+ * changes nothing, so this looks, and tries again.
+ */
+async function makePublic(api, id, rest = Number(process.env.OPEN_SIMULATOR_RETRY_MS ?? PUBLIC_REST)) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      return await api.patch(`/releases/${id}`, { draft: false, make_latest: 'true' });
+    } catch (err) {
+      if (!BROKE_OFF.test(err.message)) throw err;
+      const now = await api.get(`/releases/${id}`).catch(() => undefined);
+      if (now && !now.draft) return now;
+      if (attempt === PUBLIC_TRIES) throw err;
+      await sleep(rest * attempt);
+      await assertMayWrite(api);
+    }
+  }
+}
+
 /**
  * Publish a tested package: draft, files, tag, release. Returns `{state}`:
  * `published`, `current` when it was there already, or `stale` when main or
@@ -245,7 +269,7 @@ export async function publish({ api, dir = ROOT, folder, evidence }) {
     await git('push', '-q', 'origin', `${meta.commit}:refs/tags/${tag}`);
   }
   await assertMayWrite(api);
-  await api.patch(`/releases/${draft.id}`, { draft: false, make_latest: 'true' });
+  await makePublic(api, draft.id);
   const done = await api.get(`/releases/tags/${tag}`);
   if (done.draft || (await remoteTag(git, tag))?.commit !== meta.commit) throw new Error(`${tag} was not published correctly`);
   return { state: 'published', version, url: done.html_url };
