@@ -222,11 +222,12 @@ test('suggest tries a filter, and leaves out a button that does something else',
 
 test('what sends something to the server is neither right nor wrong, and what does not fit is left out', async () => {
   const here = { typing: true, heads: ['Name'], dialogs: ['Help'], forms: ['Send'], links: [], lists: [] };
-  assert.deepEqual(stepsFor(here).map(({ step }) => (typeof step === 'string' ? step : Object.keys(step)[0])), ['assertSorts', 'assertBrowserTranslates', 'assertDialog', 'assertTyping', 'assertExplains']);
+  assert.deepEqual(stepsFor(here).map(({ step }) => (typeof step === 'string' ? step : Object.keys(step)[0])), ['assertSorts', 'assertBrowserTranslates', 'assertDialog', 'assertTyping', 'assertEnter', 'assertExplains']);
   let held = 0;
   const run = async (step) => {
     if (step.assertExplains) held += 1;
     if (step.assertSorts) throw new Error('the column "Name" shows fewer than three different values');
+    if (step.assertEnter) throw new Error('"Send" is switched off, so Enter can send nothing either. Fill in the form before this step');
     if (step.assertDialog) throw new Error('no dialog opened');
     if (step.assertBrowserTranslates) throw new Error('no text on the page changes with these steps, so a translation has nothing to break');
   };

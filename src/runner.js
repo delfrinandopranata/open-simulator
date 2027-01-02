@@ -19,6 +19,7 @@ import { judgeExport } from './exports.js';
 import { AMOUNTS, GROUPED, isGrouped, judgeAmounts } from './decimals.js';
 import { groupBy } from './groups.js';
 import { namesWrong } from './names.js';
+import { judgeEnter } from './enters.js';
 import { impatient } from './backs-off.js';
 import { judgeField } from './autofill.js';
 import { judgeOldTab } from './new-version.js';
@@ -164,6 +165,28 @@ async function checkSendsOnce(driver, step, { privacy, signal }) {
   if (again.length) throw new Error(`who taps ${describe(step)} twice sends it twice: ${list(again)}\nSwitch the button off until the answer comes, or send an Idempotency-Key by which the server knows the second one`);
   if (!sent.length) throw new Error(`a tap on ${describe(step)} sent nothing with POST or PATCH, so there is nothing to check. ${whyNothing(found)}`);
   return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
+}
+
+/** In how many fields `assertEnter` presses the key at most, and how long it watches what comes of it, in milliseconds. */
+const MOST_ENTERED = 12;
+const ENTER_TIME = 300;
+
+/** Presses Enter in each field of a form, and fails if that does not do what its button does. */
+async function checkEnter(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { tries, hasForm, isOff } = await driver.enterInEach(x, y, { most: MOST_ENTERED, settles: ENTER_TIME });
+  if (isOff) throw new Error(`${describe(step)} is switched off, so Enter can send nothing either. Fill in the form before this step`);
+  if (!tries.length) throw new Error(`no field of one line belongs to ${describe(step)}, so there is nowhere to press Enter`);
+  const say = (names) => names.map((name) => `"${privacy.clean(name)}"`).join(', ');
+  const { nothing, wrong, twice, works } = judgeEnter(tries);
+  const lines = [
+    nothing.length > 0 && `Enter does nothing in ${say(nothing)}. ${hasForm ? 'Make the button one with type="submit"' : 'Put the fields and the button into a <form>, and give the button type="submit"'}`,
+    ...wrong.map(({ button, fields }) => `Enter in ${say(fields)} presses "${privacy.clean(button)}". Give that button type="button", so that Enter goes to the one that sends`),
+    twice.length > 0 && `Enter in ${say(twice)} sends twice: once by a script for the key and once by the form. Leave out the one for the key`,
+  ].filter((line) => line && !step.except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`the Enter key does not do what ${describe(step)} does:\n${lines.join('\n')}`);
+  return { text: works ? `Enter does the same as ${describe(step)} in ${works === 1 ? 'one field' : `${works} fields`}` : 'the fields keep Enter for themselves' };
 }
 
 /** How slow the server is for `assertBusy`, when people begin to doubt their tap, how long a page may take to ask, and a spinner to stop, in milliseconds. */
@@ -5556,6 +5579,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkEscapes(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
+    case 'assertEnter':
+      return checkEnter(driver, step, { privacy, signal });
     case 'assertBusy':
       return checkBusy(driver, step, { privacy, signal });
     case 'assertSendsOnce':

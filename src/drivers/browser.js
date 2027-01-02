@@ -65,6 +65,7 @@ import { cursorIn, inFocus, keyHit, watchChanges } from './shortcuts.js';
 import { textsWithFonts } from './fonts.js';
 import { beforeWaiting, waitingNow } from './busy.js';
 import { beforeNews, hasNews, whatMoved } from './stays-put.js';
+import { formAt } from './enters.js';
 import { besideScrollbars } from './scrollbars.js';
 import { keepTimers } from './rests.js';
 import { misnamed } from './spoken.js';
@@ -1194,6 +1195,42 @@ export class BrowserDriver {
       page.off('dialog', onDialog);
       await this.#react();
       await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
+  }
+
+  /**
+   * Press Enter in each field that the button at this point sends, and keep what comes of it from the page and the server. Resolves to `tries`,
+   * each with the `name` of the field, the `hits` in the page and what it `sent`, and whether the button `isOff`.
+   */
+  async enterInEach(x, y, { most, settles }) {
+    const { page } = this;
+    let sent = [];
+    const handler = (route) => {
+      const request = route.request();
+      const isPage = request.isNavigationRequest() && request.frame() === page.mainFrame();
+      if (!isPage && !(/^(fetch|xhr)$/.test(request.resourceType()) && !trackerOf(request.url()))) return route.fallback().catch(() => {});
+      sent.push(`${request.method()} ${readable(request.url().split(/[?#]/)[0])}`);
+      return (isPage ? route.fulfill({ status: 204 }) : route.abort('internetdisconnected')).catch(() => {}); // the page can have given it up
+    };
+    const form = await page.evaluateHandle(formAt, [x, y]);
+    const { names, hasForm, isOff } = await form.evaluate(({ names, hasForm, isOff }) => ({ names, hasForm, isOff }));
+    const tries = [];
+    if (isOff) return { tries, hasForm, isOff };
+    await page.route('**/*', handler);
+    try {
+      for (let i = 0; i < Math.min(names.length, most); i++) {
+        if (!(await form.evaluate((state, at) => state.arm(at), i))) continue; // what an Enter before did can have taken it away
+        sent = [];
+        await this.#input((tab) => tab.keyboard.press('Enter'));
+        await sleep(settles);
+        tries.push({ name: names[i], hits: await form.evaluate((state) => state.take()), sent });
+      }
+      return { tries, hasForm, isOff };
+    } finally {
+      await form.evaluate((state) => state.end()).catch(() => {}); // another page can be open
+      await form.dispose().catch(() => {});
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await this.#react();
     }
   }
 
