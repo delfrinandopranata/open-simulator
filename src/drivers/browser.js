@@ -50,6 +50,7 @@ import { slidesAt, slidesNow } from './slides.js';
 import { tabsAt, tabsNow } from './tabs.js';
 import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
+import { gesturesNow, leaveGestures, watchGestures } from './gestures.js';
 import { beforeHover, hoverNow } from './hovers.js';
 import { boxesNow } from './select-all.js';
 import { passwordFields, passwordNow, watchForms } from './password.js';
@@ -1295,6 +1296,57 @@ export class BrowserDriver {
     } finally {
       release();
       await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await state.dispose().catch(() => {});
+      await this.#react();
+    }
+  }
+
+  /**
+   * Tap something while what the page then asks the server for goes out later by this time. Resolves to what it `asked` for, and to the `calls`
+   * that browsers allow only right after a tap, each with how long `after` it they came. `settles` is how long they may take once the answer is there.
+   */
+  async tapForGesture(x, y, { wait, begins, settles }) {
+    const { page } = this;
+    const asked = [];
+    let isPlain = false;
+    let release;
+    const gate = new Promise((resolve) => (release = resolve));
+    const handler = async (route) => {
+      const request = route.request();
+      if (request.isNavigationRequest() && request.frame() === page.mainFrame()) isPlain = true;
+      else if (/^(fetch|xhr)$/.test(request.resourceType()) && request.method() !== 'OPTIONS') {
+        asked.push({ name: `${request.method()} ${readable(request.url().split(/[?#]/)[0])}`, at: Date.now() });
+        await gate;
+      }
+      return route.fallback().catch(() => {}); // the page can have given it up
+    };
+    const state = await page.evaluateHandle(watchGestures);
+    let calls = [];
+    const look = async () => {
+      calls = await state.evaluate(gesturesNow).catch(() => calls); // another page can be on its way
+    };
+    await holdBack(page, handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      const tapped = Date.now();
+      let released;
+      for (;;) {
+        await look();
+        const now = Date.now();
+        if (isPlain) break;
+        if (asked.length && !released && now - asked[0].at > wait) {
+          released = now;
+          release();
+        }
+        // What came at once can be all there is, or the first of two.
+        if (asked.length ? released && (calls.some(({ after }) => after > asked[0].at - tapped + wait / 2) || now - released > settles) : now - tapped > begins) break;
+        await sleep(50);
+      }
+      return { asked: asked.map(({ name }) => name), calls, isPlain };
+    } finally {
+      release();
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await state.evaluate(leaveGestures).catch(() => {});
       await state.dispose().catch(() => {});
       await this.#react();
     }

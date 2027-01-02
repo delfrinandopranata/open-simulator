@@ -252,6 +252,37 @@ async function checkBusy(driver, step, { privacy, signal }) {
   return { text: `while ${what} is on its way, ${how}` };
 }
 
+/** How late the server answers for `assertNotBlocked`, what counts as right after a tap, and how long a page may take once the answer is there, in milliseconds. */
+const LATE_ANSWER = 2_000;
+const RIGHT_AFTER = 1_000;
+const AFTER_ANSWER = 3_000;
+const GATED = {
+  window: { does: 'opens a new window', advice: "Open it right in the tap, as with const win = window.open('about:blank'), and set win.location when the answer is there. Or show a link that people tap themselves" },
+  copy: { does: 'copies something', advice: 'Call navigator.clipboard.write right in the tap, with a ClipboardItem that holds a promise for the text. Or ask for the text before the tap' },
+  share: { does: 'opens the menu for sharing', advice: 'Ask for what is shared before the tap' },
+  fullscreen: { does: 'fills the screen', advice: 'Call requestFullscreen right in the tap, and load the content then' },
+  payment: { does: 'opens the payment', advice: 'Call show right in the tap, and give it a promise for the details' },
+  picker: { does: 'opens a picker', advice: 'Open it right in the tap, and ask the server afterwards' },
+};
+
+/** Taps something while the server is slow, and fails if the page then does what browsers allow only right after a tap. */
+async function checkNotBlocked(driver, step, { privacy, signal }) {
+  const { found } = await waitForElement(driver, step, { timeout: step.timeout ?? driver.patience, signal, toTap: true });
+  const { x, y } = await approach(driver, step, found);
+  const { asked, calls, isPlain } = await driver.tapForGesture(x, y, { wait: LATE_ANSWER, begins: ASKS_WITHIN, settles: AFTER_ANSWER });
+  const button = describe(step);
+  if (!calls.length) throw new Error(isPlain ? `a tap on ${button} loads a page, which no browser blocks` : `after a tap on ${button}, the page opens no window or picker, copies nothing and shares nothing, so there is nothing that a browser could block. ${whyNothing(found)}`);
+  const seconds = (ms) => `${(ms / 1000).toFixed(1)} seconds`;
+  const inTime = new Set(calls.filter(({ after }) => after <= RIGHT_AFTER).map(({ what }) => what));
+  // Some pages try the way for Safari first, and then another one.
+  const late = [...new Map(calls.filter(({ what }) => !inTime.has(what)).reverse().map((call) => [call.what, call])).values()].reverse();
+  if (late.length) {
+    const why = asked.length ? `only after the answer to ${privacy.clean(asked[0])}` : `only ${seconds(late[0].after)} after the tap`;
+    throw new Error(`the page ${late.map(({ what }) => GATED[what].does).join(' and ')} ${why}, and browsers allow that only right after a tap. Safari blocks it often, and every browser does when the answer takes longer than about 5 seconds. Then nothing happens, or people see "Pop-up blocked"\n${late.map(({ what }) => GATED[what].advice).join('\n')}`);
+  }
+  return { text: `the page ${[...inTime].map((what) => GATED[what].does).join(' and ')} right after the tap${asked.length ? `, and does not wait for ${privacy.clean(asked[0])}` : ''}` };
+}
+
 /** How long an old message may stay after a second try worked, in milliseconds. Many go by themselves after 5 seconds. */
 const OLD_MESSAGE_TIME = 8_000;
 
@@ -5876,6 +5907,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkReaches(driver, step, { privacy, signal });
     case 'assertEnter':
       return checkEnter(driver, step, { privacy, signal });
+    case 'assertNotBlocked':
+      return checkNotBlocked(driver, step, { privacy, signal });
     case 'assertBusy':
       return checkBusy(driver, step, { privacy, signal });
     case 'assertSendsOnce':

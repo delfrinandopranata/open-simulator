@@ -49,12 +49,15 @@ function namesIn(line) {
 const isEntry = (line) => /^[{"]/.test(line) && !/[.:]$/.test(line);
 
 /** How long a line about a step is before it is cut where a part of it ends. The list grows with each step, and an agent reads all of it. */
-const MOST_WORDS = 100;
-function brief(about) {
+const MOST_WORDS = 80;
+/** What is shorter than this after a cut says too little. */
+const LEAST_WORDS = 53;
+function brief(text) {
+  const about = text.replace(', and fail if ', ': fails if ');
   if (about.length <= MOST_WORDS) return about;
-  // Not within a list such as "the page, the server or the time".
-  const end = [...about.matchAll(/, (?:and|or|if|such|also|because) /g)].map(({ index }) => index).filter((index) => index <= MOST_WORDS).at(-1);
-  return end > MOST_WORDS / 3 ? about.slice(0, end) : about;
+  // What is left is still a sentence: a list loses its last part, and never ends at "fails".
+  const ends = [...about.matchAll(/,? (?:and|or|if|such|also|because|when|while|so that|which|although|until) /g)].map(({ index }) => index).filter((index) => index > LEAST_WORDS && !/: fails(?: if .{0,9})?$/.test(about.slice(0, index)));
+  return about.slice(0, ends.filter((index) => index <= MOST_WORDS).at(-1) ?? ends[0]);
 }
 
 /** What an agent reads before its first step. */
