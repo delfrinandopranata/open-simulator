@@ -1,4 +1,4 @@
-/** Whether a photo still tells where it was taken after an upload, for the step `assertHidesPlace`. */
+/** What a phone writes into a photo, and what is left of it after an upload, for the steps `assertHidesPlace` and `assertUpright`. */
 
 /** The observatory in Greenwich, which is nobody's home. The seconds differ from photo to photo, so that it is not taken for an older one. */
 const [LATITUDE, LONGITUDE] = [[51, 28], [0, 0]];
@@ -12,8 +12,8 @@ function thousandths(random) {
 
 const isJpeg = (bytes) => bytes[0] === 0xff && bytes[1] === 0xd8;
 
-/** The Exif part of a JPEG, as the camera of a phone writes it, with this place in it. */
-function exifOf(seconds) {
+/** The Exif part of a JPEG, as the camera of a phone writes it, with this place in it. `up` says how to turn the picture: 1 is as it is, 6 a quarter to the right. */
+function exifOf(seconds, up) {
   const PLACE_AT = 38;
   const VALUES_AT = PLACE_AT + 2 + 5 * 12 + 4;
   const tiff = Buffer.alloc(VALUES_AT + 48);
@@ -33,7 +33,7 @@ function exifOf(seconds) {
   two(42);
   four(8);
   two(2);
-  entry(0x0112, 3, 1, () => two(1)); // the way up
+  entry(0x0112, 3, 1, () => two(up));
   entry(0x8825, 4, 1, () => four(PLACE_AT));
   four(0);
   two(5);
@@ -62,11 +62,11 @@ function withoutExif(bytes) {
 }
 
 /** The photo with a place in it, and that place. Nothing if it is no JPEG. */
-export function withPlace(photo, random = Math.random) {
+export function withPlace(photo, { up = 1, random = Math.random } = {}) {
   if (!isJpeg(photo)) return undefined;
   const seconds = [thousandths(random), thousandths(random)];
   const plain = withoutExif(photo);
-  return { photo: Buffer.concat([plain.subarray(0, 2), exifOf(seconds), plain.subarray(2)]), seconds };
+  return { photo: Buffer.concat([plain.subarray(0, 2), exifOf(seconds, up), plain.subarray(2)]), seconds };
 }
 
 /** Whether these bytes hold the place, in either order of bytes, as JPEG, WebP, AVIF and PNG keep it. */

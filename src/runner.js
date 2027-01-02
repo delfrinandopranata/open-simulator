@@ -50,7 +50,7 @@ import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { findMail } from './mail.js';
 import { judgeRenewal } from './renews.js';
 import { judgeNo, namesOf } from './takes-no.js';
-import { photoPlace, withPlace } from './photo-place.js';
+import { holdsPlace, photoPlace, withPlace } from './photo-place.js';
 import { AT_THE_SAME_TIME, judgeOnce } from './only-once.js';
 import { judgeMail } from './mail-reads.js';
 import { saysUnsubscribed, saysUsedUp } from './mail-link.js';
@@ -922,34 +922,56 @@ async function checkUploads(driver, step, { privacy, signal }) {
 /** How long a server may take to show a photo that it got, in milliseconds. */
 const PHOTO_TIME = 15_000;
 
-/** Uploads a photo that holds the place where it was taken, and fails if the picture that others get still holds it. */
-async function checkHidesPlace(driver, step, { privacy, signal }) {
+/**
+ * Uploads a photo, and looks at the pictures that others get then. `make` gives its bytes, `judge` tells whether a picture is wrong, or nothing if it is another one.
+ * Resolves to the addresses of the pictures that are `wrong`, and to all that were `shown`.
+ */
+async function uploadPhoto(driver, step, { make, judge, privacy, signal }) {
   const find = () => waitForElement(driver, step, { timeout: step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT, signal, toTap: true });
   // The page before can still be on its way out, and its pictures do not count.
   await find();
-  const own = step.file ? await readFile(step.file) : undefined;
-  const made = withPlace(own ?? (await driver.takePhoto()));
-  if (!made) throw new Error(`${basename(step.file)} is no JPEG. Name one, or leave file out and the step makes a photo`);
+  const photo = await make();
   const dir = await mkdtemp(join(tmpdir(), 'osp-photo-'));
   const path = join(dir, step.file ? basename(step.file) : 'photo.jpg');
   try {
-    await writeFile(path, made.photo);
-    const { shown, holding, hasSent } = await driver.seePhotos(async () => {
+    await writeFile(path, photo);
+    const { shown, wrong, hasSent } = await driver.seePhotos(async () => {
       const { found } = await find();
       const { x, y } = await approach(driver, step, found);
       await driver.upload(x, y, path);
       if (step.steps) await doInner(driver, step.steps, 'sending the photo', { privacy, signal });
-    }, { seconds: made.seconds, page: step.page, timeout: step.timeout ?? PHOTO_TIME, signal });
-    if (holding.length) {
-      const where = holding.slice(0, 3).map((address) => privacy.clean(address)).join('\n');
-      throw new Error(`the photo still tells where it was taken. Phones write the place into it, and everybody who gets ${holding.length === 1 ? 'this picture' : 'these pictures'} can read it, here ${photoPlace(made.seconds)}:\n${where}\nTake such data out when the photo comes in, by making the picture anew. Turn it the way its Orientation says first`);
-    }
-    if (shown.length) return { text: `the photo does not tell any more where it was taken: ${privacy.clean(shown[0])}${shown.length > 1 ? ` and ${shown.length - 1} more` : ''}` };
-    if (!hasSent) throw new Error(`the page sends nothing after the photo is picked. If a button sends it, add it, such as steps: [{ tap: Save }]`);
-    throw new Error(`the photo was sent, but ${step.page ? privacy.clean(step.page) : 'the page'} shows no new picture from a server, so it cannot be told what others get. ${step.page ? 'Name the page that shows it' : 'Name the page that shows it, such as page: /profile'}`);
+    }, { judge, page: step.page, timeout: step.timeout ?? PHOTO_TIME, signal });
+    if (shown.length) return { wrong: wrong.slice(0, 3).map((address) => privacy.clean(address)), first: `${privacy.clean(shown[0])}${shown.length > 1 ? ` and ${shown.length - 1} more` : ''}` };
+    if (!hasSent) throw new Error('the page sends nothing after the photo is picked. If a button sends it, add it, such as steps: [{ tap: Save }]');
+    throw new Error(`the photo was sent, but ${step.page ? privacy.clean(step.page) : 'the page'} shows no new picture from a server, so it cannot be told what others get. Name the page that shows it${step.page ? '' : ', such as page: /profile'}`);
   } finally {
     await rm(dir, { recursive: true, force: true });
   }
+}
+
+/** Uploads a photo that holds the place where it was taken, and fails if the picture that others get still holds it. */
+async function checkHidesPlace(driver, step, { privacy, signal }) {
+  let made;
+  const make = async () => {
+    made = withPlace(step.file ? await readFile(step.file) : await driver.takePhoto());
+    if (!made) throw new Error(`${basename(step.file)} is no JPEG. Name one, or leave file out and the step makes a photo`);
+    return made.photo;
+  };
+  const { wrong, first } = await uploadPhoto(driver, step, { make, judge: (bytes) => holdsPlace(bytes, made.seconds), privacy, signal });
+  if (!wrong.length) return { text: `the photo does not tell any more where it was taken: ${first}` };
+  throw new Error(`the photo still tells where it was taken. Phones write the place into it, and everybody who gets ${wrong.length === 1 ? 'this picture' : 'these pictures'} can read it, here ${photoPlace(made.seconds)}:\n${wrong.join('\n')}\nTake such data out when the photo comes in, by making the picture anew. Turn it the way its Orientation says first`);
+}
+
+/** Uploads a photo that a phone took upright, and fails if it lies on its side then. */
+async function checkUpright(driver, step, { privacy, signal }) {
+  const make = async () => withPlace(await driver.takePhoto({ isLying: true }), { up: 6 }).photo;
+  const judge = async (bytes) => {
+    const quarters = await driver.quartersOf(bytes);
+    return quarters === undefined ? undefined : quarters > 0;
+  };
+  const { wrong, first } = await uploadPhoto(driver, step, { make, judge, privacy, signal });
+  if (!wrong.length) return { text: `the photo stands upright: ${first}` };
+  throw new Error(`the photo lies on its side after the upload:\n${wrong.join('\n')}\nPhones store an upright photo lying, with a note (Orientation) on how to turn it. The server made the picture anew and lost that note. Turn the picture first, such as with sharp(photo).rotate() or ImageOps.exif_transpose(image)`);
 }
 
 /** How long a page may take to show that a dragged file is over it, in milliseconds. */
@@ -5665,6 +5687,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
         await sleep(200, signal);
       }
     }
+    case 'assertUpright':
+      return checkUpright(driver, step, { privacy, signal });
     case 'assertHidesPlace':
       return checkHidesPlace(driver, step, { privacy, signal });
     case 'assertDrops':
