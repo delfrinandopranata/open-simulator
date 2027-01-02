@@ -18,7 +18,7 @@ import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { textsIn } from '../mail-link.js';
 import { bestOf } from '../only-once.js';
-import { holdsPlace, placesIn, withOriginal } from '../photo-place.js';
+import { placesIn, withOriginal } from '../photo-place.js';
 import { isRenewal } from '../renews.js';
 import { localServers, PHONE_WIDTH, readParts } from '../mail-reads.js';
 import { answerLate } from '../latest.js';
@@ -44,7 +44,7 @@ import { hasTaken, isSameSite, judgeAnswer, MOST_WRONG, partsFor, readBody } fro
 import { chosenFiles, rulesOf } from './rules.js';
 import { asksPassword, openDialogs, savedFields, yesButton } from './saved-fields.js';
 import { uploadSigns } from './upload-signs.js';
-import { pictureAddresses, takePhoto } from './photos.js';
+import { pictureAddresses, quartersOf, takeLyingPhoto, takePhoto } from './photos.js';
 import { placeHere } from './place.js';
 import { emptyStores } from './stores.js';
 import { paleWords } from './contrast.js';
@@ -3627,16 +3627,22 @@ export class BrowserDriver {
     }
   }
 
-  /** A photo that no server has seen before, as a JPEG. */
-  async takePhoto() {
-    return Buffer.from(await this.#answerOfNext((tab) => tab.evaluate(takePhoto)), 'base64');
+  /** A photo that no server has seen before, as a JPEG. With `isLying` it lies on its side, as phones store one that is taken upright. */
+  async takePhoto({ isLying } = {}) {
+    return Buffer.from(await this.#answerOfNext((tab) => tab.evaluate(isLying ? takeLyingPhoto : takePhoto)), 'base64');
+  }
+
+  /** How many quarters to the right the lying photo is turned in these bytes, as people see it. Nothing if they are another picture. */
+  async quartersOf(bytes) {
+    return this.#answerOfNext((tab) => tab.evaluate(quartersOf, bytes.toString('base64')));
   }
 
   /**
-   * Do something that uploads a photo, and get the pictures that the page, or `page` in a tab of its own, shows then. Resolves to the addresses of those `shown` that
-   * were not there before, the addresses of those `holding` the place of these `seconds`, and whether the page `hasSent` something.
+   * Do something that uploads a photo, and get the pictures that the page, or `page` in a tab of its own, shows then. `judge` gets the bytes of each
+   * and tells whether it is wrong, or nothing if it is another picture. Resolves to the addresses of those `shown` that were not there before, of those that
+   * are `wrong`, and whether the page `hasSent` something.
    */
-  async seePhotos(work, { seconds, page: other, timeout, signal }) {
+  async seePhotos(work, { judge, page: other, timeout, signal }) {
     const { page } = this;
     const at = other && new URL(other, page.url()).href;
     const named = new Set();
@@ -3676,10 +3682,15 @@ export class BrowserDriver {
       let isSure = false;
       for (const until = Date.now() + timeout; ; await sleep(400, signal)) {
         const now = await lookThere();
-        news = [...now].filter(([address, bytes]) => before.get(address) !== createHash('sha256').update(bytes).digest('hex'));
-        const holding = news.filter(([, bytes]) => holdsPlace(bytes, seconds)).map(([address]) => address);
+        news = [];
+        for (const [address, bytes] of now) {
+          if (before.get(address) === createHash('sha256').update(bytes).digest('hex')) continue;
+          const isWrong = await judge(bytes);
+          if (isWrong !== undefined) news.push({ address, isWrong });
+        }
+        const wrong = news.filter(({ isWrong }) => isWrong).map(({ address }) => address);
         // A small picture often comes before the large one, so one more look follows.
-        if (holding.length || (news.length && isSure) || (!news.length && Date.now() > until)) return { shown: news.map(([address]) => address), holding, hasSent };
+        if (wrong.length || (news.length && isSure) || (!news.length && Date.now() > until)) return { shown: news.map(({ address }) => address), wrong, hasSent };
         isSure = news.length > 0;
         if (isSure) await sleep(PHOTO_REST, signal);
       }

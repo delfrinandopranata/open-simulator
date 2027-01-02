@@ -277,6 +277,24 @@ http://localhost:3000/media/people/photo.jpg
 
 Make the picture anew when it comes in. In Node.js, `sharp(photo).rotate().jpeg()` turns it the right way up and leaves the rest out. A plain `ImageField` of Django keeps all of it.
 
+## Photos that lie on their side
+
+A phone that is held upright stores its photo lying, with a note on how to turn it. Your own photos from a computer do not show what happens when a server makes a smaller picture and loses that note. `assertUpright` uploads such a photo:
+
+```yaml
+target: browser
+steps:
+  - open: http://localhost:3000/profile/edit
+  - assertUpright: { text: Choose photo, steps: [{ tap: Save }], page: /profile }
+```
+
+```
+❌ assertUpright: the photo lies on its side after the upload:
+http://localhost:3000/media/thumbs/photo.jpg
+```
+
+Turn the picture before anything else: `sharp(photo).rotate()` in Node.js, `ImageOps.exif_transpose(image)` with Pillow, `-auto-orient` with ImageMagick.
+
 ## When somebody says no
 
 A button such as "Use my location" works for whoever allows it. Many people do not, and the browser does not ask them again. `assertTakesNo` taps the button and refuses:
