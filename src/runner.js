@@ -2965,6 +2965,9 @@ async function checkLatest(driver, { steps, except }, { privacy, signal }) {
   throw new Error(`an old answer replaces the new one. The answer to ${what}, from the first step, came last, and ${change}. Cancel the older request with an AbortController, or drop an answer when a newer request has begun`);
 }
 
+/** How long a browser may take to hand over what it measured, in milliseconds. */
+const HANDED_OVER = 3_000;
+
 /** Fails if the largest part of a page shows late, or if the page jumps while it loads. */
 async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMPS }, { privacy, signal }) {
   const seconds = (ms) => `${(ms / 1000).toFixed(1)}s`;
@@ -2972,7 +2975,9 @@ async function checkSpeed(driver, { within = SHOWS_WITHIN, jumps: allowed = JUMP
   const until = Date.now() + within + SPEED_SETTLES;
   const look = () => driver.speed({ atLeast: Math.min(within, SHOWS_WITHIN), timeout: until - Date.now() });
   let found = await look();
-  while (!found.isAtRest && Date.now() < until) {
+  // A busy browser can hand over what it measured a moment later, although the page is at rest.
+  let handedOver;
+  while ((!found.isAtRest || (!found.main && Date.now() < (handedOver ??= Date.now() + HANDED_OVER))) && Date.now() < until) {
     await sleep(200, signal);
     found = await look();
   }
