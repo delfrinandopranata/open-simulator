@@ -3431,6 +3431,28 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertRenews": {
+      "description": "Fail if the page gets no new session by itself when its key is over",
+      "markdownDescription": "Fail if the page gets no new session by itself when its key is over.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertDeletes": {
       "description": "Tap a button that deletes something, and fail if the page neither asks nor offers an undo, or if it comes back",
       "markdownDescription": "Tap a button that deletes something, and fail if the page neither asks nor offers an undo, or if it comes back.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -4711,8 +4733,8 @@
       }
      },
      "assertHighContrast": {
-      "description": "Fail if an icon, a switch, a field or the focus goes missing in the contrast themes of Windows",
-      "markdownDescription": "Fail if an icon, a switch, a field or the focus goes missing in the contrast themes of Windows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if an icon, a field or the focus goes missing in the contrast themes of Windows",
+      "markdownDescription": "Fail if an icon, a field or the focus goes missing in the contrast themes of Windows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -4730,8 +4752,8 @@
       }
      },
      "assertRightToLeft": {
-      "description": "Fail if the page does not change sides for people who read from right to left, as in Arabic or Hebrew",
-      "markdownDescription": "Fail if the page does not change sides for people who read from right to left, as in Arabic or Hebrew.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if the page does not change sides for languages such as Arabic or Hebrew",
+      "markdownDescription": "Fail if the page does not change sides for languages such as Arabic or Hebrew.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -6928,8 +6950,8 @@
       }
      },
      "assertBacksOff": {
-      "description": "Fail if the page floods a server that is down with requests, in place of waiting longer each time",
-      "markdownDescription": "Fail if the page floods a server that is down with requests, in place of waiting longer each time.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if the page floods a server that is down with requests",
+      "markdownDescription": "Fail if the page floods a server that is down with requests.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -6947,8 +6969,8 @@
       }
      },
      "assertScrollbars": {
-      "description": "Fail if the page moves sideways or shows empty bars where scrollbars take room, as on Windows",
-      "markdownDescription": "Fail if the page moves sideways or shows empty bars where scrollbars take room, as on Windows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if the page moves sideways where scrollbars take room, as on Windows",
+      "markdownDescription": "Fail if the page moves sideways where scrollbars take room, as on Windows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -7176,8 +7198,8 @@
       }
      },
      "assertPrivate": {
-      "description": "Fail if other people of the flow, or somebody who is not signed in, get this text from the server",
-      "markdownDescription": "Fail if other people of the flow, or somebody who is not signed in, get this text from the server.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "description": "Fail if other people, or somebody who is not signed in, get this text from the server",
+      "markdownDescription": "Fail if other people, or somebody who is not signed in, get this text from the server.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
       "if": {
        "type": "object"
       },
@@ -7491,6 +7513,7 @@
      "assertNoErrors",
      "assertNoSecrets",
      "assertSecure",
+     "assertRenews",
      "assertReconnects",
      "assertPreview",
      "assertPrints",

@@ -47,6 +47,7 @@ import { freshCode, readKey } from './one-time-code.js';
 import { leaksIn } from './drivers/memory.js';
 import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { findMail } from './mail.js';
+import { judgeRenewal } from './renews.js';
 import { judgeMail } from './mail-reads.js';
 import { saysUnsubscribed, saysUsedUp } from './mail-link.js';
 import { summarize, writeReport } from './report.js';
@@ -902,6 +903,19 @@ async function checkDrops(driver, step, { privacy, signal }) {
 
 /** How long `assertUploads` gives the page to take a file away, in milliseconds. */
 const REMOVED_TIME = 500;
+
+/** How long a new session takes at least for `assertRenews`, in milliseconds, so that all requests of a page come before it. */
+const RENEWAL_TIME = 500;
+
+/** Opens the page again with a key that is over, and fails if it does not get a new one once and go on. */
+async function checkRenews(driver, { except, timeout = DEFAULT_TIMEOUT }, { privacy }) {
+  const seen = await driver.whileOutdated({ timeout, wait: RENEWAL_TIME });
+  if (!seen.refused.length) throw new Error(seen.renewals.length ? `the page asks for a new session each time it opens, with ${privacy.clean(seen.renewals[0])}, so it never uses an old key` : 'the page asks its server for nothing with a session when it opens, so there is no key that could be over. Sign in before this step, and open a page that loads data');
+  const say = (text) => (/^[A-Z]+ https?:|^https?:/.test(text) ? privacy.clean(text) : privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(text))}"`);
+  const problems = judgeRenewal(seen, { say, isSame: (line) => line.replace(/\d+/g, '0') }).filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) throw new Error(`when the key of the session is over, people notice it:\n${problems.join('\n')}`);
+  return { text: `the page got a new session with ${privacy.clean(seen.renewals[0])} and shows the same` };
+}
 
 /** How long `assertExpires` waits for a word of the page after the server refused, in milliseconds. */
 const REFUSED_TIME = 5_000;
@@ -5970,6 +5984,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkSaves(driver, step, { privacy, signal });
     case 'assertNoOverwrite':
       return checkOverwrites(driver, step, { privacy, signal });
+    case 'assertRenews':
+      return checkRenews(driver, step, { privacy });
     case 'assertExpires':
       return checkExpires(driver, step, { privacy, signal });
     case 'assertCancels':

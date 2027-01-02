@@ -17,13 +17,14 @@ import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { textsIn } from '../mail-link.js';
+import { isRenewal } from '../renews.js';
 import { localServers, PHONE_WIDTH, readParts } from '../mail-reads.js';
 import { answerLate } from '../latest.js';
 import { Answers, judgeChange, MOST_CHANGED, sayChange, watchPauses } from '../copes.js';
 import { isInDevelopment, judgeAsked, listenTo } from '../asks-once.js';
 import { holds, leftovers, privateLines, Session, textIn, withoutKeys } from '../signs-out.js';
 import { changedLines, hearStart, startLate, whoDiffers } from '../hydrates.js';
-import { AT_ONCE, MOST_TRIED, fail, failWith, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
+import { AT_ONCE, MOST_TRIED, fail, failWith, isData, isElsewhere, judgeFailure, judgeRefusal, readLines, watchAnswer, watchLoad, wayOf } from '../failures.js';
 import { WHY_NOT, WORKER_TIME, awaitWorker, openCut } from '../offline.js';
 import { readIn, shiftedDays, textsOf, ZONES } from '../same-day.js';
 import { madeUpFor, typedIn } from '../snooping.js';
@@ -1043,6 +1044,57 @@ export class BrowserDriver {
     for (const until = Date.now() + SCAN_TIME; Date.now() < until && (open.size || Date.now() - last < SCAN_REST); ) await sleep(50);
     const { lines } = await tab.evaluate(readLines).catch(() => ({ lines: [] }));
     return { status: status(), address: tab.url(), lines };
+  }
+
+  /**
+   * Open the page again while the server says that the key of the session is over (401), until the page has asked for a new one. Nothing that
+   * was refused reached the server, and the request for the new session does. `{refused, renewals, failed, before, after, moved}`.
+   */
+  async whileOutdated({ timeout, wait }) {
+    const { page } = this;
+    const address = page.url();
+    await this.reload();
+    const before = (await this.atRest({ timeout })).lines;
+    const seen = { refused: [], renewals: [], failed: undefined };
+    let isNew = false;
+    let renewing;
+    const nameOf = (request) => `${request.method()} ${readable(request.url().split(/[?#]/)[0])}`;
+    const handler = async (route) => {
+      const request = route.request();
+      if (!isData(request) || request.method() === 'OPTIONS') return route.fallback().catch(() => {});
+      if (isRenewal({ url: request.url(), method: request.method(), body: request.postData() })) {
+        seen.renewals.push(nameOf(request));
+        // All that the page asks for at once is refused before the new key is there, as on a slow line.
+        await sleep(wait);
+        // A page can ask again before this hears of the answer, so what comes from now on waits for it.
+        renewing = request.response().then((answer) => {
+          if (answer && answer.status() < 400) isNew = true;
+          else seen.failed ??= answer?.status() ?? 'nothing';
+        }, () => {});
+        return route.fallback().catch(() => {});
+      }
+      const headers = await request.allHeaders().catch(() => ({}));
+      await renewing;
+      if (isNew || !(headers.authorization || headers.cookie)) return route.fallback().catch(() => {});
+      seen.refused.push(nameOf(request));
+      const origin = headers.origin ?? '*';
+      return route.fulfill({
+        status: 401,
+        contentType: 'application/json',
+        headers: { 'www-authenticate': 'Bearer error="invalid_token", error_description="The access token expired"', 'access-control-allow-origin': origin, ...(origin !== '*' && { 'access-control-allow-credentials': 'true' }) },
+        body: JSON.stringify({ error: 'invalid_token', message: 'The access token expired' }),
+      }).catch(() => {});
+    };
+    await holdBack(page, handler);
+    try {
+      await this.reload();
+      const { lines } = await this.atRest({ timeout });
+      const where = (url) => url.split(/[?#]/)[0];
+      return { ...seen, before, after: lines, moved: where(page.url()) === where(address) ? undefined : readable(page.url()) };
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await this.#react();
+    }
   }
 
   /** Tap a link that leads to another page, in this tab or a new one, and say what came once it rests. */
