@@ -56,6 +56,7 @@ import { beforeExpand, expandNow } from './expands.js';
 import { afterPicks, beforePicks, picksNow } from './picks.js';
 import { fingerOn } from './touches.js';
 import { gesturesNow, leaveGestures, watchGestures } from './gestures.js';
+import { askedFor, holdQuestions, isOn, leaveQuestions, sayNo } from './refusals.js';
 import { beforeHover, hoverNow } from './hovers.js';
 import { boxesNow } from './select-all.js';
 import { passwordFields, passwordNow, watchForms } from './password.js';
@@ -1378,6 +1379,65 @@ export class BrowserDriver {
       page.off('dialog', onDialog);
       await this.#react();
       await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+    }
+  }
+
+  /** Tap something and answer no to what the page then asks people for. Resolves to what it `asked` for and to what it makes of the answer. */
+  async tapAndRefuse(x, y, { waits }) {
+    const { page } = this;
+    const state = { failed: new Set() };
+    const errors = [];
+    let spoke = false;
+    const onDialog = () => { spoke = true; };
+    const onError = (err) => errors.push(String(err.message || err).split('\n')[0]);
+    const before = await this.place();
+    const lines = await page.evaluate(readLines);
+    const button = await page.evaluateHandle(([left, top]) => {
+      const el = document.elementFromPoint(left, top);
+      return el?.closest('button, input, a, [role=button], [role=switch], [role=checkbox]') ?? el?.closest('label')?.control;
+    }, [x, y]);
+    const isOff = () => button.evaluate((el) => Boolean(el?.isConnected && (el.disabled || el.ariaDisabled === 'true'))).catch(() => false);
+    const wasOff = await isOff();
+    const wasOn = await button.evaluate(isOn);
+    const questions = await page.evaluateHandle(holdQuestions);
+    let askedAt;
+    page.on('pageerror', onError);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      const seen = await watchAnswer(page, state, {
+        before: lines,
+        isOff: async () => {
+          for (const what of await questions.evaluate(askedFor).catch(() => [])) state.failed.add(what);
+          if (state.failed.size && !state.answeredAt) {
+            askedAt ??= Date.now();
+            // Somebody reads the question first, and the page shows meanwhile that it waits.
+            if (Date.now() - askedAt > waits) {
+              errors.length = 0;
+              page.on('dialog', onDialog);
+              state.answeredAt = Date.now();
+              await questions.evaluate(sayNo).catch(() => {});
+            }
+          }
+          return !wasOff && (await isOff());
+        },
+      });
+      const after = await this.place();
+      return {
+        ...seen,
+        asked: [...state.failed],
+        spoke,
+        errors,
+        moved: isElsewhere(before, after) ? readable(after.address) : undefined,
+        hasNewField: after.fields.length > before.fields.length,
+        isOn: !wasOn && (await button.evaluate(isOn).catch(() => false)),
+      };
+    } finally {
+      page.off('dialog', onDialog);
+      page.off('pageerror', onError);
+      await questions.evaluate(leaveQuestions).catch(() => {}); // another page can be there
+      await questions.dispose().catch(() => {});
+      await button.dispose().catch(() => {});
+      await this.#react();
     }
   }
 
