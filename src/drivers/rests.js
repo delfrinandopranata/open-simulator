@@ -1,11 +1,13 @@
 /**
- * Runs in the page before its scripts, for `assertRests`: keeps a list of all timers, so that the page can lie in the background for minutes
- * that pass in seconds. `__rests.hide()` puts it there, and `__rests.pass(ms)` lets time go by.
+ * Runs in the page before its scripts, for `assertRests` and `assertBacksOff`: keeps a list of all timers, so that the page can lie in the background for minutes
+ * that pass in seconds. `__rests.hide()` puts it there, `__rests.stay()` leaves it in front, and `__rests.pass(ms)` lets time go by.
  */
 export function keepTimers() {
   const real = { setTimeout, clearTimeout, setInterval, clearInterval, frame: requestAnimationFrame, now: Date.now, tick: performance.now.bind(performance) };
   const timers = new Map();
   let isHidden = false;
+  let isAhead = false; // whether time goes by only with `pass`
+  let least = 1; // milliseconds between two turns of a timer
   let ahead = 0; // milliseconds that went by in the background
   let hiddenAt = 0;
   let next = 1e9; // far from the numbers that the browser itself gives
@@ -14,9 +16,8 @@ export function keepTimers() {
   const add = (repeats) => (work, delay, ...args) => {
     const every = Math.max(Number(delay) || 0, 0);
     const one = { work, args, every, repeats };
-    if (isHidden) {
-      // In the background a browser waits at least a second.
-      one.due = time() + Math.max(every, 1000);
+    if (isAhead) {
+      one.due = time() + Math.max(every, least);
       timers.set(next, one);
       return next++;
     }
@@ -45,10 +46,16 @@ export function keepTimers() {
   Object.defineProperty(globalThis, 'Date', { configurable: true, writable: true, value: Later });
   performance.now = () => real.tick() + ahead;
   const api = {
-    hide() {
+    stay() {
+      if (isAhead) return;
       for (const id of timers.keys()) real.clearTimeout.call(globalThis, id);
       hiddenAt = real.tick();
+      isAhead = true;
+    },
+    hide() {
+      api.stay();
       isHidden = true;
+      least = 1000; // as a browser does in the background
       for (const [name, value] of [['visibilityState', 'hidden'], ['hidden', true]]) Object.defineProperty(document, name, { configurable: true, get: () => value });
       document.hasFocus = () => false;
       document.dispatchEvent(new Event('visibilitychange', { bubbles: true }));
@@ -61,7 +68,7 @@ export function keepTimers() {
         if (!due) break;
         const [id, one] = due;
         ahead = Math.max(ahead, one.due - hiddenAt);
-        if (one.repeats) one.due += Math.max(one.every, 1000);
+        if (one.repeats) one.due += Math.max(one.every, least);
         else timers.delete(id);
         try {
           call(one);
