@@ -82,11 +82,13 @@ const shape = (line) => line.replace(/\d+/g, '0');
 
 /**
  * What differs on a page after something was done: `{went, came}`. `first` and `second` are two looks from before, and what differs between
- * them, such as a clock or an offer of the day, says nothing.
+ * them, such as a clock or an offer of the day, says nothing. Two looks can show the same time by chance, so `later`, one more look from after
+ * it, has to show the change as well.
  */
-export function changed(first, second, now) {
-  const [a, b, c] = [first, second, now].map((lines) => counted(lines.filter((line) => !LOADING.test(line))));
-  const restless = new Set([...a.keys(), ...b.keys()].filter((line) => a.get(line) !== b.get(line)).map(shape));
+export function changed(first, second, now, later = now) {
+  const [a, b, c, d] = [first, second, now, later].map((lines) => counted(lines.filter((line) => !LOADING.test(line))));
+  const differing = (one, other) => [...one.keys(), ...other.keys()].filter((line) => one.get(line) !== other.get(line));
+  const restless = new Set([...differing(a, b), ...differing(c, d)].map(shape));
   const calm = (line) => !restless.has(shape(line));
   return {
     went: [...b.keys()].filter((line) => calm(line) && (c.get(line) ?? 0) < b.get(line)),

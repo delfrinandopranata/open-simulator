@@ -6228,6 +6228,11 @@ export class BrowserDriver {
       return [...lines, ...fields.filter(({ value }) => value).map(({ label, value }) => `${label}: ${value}`)];
     };
     const look = () => this.#aside(lookIn);
+    const sinceThen = async () => {
+      const now = await look();
+      const found = changed(...looks, now);
+      return found.went.length + found.came.length ? changed(...looks, now, await look()) : found;
+    };
     const others = [{ keysFor: async () => ({}), tokens: {} }, ...(this.engine === 'chromium' ? [{ isForged: true }] : [])];
     const meet = async (person) => {
       const sessions = [];
@@ -6283,10 +6288,7 @@ export class BrowserDriver {
         const seen = { name, who, isForged, verdict, status: answer.status, isBorrowed: one.isBorrowed };
         found.tried.push(seen);
         if (verdict !== 'maybe') continue;
-        const now = changed(...looks, await look());
-        const again = now.went.length + now.came.length ? changed(...looks, await look()) : now;
-        seen.went = now.went.filter((line) => again.went.includes(line));
-        seen.came = now.came.filter((line) => again.came.includes(line));
+        Object.assign(seen, await sinceThen());
         if (seen.went.length + seen.came.length) {
           seen.verdict = 'taken';
           return undefined; // it is done, so nobody can do it again
@@ -6334,7 +6336,7 @@ export class BrowserDriver {
       if (found.failed) throw found.failed;
       if (found.tried.some(({ verdict }) => verdict === 'maybe') && !found.right) {
         for (const until = Date.now() + timeout; !found.isSeen; ) {
-          const now = changed(...looks, await look());
+          const now = await sinceThen();
           found.isSeen = now.went.length + now.came.length > 0;
           if (Date.now() > until) break;
         }
