@@ -187,6 +187,31 @@ test('a stopped release with a tag is finished before newer changes, and a draft
   assert.equal(git('rev-parse', `${refs()['refs/tags/v1.1.1']}^`), fourth);
 });
 
+test('a release goes public although GitHub breaks off its answer', async (t) => {
+  t.after(() => delete process.env.OPEN_SIMULATOR_RETRY_MS);
+  process.env.OPEN_SIMULATOR_RETRY_MS = '1';
+  const broken = new Error('gh api -X PATCH repos/a/b/releases/2 --input - failed (exit 1): unexpected end of JSON input');
+  for (const { wasDone, times } of [{ wasDone: true, times: 1 }, { wasDone: false, times: 2 }]) {
+    const sandbox = fakeRepo(t);
+    sandbox.land('fix: something', { 'src/index.js': `${sandbox.read('src/index.js')}// fixed\n` });
+    const { patch } = sandbox.api;
+    let left = times;
+    sandbox.api.patch = async (path, body) => {
+      if (body.draft !== false || !left) return patch(path, body);
+      left--;
+      if (wasDone) await patch(path, body);
+      throw broken;
+    };
+    assert.equal((await release(sandbox)).alias.state, 'promoted');
+    assert.deepEqual(sandbox.state.releases.map((r) => [r.tag_name, r.draft]), [['v1.0.0', false], ['v1.0.1', false]]);
+  }
+  const sandbox = fakeRepo(t);
+  sandbox.land('fix: something', { 'src/index.js': `${sandbox.read('src/index.js')}// fixed\n` });
+  const { patch } = sandbox.api;
+  sandbox.api.patch = async (path, body) => (body.draft === false ? Promise.reject(broken) : patch(path, body));
+  await assert.rejects(release(sandbox), /unexpected end of JSON/, 'it does not try for ever');
+});
+
 test('conflicting or late writers never change a published release', async (t) => {
   const sandbox = fakeRepo(t);
   const { api, dir, state, land, read, refs, git, checkout } = sandbox;
