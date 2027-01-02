@@ -63,6 +63,7 @@ import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
 import { cursorIn, inFocus, keyHit, watchChanges } from './shortcuts.js';
 import { textsWithFonts } from './fonts.js';
+import { besideScrollbars } from './scrollbars.js';
 import { keepTimers } from './rests.js';
 import { misnamed } from './spoken.js';
 import { shiftClock } from './wrong-clock.js';
@@ -5729,6 +5730,27 @@ export class BrowserDriver {
       },
     }));
     return asked.map(({ method, url }) => ({ method, url: readable(url) }));
+  }
+
+  /** How the page stands beside scrollbars that take room, as on Windows, which only a browser of its own shows. It gets what this one keeps, such as a sign-in. */
+  async besideBars() {
+    if (this.engine !== 'chromium') throw new UsageError(`assertScrollbars works in Chromium only, and this is ${this.engine}`);
+    if (this.profile.hasTouch) throw new UsageError('phones lay scrollbars over the page, where they take no room. Use a desktop device for assertScrollbars, such as "Desktop Chrome"');
+    const { page } = this;
+    const kept = await this.#keptInTab();
+    const browser = await playwright.chromium.launch({ executablePath: this.#executable(), ignoreDefaultArgs: ['--hide-scrollbars'], proxy: proxy() });
+    try {
+      const context = await browser.newContext({ ...this.#settings, viewport: page.viewportSize(), storageState: await this.context.storageState() });
+      const tab = await context.newPage();
+      await this.#giveToTab(tab, kept);
+      await tab.goto(page.url(), { waitUntil: 'load', timeout: PAGE_TIME * 3 });
+      await tab.waitForLoadState('networkidle', { timeout: PAGE_TIME }).catch(() => {}); // one that asks all the time is never idle
+      const seen = await tab.evaluate(besideScrollbars);
+      if (!seen.bar) throw new UsageError('this computer lays scrollbars over the page, as Macs do. Run assertScrollbars on Linux or Windows');
+      return seen;
+    } finally {
+      await browser.close();
+    }
   }
 
   /** The texts and icons of the page with their fonts: as usual, while the fonts are still on their way, and without them, each in a tab of its own. Nothing if the page asks for no font. */

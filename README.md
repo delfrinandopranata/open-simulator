@@ -148,6 +148,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether a page works with an ad blocker | `assertAdBlocker: [{ tap: Sign up }]` does your steps while trackers and ads are stopped, and tells if a button then does nothing because it waits for one |
 | Whether the page rests when nobody looks | `assertRests` puts the page in the background for 10 minutes, which pass in seconds, and tells what it goes on asking your server for |
 | Whether it can do without its fonts | `assertFonts` opens the page while its fonts are on their way and again without them, and names the texts that do not show and the icons that turn into words or boxes |
+| Whether it fits on Windows | `assertScrollbars` opens the page with scrollbars that take room, and names what makes it slide sideways and the boxes with an empty bar |
 | Whether a stray key does harm | `assertShortcuts` presses single letters and tells which ones do something, also while somebody types or copies |
 | Whether the page asks too often | `assertAsksOnce` finds data that is asked for twice, and lists that send a request for each of their entries |
 | Whether the page copes with other data | `assertCopes` opens it again with empty lists and very long names, to find pages that break, run over their edge or do not say that there is nothing |

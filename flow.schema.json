@@ -6376,6 +6376,25 @@
        "type": "null"
       }
      },
+     "assertScrollbars": {
+      "description": "Fail if the page moves sideways or shows empty bars where scrollbars take room, as on Windows",
+      "markdownDescription": "Fail if the page moves sideways or shows empty bars where scrollbars take room, as on Windows.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertFonts": {
       "description": "Fail if texts do not show while the fonts are on their way, or if icons turn into words or boxes without them",
       "markdownDescription": "Fail if texts do not show while the fonts are on their way, or if icons turn into words or boxes without them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -6846,6 +6865,7 @@
      "assertPlays",
      "assertAsksOnce",
      "assertRests",
+     "assertScrollbars",
      "assertFonts",
      "assertHidesAccounts",
      "assertKeyboard",
@@ -10506,6 +10526,7 @@
       "assertHighContrast",
       "assertFullHeight",
       "assertAdBlocker",
+      "assertScrollbars",
       "assertFonts",
       "assertOldBrowser",
       "assertWorksWithoutStorage",
@@ -10561,6 +10582,7 @@
        "assertHighContrast",
        "assertFullHeight",
        "assertAdBlocker",
+       "assertScrollbars",
        "assertFonts",
        "assertOldBrowser",
        "assertWorksWithoutStorage",

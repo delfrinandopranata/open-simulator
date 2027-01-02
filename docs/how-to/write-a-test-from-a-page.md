@@ -38,6 +38,7 @@ It tries what it finds of these, each on the page as it is when it is opened ane
 | A script of a tracker or an ad, which many browsers stop | `assertAdBlocker` |
 | A script that is a module, as today's build tools write them | `assertOldBrowser` |
 | Fonts that the page brings along | `assertFonts` |
+| A page that is longer than the window, on a desktop device | `assertScrollbars` |
 | Something that the page keeps in `localStorage` or `sessionStorage` | `assertWorksWithoutStorage` |
 | A button that changes something on the page, such as a + or a question of an FAQ | `assertBrowserTranslates` |
 | Buttons that say that they open a dialog, the first three | `assertDialog` |
