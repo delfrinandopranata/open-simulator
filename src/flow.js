@@ -106,6 +106,7 @@ export const ACTIONS = {
   assertCancels: 'text',
   assertWizard: 'text',
   assertUploads: 'text',
+  assertDrops: 'text',
   assertRetries: 'text',
   assertReconnects: 'address',
   assertStaysPut: 'meanwhile',
@@ -315,6 +316,7 @@ export const FIELDS = {
   assertRetries: [...TARGET, 'timeout', 'again', 'once', 'steps', 'except'],
   assertReconnects: ['address', 'timeout', 'meanwhile', 'once', 'steps', 'except'],
   assertStaysPut: ['meanwhile', 'once', 'timeout', 'except'],
+  assertDrops: [...TARGET, 'timeout', 'file', 'except'],
   assertUploads: [...TARGET, 'timeout', 'file', 'remove', 'send', 'max', 'steps', 'except'],
   assertServerChecks: [...TARGET, 'timeout', 'with', 'to', 'except'],
   assertPreview: ['except'],
@@ -458,6 +460,7 @@ const BROWSER_ONLY = {
   assertCancels: [],
   assertWizard: [],
   assertUploads: [],
+  assertDrops: [],
   assertRetries: [],
   assertReconnects: [],
   assertStaysPut: [],
@@ -931,6 +934,7 @@ export function normalizeStep(step, index = 0) {
     if (params.once !== undefined && !(isText(params.once) && String(params.once).trim())) fail('once must be the text that comes, such as once: Hello');
     if (params.once !== undefined) params.once = String(params.once);
   }
+  if (action === 'assertDrops' && (typeof params.file !== 'string' || !params.file.trim())) fail('assertDrops needs file, one that the page should take, such as assertDrops: { text: Drop photos here, file: photo.png }');
   if (action === 'assertUploads') {
     if (typeof params.file !== 'string' || !params.file.trim()) fail('assertUploads needs file, one that the page should take, such as assertUploads: { text: Choose photo, file: photo.png }');
     for (const [name, what] of [['remove', 'takes the file away again'], ['send', 'sends the form']]) {

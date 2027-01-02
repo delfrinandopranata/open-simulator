@@ -65,6 +65,7 @@ import { cursorIn, inFocus, keyHit, watchChanges } from './shortcuts.js';
 import { textsWithFonts } from './fonts.js';
 import { beforeWaiting, waitingNow } from './busy.js';
 import { beforeNews, hasNews, whatMoved } from './stays-put.js';
+import { watchDrags } from './drops.js';
 import { formAt } from './enters.js';
 import { besideScrollbars } from './scrollbars.js';
 import { keepTimers } from './rests.js';
@@ -3167,6 +3168,77 @@ export class BrowserDriver {
       page.off('dialog', onDialog);
       page.off('request', onRequest);
     }
+  }
+
+  /**
+   * Drag a file onto this point and around the page, as people do from another window, and call `drop` once it may fall. Resolves to whether the page `takes`
+   * it there, `shows` that it would, still `looksHeld` once the file is gone, which places around `leave` it to the browser, and whether it `hasPicker`, a way without dragging.
+   */
+  async dragFile(x, y, file, { settles }) {
+    if (this.engine !== 'chromium') throw new UsageError(`assertDrops works in Chromium only, and this is ${this.engine}`);
+    if (this.profile.hasTouch) throw new UsageError('nobody drags a file onto a page on a phone. Use a desktop device for assertDrops, such as "Desktop Chrome"');
+    if (!existsSync(file)) throw new Error(`no such file: ${file}`);
+    const { page } = this;
+    const session = await this.context.newCDPSession(page);
+    const state = await page.evaluateHandle(watchDrags);
+    const data = { items: [], files: [resolve(file)], dragOperationsMask: 1 };
+    const send = (type, at) => session.send('Input.dispatchDragEvent', { type, ...at, data });
+    /** The first one only says that the file came. */
+    const over = async (at) => {
+      await state.evaluate((one) => one.forget());
+      for (let i = 0; i < 2; i++) await send('dragOver', at);
+      await sleep(30);
+      return state.evaluate((one) => one.last);
+    };
+    const picture = () => page.screenshot({ animations: 'disabled', caret: 'hide' });
+    const isSame = (a, b) => a.equals(b);
+    try {
+      await page.mouse.move(0, 0);
+      const before = await picture();
+      const area = { x, y };
+      await send('dragEnter', area);
+      const here = await over(area);
+      await sleep(settles);
+      const held = await picture();
+      const takes = Boolean(here?.isTaken || here?.isField);
+      const { width, height } = page.viewportSize();
+      const leave = [];
+      for (const down of [0.03, 0.35, 0.65, 0.97]) {
+        for (const aside of [0.03, 0.5, 0.97]) {
+          const at = { x: Math.round(width * aside), y: Math.round(height * down) };
+          const there = await over(at);
+          if (there && !there.isHandled && !there.isField && !there.isFrame) leave.push(at);
+        }
+      }
+      await send('dragCancel', leave[0] ?? area);
+      await sleep(settles);
+      const after = await picture();
+      const hasPicker = await state.evaluate((one) => one.hasPicker());
+      return {
+        takes, leave, hasPicker,
+        shows: !isSame(before, held),
+        looksHeld: !isSame(before, held) && isSame(held, after),
+        drop: async () => {
+          await send('dragEnter', area);
+          await send('dragOver', area);
+          await send('drop', area);
+        },
+        end: () => session.detach().catch(() => {}), // the page can be closed
+      };
+    } catch (err) {
+      await session.detach().catch(() => {});
+      throw err;
+    } finally {
+      await state.evaluate((one) => one.end()).catch(() => {});
+      await state.dispose().catch(() => {});
+    }
+  }
+
+  /** Whether a tap here opens a picker for files. It is closed without one. */
+  async opensPicker(x, y) {
+    const picker = this.page.waitForEvent('filechooser', { timeout: PICKER_TIMEOUT }).then(() => true, () => false);
+    await this.tap(x, y);
+    return picker;
   }
 
   /** Pick files in a picker that the page itself opened, or close it without any. */

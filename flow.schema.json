@@ -3576,6 +3576,66 @@
       ],
       "minProperties": 1
      },
+     "assertDrops": {
+      "description": "Drag a file onto an area, and fail if the page does not take it or leaves it to the browser when it falls beside",
+      "markdownDescription": "Drag a file onto an area, and fail if the page does not take it or leaves it to the browser when it falls beside.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "type": "object",
+      "properties": {
+       "text": {
+        "$ref": "#/definitions/text"
+       },
+       "id": {
+        "$ref": "#/definitions/id"
+       },
+       "exact": {
+        "$ref": "#/definitions/exact"
+       },
+       "timeout": {
+        "$ref": "#/definitions/timeout"
+       },
+       "matches": {
+        "$ref": "#/definitions/matches"
+       },
+       "idMatches": {
+        "$ref": "#/definitions/idMatches"
+       },
+       "nth": {
+        "$ref": "#/definitions/nth"
+       },
+       "inside": {
+        "$ref": "#/definitions/inside"
+       },
+       "has": {
+        "$ref": "#/definitions/has"
+       },
+       "above": {
+        "$ref": "#/definitions/above"
+       },
+       "below": {
+        "$ref": "#/definitions/below"
+       },
+       "leftOf": {
+        "$ref": "#/definitions/leftOf"
+       },
+       "rightOf": {
+        "$ref": "#/definitions/rightOf"
+       },
+       "near": {
+        "$ref": "#/definitions/near"
+       },
+       "file": {
+        "$ref": "#/definitions/file"
+       },
+       "except": {
+        "$ref": "#/definitions/except"
+       }
+      },
+      "additionalProperties": false,
+      "required": [
+       "file"
+      ],
+      "minProperties": 1
+     },
      "assertRetries": {
       "description": "Lose the answer to what a button sends, send it again, and fail if that is not possible or is done twice",
       "markdownDescription": "Lose the answer to what a button sends, send it again, and fail if that is not possible or is done twice.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
