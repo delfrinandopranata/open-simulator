@@ -167,6 +167,43 @@ async function checkSendsOnce(driver, step, { privacy, signal }) {
   return { text: `${list(sent)} went out once${isThere ? '' : '. After the first tap something else was in the place of the button'}` };
 }
 
+/** How often `assertReaches` goes to the end of the page, how long it stays there, and how long something has to stand still to be tapped, in milliseconds. */
+const MOST_ENDS = 10;
+const END_TIME = 2_000;
+const TAP_REST = 1_000;
+
+/** Goes to the end of the page again and again, and fails if something there never stands still long enough to be tapped. */
+async function checkReaches(driver, step, { privacy, signal }) {
+  const heights = [];
+  let covered;
+  let wasSeen = false;
+  for (let times = 1; times <= MOST_ENDS; times++) {
+    const { height, bottom } = await driver.endOfPage({ go: true });
+    heights.push(height);
+    let last;
+    let since;
+    covered = undefined;
+    for (const until = Date.now() + (step.timeout ?? END_TIME); Date.now() < until; await sleep(100, signal)) {
+      const shown = matchElements(await driver.elements(), step).filter((e) => e.width > 0 && e.y >= -1 && e.y + e.height <= bottom + 1);
+      const found = shown.find((e) => !e.coveredBy) ?? shown[0];
+      if (found) wasSeen = true;
+      covered = found?.coveredBy;
+      if (!found || covered) {
+        last = undefined;
+        continue;
+      }
+      if (!last || Math.abs(found.x - last.x) > 1 || Math.abs(found.y - last.y) > 1) since = Date.now();
+      last = found;
+      if (Date.now() - since >= TAP_REST) return { text: times > 1 ? `reached after going to the end ${times} times` : 'reached at the end of the page' };
+    }
+    if ((await driver.endOfPage()).height <= height) break;
+  }
+  const isLonger = heights.length === MOST_ENDS;
+  if (isLonger) throw new Error(`${describe(step)} cannot be reached: each time somebody comes to the end of the page, more loads and pushes it away, ${MOST_ENDS} times in a row (the page grew from ${heights[0]} to ${heights.at(-1)} px). Load more with a button, or put what stands below the list in another place too`);
+  if (covered) throw new Error(`${describe(step)} is still covered by ${privacy.screenHidden ? 'something' : privacy.clean(covered)} at the very end of the page. Leave room for it there, such as with padding-bottom`);
+  throw new Error(wasSeen ? `${describe(step)} does not stand still at the end of the page for ${TAP_REST / 1000} second` : `${describe(step)} is not at the end of the page`);
+}
+
 /** In how many fields `assertEnter` presses the key at most, and how long it watches what comes of it, in milliseconds. */
 const MOST_ENTERED = 12;
 const ENTER_TIME = 300;
@@ -5610,6 +5647,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkEscapes(driver, step, { privacy, signal });
     case 'assertSecure':
       return checkSecure(driver, step, { privacy });
+    case 'assertReaches':
+      return checkReaches(driver, step, { privacy, signal });
     case 'assertEnter':
       return checkEnter(driver, step, { privacy, signal });
     case 'assertBusy':

@@ -5962,6 +5962,19 @@ export class BrowserDriver {
     return runs.map((run) => run.whileDown);
   }
 
+  /** The height of the page, or of the largest list if the page itself does not scroll, and where the screen ends. With `go`, goes to its end first. */
+  async endOfPage({ go = false } = {}) {
+    return this.page.evaluate((go) => {
+      const page = document.scrollingElement ?? document.documentElement;
+      const scrolls = (el) => el.scrollHeight > el.clientHeight + 4 && /auto|scroll|overlay/.test(getComputedStyle(el).overflowY);
+      const size = (el) => el.clientWidth * el.clientHeight;
+      const lists = page.scrollHeight > innerHeight + 4 ? [] : [...document.querySelectorAll('*')].filter((el) => scrolls(el) && el.checkVisibility()).sort((a, b) => size(b) - size(a));
+      const end = lists[0] ?? page;
+      if (go) end.scrollTo({ top: end.scrollHeight, behavior: 'instant' });
+      return { height: end.scrollHeight, bottom: innerHeight };
+    }, go);
+  }
+
   /** Notes what somebody reads, types and has open on the page. Resolves to `hasNews()`, which tells if the page says something else now, `after`, which tells what became of it, and `end`. */
   async watchPlace() {
     const state = await this.page.evaluateHandle(beforeNews);
