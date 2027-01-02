@@ -93,6 +93,7 @@ import { tablesShown } from './tables.js';
 import { columnNow, headAt } from './column.js';
 import { composedNow, fieldInUse } from './composing.js';
 import { amountField, amountNow } from './decimals.js';
+import { holdBack, untilTold } from './hold-back.js';
 import { linkAt } from './new-tab.js';
 import { makeOld } from './old-browser.js';
 import { lostStyles, makeOldStyles, oldStyles } from './old-styles.js';
@@ -1145,7 +1146,7 @@ export class BrowserDriver {
     };
     // A page can give up a request that waits.
     const handler = (route) => watch(route).catch(() => {});
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     try {
       const target = await page.evaluateHandle(([left, top]) => document.elementFromPoint(left, top), [x, y]);
       const spot = await this.#spotOf(page, x, y);
@@ -1191,7 +1192,7 @@ export class BrowserDriver {
     const isOff = () => button.evaluate((el) => Boolean(el?.isConnected && (el.disabled || el.ariaDisabled === 'true'))).catch(() => false);
     const wasOff = await isOff();
     page.on('dialog', onDialog);
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     try {
       await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
       const seen = await watchAnswer(page, state, { before: lines, isOff: async () => !wasOff && (await isOff()) });
@@ -1225,7 +1226,7 @@ export class BrowserDriver {
     const { names, hasForm, isOff } = await form.evaluate(({ names, hasForm, isOff }) => ({ names, hasForm, isOff }));
     const tries = [];
     if (isOff) return { tries, hasForm, isOff };
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     try {
       for (let i = 0; i < Math.min(names.length, most); i++) {
         if (!(await form.evaluate((state, at) => state.arm(at), i))) continue; // what an Enter before did can have taken it away
@@ -1264,7 +1265,7 @@ export class BrowserDriver {
     };
     const state = await page.evaluateHandle(beforeWaiting, [x, y]);
     const look = () => state.evaluate(waitingNow).catch(() => undefined); // another page can be on its way
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     try {
       await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
       const tapped = Date.now();
@@ -1344,7 +1345,7 @@ export class BrowserDriver {
       for (const until = Date.now() + LOST_TIME; answers[count - 1] && answers[count - 1].body === undefined && Date.now() < until; ) await sleep(50);
     };
     page.on('dialog', onDialog);
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     try {
       await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
       await come(1);
@@ -1457,7 +1458,7 @@ export class BrowserDriver {
       await route.fallback(Object.keys(open).length < Object.keys(headers).length ? { headers: open } : undefined).catch(() => {}); // the page can be closed
     };
     this.#isExpired = true;
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     try {
       for (const { name, domain, path } of ended) await this.context.clearCookies({ name, domain, path });
       return await work();
@@ -1563,7 +1564,7 @@ export class BrowserDriver {
       return route.fallback();
     };
     const handler = (route) => watch(route).catch(() => {}); // a page can give up a request that waits
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     try {
       await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
       for (const started = Date.now(); !request && Date.now() - started < SENDING_TIME; ) await sleep(50);
@@ -1899,7 +1900,7 @@ export class BrowserDriver {
       return route.abort('blockedbyclient').catch(() => {});
     };
     const before = this.takeErrors();
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     let error;
     try {
       await work();
@@ -2360,7 +2361,7 @@ export class BrowserDriver {
       return route.fulfill({ status: 404, contentType: 'text/html', body: '<!doctype html><title>Not found</title>' }).catch(() => {});
     };
     const errors = this.takeErrors();
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     let error;
     try {
       await work();
@@ -2419,7 +2420,7 @@ export class BrowserDriver {
         if (/^(fetch|xhr)$/.test(route.request().resourceType())) await sleep(SLOW_ANSWER);
         await route.fallback().catch(() => {}); // a page can give up a request that waits
       };
-      await page.route('**/*', handler);
+      await holdBack(page, handler);
       try {
         const after = await turn(async () => {
           const { at } = await now({ bring: 'more' });
@@ -3756,6 +3757,7 @@ export class BrowserDriver {
       }
       await send(route.fulfill({ status: mock.status, body: mock.body, contentType: mock.contentType, headers }));
     }));
+    await untilTold(this.page);
   }
 
   /** Leave a cookie or an entry of `localStorage` for a site, as if the browser had been there before. */
@@ -6094,7 +6096,7 @@ export class BrowserDriver {
       return route.fallback();
     };
     const handler = (route) => watch(route).catch(() => {}); // a page can give up a request that waits
-    await page.route('**/*', handler);
+    await holdBack(page, handler);
     try {
       await work();
       for (const started = Date.now(); !held.size && !found.strangers.length && Date.now() - started < SENDING_TIME; ) await sleep(50);
