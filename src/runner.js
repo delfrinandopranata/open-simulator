@@ -62,6 +62,7 @@ import { isRefusal, judgeTwice } from './retries.js';
 import { isShown, isTaken, judgeWrong, refusalIn, wrongFiles } from './uploads.js';
 import { FOREIGN_HOST, foreignWays, isAsked, waysBack } from './signs-in.js';
 import { judgeUndo, takenAway } from './undoes.js';
+import { judgeFonts } from './fonts.js';
 import { lettersToType, opening, SUGGESTED_FILE, suggestSteps } from './suggest.js';
 import { VERSION } from './version.js';
 
@@ -1459,6 +1460,33 @@ async function checkRests(driver, { except }, { privacy }) {
     throw new Error(`the page does not rest in the background, where nobody sees it, and uses up battery, data and your server:\n${problems.slice(0, MAX_SHOWN_LINES).join('\n')}${problems.length > MAX_SHOWN_LINES ? `\n... and ${problems.length - MAX_SHOWN_LINES} more` : ''}\nStop the timer while document.hidden is true, and ask once when visibilitychange says that people are back`);
   }
   return { text: asked.length ? `it asks ${asked.length === 1 ? 'once' : `${asked.length} times`} in ${HIDDEN_MINUTES} minutes in the background` : `it asks for nothing in the background` };
+}
+
+/** Fails if texts or icons are lost where fonts come late or never. */
+async function checkFonts(driver, { except }, { privacy }) {
+  const seen = await driver.withoutFonts();
+  if (!seen) return { text: 'the page brings no fonts of its own' };
+  const named = (texts) => {
+    const shown = texts.slice(0, MAX_SHOWN_SIGNS).map((text) => (privacy.screenHidden ? 'something' : `"${cutText(privacy.clean(text))}"`)).join(', ');
+    return `${shown}${texts.length > MAX_SHOWN_SIGNS ? ` and ${texts.length - MAX_SHOWN_SIGNS} more` : ''}`;
+  };
+  const problems = judgeFonts(seen.usual, seen.late, seen.without).map((problem) => ({ ...problem, texts: problem.texts?.filter((text) => !except?.some((part) => text.includes(part))) })).filter(({ texts }) => !texts || texts.length);
+  const tell = ({ kind, when, count, of, family, texts }) =>
+    ({
+      all: () => `${when === 'late' ? 'while the fonts are on their way' : 'without the fonts'}, the page shows ${count || 'none'} of its ${of} texts`,
+      late: () => `while ${family} is on its way, for up to 3 seconds, ${named(texts)} ${texts.length === 1 ? 'does' : 'do'} not show`,
+      words: () => `without ${family}, ${texts.length === 1 ? 'an icon shows as the word' : 'icons show as the words'} ${named(texts)}`,
+      box: () => `without ${family}, ${texts.length === 1 ? 'this button shows' : 'these buttons show'} an empty box: ${named(texts)}`,
+    })[kind]();
+  const lines = problems.map(tell).filter((line) => !except?.some((part) => line.includes(part)));
+  if (!lines.length) return { text: 'texts and icons show without the fonts of the page too' };
+  const has = (...kinds) => problems.some(({ kind }) => kinds.includes(kind));
+  const ways = [
+    ...(has('all') ? ['Show the page at once, and do not wait for a script that watches the fonts'] : []),
+    ...(has('late') ? ['Write font-display: swap into @font-face, so that another font shows the text meanwhile'] : []),
+    ...(has('words', 'box') ? ['Draw the icons as SVG'] : []),
+  ];
+  throw new Error(`the page loses something where its fonts come late or never, as on a slow network or in the Lockdown Mode of iPhones:\n${lines.join('\n')}\n${ways.join('. ')}`);
 }
 
 /** Fails if a control has another name than the words that people see, and say to reach it. */
@@ -5356,6 +5384,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkCopes(driver, step, { privacy });
     case 'assertRests':
       return checkRests(driver, step, { privacy });
+    case 'assertFonts':
+      return checkFonts(driver, step, { privacy });
     case 'assertAsksOnce':
       return checkAsked(driver, step, { privacy });
     case 'assertPrivate':
