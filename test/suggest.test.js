@@ -131,6 +131,7 @@ before(async () => {
     if (req.url === '/served') return res.end('<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><div data-reactroot><form><label>Password <input type="password" name="word"></label><button>Open</button></form></div><script defer src="/served.js"></script></html>');
     if (req.url === '/served.js') return res.setHeader('content-type', 'text/javascript').end('');
     if (req.url === '/order') return res.end('<!doctype html><html lang="en"><title>Order</title><h1>Order</h1><p style="user-select: none">Order A-10023</p></html>');
+    if (req.url === '/map') return res.end('<!doctype html><html lang="en"><title>Visit</title><h1>Visit us</h1><p style="height:900px">Here</p><div id="map" style="height:500px"></div><p style="height:900px">There</p><script>map.addEventListener("wheel", (e) => e.preventDefault(), { passive: false })</script></html>');
     if (req.url === '/spoken') return res.end('<!doctype html><html lang="en"><title>Mail</title><h1>Mail</h1><button aria-label="Submit form">Send</button></html>');
     if (req.url === '/count') return res.end('<!doctype html><html lang="en"><title>Count</title><h1>Count</h1><p id="all"></p><button id="more" aria-expanded="false" aria-controls="box">Details</button><div id="box" hidden>Grown in Japan</div><script>const number = document.createTextNode("0"); all.append(number, document.createTextNode(" open")); more.onclick = () => { box.hidden = !box.hidden; more.ariaExpanded = String(!box.hidden); number.data = box.hidden ? "0" : "1"; };</script></html>');
     if (req.url === '/cards') return res.end('<!doctype html><html lang="en"><title>Cards</title><h1>Cards</h1><ul><li style="cursor: pointer" onclick="location.href = `/text`"><b>Oolong</b> <span>5</span></li></ul></html>');
@@ -476,4 +477,10 @@ test('suggest copies the number of an order', async () => {
   const { code, out } = await cli('suggest', `${base}/order`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
   assert.equal(code, 1, out);
   assert.match(out, /the numbers and codes that people copy: .*:\n\s+"Order A-10023": cannot be selected, because p has user-select: none/, out);
+});
+
+test('suggest scrolls past a map', async () => {
+  const { code, out } = await cli('suggest', `${base}/map`, '--out', await mkdtemp(join(tmpdir(), 'suggest-')));
+  assert.equal(code, 1, out);
+  assert.match(out, /the way past maps, frames and boxes: .*:\n\s+div#map catches the wheel/, out);
 });
