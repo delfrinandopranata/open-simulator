@@ -152,7 +152,7 @@ A flow is a list of such steps. Your agent writes them for you, or you do.
 | Whether it fits on Windows | `assertScrollbars` opens the page with scrollbars that take room, and names what makes it slide sideways and the boxes with an empty bar |
 | Whether a stray key does harm | `assertShortcuts` presses single letters and tells which ones do something, also while somebody types or copies |
 | Whether the page asks too often | `assertAsksOnce` finds data that is asked for twice, and lists that send a request for each of their entries |
-| Whether the page copes with other data | `assertCopes` opens it again with empty lists and very long names, to find pages that break, run over their edge or do not say that there is nothing |
+| Whether the page copes with other data | `assertCopes` opens it again with empty lists, very long names and a single entry, to find pages that break, run over their edge, do not say that there is nothing or count "1 items" |
 | What people see while it loads | `assertLoading` holds the data back for 4 seconds, to find pages that say "No orders yet" although the answer is still on the way, or that show no sign that something is coming |
 | Whether videos play for everybody | `assertPlays` starts each video and sound of the page for a moment, and tells if its file is gone, if nothing starts it, or if it has sound and no captions |
 | Bad days | `reload` the page, `network: offline` or `slow`, `mock` an error of the server, with `times: 1` to see whether a second try works, `socket` with `closed` for a chat that loses its connection, `launch` with `fresh`, as on the first day, `call: ring`, `battery: 5%`, `background` with `ended`, as when the phone needs the memory |

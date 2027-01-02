@@ -4,8 +4,8 @@ import { isData, nameOf } from './failures.js';
 import { slipsIn } from './slips.js';
 
 /** What the data can be. The last is not usual: many servers promise that a value is always there. */
-export const DATA_KINDS = ['empty', 'long', 'missing'];
-export const USUAL_KINDS = ['empty', 'long'];
+export const DATA_KINDS = ['empty', 'long', 'one', 'missing'];
+export const USUAL_KINDS = ['empty', 'long', 'one'];
 /** How many changed answers are tried at most, each with a page of its own. */
 export const MOST_CHANGED = 12;
 
@@ -60,35 +60,48 @@ export function changesFor(data, kinds, lines) {
     ...(kinds.includes('empty') ? all.filter(([, one]) => one.isList).map(([path, { count }]) => ({ kind: 'empty', path, count, weight: weight(path) })) : []),
     // All texts at once, as each of them can be long.
     ...(kinds.includes('long') && all.some(([, one]) => one.isText) ? [{ kind: 'long', paths: all.filter(([, one]) => one.isText).map(([path]) => path) }] : []),
+    ...(kinds.includes('one') ? all.filter(([, one]) => one.isList && one.count > 1).map(([path, { count }]) => ({ kind: 'one', path, count, weight: weight(path) })).filter(({ weight }) => weight) : []),
     ...(kinds.includes('missing') ? all.filter(([path, one]) => path && one.isValue).map(([path]) => ({ kind: 'missing', path, weight: weight(path) })) : []),
   ];
 }
 
-/** The answer with 0 for how many entries there are in all, if that is no less than `least`, since a list that is empty comes with such a number. */
-export function withoutTotal(data, least, isCount = false) {
-  if (Array.isArray(data)) return data.length === 1 ? [withoutTotal(data[0], least, isCount)] : data;
-  if (isObject(data)) return Object.fromEntries(Object.entries(data).map(([name, one]) => [name, withoutTotal(one, least, isCount || /count|total/i.test(name))]));
-  return isCount && /^(number|string)$/.test(typeof data) && data !== '' && Number(data) >= least ? (typeof data === 'number' ? 0 : '0') : data;
+/** The answer with this number for how many entries there are in all, if that is no less than `least`, since a list that is empty comes with such a number. */
+export function withTotal(data, least, total, isCount = false) {
+  if (Array.isArray(data)) return data.length === 1 ? [withTotal(data[0], least, total, isCount)] : data;
+  if (isObject(data)) return Object.fromEntries(Object.entries(data).map(([name, one]) => [name, withTotal(one, least, total, isCount || /count|total/i.test(name))]));
+  return isCount && /^(number|string)$/.test(typeof data) && data !== '' && Number(data) >= least ? (typeof data === 'number' ? total : String(total)) : data;
 }
+
+/** How many entries of a list these leave. */
+const LEFT = new Map([['empty', 0], ['one', 1]]);
 
 /** The answer with this change. */
 export function changeData(data, { kind, path, paths, count }) {
-  if (kind === 'empty') {
-    const less = changed(data, path, (value) => (Array.isArray(value) ? [] : value));
-    return path.includes('[]') ? less : withoutTotal(less, count);
+  if (LEFT.has(kind)) {
+    const less = changed(data, path, (value) => (Array.isArray(value) ? value.slice(0, LEFT.get(kind)) : value));
+    return path.includes('[]') ? less : withTotal(less, count, LEFT.get(kind));
   }
   if (kind === 'missing') return changed(data, path, () => null);
   return paths.reduce((all, one) => changed(all, one, (value) => (isWritten(value) ? `${value} ${LONG_NAME}` : value)), data);
 }
 
 /** What was changed, in words. */
-export const sayChange = ({ kind, path }) => (kind === 'long' ? 'with long texts' : `${kind === 'empty' ? 'with an empty list' : 'without a value'}${path ? ` in ${path}` : ''}`);
+export const sayChange = ({ kind, path }) => (kind === 'long' ? 'with long texts' : `${{ empty: 'with an empty list', one: 'with one entry' }[kind] ?? 'without a value'}${path ? ` in ${path}` : ''}`);
 
 const sameLine = (line) => line.replace(/\d+/g, '0');
 const NOTHING = /\b(null|undefined|NaN|Invalid Date)\b/;
 const isZero = (line) => /(^|\D)0(\D|$)/.test(line);
 /** From how much of a page on a list is what the page is about, so that somebody has to learn that it is empty. */
 const MAIN_PART = 1 / 3;
+
+/** English words for several, right behind a 1 that stood for another number before, as in "1 items". */
+const SEVERAL = /(?<![\d.,:/#-])\b1 (are|were|have|people|children|(?!(?:is|has|was|does|series|species|news)\b)\p{L}+(?<![siu])s)\b/iu;
+/** The first line that counts one as if it were several, for a line that was there with another number. */
+function countsWrongly(usual, now) {
+  const before = new Set(usual);
+  const known = new Set(usual.map(sameLine));
+  return now.find((line) => !before.has(line) && SEVERAL.test(line) && known.has(sameLine(line)));
+}
 
 /** What is wrong with a page that got other data, compared with the page as it usually is. */
 export function judgeChange(usual, now, { kind, path, count, weight }) {
@@ -108,6 +121,10 @@ export function judgeChange(usual, now, { kind, path, count, weight }) {
   const text = fresh.find((line) => NOTHING.test(line));
   const [slip] = text ? [{ text, part: NOTHING.exec(text)[0] }] : slipsIn(fresh.map((line) => ({ text: line })));
   if (slip) return [{ why: `the page shows "${slip.part}"`, text: slip.text }];
+  if (kind === 'one') {
+    const wrong = countsWrongly(usual.lines, now.lines);
+    return wrong ? [{ why: `the page counts "${SEVERAL.exec(wrong)[0]}"`, text: wrong }] : [];
+  }
   // Settings and names of fields come as lists too, and of those the page does not show each entry.
   if (kind !== 'empty' || path.includes('[]') || count < 2 || weight < count / 2) return [];
   const left = new Set(now.lines.map(sameLine));
@@ -176,9 +193,9 @@ export class Answers {
   async replace(tab, change) {
     const bodies = new Map([[change.key, JSON.stringify(changeData(this.#all.findLast(({ key }) => key === change.key).data, change))]]);
     // Some servers tell in another answer how many there are.
-    if (change.kind === 'empty' && !change.path.includes('[]')) {
+    if (LEFT.has(change.kind) && !change.path.includes('[]')) {
       for (const { key, data } of this.#all) {
-        const less = JSON.stringify(withoutTotal(data, change.count));
+        const less = JSON.stringify(withTotal(data, change.count, LEFT.get(change.kind)));
         if (key !== change.key && less !== JSON.stringify(data)) bodies.set(key, less);
       }
     }
