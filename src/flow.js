@@ -129,6 +129,7 @@ export const ACTIONS = {
   assertFilters: 'steps',
   assertShareable: 'steps',
   assertOtherTab: 'steps',
+  assertFresh: 'steps',
   assertNewVersion: 'steps',
   assertAdBlocker: 'steps',
   assertBrowserTranslates: 'steps',
@@ -346,6 +347,7 @@ export const FIELDS = {
   assertFilters: ['steps', 'shows', 'timeout', 'except'],
   assertShareable: ['steps', 'timeout', 'except'],
   assertOtherTab: ['steps', 'timeout', 'except'],
+  assertFresh: ['steps', 'timeout', 'except'],
   assertNewVersion: ['steps', 'timeout', 'except'],
   assertAdBlocker: ['steps', 'block', 'timeout', 'except'],
   assertBrowserTranslates: ['steps', 'timeout', 'except'],
@@ -487,6 +489,7 @@ const BROWSER_ONLY = {
   assertShareable: [],
   assertKeepsLanguage: [],
   assertOtherTab: [],
+  assertFresh: [],
   assertNewVersion: [],
   assertAdBlocker: [],
   assertBrowserTranslates: [],
@@ -1160,8 +1163,8 @@ export function normalizeStep(step, index = 0) {
       });
     }
     if (params.again && !params.steps) fail('again needs steps that leave the form first, such as steps: [{ tap: Close }]');
-  } else if (action === 'assertOtherTab' || action === 'assertNewVersion') {
-    if (!Array.isArray(params.steps) || !params.steps.length) fail(action === 'assertOtherTab' ? 'assertOtherTab needs the steps that change something, such as [{ tap: Sign out }]' : 'assertNewVersion needs the steps that lead to another part of the app, such as [{ tap: Reports }]');
+  } else if (['assertOtherTab', 'assertFresh', 'assertNewVersion'].includes(action)) {
+    if (!Array.isArray(params.steps) || !params.steps.length) fail(action === 'assertOtherTab' ? 'assertOtherTab needs the steps that change something, such as [{ tap: Sign out }]' : action === 'assertFresh' ? 'assertFresh needs the steps that change something and come back, such as [{ tap: Order 7 }, { tap: Delete }, { tap: Orders }]' : 'assertNewVersion needs the steps that lead to another part of the app, such as [{ tap: Reports }]');
     params.steps = params.steps.map((step, i) => {
       if (isRun(step)) fail(`${action} cannot take run. Write its steps in the list`);
       const inner = normalizeStep(step, i);
