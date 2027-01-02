@@ -94,6 +94,7 @@ import { amountField, amountNow } from './decimals.js';
 import { linkAt } from './new-tab.js';
 import { makeOld } from './old-browser.js';
 import { lostStyles, makeOldStyles, oldStyles } from './old-styles.js';
+import { contactsNow } from './contacts.js';
 import { fullHeightNow } from './full-height.js';
 import { SIDEWAYS, underNotch, UPRIGHT, wholeScreen } from './notch.js';
 import { whatIsHere } from './here.js';
@@ -2067,6 +2068,11 @@ export class BrowserDriver {
   /** What lies under the edge of a phone's screen while its browser shows an address bar as high as this. Resolves to nothing on a desktop. */
   async fullHeightHere(bar) {
     return this.#hasFingers ? this.page.evaluate(fullHeightNow, bar) : undefined;
+  }
+
+  /** The links that call or write to somebody, and the numbers that are none. */
+  async contactsHere() {
+    return this.page.evaluate(contactsNow);
   }
 
   /** What lies under the camera and the home bar of a phone, upright and sideways. Nothing for a computer. */

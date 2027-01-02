@@ -160,6 +160,7 @@ export function whatIsHere() {
     hasDrawn: all.some((el) => el.matches('[role=switch], [role=tab], [role=checkbox], [role=radio], [role=progressbar], [aria-pressed]') || getComputedStyle(el).maskImage.includes('url(')),
     hasScroll: !matchMedia('(pointer: coarse)').matches && (document.documentElement.scrollHeight > innerHeight || all.some((el) => getComputedStyle(el).overflowY === 'scroll')),
     hasFonts: [...document.fonts].some((face) => face.status !== 'unloaded'),
+    hasContacts: Boolean(document.querySelector('a[href^="tel:" i], a[href^="mailto:" i], a[href*="//wa.me/"]')),
     hasModules: [...document.scripts].some((one) => one.type === 'module' && one.src),
     hasStorage: (() => { try { return localStorage.length + sessionStorage.length > 0; } catch { return false; } })(),
     hasNotch: /viewport-fit\s*=\s*cover/i.test([...document.querySelectorAll('meta[name=viewport]')].at(-1)?.content ?? ''),
