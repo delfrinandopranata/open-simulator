@@ -61,6 +61,7 @@ import { directionNow, sidesNow, slipsNow, turnPage } from './right-to-left.js';
 import { switchAt, switchNow } from './switch.js';
 import { whereOn } from './where-on.js';
 import { autofilled, fillable, fillIn } from './autofill.js';
+import { keepTimers } from './rests.js';
 import { misnamed } from './spoken.js';
 import { shiftClock } from './wrong-clock.js';
 import { afterPress, pressables, pressedAt, scrollThere } from './lets-go.js';
@@ -390,6 +391,9 @@ const PICTURE_SOFT = 1.2;
 /** How long a tooltip may take to come to rest or to go, and how the pointer goes to it: in so many steps, each so long, in milliseconds. */
 const HOVER_REST = 500;
 /** How long what opens may take to slide, in milliseconds. */
+/** What goes by at once in the background, and how long an answer may take there, in milliseconds. */
+const HIDDEN_STEP = 5_000;
+const HIDDEN_ANSWER = 200;
 /** How far a finger slides away from a button, in pixels: farther than any button that is only large. */
 const SLIP_LENGTH = 150;
 const OPEN_REST = 500;
@@ -5631,6 +5635,40 @@ export class BrowserDriver {
     }));
     const { problems, doubled } = judgeAsked(all, isDevelopment);
     return { problems: problems.map((one) => ({ ...one, name: readable(one.name) })), doubled, asked: all.length };
+  }
+
+  /** What the page asks for while it lies in the background for so many minutes, which pass in seconds, in a tab of its own. Resolves to each request as `{ method, url }`. */
+  async whileHidden(minutes) {
+    const load = await this.#loader();
+    const asked = [];
+    let open = 0;
+    await this.#aside((inTab) => load(inTab, undefined, undefined, {
+      prepare: (tab) => tab.addInitScript(keepTimers),
+      finish: async (tab) => {
+        // What was on its way when the page went to the background does not count.
+        const old = new Set();
+        const isSent = (request) => /^https?:/.test(request.url()) && !old.has(request);
+        let isHidden = false;
+        tab.on('request', (request) => {
+          if (!isHidden) return void old.add(request);
+          if (!isSent(request)) return;
+          open++;
+          asked.push({ method: request.method(), url: request.url() });
+        });
+        for (const ended of ['requestfinished', 'requestfailed']) tab.on(ended, (request) => { if (isHidden && isSent(request)) open = Math.max(0, open - 1); });
+        await tab.evaluate(() => globalThis.__rests.hide());
+        await sleep(SAVED_REST); // many pages save something now
+        isHidden = true;
+        for (let i = 0; i < (minutes * 60_000) / HIDDEN_STEP; i++) {
+          // A page that loads itself again is a new one, which is not in the background.
+          if (!(await tab.evaluate((ms) => globalThis.__rests.pass(ms), HIDDEN_STEP).then(() => true, () => false))) break;
+          await sleep(10);
+          for (let waited = 0; open && waited < HIDDEN_ANSWER; waited += 20) await sleep(20);
+        }
+        return {};
+      },
+    }));
+    return asked.map(({ method, url }) => ({ method, url: readable(url) }));
   }
 
   /** What the page does when its requests for data fail. It is opened again for each, in a tab of its own. */

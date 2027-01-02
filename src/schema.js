@@ -52,6 +52,7 @@ export const ABOUT = {
   assertFields: 'Fail if a form makes phones show the wrong keyboard or fill in nothing',
   assertFindable: 'Fail if search engines cannot find or show the page',
   assertFits: 'Fail if something is cut off or wider than the screen',
+  assertRests: 'Fail if the page goes on asking for data while it lies in the background, where nobody sees it',
   assertAsksOnce: 'Fail if the page asks for the same data twice while it loads, or for each entry of a list by itself',
   assertPlays: 'Fail if a video or a sound of the page does not play, cannot be started or has no captions',
   assertLoading: 'Fail if the page says nothing, or something untrue, while its data is still on the way',

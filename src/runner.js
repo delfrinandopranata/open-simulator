@@ -46,6 +46,7 @@ import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
 import { sentHolds, sentNames } from './sent.js';
 import { around, slipsOn } from './slips.js';
+import { restless } from './rests.js';
 import { unreached } from './voice-control.js';
 import { lostTexts, timeInWords, wrongTimes } from './wrong-clock.js';
 import { onlyByTouch, signsOfTouch } from './lets-go.js';
@@ -1389,6 +1390,21 @@ async function checkScreenReader(driver, step, { privacy, signal, since }) {
   const count = missed.length === 1 ? '1 thing goes' : `${missed.length} things go`;
   const rest = missed.length > MAX_UNNAMED ? `\n... and ${missed.length - MAX_UNNAMED} more` : '';
   throw new Error(`${count} wrong for people who hear the page with a screen reader:\n${privacy.clean(missed.slice(0, MAX_UNNAMED)).join('\n')}${rest}`);
+}
+
+/** How long `assertRests` leaves the page in the background. They pass in seconds. */
+const HIDDEN_MINUTES = 10;
+
+/** Lets the page lie in the background, and fails if it asks for the same again and again. */
+async function checkRests(driver, { except }, { privacy }) {
+  const asked = await driver.whileHidden(HIDDEN_MINUTES);
+  const problems = restless(asked, HIDDEN_MINUTES)
+    .map(({ name, count }) => `${privacy.clean(name)}: ${count} times in ${HIDDEN_MINUTES} minutes`)
+    .filter((line) => !except?.some((part) => line.includes(part)));
+  if (problems.length) {
+    throw new Error(`the page does not rest in the background, where nobody sees it, and uses up battery, data and your server:\n${problems.slice(0, MAX_SHOWN_LINES).join('\n')}${problems.length > MAX_SHOWN_LINES ? `\n... and ${problems.length - MAX_SHOWN_LINES} more` : ''}\nStop the timer while document.hidden is true, and ask once when visibilitychange says that people are back`);
+  }
+  return { text: asked.length ? `it asks ${asked.length === 1 ? 'once' : `${asked.length} times`} in ${HIDDEN_MINUTES} minutes in the background` : `it asks for nothing in the background` };
 }
 
 /** Fails if a control has another name than the words that people see, and say to reach it. */
@@ -5279,6 +5295,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkLoading(driver, step, { privacy });
     case 'assertCopes':
       return checkCopes(driver, step, { privacy });
+    case 'assertRests':
+      return checkRests(driver, step, { privacy });
     case 'assertAsksOnce':
       return checkAsked(driver, step, { privacy });
     case 'assertPrivate':
