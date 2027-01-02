@@ -3106,6 +3106,68 @@
        "$ref": "#/definitions/text"
       }
      },
+     "assertOnlyOnce": {
+      "description": "Send what a tap does 8 times at once, and fail if the server does it more than once",
+      "markdownDescription": "Send what a tap does 8 times at once, and fail if the server does it more than once.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "text": {
+         "$ref": "#/definitions/text"
+        },
+        "id": {
+         "$ref": "#/definitions/id"
+        },
+        "exact": {
+         "$ref": "#/definitions/exact"
+        },
+        "timeout": {
+         "$ref": "#/definitions/timeout"
+        },
+        "matches": {
+         "$ref": "#/definitions/matches"
+        },
+        "idMatches": {
+         "$ref": "#/definitions/idMatches"
+        },
+        "nth": {
+         "$ref": "#/definitions/nth"
+        },
+        "inside": {
+         "$ref": "#/definitions/inside"
+        },
+        "has": {
+         "$ref": "#/definitions/has"
+        },
+        "above": {
+         "$ref": "#/definitions/above"
+        },
+        "below": {
+         "$ref": "#/definitions/below"
+        },
+        "leftOf": {
+         "$ref": "#/definitions/leftOf"
+        },
+        "rightOf": {
+         "$ref": "#/definitions/rightOf"
+        },
+        "near": {
+         "$ref": "#/definitions/near"
+        },
+        "to": {
+         "$ref": "#/definitions/assertOnlyOnce.to"
+        }
+       },
+       "additionalProperties": false,
+       "minProperties": 1
+      },
+      "else": {
+       "$ref": "#/definitions/text"
+      }
+     },
      "assertEnter": {
       "description": "Press Enter in each field of a form, and fail if that does not do the same as its button",
       "markdownDescription": "Press Enter in each field of a form, and fail if that does not do the same as its button.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -12365,6 +12427,11 @@
    "description": "More wrong values, each under the label of its field, such as Quantity: -1"
   },
   "assertServerChecks.to": {
+   "type": "string",
+   "pattern": "\\S",
+   "description": "A part of the address of your server, if it belongs to another site"
+  },
+  "assertOnlyOnce.to": {
    "type": "string",
    "pattern": "\\S",
    "description": "A part of the address of your server, if it belongs to another site"

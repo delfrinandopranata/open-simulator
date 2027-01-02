@@ -112,7 +112,7 @@ function complaints(data) {
 }
 
 /** An answer without what differs each time: the values that were sent, numbers and ids. */
-const gist = (text, values) => {
+export const gist = (text, values) => {
   let plain = text;
   for (const value of values) if (String(value).length > 1) plain = plain.replaceAll(String(value), '');
   return plain.replace(/[0-9a-f]{8}-[0-9a-f-]{27}/gi, '#').replace(/\d+/g, '#').replace(/\s+/g, ' ').trim();

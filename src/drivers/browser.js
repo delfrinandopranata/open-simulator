@@ -17,6 +17,7 @@ import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { textsIn } from '../mail-link.js';
+import { bestOf } from '../only-once.js';
 import { isRenewal } from '../renews.js';
 import { localServers, PHONE_WIDTH, readParts } from '../mail-reads.js';
 import { answerLate } from '../latest.js';
@@ -1867,6 +1868,67 @@ export class BrowserDriver {
     found.isTaken = hasTaken(right);
     found.tried = found.tried.map(({ answer, ...one }) => ({ ...one, status: answer.status, verdict: found.isTaken ? judgeAnswer(answer, right, one) : 'unclear' }));
     return found;
+  }
+
+  /**
+   * Tap something that changes something on the server. It gets that `times` at the same moment, and once more after that. The page sees one
+   * answer, of a request that was taken if there is one. Resolves to the `answers` and the `late` one.
+   */
+  async tapAtOnce(x, y, { times, to }) {
+    const { page } = this;
+    const found = { strangers: [], answers: [] };
+    let request;
+    let settle;
+    const settled = new Promise((resolve) => { settle = resolve; });
+    const { send, leave } = await this.#stranger();
+    const sendAll = async (route, asked) => {
+      const headers = Object.fromEntries(Object.entries(await asked.allHeaders()).filter(([name]) => !name.startsWith(':') && name !== 'content-length'));
+      const body = asked.postDataBuffer() ?? undefined;
+      // Two people, or one with two tabs, have keys of their own.
+      const one = () => send(asked.url(), { method: asked.method(), headers: { ...headers, ...(headers['idempotency-key'] && { 'idempotency-key': randomUUID() }) }, body });
+      // With a connection that is open already, all of them arrive at the same moment.
+      await Promise.all(Array.from({ length: times }, () => send(new URL('/favicon.ico', asked.url()).href, { method: 'HEAD', headers: {} })));
+      found.answers = await Promise.all(Array.from({ length: times }, one));
+      found.late = await one();
+      const shown = bestOf(found.answers, found.late);
+      if (!shown) return route.abort();
+      const { 'content-length': _, 'content-encoding': __, 'transfer-encoding': ___, location, ...rest } = shown.headers;
+      if (!location || shown.status < 300 || shown.status >= 400) return route.fulfill({ status: shown.status, headers: rest, body: shown.text });
+      // A route cannot lead on, so a page does.
+      const place = new URL(location, asked.url()).href.replaceAll('&', '&amp;').replaceAll('"', '&quot;');
+      return route.fulfill({ status: 200, headers: { ...rest, 'content-type': 'text/html' }, body: `<!doctype html><meta http-equiv="refresh" content="0;url=${place}">` });
+    };
+    const handler = async (route) => {
+      const asked = route.request();
+      const address = asked.url();
+      if (request || !/^https?:/.test(address) || trackerOf(address) || !changesServer(asked)) return route.fallback().catch(() => {});
+      if (!isSameSite(address, page.url()) && !(to && address.includes(to))) {
+        found.strangers.push(new URL(address).host);
+        return route.fallback().catch(() => {});
+      }
+      request = asked;
+      found.sent = `${asked.method()} ${readable(address)}`;
+      found.isMocked = this.#mocks.some((mock) => mock.isOwn && mock.left && decoded(address).includes(mock.address) && (!mock.method || mock.method === asked.method()));
+      // Chromium gives out a form with files without them.
+      found.isUnread = /^multipart\/form-data/i.test(asked.headers()['content-type'] ?? '') && /filename="[^"]/.test(asked.postData() ?? '');
+      try {
+        await (found.isMocked || found.isUnread ? route.fallback() : sendAll(route, asked));
+      } catch {
+        await route.fallback().catch(() => {}); // the page can have given it up
+      }
+      settle();
+    };
+    await holdBack(page, handler);
+    try {
+      await this.#input(async (tab) => this.#press(tab, await this.#spotOf(tab, x, y)));
+      for (const started = Date.now(); !request && Date.now() - started < SENDING_TIME; ) await sleep(50);
+      if (request) await settled;
+      await this.#react();
+      return found;
+    } finally {
+      await page.unroute('**/*', handler).catch(() => {}); // the page can be closed
+      await leave();
+    }
   }
 
   /** The options of the list that the last tap opened. It is the browser's own, so no page shows them. */
@@ -5834,7 +5896,7 @@ export class BrowserDriver {
     const send = async (to, { method, headers, body }) => {
       try {
         const answer = await stranger.fetch(to, { method, headers, data: body, maxRedirects: 0 });
-        return { status: answer.status(), location: answer.headers().location, text: await answer.text() };
+        return { status: answer.status(), location: answer.headers().location, headers: answer.headers(), text: await answer.text() };
       } catch (err) {
         return { error: err.message.split('\n')[0] };
       }
