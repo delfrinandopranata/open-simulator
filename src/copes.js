@@ -3,11 +3,15 @@ import { untilGone } from './drivers/gone.js';
 import { isData, nameOf } from './failures.js';
 import { slipsIn } from './slips.js';
 
-/** What the data can be. The last is not usual: many servers promise that a value is always there. */
-export const DATA_KINDS = ['empty', 'long', 'one', 'missing'];
+/** What the data can be. The last two are not usual: many servers promise that a value is always there, or that a list stays short. */
+export const DATA_KINDS = ['empty', 'long', 'one', 'missing', 'many'];
 export const USUAL_KINDS = ['empty', 'long', 'one'];
 /** How many changed answers are tried at most, each with a page of its own. */
 export const MOST_CHANGED = 12;
+
+/** To how many entries `many` lets a list grow, and how long the page may stand still longer than usual for them, in milliseconds. */
+export const MANY = 2_000;
+const STILL_TIME = 2_000;
 
 /** A real family name of 35 letters, which has no place to break a line. */
 export const LONG_NAME = 'Wolfeschlegelsteinhausenbergerdorff';
@@ -36,6 +40,29 @@ export function changed(data, path, change, at = '') {
 const isWritten = (text) => typeof text === 'string' && /\p{L}{2}/u.test(text) && text.length <= 200 && !/^(https?:|\/|data:|#)|^\S+@\S+$|^\d{4}-\d\d-\d\d|<\w/.test(text);
 const plain = (text) => text.replace(/\s+/g, ' ').trim().toLowerCase();
 
+/** Names by which a server sends a list in parts, which then never gets long. */
+const PARTS = /^(page|pages|page_?(size|count|number|info|token)|per_?page|limit|offset|skip|take|first|cursor|size|next|next_?(page|cursor|token|url|link)|has_?(more|next|next_?page)|continuation_?token)$/i;
+
+/** Whether the server sends this in parts, by what was asked for and what came. */
+export function isInParts({ url, body }, data) {
+  let asked = [...new URL(url).searchParams.keys()];
+  try {
+    const sent = JSON.parse(body);
+    asked = [...asked, ...Object.keys(sent), ...Object.keys(sent.variables ?? {})];
+  } catch {
+    // no JSON was sent
+  }
+  const counts = [...valuesOf(data)].filter(({ path, value }) => !path.includes('[]') && /count|total/i.test(path) && typeof value === 'number').map(({ value }) => value);
+  const longest = Math.max(0, ...[...valuesOf(data)].filter(({ path, value }) => !path.includes('[]') && Array.isArray(value)).map(({ value }) => value.length));
+  return asked.some((name) => PARTS.test(name)) || [...valuesOf(data)].some(({ path }) => !path.includes('[]') && PARTS.test(path.split('.').at(-1))) || counts.some((count) => count > longest);
+}
+
+/** The list with so many entries, each with an id of its own. */
+function grown(list, size) {
+  const renew = (one, round) => (isObject(one) ? Object.fromEntries(Object.entries(one).map(([name, value]) => [name, /^(_?id|uuid|guid|key|slug)$/i.test(name) && /^(number|string)$/.test(typeof value) ? (typeof value === 'number' ? value + round * 1_000_003 : `${value}-${round}`) : value])) : one);
+  return Array.from({ length: size }, (_, i) => (i < list.length ? list[i] : renew(list[i % list.length], Math.floor(i / list.length))));
+}
+
 /** Which paths of an answer to change, and into what. `lines` are what the page shows, since nobody sees the rest. */
 export function changesFor(data, kinds, lines) {
   const page = plain(lines.join('\n'));
@@ -61,6 +88,7 @@ export function changesFor(data, kinds, lines) {
     // All texts at once, as each of them can be long.
     ...(kinds.includes('long') && all.some(([, one]) => one.isText) ? [{ kind: 'long', paths: all.filter(([, one]) => one.isText).map(([path]) => path) }] : []),
     ...(kinds.includes('one') ? all.filter(([, one]) => one.isList && one.count > 1).map(([path, { count }]) => ({ kind: 'one', path, count, weight: weight(path) })).filter(({ weight }) => weight) : []),
+    ...(kinds.includes('many') ? all.filter(([path, one]) => one.isList && one.count < MANY && !path.includes('[]')).map(([path, { count }]) => ({ kind: 'many', path, count, weight: weight(path) })).filter(({ weight, count }) => weight && weight >= count / 2) : []),
     ...(kinds.includes('missing') ? all.filter(([path, one]) => path && one.isValue).map(([path]) => ({ kind: 'missing', path, weight: weight(path) })) : []),
   ];
 }
@@ -72,13 +100,13 @@ export function withTotal(data, least, total, isCount = false) {
   return isCount && /^(number|string)$/.test(typeof data) && data !== '' && Number(data) >= least ? (typeof data === 'number' ? total : String(total)) : data;
 }
 
-/** How many entries of a list these leave. */
-const LEFT = new Map([['empty', 0], ['one', 1]]);
+/** How many entries a list has with these. */
+const LEFT = new Map([['empty', 0], ['one', 1], ['many', MANY]]);
 
 /** The answer with this change. */
 export function changeData(data, { kind, path, paths, count }) {
   if (LEFT.has(kind)) {
-    const less = changed(data, path, (value) => (Array.isArray(value) ? value.slice(0, LEFT.get(kind)) : value));
+    const less = changed(data, path, (value) => (!Array.isArray(value) ? value : kind === 'many' ? grown(value, MANY) : value.slice(0, LEFT.get(kind))));
     return path.includes('[]') ? less : withTotal(less, count, LEFT.get(kind));
   }
   if (kind === 'missing') return changed(data, path, () => null);
@@ -86,7 +114,7 @@ export function changeData(data, { kind, path, paths, count }) {
 }
 
 /** What was changed, in words. */
-export const sayChange = ({ kind, path }) => (kind === 'long' ? 'with long texts' : `${{ empty: 'with an empty list', one: 'with one entry' }[kind] ?? 'without a value'}${path ? ` in ${path}` : ''}`);
+export const sayChange = ({ kind, path }) => (kind === 'long' ? 'with long texts' : `${{ empty: 'with an empty list', one: 'with one entry', many: `with ${MANY} entries` }[kind] ?? 'without a value'}${path ? ` in ${path}` : ''}`);
 
 const sameLine = (line) => line.replace(/\d+/g, '0');
 const NOTHING = /\b(null|undefined|NaN|Invalid Date)\b/;
@@ -121,6 +149,7 @@ export function judgeChange(usual, now, { kind, path, count, weight }) {
   const text = fresh.find((line) => NOTHING.test(line));
   const [slip] = text ? [{ text, part: NOTHING.exec(text)[0] }] : slipsIn(fresh.map((line) => ({ text: line })));
   if (slip) return [{ why: `the page shows "${slip.part}"`, text: slip.text }];
+  if (kind === 'many') return now.still - usual.still > STILL_TIME ? [{ why: `the page stands still for ${(now.still / 1000).toFixed(1)} seconds${now.size > usual.size * 2 ? ` and makes ${now.size} elements` : ''}. Show some at a time, or draw only those on the screen` }] : [];
   if (kind === 'one') {
     const wrong = countsWrongly(usual.lines, now.lines);
     return wrong ? [{ why: `the page counts "${SEVERAL.exec(wrong)[0]}"`, text: wrong }] : [];
@@ -137,13 +166,15 @@ export function judgeChange(usual, now, { kind, path, count, weight }) {
 export class Answers {
   #waiting = [];
   #all = [];
+  /** Whether a list that could grow comes in parts. */
+  hasParts = false;
 
   /** Remember what comes in this tab. */
   listen(tab) {
     tab.on('response', (response) => {
       const request = response.request();
       if (!isData(request) || !response.ok()) return;
-      const known = { name: nameOf(request), key: this.#keyOf(request) };
+      const known = { name: nameOf(request), key: this.#keyOf(request), asked: { url: request.url(), body: request.postData() } };
       this.#waiting.push(response.json().then((data) => this.#all.push({ ...known, data }), () => {})); // another kind of answer
     });
   }
@@ -161,7 +192,12 @@ export class Answers {
   /** All changes to try: first those that every server sends one day, and of these first what the page shows most of. */
   changes(kinds, lines) {
     const each = new Map(this.#all.map((one) => [one.key, one]));
-    const all = [...each.values()].flatMap(({ key, name, data }) => changesFor(data, kinds, lines).map((change) => ({ ...change, key, name })));
+    const all = [...each.values()].flatMap(({ key, name, data, asked }) => {
+      const found = changesFor(data, kinds, lines);
+      const isParted = found.some(({ kind }) => kind === 'many') && isInParts(asked, data);
+      this.hasParts ||= isParted;
+      return found.filter(({ kind }) => kind !== 'many' || !isParted).map((change) => ({ ...change, key, name }));
+    });
     return DATA_KINDS.flatMap((kind) => all.filter((one) => one.kind === kind).sort((a, b) => (b.weight ?? 0) - (a.weight ?? 0)));
   }
 
@@ -207,4 +243,16 @@ export class Answers {
       return route.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': origin, ...(origin !== '*' && { 'access-control-allow-credentials': 'true' }) }, body });
     }));
   }
+}
+
+/** Runs in the page before its scripts: notes the longest time in which it could do nothing else, for `stoodStill`. */
+export function watchPauses() {
+  let last = performance.now();
+  let longest = 0;
+  const look = () => {
+    longest = Math.max(longest, performance.now() - last);
+    last = performance.now();
+  };
+  setInterval(look, 50);
+  Object.defineProperty(globalThis, '__stoodStill', { value: () => { look(); return { still: Math.round(longest), size: document.querySelectorAll('*').length }; } });
 }

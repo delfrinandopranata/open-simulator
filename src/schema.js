@@ -399,7 +399,7 @@ const KINDS = {
   'assertHidesAccounts.into': about(WORDS, 'The field for it, such as Email'),
   'assertSignsIn.steps': { type: 'array', minItems: 1, items: ref('replacing') },
   'assertSignsOut.steps': { type: 'array', minItems: 1, items: ref('repeatable') },
-  'assertCopes.with': about(orList({ enum: DATA_KINDS }), 'What the data is: empty lists, long texts, lists with one entry, or a value that is missing. Without this, the first three'),
+  'assertCopes.with': about(orList({ enum: DATA_KINDS }), 'What the data is: empty lists, long texts, lists with one entry, a value that is missing, or lists with 2000 entries. Without this, the first three'),
   'assertHandlesErrors.answer': about({ anyOf: [whole(400, 599), { const: NO_ANSWER }] }, 'What the browser answers in place of the server: 500, another code, or none for a connection that is gone'),
   'assertHandlesErrors.tap': about(ref('elementOrPoint'), 'The button that sends something, whose request fails'),
   'assertNoLeak.times': whole(ROUNDS.least, ROUNDS.most),

@@ -3732,7 +3732,7 @@ async function checkFailures(driver, { except, tap, answer }, { privacy, signal 
 
 /** Opens the page with other data in its answers, such as empty lists and long names, and fails if it breaks or does not fit any more. */
 async function checkCopes(driver, { with: kinds = USUAL_KINDS, except }, { privacy }) {
-  const { problems: all, tried, more, asked } = await driver.copes(kinds);
+  const { problems: all, tried, more, asked, hasParts } = await driver.copes(kinds);
   const say = (text) => (privacy.screenHidden ? '' : cutText(privacy.clean(text ?? '')));
   const lines = all.map(({ misfit, why, text, error, how, request }) => {
     const what = misfit ? misfitLine(misfit, say(misfit.text)) : `${why}${text && !privacy.screenHidden && !why.includes(`"${text}"`) ? ` in "${say(text)}"` : ''}${error ? `: ${error}` : ''}`;
@@ -3743,7 +3743,7 @@ async function checkCopes(driver, { with: kinds = USUAL_KINDS, except }, { priva
     const rest = problems.length > MAX_MISSING ? `\n... and ${problems.length - MAX_MISSING} more` : '';
     throw new Error(`the page does not cope with other data than today:\n${privacy.clean(problems.slice(0, MAX_MISSING)).join('\n')}${rest}`);
   }
-  if (!tried) return { text: asked ? 'the data that this page loads holds no list and no text that it shows' : 'the page asks for no data while it loads' };
+  if (!tried) return { text: hasParts ? 'the server sends its lists in parts, so none gets long' : asked ? 'the data that this page loads holds no list and no text that it shows' : 'the page asks for no data while it loads' };
   return { text: `tried ${tried} ${tried === 1 ? 'change' : 'changes'} of its data${more > 0 ? `; ${more} more were not tried` : ''}` };
 }
 
