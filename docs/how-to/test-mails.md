@@ -39,6 +39,16 @@ steps:
   - type: { text: '${code}', into: Code }
 ```
 
+## See whether a mail arrives as it should
+
+A mail program is no browser. Gmail leaves out large styles and cuts long mails off, Outlook shows no SVG, and a link such as `/order/7` leads nowhere once it stands in a mail. `assertMailReads` looks for all of that in the open mail, and for texts such as `Hello undefined`:
+
+```yaml
+steps:
+  - openMail: Your order
+  - assertMailReads
+```
+
 ## See whether a link survives a mail scanner
 
 Microsoft Defender and others open each link of a mail before people see it. A link that signs in once is then used up, and people read "This link has expired". `assertMailLink` opens the link as such a program does, and then taps it:

@@ -47,6 +47,7 @@ import { freshCode, readKey } from './one-time-code.js';
 import { leaksIn } from './drivers/memory.js';
 import { FLOW_FILE, PROBLEMS_FILE } from './evidence.js';
 import { findMail } from './mail.js';
+import { judgeMail } from './mail-reads.js';
 import { saysUnsubscribed, saysUsedUp } from './mail-link.js';
 import { summarize, writeReport } from './report.js';
 import { IS_KEY, keysOf, partOf, request } from './request.js';
@@ -76,6 +77,8 @@ import { VERSION } from './version.js';
 
 const DEFAULT_TIMEOUT = 15_000;
 const MAIL_TIMEOUT = 15_000;
+/** How many mistakes of a mail are named. */
+const MAX_MAIL_LINES = 12;
 // Long enough for a closing dialog, short enough not to slow a flow that always worked.
 const COVERED_TIMEOUT = 3_000;
 /** After this long, what covers the element does not go away by itself. A list for several choices and some calendars wait for a tap beside them. */
@@ -5104,6 +5107,16 @@ async function waitForNotification(driver, { text, app, timeout = driver.patienc
   }
 }
 
+/** Fails if a mail program would show the open mail broken, or if it leads nowhere. */
+async function checkMailReads(driver, { except }, { privacy }) {
+  const { mail, parts, silent } = await driver.readMailHere();
+  const say = (text) => (privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(text))}"`);
+  const lines = judgeMail({ ...mail, parts, silent }, say).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`the mail does not arrive as it should:\n${lines.slice(0, MAX_MAIL_LINES).join('\n')}${lines.length > MAX_MAIL_LINES ? `\n... and ${lines.length - MAX_MAIL_LINES} more` : ''}`);
+  const holds = [count(parts.links.length, 'link'), count(parts.pictures.filter((one) => !one.isTiny).length, 'picture')].join(' and ');
+  return { text: `it fits a phone and holds nothing that Gmail or Outlook leaves out, in ${holds}` };
+}
+
 /** Opens a link of the open mail as a mail scanner does, then taps it, and fails if the scanner has used it up. */
 async function checkMailLink(driver, step, { privacy, signal }) {
   const timeout = step.timeout ?? driver.patience ?? DEFAULT_TIMEOUT;
@@ -5811,6 +5824,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
     case 'openNotification':
       await driver.openNotification(await waitForNotification(driver, step, signal), { signal });
       return {};
+    case 'assertMailReads':
+      return checkMailReads(driver, step, { privacy });
     case 'assertMailLink':
       return checkMailLink(driver, step, { privacy, signal });
     case 'mail':

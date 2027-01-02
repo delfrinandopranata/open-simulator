@@ -115,7 +115,7 @@ function readable(html) {
 }
 
 /**
- * A mail as `{from, to, subject, text, files, page}`. `to` holds everybody who gets it, also in blind copy,
+ * A mail as `{from, to, subject, text, files, page, html}`. `to` holds everybody who gets it, also in blind copy, `html` what the app wrote,
  * `text` what people read, and `page` the HTML to show, in which scripts do not run, as in every mail program.
  * @param {Buffer} data
  */
@@ -143,6 +143,7 @@ export function readMail(data, { from = '', to = [] } = {}) {
     subject,
     text: written === undefined ? (plain ? decode(plain.data, plain.charset).trim() : '') : readable(written),
     files: parts.filter((part) => !used.has(part) && (part.file || part.isFile)).map((part) => part.file ?? 'a file without a name'),
+    html: written,
     page: `${start[1] ?? '<!doctype html>'}${head}${content.slice(start[0].length)}`,
   };
 }

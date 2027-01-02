@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { existsSync } from 'node:fs';
 import { readFile, stat } from 'node:fs/promises';
+import { connect } from 'node:net';
 import { basename, extname, resolve } from 'node:path';
 import { isDeepStrictEqual } from 'node:util';
 import playwright from 'playwright-core';
@@ -16,6 +17,7 @@ import { untilStill } from '../explore.js';
 import { judgeFindable } from '../findable.js';
 import { MailServer } from '../mail.js';
 import { textsIn } from '../mail-link.js';
+import { localServers, PHONE_WIDTH, readParts } from '../mail-reads.js';
 import { answerLate } from '../latest.js';
 import { Answers, judgeChange, MOST_CHANGED, sayChange, watchPauses } from '../copes.js';
 import { isInDevelopment, judgeAsked, listenTo } from '../asks-once.js';
@@ -539,6 +541,15 @@ const PREFERS = {
 const SCAN_TIME = 10_000;
 const SCAN_REST = 700;
 
+/** Whether a program of this computer takes connections on this port. Nothing is asked, since that alone can use up a link. */
+const isListening = (port) =>
+  Promise.any(['127.0.0.1', '::1'].map((host) => new Promise((done, failed) => {
+    const socket = connect({ host, port, timeout: 1_000 });
+    socket.once('connect', () => (socket.destroy(), done(true)));
+    socket.once('timeout', () => (socket.destroy(), failed()));
+    socket.once('error', failed);
+  }))).catch(() => false);
+
 /** The status of the newest page that this tab opened. */
 function landedStatus(tab) {
   let status;
@@ -559,6 +570,8 @@ export class BrowserDriver {
   #stopped = false;
   #mailbox;
   #shownMails = 0;
+  /** The newest mail that was opened, and the address under which it shows. */
+  #openedMail;
   /** What to answer when the page asks something with `alert`, `confirm` or `prompt`. */
   dialogAnswer = 'dismiss';
   /** How long the next page may take to answer, in milliseconds. Most servers give up on a request sooner. */
@@ -1053,14 +1066,33 @@ export class BrowserDriver {
   }
 
   /** Show a mail in a tab of its own, as people read it beside the app. */
-  async openMail({ page: html }) {
+  async openMail(mail) {
+    const html = mail.page;
     const tab = this.hasOpened ? await this.context.newPage() : this.page;
     this.#ownTabs.add(tab);
     this.#pages = [...this.#pages.filter((p) => p !== tab), tab];
     const address = `${MAIL_ADDRESS}${++this.#shownMails}`;
     await tab.route(address, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: html }));
+    this.#openedMail = { address, mail };
     this.#openedAt = Date.now();
     await tab.goto(address, { waitUntil: 'load' });
+  }
+
+  /** The open mail, what its page holds on a small phone, and which servers of this computer it names although they do not answer. */
+  async readMailHere() {
+    const { address, mail } = this.#openedMail ?? {};
+    if (!mail || this.page.url() !== address) throw new Error('no mail is open here. Open it with openMail before this step');
+    const context = await this.browser.newContext({ ...this.#settings, ...this.#media, serviceWorkers: 'block', viewport: { width: PHONE_WIDTH, height: 667 }, screen: undefined });
+    try {
+      const tab = await context.newPage();
+      await tab.route(address, (route) => route.fulfill({ contentType: 'text/html; charset=utf-8', body: mail.page }));
+      await tab.goto(address, { waitUntil: 'load', timeout: SCAN_TIME }).catch(() => {}); // a picture can be slow
+      const parts = await tab.evaluate(readParts);
+      const answers = await Promise.all(localServers(parts).map(async ({ host, port }) => !(await isListening(port)) && host));
+      return { mail, parts, silent: answers.filter(Boolean) };
+    } finally {
+      await context.close();
+    }
   }
 
   /** Whether the flow has begun to open a page here. */
