@@ -15,7 +15,7 @@ import { checkProblems, eligibility, mergeProblems } from '../automation/policy.
 import { fixForward, pack, plan, promote, publish } from '../automation/release.mjs';
 import { NAME, REGISTRY, register } from '../automation/registry.mjs';
 import { dependency, lockfileProblems, pickPatch, RULES } from '../automation/repairs.mjs';
-import { AREAS, areaOf, isWeekly, parseCoverage } from '../automation/review.mjs';
+import { AREAS, areaOf, checks, isWeekly, parseCoverage, PART_MINUTES, PARTS } from '../automation/review.mjs';
 import { commitLevel, nextVersion, releaseNotes, subjectProblem } from '../automation/version.mjs';
 import { decide, watch } from '../automation/watchdog.mjs';
 import { fakeRepo } from './helpers/fake-repo.js';
@@ -511,6 +511,13 @@ test('two starts on one day do the work once, and a skipped start is made up for
   const steps = parse(readFileSync(join(root, '.github/workflows/maintain.yml'), 'utf8')).jobs.review.steps;
   const after = steps.slice(steps.findIndex((s) => s.id === 'due') + 1);
   assert.ok(after.length && after.every((s) => s.if === "steps.due.outputs.due == 'true'"));
+});
+
+test('the daily tests run in parts that miss nothing and have time to end', () => {
+  const parts = checks({ date: '2027-01-02' }).filter(({ repeat }) => /--test-shard/.test(repeat));
+  assert.deepEqual(parts.map(({ repeat }) => /--test-shard=(\S+)/.exec(repeat)[1]), ['1/4', '2/4', '3/4', '4/4']);
+  const { review } = parse(readFileSync(join(root, '.github/workflows/maintain.yml'), 'utf8')).jobs;
+  assert.ok(review['timeout-minutes'] >= PARTS * PART_MINUTES + 60, 'the job ends before its last part may');
 });
 
 test('the maintenance looks whether it is due, and repairs generated files, before any package is installed', () => {

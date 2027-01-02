@@ -92,6 +92,7 @@ Releases wait for each other, up to 100 of them. When several changes land quick
 |---|---|
 | A release stopped halfway | Nothing: the next push or daily cycle finishes it. Sooner: run the Release workflow with dry run off |
 | GitHub broke off its answer while a release went public | Nothing: the release looks whether it is public, and tries up to 4 times. If it still fails, the row above applies |
+| The daily tests reach a time limit although nothing hangs | The suite grew: raise `PARTS` in `automation/review.mjs`, and the time limit of the job `review` in `.github/workflows/maintain.yml` with it |
 | The published version does not install | `v1` still points to the version before. Run `npm run release -- fix-forward vX.Y.Z`, test, and open a pull request with the branch it makes. The merge releases the next patch. Never move or delete a published version |
 | `vX.Y.Z already exists with other content` | Somebody made that tag by hand. Look at it; the automation will not touch it |
 | `somebody else started a draft` | Publish or delete that draft |

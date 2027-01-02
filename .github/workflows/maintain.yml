@@ -27,7 +27,7 @@ jobs:
   review:
     if: github.repository == 'delfrinandopranata/open-simulator' && !github.event.repository.private && github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
-    timeout-minutes: 75
+    timeout-minutes: 180 # the tests alone may take 100, see PARTS in automation/review.mjs
     permissions:
       actions: read
       contents: read
