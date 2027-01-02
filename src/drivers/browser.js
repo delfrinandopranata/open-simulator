@@ -96,6 +96,7 @@ import { linkAt } from './new-tab.js';
 import { makeOld } from './old-browser.js';
 import { lostStyles, makeOldStyles, oldStyles } from './old-styles.js';
 import { contactsNow } from './contacts.js';
+import { selectHere } from './selectable.js';
 import { fullHeightNow } from './full-height.js';
 import { SIDEWAYS, underNotch, UPRIGHT, wholeScreen } from './notch.js';
 import { whatIsHere } from './here.js';
@@ -2069,6 +2070,11 @@ export class BrowserDriver {
   /** What lies under the edge of a phone's screen while its browser shows an address bar as high as this. Resolves to nothing on a desktop. */
   async fullHeightHere(bar) {
     return this.#hasFingers ? this.page.evaluate(fullHeightNow, bar) : undefined;
+  }
+
+  /** What people get who copy numbers, codes and texts of the page, up to `most` of them. */
+  async selects(most) {
+    return this.page.evaluate(selectHere, most);
   }
 
   /** The links that call or write to somebody, and the numbers that are none. */

@@ -17,6 +17,7 @@ import { judgeSum, partsOfSum, sumsIn, written } from './adds-up.js';
 import { dateIn, holdsDay, withDay } from './calendar.js';
 import { judgeExport } from './exports.js';
 import { judgeContacts } from './contacts.js';
+import { judgeSelectable } from './selectable.js';
 import { judgeStart } from './hydrates.js';
 import { AMOUNTS, GROUPED, isGrouped, judgeAmounts } from './decimals.js';
 import { groupBy } from './groups.js';
@@ -4317,6 +4318,23 @@ async function checkStartOfPage(driver, { except }, { privacy }) {
   return { text: parts.join('; ') };
 }
 
+/** How many texts `assertSelectable` tries to copy. */
+const MOST_COPIED = 40;
+
+/** Fails if people cannot copy what they need from the page, or get something else with it. */
+async function checkSelectable(driver, { except }, { privacy }) {
+  await driver.linesAtRest(); // an order can come from a server
+  const { results, more } = await driver.selects(MOST_COPIED);
+  const say = (text) => (privacy.screenHidden ? 'a text' : `"${cutText(privacy.clean(text))}"`);
+  const lines = judgeSelectable(results).map(({ text, what, more: others }) => {
+    const says = typeof what === 'string' ? what : what.adds ? `brings ${say(what.adds)} along, which a script of the page adds` : `becomes ${say(what.becomes)} on the clipboard, because a script of the page changes it`;
+    return `${say(text)}${others ? ` and ${others} more` : ''}: ${says}`;
+  }).filter((line) => !except?.some((part) => line.includes(part)));
+  if (lines.length) throw new Error(`people cannot copy what they need from this page:\n${lines.join('\n')}`);
+  if (!results.length) return { text: 'there is no number, code or longer text here that people would copy' };
+  return { text: `${count(results.length, 'text can be copied as it shows', 'texts can be copied as they show')}${more ? `; ${more} more were not tried` : ''}` };
+}
+
 /** Fails if a link calls or writes to somebody else than it shows, or to nobody. */
 async function checkContacts(driver, { except }, { privacy }) {
   await driver.linesAtRest(); // contact details can come from a server
@@ -5697,6 +5715,8 @@ export async function runStep(driver, given, { signal, since, updatePictures } =
       return checkScrollbars(driver, step, { privacy });
     case 'assertHydrates':
       return checkStartOfPage(driver, step, { privacy });
+    case 'assertSelectable':
+      return checkSelectable(driver, step, { privacy });
     case 'assertContacts':
       return checkContacts(driver, step, { privacy });
     case 'assertFonts':

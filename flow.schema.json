@@ -6831,6 +6831,25 @@
        "type": "null"
       }
      },
+     "assertSelectable": {
+      "description": "Fail if people cannot copy numbers, codes and texts from the page, or get something else along with them",
+      "markdownDescription": "Fail if people cannot copy numbers, codes and texts from the page, or get something else along with them.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
+      "if": {
+       "type": "object"
+      },
+      "then": {
+       "type": "object",
+       "properties": {
+        "except": {
+         "$ref": "#/definitions/except"
+        }
+       },
+       "additionalProperties": false
+      },
+      "else": {
+       "type": "null"
+      }
+     },
      "assertHydrates": {
       "description": "Fail if the scripts of a page do not fit what its server sent, or lose what people type before the scripts are there",
       "markdownDescription": "Fail if the scripts of a page do not fit what its server sent, or lose what people type before the scripts are there.\n\n[All about this step](https://github.com/delfrinandopranata/open-simulator/blob/v1/docs/reference/steps.md)",
@@ -7306,6 +7325,7 @@
      "assertScrollbars",
      "assertFonts",
      "assertContacts",
+     "assertSelectable",
      "assertHydrates",
      "assertHidesAccounts",
      "assertKeyboard",
@@ -10971,6 +10991,7 @@
       "assertScrollbars",
       "assertFonts",
       "assertContacts",
+      "assertSelectable",
       "assertHydrates",
       "assertOldBrowser",
       "assertWorksWithoutStorage",
@@ -11033,6 +11054,7 @@
        "assertScrollbars",
        "assertFonts",
        "assertContacts",
+       "assertSelectable",
        "assertHydrates",
        "assertOldBrowser",
        "assertWorksWithoutStorage",
